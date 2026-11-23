@@ -85,7 +85,7 @@ export default function FinanceOverview() {
         </ComponentCard>
       </div>
       {isDG && (
-        <ComponentCard title="Salaires (confidentiel — DG uniquement)" desc="Données fictives">
+        <ComponentCard title="Salaires (confidentiel — DG uniquement)" desc={apiMode ? undefined : "Données fictives"}>
           <DataTable
             rows={db.salaries}
             rowKey={(x) => x.id}

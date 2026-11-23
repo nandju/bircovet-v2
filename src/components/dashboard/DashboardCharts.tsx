@@ -1,6 +1,7 @@
 "use client";
 
 import { AreaChart, BarChart, DonutChart } from "@/components/charts/AppCharts";
+import { apiMode } from "@/lib/api";
 import ComponentCard from "@/components/common/ComponentCard";
 import Select from "@/components/form/Select";
 import { useDemo } from "@/context/DemoStoreContext";
@@ -19,7 +20,7 @@ export function RevenueChartCard({ est }: { est?: string }) {
   const [months, setMonths] = useState("6");
   const s = useMemo(() => revenueSeries(db, Number(months), today, est), [db, months, today, est]);
   return (
-    <ComponentCard title="Évolution des recettes" desc="Facturé net (avoirs déduits) et encaissé — données fictives" actions={<PeriodSelect value={months} onChange={setMonths} options={[{ value: "3", label: "3 mois" }, { value: "6", label: "6 mois" }, { value: "12", label: "12 mois" }]} />}>
+    <ComponentCard title="Évolution des recettes" desc={apiMode ? "Facturé net (avoirs déduits) et encaissé" : "Facturé net (avoirs déduits) et encaissé — données fictives"} actions={<PeriodSelect value={months} onChange={setMonths} options={[{ value: "3", label: "3 mois" }, { value: "6", label: "6 mois" }, { value: "12", label: "12 mois" }]} />}>
       <AreaChart labels={s.labels} currency series={[{ name: "Facturé", data: s.invoiced }, { name: "Encaissé", data: s.collected }]} />
     </ComponentCard>
   );

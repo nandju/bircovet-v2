@@ -1,4 +1,5 @@
 import { Link } from "@/i18n/navigation";
+import { apiMode } from "@/lib/api";
 import { LockIcon } from "@/icons";
 
 export default function AccessDenied({ what }: { what?: string }) {
@@ -9,8 +10,9 @@ export default function AccessDenied({ what }: { what?: string }) {
       </span>
       <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">Accès non autorisé pour ce profil</h2>
       <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-        {what ? `${what} n'est pas accessible` : "Cet espace n'est pas accessible"} avec le profil de démonstration actif. Ces restrictions sont une
-        simulation frontend : les autorisations réelles seront appliquées côté serveur.
+        {apiMode
+          ? `${what ? `${what} n'est pas accessible` : "Cet espace n'est pas accessible"} avec votre profil. Contactez le directeur si vous avez besoin de cet accès.`
+          : `${what ? `${what} n'est pas accessible` : "Cet espace n'est pas accessible"} avec le profil de démonstration actif. Ces restrictions sont une simulation frontend : les autorisations réelles seront appliquées côté serveur.`}
       </p>
       <Link href="/" className="mt-5 text-sm font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400">
         Retour à la vue d&apos;ensemble

@@ -1,6 +1,7 @@
 "use client";
 
 import AppModal from "@/components/common/AppModal";
+import { apiMode } from "@/lib/api";
 import { CheckField, FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
@@ -52,7 +53,7 @@ export default function PatientFormModal({ isOpen, onClose, patient, defaultOwne
       onClose={onClose}
       size="lg"
       title={patient ? `Modifier — ${patient.name}` : "Nouveau patient"}
-      description="Données vétérinaires fictives destinées au test de l'interface."
+      description={apiMode ? undefined : "Données vétérinaires fictives destinées au test de l'interface."}
       footer={
         <>
           <Button variant="outline" size="sm" onClick={onClose}>
