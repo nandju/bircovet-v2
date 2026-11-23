@@ -1,6 +1,7 @@
 "use client";
 
 import ComponentCard from "@/components/common/ComponentCard";
+import { apiMode } from "@/lib/api";
 import DemoNotice from "@/components/common/DemoNotice";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import { CheckField, FormGrid, SelectField, TextField } from "@/components/form/Field";
@@ -114,7 +115,7 @@ export default function ClientForm({ clientId }: { clientId?: string }) {
           </ComponentCard>
         </div>
         <div className="space-y-4 xl:space-y-6">
-          <ComponentCard title="Préférences de communication" desc="Utilisées pour les rappels simulés">
+          <ComponentCard title="Préférences de communication" desc={apiMode ? "Utilisées pour les rappels" : "Utilisées pour les rappels simulés"}>
             <CheckField label="SMS" checked={v.commPrefs.sms} onChange={(x) => set("commPrefs", { ...v.commPrefs, sms: x })} />
             <CheckField label="WhatsApp" checked={v.commPrefs.whatsapp} onChange={(x) => set("commPrefs", { ...v.commPrefs, whatsapp: x })} />
             <CheckField label="E-mail" checked={v.commPrefs.email} onChange={(x) => set("commPrefs", { ...v.commPrefs, email: x })} />
@@ -122,7 +123,7 @@ export default function ClientForm({ clientId }: { clientId?: string }) {
           </ComponentCard>
           <ComponentCard title="Informations du payeur">
             <TextField label="Nom du payeur" value={v.payerName} onChange={(x) => set("payerName", x)} hint="Par défaut : nom du client" />
-            <TextField label="N° contribuable (fictif)" value={v.payerTaxId} onChange={(x) => set("payerTaxId", x)} />
+            <TextField label={apiMode ? "N° contribuable" : "N° contribuable (fictif)"} value={v.payerTaxId} onChange={(x) => set("payerTaxId", x)} />
           </ComponentCard>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="outline" onClick={() => router.back()}>

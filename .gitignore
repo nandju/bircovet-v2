@@ -32,6 +32,10 @@ yarn-error.log*
 .env.*
 !.env.example
 !.env.local.example
+!.env.prod.example
+
+# seed de production : liste d'équipe avec données réelles (exemple conservé)
+apps/api/prisma/equipe-prod.json
 
 # vercel
 .vercel

@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/main.ts",
-    "build": "tsup",
+    "build": "prisma generate && tsup",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
     "generate": "prisma generate",
@@ -14,7 +14,10 @@
     "test:e2e": "jest --config test/jest-e2e.json --runInBand",
     "migrate:deploy": "prisma migrate deploy",
     "migrate:dev": "prisma migrate dev",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "seed:prod": "tsx prisma/seed-prod.ts",
+    "reset:prod": "tsx prisma/reset-prod.ts",
+    "migrate:deploy:prod": "tsx prisma/migrate-deploy-prod.ts"
   },
   "dependencies": {
     "@cliva/core": "workspace:*",

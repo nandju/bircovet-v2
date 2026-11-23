@@ -1,6 +1,7 @@
 "use client";
 
 import AppModal from "@/components/common/AppModal";
+import { apiMode } from "@/lib/api";
 import DemoNotice from "@/components/common/DemoNotice";
 import { FormGrid, SelectField, TextAreaField, TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
@@ -139,12 +140,12 @@ export function MessageModal({ target, onClose }: { target: { clientId: string; 
     <AppModal
       isOpen={!!target}
       onClose={onClose}
-      title="Préparer un message (simulation)"
+      title={apiMode ? "Préparer un message" : "Préparer un message (simulation)"}
       description={client ? `${client.name} · ${client.phoneCode} ${client.phone}` : undefined}
       footer={
         <>
           <Button size="sm" variant="outline" onClick={onClose}>Fermer</Button>
-          <Button size="sm" disabled={!allowed || !body.trim()} onClick={() => run(logSimulatedMessage, { clientId: target.clientId, channel, body }).ok && onClose()}>Enregistrer l&apos;envoi simulé</Button>
+          <Button size="sm" disabled={!allowed || !body.trim()} onClick={() => run(logSimulatedMessage, { clientId: target.clientId, channel, body }).ok && onClose()}>{apiMode ? "Enregistrer le message" : "Enregistrer l'envoi simulé"}</Button>
         </>
       }
     >

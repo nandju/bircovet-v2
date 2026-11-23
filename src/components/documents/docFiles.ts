@@ -1,6 +1,7 @@
 "use client";
 
 import type { DocumentItem } from "@/lib/types";
+import { apiMode } from "@/lib/api";
 import { downloadBlob, downloadText } from "@/utils/export";
 
 /**
@@ -19,7 +20,7 @@ export function downloadDocument(doc: DocumentItem): boolean {
     return true;
   }
   if (doc.contentText) {
-    downloadText(doc.fileName.endsWith(".txt") ? doc.fileName : `${doc.fileName}.txt`, `${doc.contentText}\n\n— Document de démonstration Cliva (fictif) —`);
+    downloadText(doc.fileName.endsWith(".txt") ? doc.fileName : `${doc.fileName}.txt`, `${doc.contentText}\n\n— ${apiMode ? "Document Cliva" : "Document de démonstration Cliva (fictif)"} —`);
     return true;
   }
   return false;

@@ -1,6 +1,7 @@
 "use client";
 
 import ClivaLogo from "@/components/common/ClivaLogo";
+import { apiMode } from "@/lib/api";
 import { useDemo } from "@/context/DemoStoreContext";
 import { docGross, docTotal, lineTotal } from "@/lib/calc";
 import { formatDate, formatXOF } from "@/lib/format";
@@ -39,7 +40,7 @@ export default function BillingDocument({ title, code, date, secondDate, clientN
           </div>
           <div className="sm:text-end">
             <p className="text-xl font-semibold text-gray-800 uppercase dark:text-white/90 print:text-gray-900">{title}</p>
-            <p className="text-sm text-gray-600 dark:text-gray-400">N° interne de démonstration : <strong>{code}</strong></p>
+            <p className="text-sm text-gray-600 dark:text-gray-400">{apiMode ? "N° interne" : "N° interne de démonstration"} : <strong>{code}</strong></p>
             <p className="text-sm text-gray-600 dark:text-gray-400">Date : {formatDate(date)}</p>
             {secondDate && <p className="text-sm text-gray-600 dark:text-gray-400">{secondDate.label} : {formatDate(secondDate.value)}</p>}
           </div>
@@ -107,7 +108,7 @@ export default function BillingDocument({ title, code, date, secondDate, clientN
         </div>
         {notes && <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">{notes}</p>}
         <p className="mt-6 border-t border-dashed border-gray-200 pt-3 text-center text-theme-xs font-semibold tracking-wide text-error-600 dark:border-gray-800">{db.settings.documentFooter}</p>
-        <p className="text-center text-[11px] text-gray-400">Aucun numéro officiel, certificat, QR code fiscal ni confirmation FNE/RNE n&apos;est produit dans cette démonstration.</p>
+        {!apiMode && <p className="text-center text-[11px] text-gray-400">Aucun numéro officiel, certificat, QR code fiscal ni confirmation FNE/RNE n&apos;est produit dans cette démonstration.</p>}
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import AppModal from "@/components/common/AppModal";
+import { apiMode } from "@/lib/api";
 import DemoNotice from "@/components/common/DemoNotice";
 import { FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
@@ -123,7 +124,7 @@ export function ReceptionModal({ po, onClose }: { po: PurchaseOrder | null; onCl
     >
       <div className="space-y-4">
         <DemoNotice>La réception est enregistrée comme « proposée ». Les écarts restent visibles et seules les quantités effectivement reçues entreront en stock après validation.</DemoNotice>
-        <TextField label="Référence du bon de livraison (simulé)" value={ref} onChange={setRef} />
+        <TextField label={apiMode ? "Référence du bon de livraison" : "Référence du bon de livraison (simulé)"} value={ref} onChange={setRef} />
         {lines.map((l, i) => {
           const gap = l.qtyReceived - l.qtyOrdered;
           return (

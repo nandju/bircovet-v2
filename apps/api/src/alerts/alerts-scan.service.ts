@@ -51,6 +51,10 @@ export class AlertsScanService implements OnModuleInit, OnModuleDestroy {
 
   /** Un passage sur TOUTES les cliniques (une écriture possible par clinique). */
   private async scanAll(): Promise<void> {
+    // Économie de la base gratuite : pas de scan la nuit. La clinique est en
+    // Côte d'Ivoire — Abidjan = UTC toute l'année : 6 h à 21 h uniquement.
+    const hour = new Date().getUTCHours();
+    if (hour < 6 || hour >= 21) return;
     if (this.running) return; // un scan long ne doit pas se chevaucher
     this.running = true;
     try {

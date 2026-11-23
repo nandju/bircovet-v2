@@ -1,6 +1,7 @@
 "use client";
 
 import ComponentCard from "@/components/common/ComponentCard";
+import { apiMode } from "@/lib/api";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import DemoNotice from "@/components/common/DemoNotice";
 import InfoGrid from "@/components/common/InfoGrid";
@@ -209,7 +210,7 @@ export default function MissionDetail({ id }: { id: string }) {
       )}
 
       {tab === "report" && (
-        <ComponentCard title="Rapport de mission" desc="Saisie possible en mode hors ligne simulé : le rapport sera marqué « en attente de synchronisation »" actions={m.reportSyncStatus && m.reportSyncStatus !== "synchronise" && <StatusBadge kind="sync" value={m.reportSyncStatus} />}>
+        <ComponentCard title="Rapport de mission" desc={apiMode ? "Saisie possible hors ligne : le rapport sera synchronisé au retour de la connexion" : "Saisie possible en mode hors ligne simulé : le rapport sera marqué « en attente de synchronisation »"} actions={m.reportSyncStatus && m.reportSyncStatus !== "synchronise" && <StatusBadge kind="sync" value={m.reportSyncStatus} />}>
           <div>
             <p className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-400">Interventions réalisées</p>
             {m.plannedInterventions.map((p) => (

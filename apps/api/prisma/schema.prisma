@@ -34,6 +34,7 @@ model Clinic {
   accounts      Account[]
   state         ClinicState?
   operations    Operation[]
+  snapshots     ClinicSnapshot[]
 
   @@map("clinics")
 }
@@ -96,6 +97,22 @@ model Operation {
 
   @@unique([clinicId, opKey])
   @@map("operations")
+}
+
+// Copie quotidienne de l'état d'une clinique (sauvegarde serveur) :
+// l'offre gratuite Neon ne conserve que ~6 h d'historique — on garde les
+// 14 dernières copies prises chaque nuit quand la version a changé.
+model ClinicSnapshot {
+  id        String   @id @default(uuid()) @db.Uuid
+  clinicId  String   @map("clinic_id") @db.Uuid
+  version   Int
+  data      Json
+  createdAt DateTime @default(now()) @map("created_at")
+
+  clinic    Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@index([clinicId])
+  @@map("clinic_snapshots")
 }
 
 // Jeton de rafraîchissement (authentification) : on ne stocke que le haché.

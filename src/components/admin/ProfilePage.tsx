@@ -1,6 +1,7 @@
 "use client";
 
 import AvatarInitials from "@/components/common/AvatarInitials";
+import { apiMode } from "@/lib/api";
 import ComponentCard from "@/components/common/ComponentCard";
 import DemoNotice from "@/components/common/DemoNotice";
 import EntityHistory from "@/components/common/EntityHistory";
@@ -51,9 +52,9 @@ export default function ProfilePage() {
             ))}
           </div>
           {user.roleId === "confrere" && (
-            <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">Accès temporaire simulé à {user.sharedPatientIds?.length ?? 0} dossier(s) partagé(s).</p>
+            <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">{apiMode ? "Accès temporaire à " : "Accès temporaire simulé à "} {user.sharedPatientIds?.length ?? 0} dossier(s) partagé(s).</p>
           )}
-          <Link href="/administration/demo" className="mt-4 inline-block text-sm font-medium text-brand-600 hover:underline">Changer de profil de démonstration</Link>
+          {!apiMode && <Link href="/administration/demo" className="mt-4 inline-block text-sm font-medium text-brand-600 hover:underline">Changer de profil de démonstration</Link>}
         </ComponentCard>
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">

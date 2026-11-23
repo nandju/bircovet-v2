@@ -21,8 +21,15 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dm-sans" });
 
 export const metadata: Metadata = {
-  title: { template: "%s | Cliva", default: "Cliva — Gestion vétérinaire (démonstration)" },
-  description: "Cliva — plateforme de gestion de clinique vétérinaire. Environnement de démonstration frontend avec données fictives.",
+  title: {
+    template: "%s | Cliva",
+    // NEXT_PUBLIC_API_URL est inlinée au build : « démonstration » n'apparaît
+    // que dans le titre de la version sans API.
+    default: process.env.NEXT_PUBLIC_API_URL ? "Cliva — Gestion vétérinaire" : "Cliva — Gestion vétérinaire (démonstration)",
+  },
+  description: process.env.NEXT_PUBLIC_API_URL
+    ? "Cliva — plateforme de gestion de clinique vétérinaire."
+    : "Cliva — plateforme de gestion de clinique vétérinaire. Environnement de démonstration frontend avec données fictives.",
 };
 
 export function generateStaticParams() {

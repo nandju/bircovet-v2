@@ -1,6 +1,7 @@
 "use client";
 
 import AppModal from "@/components/common/AppModal";
+import { apiMode } from "@/lib/api";
 import Can from "@/components/common/Can";
 import ComponentCard from "@/components/common/ComponentCard";
 import DemoNotice from "@/components/common/DemoNotice";
@@ -126,7 +127,7 @@ export default function ConsignmentsPage() {
           <NumberField label="Prix unitaire convenu" suffix="FCFA" value={v.unitPrice} onChange={(unitPrice) => setV({ ...v, unitPrice })} min={0} step={100} />
           <TextField label="Note" value={v.note} onChange={(note) => setV({ ...v, note })} className="sm:col-span-2" placeholder="Conditions du dépôt, échéance de règlement…" />
         </FormGrid>
-        <p className="mt-3 text-theme-xs text-gray-400">{labelOf("consignment", "en_depot")} par défaut — le dépôt ne modifie pas les soldes de stock vendable dans cette démonstration.</p>
+        <p className="mt-3 text-theme-xs text-gray-400">{labelOf("consignment", "en_depot")} par défaut — {apiMode ? "Le dépôt ne modifie pas les soldes de stock vendable." : "le dépôt ne modifie pas les soldes de stock vendable dans cette démonstration."}</p>
       </AppModal>
     </div>
   );

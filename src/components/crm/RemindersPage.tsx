@@ -1,6 +1,7 @@
 "use client";
 
 import ComponentCard from "@/components/common/ComponentCard";
+import { apiMode } from "@/lib/api";
 import DemoNotice from "@/components/common/DemoNotice";
 import EmptyState from "@/components/common/EmptyState";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -87,7 +88,7 @@ export default function RemindersPage() {
           </ComponentCard>
         ))}
       </div>
-      <ComponentCard title="Modèles de messages (fictifs)">
+      <ComponentCard title={apiMode ? "Modèles de messages" : "Modèles de messages (fictifs)"}>
         <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {db.templates.map((t) => (
             <li key={t.id} className="rounded-xl border border-gray-100 p-3 text-sm dark:border-gray-800">

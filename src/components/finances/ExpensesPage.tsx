@@ -1,6 +1,7 @@
 "use client";
 
 import AppModal from "@/components/common/AppModal";
+import { apiMode } from "@/lib/api";
 import Can from "@/components/common/Can";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import DemoNotice from "@/components/common/DemoNotice";
@@ -49,7 +50,7 @@ export default function ExpensesPage() {
     setAttError("");
     setAttachment(null);
     if (!f) return;
-    if (f.size > 800 * 1024) return setAttError("Justificatif trop volumineux : 800 Ko maximum en démonstration.");
+    if (f.size > 800 * 1024) return setAttError((apiMode ? "Justificatif trop volumineux : 800 Ko maximum." : "Justificatif trop volumineux : 800 Ko maximum en démonstration."));
     const reader = new FileReader();
     reader.onload = () => setAttachment({ name: f.name, dataUrl: String(reader.result) });
     reader.readAsDataURL(f);

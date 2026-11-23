@@ -3,18 +3,23 @@
 // c'est le but de `validateEnv()`, appelé tout au début de main.ts.
 import "dotenv/config";
 
-// Liste unique des variables exigées : ajouter ici toute nouvelle variable.
+// Variables exigées AU DÉMARRAGE de l'API : ajouter ici toute nouvelle
+// variable obligatoire en production.
 const REQUIRED = [
   "DATABASE_URL",
   "DIRECT_URL",
-  "DATABASE_URL_TEST",
   "JWT_SECRET",
   "JWT_REFRESH_SECRET",
-  "CORS_ORIGIN",
-  "SEED_PASSWORD",
 ] as const;
 
-export type EnvName = (typeof REQUIRED)[number];
+// Variables exigées uniquement par les tests e2e et le seed de
+// démonstration — JAMAIS par le démarrage normal de l'API.
+type TestOnlyName = "DATABASE_URL_TEST" | "SEED_PASSWORD";
+
+// Variables optionnelles reconnues (documentées dans .env.example).
+type OptionalName = "CORS_ORIGIN" | "API_PUBLIC_ORIGIN" | "PORT" | "ALERT_SCAN_DISABLED" | "BACKUP_DISABLED";
+
+export type EnvName = (typeof REQUIRED)[number] | TestOnlyName | OptionalName;
 
 /** Vérifie que chaque variable obligatoire est définie et non vide. */
 export function validateEnv(): void {

@@ -1,6 +1,7 @@
 "use client";
 
 import ComponentCard from "@/components/common/ComponentCard";
+import { apiMode } from "@/lib/api";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import InfoGrid from "@/components/common/InfoGrid";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -113,7 +114,7 @@ export default function PurchaseOrderDetail({ id }: { id: string }) {
           ]}
         />
       </ComponentCard>
-      <p className="hidden text-theme-xs text-gray-500 print:block">Bon de commande de démonstration — envoi au fournisseur simulé.</p>
+      <p className="hidden text-theme-xs text-gray-500 print:block">{apiMode ? "Bon de commande interne — transmission au fournisseur à la main." : "Bon de commande de démonstration — envoi au fournisseur simulé."}</p>
       <PurchaseOrderModal isOpen={edit.isOpen} onClose={edit.closeModal} po={po} />
       <ReceptionModal po={receive} onClose={() => setReceive(null)} />
       <ConfirmDialog isOpen={!!statusAction} onClose={() => setStatusAction(null)} title={statusAction === "annulee" ? "Annuler la commande" : "Clôturer la commande"} message={statusAction === "cloturee" ? "Les reliquats non reçus ne seront plus attendus ; l'écart reste visible." : "La commande sera annulée."} reasonLabel="Motif" tone={statusAction === "annulee" ? "danger" : "primary"} onConfirm={(reason) => (statusAction ? run(setPOStatus, { id: po.id, status: statusAction, reason }).ok : false)} />

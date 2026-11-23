@@ -1,6 +1,7 @@
 "use client";
 
 import AppModal from "@/components/common/AppModal";
+import { apiMode } from "@/lib/api";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import DemoNotice from "@/components/common/DemoNotice";
 import { FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
@@ -103,7 +104,7 @@ export function DeathDialog({ patient, isOpen, onClose }: { patient: Patient; is
       title="Déclarer le décès"
       tone="danger"
       message="Cette action modifie le statut vital, annule les rendez-vous futurs et est tracée au journal. Elle nécessite une confirmation explicite."
-      reasonLabel="Motif / circonstances (fictif)"
+      reasonLabel={apiMode ? "Motif / circonstances" : "Motif / circonstances (fictif)"}
       typedConfirmation={patient.name}
       confirmLabel="Confirmer le décès"
       onConfirm={(reason) => run(declareDeath, { patientId: patient.id, date, reason, confirm: patient.name }).ok}

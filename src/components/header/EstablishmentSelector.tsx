@@ -1,6 +1,7 @@
 "use client";
 
 import { useDemo } from "@/context/DemoStoreContext";
+import { apiMode } from "@/lib/api";
 import { BuildingIcon, CheckLineIcon, ChevronDownIcon } from "@/icons";
 import { cn } from "@/utils";
 import HeaderPopover from "./HeaderPopover";
@@ -21,7 +22,7 @@ export default function EstablishmentSelector() {
     >
       {(close) => (
         <div>
-          <p className="px-3 pt-2 pb-1 text-theme-xs font-medium tracking-wide text-gray-400 uppercase">Établissement de démonstration</p>
+          <p className="px-3 pt-2 pb-1 text-theme-xs font-medium tracking-wide text-gray-400 uppercase">{apiMode ? "Établissement" : "Établissement de démonstration"}</p>
           {db.establishments
             .filter((e) => e.active)
             .map((e) => (

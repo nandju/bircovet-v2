@@ -1,6 +1,7 @@
 "use client";
 
 import AppModal from "@/components/common/AppModal";
+import { apiMode } from "@/lib/api";
 import DemoNotice from "@/components/common/DemoNotice";
 import InfoGrid from "@/components/common/InfoGrid";
 import StatusBadge from "@/components/common/StatusBadge";
@@ -80,7 +81,7 @@ export function DocumentUploadModal({ isOpen, onClose, linked, linkOptions }: { 
             className="block w-full cursor-pointer rounded-lg border border-gray-300 text-sm text-gray-600 file:me-4 file:cursor-pointer file:border-0 file:bg-brand-50 file:px-4 file:py-2.5 file:text-brand-700 dark:border-gray-700 dark:text-gray-400 dark:file:bg-brand-500/15 dark:file:text-brand-300"
           />
         </div>
-        {!file && <TextAreaField label="Ou contenu texte (compte rendu fictif)" value={note} onChange={setNote} rows={4} />}
+        {!file && <TextAreaField label={apiMode ? "Ou contenu texte (compte rendu)" : "Ou contenu texte (compte rendu fictif)"} value={note} onChange={setNote} rows={4} />}
       </div>
     </AppModal>
   );
@@ -127,7 +128,7 @@ export function DocumentPreviewModal({ doc, onClose }: { doc: DocumentItem | nul
           ) : doc.mimeType.startsWith("image/") ? (
             <div className="flex h-56 flex-col items-center justify-center gap-2 rounded-lg bg-gray-900 text-center text-sm text-gray-300">
               <FileIcon className="size-8" />
-              Image illustrative (aucune image réelle stockée dans la démonstration)
+              {apiMode ? "Image illustrative" : "Image illustrative (aucune image réelle stockée dans la démonstration)"}
             </div>
           ) : (
             <p className="text-sm text-gray-500">Prévisualisation indisponible : le fichier n&apos;est plus présent dans ce navigateur (il sera stocké côté serveur après intégration).</p>

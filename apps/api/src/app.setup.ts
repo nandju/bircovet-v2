@@ -4,7 +4,6 @@ import { ValidationPipe, type INestApplication } from "@nestjs/common";
 import compression from "compression";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
-import { env } from "./config/env";
 
 export function configureApp(app: INestApplication): void {
   // En-têtes HTTP de sécurité standards.
@@ -14,8 +13,16 @@ export function configureApp(app: INestApplication): void {
   app.use(compression());
   // Lecture des cookies (jeton de renouvellement httpOnly).
   app.use(cookieParser());
-  // Seule l'origine du front est autorisée, cookies d'auth inclus.
-  app.enableCors({ origin: env("CORS_ORIGIN"), credentials: true });
+  // Derrière les proxies (Vercel → Render) : honorer X-Forwarded-For pour
+  // que la limitation par IP (login) voie la vraie adresse du client et non
+  // celle du proxy — sinon tous les utilisateurs partageraient la limite.
+  app.getHttpAdapter().getInstance().set("trust proxy", true);
+  // En déploiement same-origin (réécriture /api du front), aucun appel
+  // cross-origin n'existe : CORS reste désactivé si aucune origine n'est
+  // configurée. CORS_ORIGIN (ou API_PUBLIC_ORIGIN) n'est utile que pour un
+  // front servi depuis un autre domaine.
+  const corsOrigin = process.env.CORS_ORIGIN?.trim() || process.env.API_PUBLIC_ORIGIN?.trim();
+  app.enableCors(corsOrigin ? { origin: corsOrigin, credentials: true } : { origin: false });
   // Validation/assainissement automatique des corps de requêtes (DTO).
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),

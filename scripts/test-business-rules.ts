@@ -5,6 +5,7 @@
 import { accountBalance, docTotal, invoiceBalance, lineTotal, productStock } from "../src/lib/calc";
 import { isoLocal } from "../src/lib/format";
 import { createSeed } from "../src/lib/seed";
+import { createEmptyState } from "../src/lib/emptyState";
 import { createClient, findDuplicates, mergeClients } from "../src/lib/services/clientsService";
 import { createPatient, transferOwnership, declareDeath, addPatientNote } from "../src/lib/services/patientsService";
 import { createAppointment, findConflicts, setQueueStatus } from "../src/lib/services/appointmentsService";
@@ -937,6 +938,41 @@ test("Registre OPERATIONS : chaque entrée pointe vers une fonction et un module
     check(validModules.has(def.module), `${name} : module inconnu "${def.module}"`);
     check(validActions.has(def.action), `${name} : action inconnue "${def.action}"`);
   }
+});
+
+test("État de production (createEmptyState) : aucune donnée de démonstration", () => {
+  const db = createEmptyState({
+    clinicName: "Clinique Test Prod",
+    city: "Abidjan",
+    phone: "+225 00 00 00 00 00",
+    email: "contact@test.ci",
+    dgName: "DG Test",
+    dgEmail: "dg@test.ci",
+    team: [{ name: "Vet Test", email: "vet@test.ci", roleId: "vet" }],
+    today: "2026-11-23",
+  });
+  check(db.schemaVersion === 23, `schéma attendu v23, obtenu v${db.schemaVersion}`);
+  check(!("platform" in db), "platform doit être absent");
+  // Aucune VALEUR ne doit contenir une trace de démonstration (les noms de
+  // champs comme « demoPassword » ne comptent pas — ils font partie du schéma).
+  let demoValue = "";
+  (function walk(o: unknown): void {
+    if (typeof o === "string" && /demo|fictif|démo|simul/i.test(o)) demoValue ||= o;
+    else if (o && typeof o === "object") for (const v of Object.values(o)) walk(v);
+  })(db);
+  check(!demoValue, `l'état contient une valeur de démonstration : ${demoValue}`);
+  // Collections métier vides.
+  const emptyKeys = ["clients", "patients", "farms", "appointments", "consultations", "prescriptions", "hospitalizations", "missions", "products", "lots", "movements", "suppliers", "purchaseOrders", "receptions", "quotes", "invoices", "payments", "accounts", "expenses", "tasks", "interactions", "prospects", "documents", "syncQueue", "notifications", "consignments", "meetings", "licences", "news"] as const;
+  for (const key of emptyKeys) check(Array.isArray(db[key]) && (db[key] as unknown[]).length === 0, `${key} doit être vide`);
+  // Un seul établissement, le DG + équipe, préfixes sans « DEMO- ».
+  check(db.establishments.length === 1 && db.establishments[0].id === "est-1", "un seul établissement est attendu");
+  check(db.users.length === 2 && db.users[0].roleId === "dg", "le DG et l'équipe sont attendus");
+  check(db.users.every((u) => u.demoPassword === ""), "aucun demoPassword ne doit être renseigné");
+  check(db.settings.invoicePrefix === "FAC" && db.settings.quotePrefix === "DEV", "les préfixes ne doivent pas contenir « DEMO- »");
+  check(Object.values(db.counters).every((v) => typeof v === "number" && v >= 0), "compteurs à 0");
+  // Contenus produit conservés : prophylaxie et tutoriels non vides.
+  check((db.prophylaxisPrograms?.length ?? 0) > 0, "les modèles de prophylaxie doivent être présents");
+  check((db.tutorials?.length ?? 0) > 0, "les tutoriels doivent être présents");
 });
 
 console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);

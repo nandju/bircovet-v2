@@ -1,0 +1,5 @@
+[
+  { "name": "Dr Awa Koné", "email": "awa.kone@votre-clinique.ci", "roleId": "vet", "title": "Vétérinaire", "phone": "+225 07 00 00 00 01" },
+  { "name": "Koffi N'Guessan", "email": "koffi.nguessan@votre-clinique.ci", "roleId": "assistant", "title": "Assistant vétérinaire", "phone": "+225 05 00 00 00 02" },
+  { "name": "Marie Sery", "email": "marie.sery@votre-clinique.ci", "roleId": "accueil", "title": "Accueil", "phone": "+225 01 00 00 00 03" }
+]

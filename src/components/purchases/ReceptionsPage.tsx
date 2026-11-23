@@ -1,6 +1,7 @@
 "use client";
 
 import AppModal from "@/components/common/AppModal";
+import { apiMode } from "@/lib/api";
 import Can from "@/components/common/Can";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import DemoNotice from "@/components/common/DemoNotice";
@@ -32,7 +33,7 @@ export default function ReceptionsPage() {
   const [text, setText] = useState("");
   const [supplierId, setSupplierId] = useState("");
   const [ref, setRef] = useState("");
-  const sample = `# Exemple de fichier BLI/EDI simplifié (démonstration)\nCODE_ARTICLE;QTE;LOT;PEREMPTION;PRIX_UNITAIRE\nCON-001;100;BLI-SR-${today.replace(/-/g, "")};${addDays(today, 800)};60\nAPR-002;50;BLI-VM-${today.replace(/-/g, "")};${addDays(today, 500)};350\n`;
+  const sample = `# Exemple de fichier BLI/EDI simplifié${apiMode ? "" : " (démonstration)"}\nCODE_ARTICLE;QTE;LOT;PEREMPTION;PRIX_UNITAIRE\nCON-001;100;BLI-SR-${today.replace(/-/g, "")};${addDays(today, 800)};60\nAPR-002;50;BLI-VM-${today.replace(/-/g, "")};${addDays(today, 500)};350\n`;
   const parsed = text ? parseBLI(db, text) : { lines: [], errors: [] };
   const canValidate = can("achats", "create") && can("stock", "update");
   const [lineCheck, setLineCheck] = useState<{ rec: Reception; lineId: string; status: "ecart" | "refuse" } | null>(null);
@@ -58,7 +59,7 @@ export default function ReceptionsPage() {
           </Button>
           <Can module="stock" action="create">
             <Button size="sm" variant="outline" startIcon={<UploadIcon />} onClick={() => { setText(""); setSupplierId(""); setRef(""); bli.openModal(); }}>
-              Importer un BLI / EDI (simulé)
+              {apiMode ? "Importer un BLI / EDI" : "Importer un BLI / EDI (simulé)"}
             </Button>
           </Can>
           </>
@@ -77,7 +78,7 @@ export default function ReceptionsPage() {
                     {r.code} · {supplierName(db, r.supplierId)} {po && <Link href={`/achats/commandes/${po.id}`} className="ms-1 text-theme-xs font-normal text-brand-600">({po.code})</Link>}
                   </p>
                   <p className="text-theme-xs text-gray-500">
-                    {formatDate(r.date)} · BL {r.deliveryNoteRef || "—"} · {r.source === "bli_edi" ? "Import BLI/EDI simulé" : "Saisie manuelle"} · {userName(db, r.authorId)}
+                    {formatDate(r.date)} · BL {r.deliveryNoteRef || "—"} · {r.source === "bli_edi" ? (apiMode ? "Import BLI/EDI" : "Import BLI/EDI simulé") : "Saisie manuelle"} · {userName(db, r.authorId)}
                     {r.validatedById && ` · validée par ${userName(db, r.validatedById)} le ${formatDateTime(r.validatedAt)}`}
                   </p>
                 </div>
@@ -150,7 +151,7 @@ export default function ReceptionsPage() {
         isOpen={bli.isOpen}
         onClose={bli.closeModal}
         size="lg"
-        title="Import BLI / EDI (simulation)"
+        title={apiMode ? "Import BLI / EDI" : "Import BLI / EDI (simulation)"}
         description="Le fichier crée une réception PROPOSÉE — jamais une augmentation automatique du stock."
         footer={
           <>

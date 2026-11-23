@@ -1,5 +1,6 @@
 "use client";
 import ActivityIcon from "@/components/common/ActivityIcon";
+import { apiMode } from "@/lib/api";
 import { ACTIVITY_KINDS, kindFromText } from "@/lib/activityKinds";
 import { cn } from "@/utils";
 
@@ -105,9 +106,9 @@ export default function AppointmentModal({ isOpen, onClose, appointment, default
                     Marquer confirmé
                   </Button>
                 )}
-                <Button size="sm" variant="outline" onClick={() => run(simulateReminder, { id: appointment.id })} disabled={!appointment.reminder.enabled}>
+                {!apiMode && <Button size="sm" variant="outline" onClick={() => run(simulateReminder, { id: appointment.id })} disabled={!appointment.reminder.enabled}>
                   Simuler le rappel
-                </Button>
+                </Button>}
               </>
             )}
             <Button size="sm" variant="outline" onClick={onClose}>
@@ -167,14 +168,14 @@ export default function AppointmentModal({ isOpen, onClose, appointment, default
             <SelectField label="Ressource" value={v.resource} onChange={(x) => set("resource", x)} options={(est?.resources ?? []).map((r) => ({ value: r, label: r }))} allowEmpty placeholder="Aucune" disabled={!editable} />
           </FormGrid>
           <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
-            <CheckField label="Rappel au client (simulé — aucun envoi réel)" checked={v.reminder.enabled} onChange={(x) => set("reminder", { ...v.reminder, enabled: x })} disabled={!editable} />
+            <CheckField label={apiMode ? "Rappel au client (aucun envoi réel pour le moment)" : "Rappel au client (simulé — aucun envoi réel)"} checked={v.reminder.enabled} onChange={(x) => set("reminder", { ...v.reminder, enabled: x })} disabled={!editable} />
             {v.reminder.enabled && (
               <FormGrid className="mt-3">
                 <SelectField label="Canal" value={v.reminder.channel} onChange={(x) => set("reminder", { ...v.reminder, channel: x as typeof v.reminder.channel })} options={[{ value: "sms", label: "SMS" }, { value: "whatsapp", label: "WhatsApp" }, { value: "email", label: "E-mail" }, { value: "appel", label: "Appel" }]} disabled={!editable} />
                 <NumberField label="Délai avant le RDV" suffix="h" value={v.reminder.offsetHours} onChange={(x) => set("reminder", { ...v.reminder, offsetHours: x })} min={1} disabled={!editable} />
               </FormGrid>
             )}
-            {appointment?.reminder.simulatedAt && <p className="mt-2 text-theme-xs text-gray-500">Dernier rappel simulé : {formatDateTime(appointment.reminder.simulatedAt)}</p>}
+            {appointment?.reminder.simulatedAt && <p className="mt-2 text-theme-xs text-gray-500">{apiMode ? "Dernier rappel : " : "Dernier rappel simulé : "}{formatDateTime(appointment.reminder.simulatedAt)}</p>}
           </div>
           {moved && <TextField label="Motif du déplacement" value={moveReason} onChange={setMoveReason} />}
           {conflicts.length > 0 && editable && (

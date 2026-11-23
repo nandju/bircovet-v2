@@ -1,6 +1,7 @@
 "use client";
 
 import AppModal from "@/components/common/AppModal";
+import { apiMode } from "@/lib/api";
 import Can from "@/components/common/Can";
 import ComponentCard from "@/components/common/ComponentCard";
 import FilterBar from "@/components/common/FilterBar";
@@ -139,7 +140,7 @@ export default function HospitalizationsList() {
           <SelectField label="Devis associé" value={v.quoteId ?? ""} onChange={(x) => setV({ ...v, quoteId: x || undefined })} options={quotes.map((q) => ({ value: q.id, label: `${q.code} (${q.status})` }))} allowEmpty placeholder="Aucun" />
           <NumberField label="Forfait journalier" suffix="FCFA" value={v.dailyRate} onChange={(x) => setV({ ...v, dailyRate: x })} min={0} step={500} />
           <div className="sm:col-span-2">
-            <CheckField label="Consentement éclairé signé (simulation)" checked={v.consentSigned} onChange={(x) => setV({ ...v, consentSigned: x })} />
+            <CheckField label={apiMode ? "Consentement éclairé signé" : "Consentement éclairé signé (simulation)"} checked={v.consentSigned} onChange={(x) => setV({ ...v, consentSigned: x })} />
           </div>
           {v.consentSigned && <TextField label="Signataire" value={v.consentBy} onChange={(x) => setV({ ...v, consentBy: x })} />}
         </FormGrid>

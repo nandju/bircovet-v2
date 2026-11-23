@@ -15,6 +15,15 @@ export class HealthController {
     @Inject(ClinicStateCache) private readonly cache: ClinicStateCache,
   ) {}
 
+  // GET /api/health/live : sonde « liveness » légère — NE TOUCHE PAS la
+  // base. À utiliser pour garder le service éveillé (Render s'endort après
+  // 15 min) sans réveiller Neon. /api/health garde le vrai test de base.
+  @Public()
+  @Get("live")
+  live(): { status: string } {
+    return { status: "ok" };
+  }
+
   @Public()
   @Get()
   async check(): Promise<{ status: string; database: string }> {

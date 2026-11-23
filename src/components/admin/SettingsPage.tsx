@@ -1,6 +1,7 @@
 "use client";
 
 import ComponentCard from "@/components/common/ComponentCard";
+import { apiMode } from "@/lib/api";
 import DemoNotice from "@/components/common/DemoNotice";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import { CheckField, FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
@@ -69,7 +70,7 @@ export default function SettingsPage() {
         <ComponentCard title="Identité et coordonnées de la clinique">
           <FormGrid>
             <TextField label="Nom commercial" value={v.clinicName} onChange={(x) => set("clinicName", x)} />
-            <TextField label="Raison sociale (fictive)" value={v.legalName} onChange={(x) => set("legalName", x)} />
+            <TextField label={apiMode ? "Raison sociale" : "Raison sociale (fictive)"} value={v.legalName} onChange={(x) => set("legalName", x)} />
             <TextField label="Adresse" value={v.address} onChange={(x) => set("address", x)} className="sm:col-span-2" />
             <TextField label="Téléphone" value={v.phone} onChange={(x) => set("phone", x)} />
             <TextField label="E-mail" value={v.email} onChange={(x) => set("email", x)} />
@@ -104,9 +105,9 @@ export default function SettingsPage() {
         </ComponentCard>
         <ComponentCard title="Modèles de documents">
           <FormGrid>
-            <TextField label="Préfixe des factures (démo)" value={v.invoicePrefix} onChange={(x) => set("invoicePrefix", x)} />
-            <TextField label="Préfixe des devis (démo)" value={v.quotePrefix} onChange={(x) => set("quotePrefix", x)} />
-            <TextAreaField label="Mention de pied de document" value={v.documentFooter} onChange={(x) => set("documentFooter", x)} rows={2} className="sm:col-span-2" hint="La mention « DÉMONSTRATION — SANS VALEUR FISCALE » doit rester présente." />
+            <TextField label={apiMode ? "Préfixe des factures" : "Préfixe des factures (démo)"} value={v.invoicePrefix} onChange={(x) => set("invoicePrefix", x)} />
+            <TextField label={apiMode ? "Préfixe des devis" : "Préfixe des devis (démo)"} value={v.quotePrefix} onChange={(x) => set("quotePrefix", x)} />
+            <TextAreaField label="Mention de pied de document" value={v.documentFooter} onChange={(x) => set("documentFooter", x)} rows={2} className="sm:col-span-2" hint={apiMode ? undefined : "La mention « DÉMONSTRATION — SANS VALEUR FISCALE » doit rester présente."} />
           </FormGrid>
         </ComponentCard>
         <ComponentCard title="Filigrane des documents imprimés">

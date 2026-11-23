@@ -1,6 +1,7 @@
 "use client";
 
 import ComponentCard from "@/components/common/ComponentCard";
+import { apiDownloadBackup } from "@/lib/api";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import DemoNotice from "@/components/common/DemoNotice";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -106,7 +107,12 @@ export default function DemoPage() {
             </div>
             <p className="text-theme-xs text-gray-500">Version du schéma : {db.schemaVersion} · jeu créé le {formatDateTime(db.seededAt)} · session : {user?.name}.</p>
           </ComponentCard>
-          {/* Sauvegarde / réinitialisation : outils de démonstration, masqués en mode connecté. */}
+          {apiMode && (
+            <ComponentCard title="Sauvegarde" desc="Export complet de l'état de la clinique, utile au DG">
+              <Button size="sm" variant="outline" startIcon={<DownloadIcon />} onClick={() => void apiDownloadBackup()}>Exporter la sauvegarde (JSON)</Button>
+              <p className="mt-2 text-theme-xs text-gray-500">Le serveur conserve aussi une copie quotidienne automatique.</p>
+            </ComponentCard>
+          )}
           {!apiMode && <ComponentCard title="Sauvegarde et réinitialisation">
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" startIcon={<DownloadIcon />} onClick={() => setConfirm("backup")}>Exporter la sauvegarde (JSON)</Button>

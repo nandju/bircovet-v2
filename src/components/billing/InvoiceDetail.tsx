@@ -1,6 +1,7 @@
 "use client";
 
 import ComponentCard from "@/components/common/ComponentCard";
+import { apiMode } from "@/lib/api";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import DemoNotice from "@/components/common/DemoNotice";
 import InfoGrid from "@/components/common/InfoGrid";
@@ -141,7 +142,7 @@ export default function InvoiceDetail({ id }: { id: string }) {
                 { label: "Total", value: formatXOF(total) },
                 { label: "Auteur", value: userName(db, inv.authorId) },
                 { label: "Validation", value: inv.validatedById ? `${userName(db, inv.validatedById)} — ${formatDateTime(inv.validatedAt)}` : "—" },
-                { label: "Intégration fiscale", value: inv.fiscalStatus === "a_transmettre_backend" ? "À transmettre (après intégration backend)" : "Non concerné (démo)", wide: true },
+                { label: "Intégration fiscale", value: inv.fiscalStatus === "a_transmettre_backend" ? "À transmettre (après intégration backend)" : (apiMode ? "Non concerné" : "Non concerné (démo)"), wide: true },
                 ...(inv.kind === "facture" ? [{ label: "Distinction FNE", value: <StatusBadge kind="fne" value={inv.fneStatus ?? "non_renseigne"} /> }, { label: "N° FNE", value: inv.fneNumber ?? "—" }] : []),
                 ...(converted ? [{ label: "Convertie en", value: converted.code }] : []),
               ]}
@@ -156,7 +157,7 @@ export default function InvoiceDetail({ id }: { id: string }) {
             )}
             {inv.kind === "facture" && canBill && (
               <div className="mt-3">
-                <label htmlFor="fne-select" className="mb-1 block text-theme-xs text-gray-500">Marquage FNE (informatif — conformité non simulée)</label>
+                <label htmlFor="fne-select" className="mb-1 block text-theme-xs text-gray-500">Marquage FNE{apiMode ? " (informatif)" : " (informatif — conformité non simulée)"}</label>
                 <select id="fne-select" value={inv.fneStatus ?? "non_renseigne"} onChange={(e) => run(setFneStatus, { id: inv.id, fne: e.target.value as NonNullable<typeof inv.fneStatus> })} className="h-9 w-full rounded-lg border border-gray-300 bg-transparent px-2 text-sm dark:border-gray-700 dark:bg-gray-900">
                   <option value="non_renseigne">Non renseigné</option>
                   <option value="fne">FNE (informatif)</option>

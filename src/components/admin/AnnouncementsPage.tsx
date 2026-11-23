@@ -1,6 +1,7 @@
 "use client";
 
 import AppModal from "@/components/common/AppModal";
+import { apiMode } from "@/lib/api";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import { CheckField, FormGrid, SelectField, TextAreaField, TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
@@ -34,7 +35,7 @@ function Editor({ value, onClose }: { value: AnnouncementInput | null; onClose: 
     if (!f) return;
     if (f.type === "image/gif") {
       // Un GIF est gardé tel quel pour conserver l'animation.
-      if (f.size > MAX_GIF) return setErr("GIF trop lourd : 1,5 Mo maximum (le navigateur stocke les données de démonstration).");
+      if (f.size > MAX_GIF) return setErr((apiMode ? "GIF trop lourd : 1,5 Mo maximum." : "GIF trop lourd : 1,5 Mo maximum (le navigateur stocke les données de démonstration)."));
       const r = new FileReader();
       r.onload = () => setV((s) => ({ ...s, imageDataUrl: String(r.result) }));
       r.readAsDataURL(f);

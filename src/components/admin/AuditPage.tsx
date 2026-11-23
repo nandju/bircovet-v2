@@ -1,6 +1,7 @@
 "use client";
 
 import FilterBar from "@/components/common/FilterBar";
+import { apiMode } from "@/lib/api";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import Panel from "@/components/common/Panel";
 import DataTable from "@/components/tables/DataTable";
@@ -28,7 +29,7 @@ export default function AuditPage() {
     <div>
       <PageBreadcrumb
         pageTitle="Journal d'activité"
-        subtitle="Alimenté par les actions importantes effectuées dans la démonstration"
+        subtitle={apiMode ? "Historique des actions importantes de la clinique" : "Alimenté par les actions importantes effectuées dans la démonstration"}
         trail={[{ label: "Administration", href: "/administration/utilisateurs" }]}
         actions={<Button size="sm" variant="outline" startIcon={<DownloadIcon />} onClick={() => exportCsv("cliva-journal-demo", ["Date", "Utilisateur", "Module", "Action", "Élément", "Ancienne valeur", "Nouvelle valeur", "Motif", "Décision"], rows.map((a) => [formatDateTime(a.date), userName(db, a.userId), a.module, a.action, a.target, a.oldValue, a.newValue, a.reason, a.decision]))}>Export CSV</Button>}
       />

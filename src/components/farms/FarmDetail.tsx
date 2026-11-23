@@ -1,6 +1,7 @@
 "use client";
 
 import SpeciesIcon from "@/components/common/SpeciesIcon";
+import { apiMode } from "@/lib/api";
 import AppModal from "@/components/common/AppModal";
 import Can from "@/components/common/Can";
 import ComponentCard from "@/components/common/ComponentCard";
@@ -141,7 +142,7 @@ export default function FarmDetail({ id }: { id: string }) {
                 { label: "Responsable", value: `${f.managerName} — ${f.managerPhone}` },
                 { label: "Contacts", value: f.contacts.map((c) => `${c.name} (${c.relation}) ${c.phone}`).join(" ; ") },
                 { label: "Localisation", value: <span className="inline-flex flex-wrap items-center gap-2"><span className="inline-flex items-center gap-1"><MapPinIcon className="size-4 text-tertiary-500" />{f.location}, {f.region}</span>{maps && <a href={maps} target="_blank" rel="noopener noreferrer" className="rounded-full bg-tertiary-50 px-2 py-0.5 text-[11px] font-medium text-tertiary-700 hover:underline dark:bg-tertiary-500/15 dark:text-tertiary-300">Ouvrir dans Google Maps ↗</a>}</span> },
-                { label: "GPS (fictif)", value: f.gps },
+                { label: apiMode ? "GPS" : "GPS (fictif)", value: f.gps },
                 { label: "Accès", value: f.access, wide: true },
               ]}
             />
@@ -247,7 +248,7 @@ export default function FarmDetail({ id }: { id: string }) {
               <TextField label="Date" type="date" value={s("date")} onChange={set("date")} />
               <SelectField label="Vétérinaire" required value={s("vetId")} onChange={set("vetId")} options={opts.vets} />
               <TextField label="Objet" required value={s("purpose")} onChange={set("purpose")} className="sm:col-span-2" />
-              <TextAreaField label="Rapport (fictif)" value={s("report")} onChange={set("report")} rows={4} className="sm:col-span-2" />
+              <TextAreaField label={apiMode ? "Rapport" : "Rapport (fictif)"} value={s("report")} onChange={set("report")} rows={4} className="sm:col-span-2" />
             </>
           )}
         </FormGrid>

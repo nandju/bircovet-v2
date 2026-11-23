@@ -1,6 +1,7 @@
 "use client";
 
 import ComponentCard from "@/components/common/ComponentCard";
+import { apiMode } from "@/lib/api";
 import { useDemo } from "@/context/DemoStoreContext";
 import { formatDate } from "@/lib/format";
 import { labelOf } from "@/lib/labels";
@@ -11,7 +12,7 @@ export default function NewsCard() {
   const items = [...db.news].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4);
   if (!items.length) return null;
   return (
-    <ComponentCard title="Veille et actualités" desc="Sources et dates indiquées — contenu de démonstration non vérifié">
+    <ComponentCard title="Veille et actualités" desc={apiMode ? "Sources et dates indiquées" : "Sources et dates indiquées — contenu de démonstration non vérifié"}>
       <ul className="space-y-3">
         {items.map((n) => (
           <li key={n.id}>

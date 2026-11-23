@@ -1,6 +1,7 @@
 "use client";
 
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
+import { apiMode } from "@/lib/api";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useQueryParam } from "@/hooks/useQueryFlag";
@@ -63,7 +64,7 @@ export default function ClinicsPage() {
               const left = c.licencePrice - licencePaid(c);
               return (
                 <tr key={c.id} className="cursor-pointer hover:bg-gray-50 dark:hover:bg-white/5" onClick={() => setOpen(c.id)}>
-                  <td className="px-4 py-3"><span className="block font-medium text-gray-800 dark:text-white/90">{c.name}{c.isSelf && <span className="ms-1.5 rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">cette démo</span>}</span><span className="block text-theme-xs text-gray-500">{c.city} · {CLIENTELE_LABEL[c.clientele]} · {c.status === "actif" ? "active" : c.status}</span></td>
+                  <td className="px-4 py-3"><span className="block font-medium text-gray-800 dark:text-white/90">{c.name}{c.isSelf && !apiMode && <span className="ms-1.5 rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">cette démo</span>}</span><span className="block text-theme-xs text-gray-500">{c.city} · {CLIENTELE_LABEL[c.clientele]} · {c.status === "actif" ? "active" : c.status}</span></td>
                   <td className="px-4 py-3 text-gray-600 dark:text-gray-400">{c.country}<span className="block text-theme-xs">{LANG_LABEL[c.language]}</span></td>
                   <td className="px-4 py-3 tabular-nums">{formatXOF(c.licencePrice)}<span className={cn("block text-theme-xs", left > 0 ? "text-warning-600" : "text-success-600")}>{c.status === "prospect" ? "à vendre" : left > 0 ? `reste ${formatXOF(left)}` : "soldée"}</span></td>
                   <td className="px-4 py-3"><span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap", MAINT_LABEL[m.state].tone)}>{MAINT_LABEL[m.state].label}</span>{c.paidUntil && <span className="mt-0.5 block text-theme-xs text-gray-500">jusqu&apos;au {formatDate(c.paidUntil)}</span>}</td>

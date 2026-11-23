@@ -1,6 +1,7 @@
 "use client";
 
 import Can from "@/components/common/Can";
+import { apiMode } from "@/lib/api";
 import FilterBar from "@/components/common/FilterBar";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import Panel from "@/components/common/Panel";
@@ -40,7 +41,7 @@ export default function InvoicesPage({ kind = "facture" }: { kind?: "facture" | 
     <div className="space-y-4">
       <PageBreadcrumb
         pageTitle={TITLES[kind]}
-        subtitle="Documents de démonstration — sans valeur fiscale"
+        subtitle={apiMode ? "Documents internes — sans valeur fiscale" : "Documents de démonstration — sans valeur fiscale"}
         trail={[{ label: "Facturation", href: "/facturation" }]}
         actions={
           <>

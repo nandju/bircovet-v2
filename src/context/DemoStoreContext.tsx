@@ -594,7 +594,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function SplashScreen({ label = "Chargement de l'environnement de démonstration…" }: { label?: string }) {
+export function SplashScreen({ label = apiMode ? "Chargement…" : "Chargement de l'environnement de démonstration…" }: { label?: string }) {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-gray-50 dark:bg-gray-900">
       <LogoMark className="size-14 animate-pulse" />

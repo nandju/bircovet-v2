@@ -1,6 +1,7 @@
 "use client";
 
 import RevenueFamiliesCard from "@/components/revenue/RevenueFamiliesCard";
+import { apiMode } from "@/lib/api";
 import { AreaChart, DonutChart } from "@/components/charts/AppCharts";
 import ComponentCard from "@/components/common/ComponentCard";
 import DemoNotice from "@/components/common/DemoNotice";
@@ -30,11 +31,11 @@ export default function FinanceOverview() {
 
   return (
     <div className="space-y-4 md:space-y-6">
-      <PageBreadcrumb pageTitle="Vue financière" subtitle="Montants en FCFA (XOF) — opérations simulées, aucun mouvement d'argent réel" />
+      <PageBreadcrumb pageTitle="Vue financière" subtitle={apiMode ? "Montants en FCFA (XOF) — aucun mouvement bancaire réel" : "Montants en FCFA (XOF) — opérations simulées, aucun mouvement d'argent réel"} />
       <RevenueFamiliesCard />
       {!isDG && <DemoNotice>Les salaires et le résultat confidentiel sont réservés au profil DG. Les totaux affichés excluent les dépenses confidentielles.</DemoNotice>}
       <div className="grid grid-cols-1 gap-3 2xsm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Trésorerie totale (simulée)" value={formatXOF(treasury)} icon={<WalletIcon />} href="/finances/comptes" />
+        <StatCard label={apiMode ? "Trésorerie totale" : "Trésorerie totale (simulée)"} value={formatXOF(treasury)} icon={<WalletIcon />} href="/finances/comptes" />
         <StatCard label="Encaissé ce mois" value={formatXOF(s.collected)} icon={<DollarLineIcon />} tone="tertiary" href="/finances/encaissements" />
         <StatCard label="Impayés clients" value={formatXOF(s.unpaid)} icon={<ReceiptIcon />} tone="error" href="/finances/creances" />
         {isDG ? <StatCard label="Résultat du mois (confidentiel)" value={formatXOF(s.result)} icon={<LockIcon />} tone={s.result >= 0 ? "brand" : "error"} hint="CA net − dépenses approuvées" /> : <StatCard label="Dépenses du mois (hors salaires)" value={formatXOF(s.expenses)} icon={<LockIcon />} tone="warning" />}

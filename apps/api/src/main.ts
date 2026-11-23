@@ -15,8 +15,10 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
   configureApp(app);
 
-  const port = 3001;
-  await app.listen(port);
+  // PORT : imposé par l'hébergeur (Render) en production, 3001 en local.
+  // 0.0.0.0 : obligatoire derrière un proxy (sinon uniquement loopback).
+  const port = Number(process.env.PORT ?? 3001);
+  await app.listen(port, "0.0.0.0");
   console.log(`API Cliva démarrée sur http://localhost:${port}/api (schéma métier v${CLIVA_SCHEMA_VERSION})`);
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import AppModal from "@/components/common/AppModal";
+import { apiMode } from "@/lib/api";
 import DemoNotice from "@/components/common/DemoNotice";
 import { FormGrid, NumberField, SelectField, TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
@@ -106,7 +107,7 @@ export default function PaymentModal({ isOpen, onClose, clientId, invoiceId, def
             Annuler
           </Button>
           <Button size="sm" onClick={save} disabled={!client || !(amount > 0) || !account}>
-            Encaisser (simulation)
+            {apiMode ? "Encaisser" : "Encaisser (simulation)"}
           </Button>
         </>
       }
@@ -120,7 +121,7 @@ export default function PaymentModal({ isOpen, onClose, clientId, invoiceId, def
           <SelectField label="Compte d'encaissement" required value={account} onChange={setAccount} options={accounts.map((a) => ({ value: a.id, label: a.name }))} />
           <SelectField label="Affectation" value={target} onChange={setTarget} options={targets} allowEmpty placeholder="Aucune (acompte / avance)" disabled={!!invoiceId} />
           {target.startsWith("inv:") && <SelectField label="Nature" value={kind} onChange={(x) => setKind(x as Payment["kind"])} options={[{ value: "reglement", label: "Règlement" }, { value: "acompte", label: "Acompte" }]} />}
-          {method !== "especes" && <TextField label="Référence de transaction (fictive)" value={reference} onChange={setReference} />}
+          {method !== "especes" && <TextField label={apiMode ? "Référence de transaction" : "Référence de transaction (fictive)"} value={reference} onChange={setReference} />}
         </FormGrid>
         {amount > 0 && (
           <p className="text-sm text-gray-600 dark:text-gray-400">

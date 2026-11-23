@@ -1,6 +1,7 @@
 "use client";
 
 import SpeciesIcon from "@/components/common/SpeciesIcon";
+import { apiMode } from "@/lib/api";
 import AvatarInitials from "@/components/common/AvatarInitials";
 import Can from "@/components/common/Can";
 import ComponentCard from "@/components/common/ComponentCard";
@@ -152,7 +153,7 @@ export default function ClientDetail({ id }: { id: string }) {
             <InfoGrid
               items={[
                 { label: "Payeur", value: c.payerName },
-                { label: "N° contribuable (fictif)", value: c.payerTaxId },
+                { label: apiMode ? "N° contribuable" : "N° contribuable (fictif)", value: c.payerTaxId },
                 {
                   label: "Préférences",
                   wide: true,

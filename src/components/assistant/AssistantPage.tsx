@@ -1,6 +1,7 @@
 "use client";
 
 import DemoNotice from "@/components/common/DemoNotice";
+import { apiMode } from "@/lib/api";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import TextArea from "@/components/form/input/TextArea";
 import Button from "@/components/ui/button/Button";
@@ -44,14 +45,14 @@ export default function AssistantPage() {
 
   return (
     <div className="space-y-4">
-      <PageBreadcrumb pageTitle="Assistant IA" subtitle="Simulation frontend — aucun modèle d'IA réel n'est appelé" />
+      <PageBreadcrumb pageTitle="Assistant IA" subtitle={apiMode ? "Réponses générées localement, sans modèle d'IA externe" : "Simulation frontend — aucun modèle d'IA réel n'est appelé"} />
       <DemoNotice tone="warning">
         L&apos;assistant ne décide jamais d&apos;un diagnostic, n&apos;invente ni dose ni prescription, n&apos;autorise aucune délivrance, ne modifie pas le stock, ne valide pas de facture, n&apos;autorise pas de crédit, n&apos;envoie aucun message et ne modifie pas le statut vital. Accepter un brouillon ne contourne aucune validation.
       </DemoNotice>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[18rem_1fr]">
         <aside className="space-y-3 rounded-3xl border border-gray-200/70 bg-white shadow-cliva p-3 dark:border-gray-800 dark:bg-white/3">
           <Button size="sm" className="w-full" startIcon={<PlusIcon />} onClick={() => setConvId(undefined)}>Nouvelle conversation</Button>
-          <p className="px-1 text-theme-xs font-medium text-gray-400 uppercase">Historique (fictif)</p>
+          <p className="px-1 text-theme-xs font-medium text-gray-400 uppercase">{apiMode ? "Historique" : "Historique (fictif)"}</p>
           <ul className="custom-scrollbar max-h-72 space-y-1 overflow-y-auto lg:max-h-[50vh]">
             {db.aiConversations.map((c) => (
               <li key={c.id} className={cn("group flex items-center gap-1 rounded-lg", convId === c.id && "bg-brand-25 dark:bg-brand-500/10")}>
@@ -73,7 +74,7 @@ export default function AssistantPage() {
               <div className="flex flex-col items-center justify-center py-10 text-center">
                 <span className="mb-3 flex size-12 items-center justify-center rounded-full bg-brand-50 text-brand-500 dark:bg-brand-500/15 [&>svg]:size-6"><SparklesIcon /></span>
                 <p className="font-medium text-gray-800 dark:text-white/90">Comment puis-je aider ?</p>
-                <p className="mt-1 max-w-md text-sm text-gray-500">Choisissez une suggestion ou posez une question sur les données fictives.</p>
+                <p className="mt-1 max-w-md text-sm text-gray-500">Choisissez une suggestion ou {apiMode ? "posez une question sur les données de la clinique." : "posez une question sur les données fictives."}</p>
               </div>
             )}
             {conv?.messages.map((m) =>
@@ -83,7 +84,7 @@ export default function AssistantPage() {
                 <div key={m.id} className="max-w-[92%] rounded-2xl rounded-es-sm border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-900">
                   <div className="mb-2 flex flex-wrap items-center gap-2">
                     <SparklesIcon className="size-4 text-brand-500" />
-                    <span className="text-theme-xs font-medium text-gray-500">Assistant simulé</span>
+                    <span className="text-theme-xs font-medium text-gray-500">{apiMode ? "Assistant" : "Assistant simulé"}</span>
                     {m.draftStatus && (
                       <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", m.draftStatus === "rejete" ? "bg-gray-200 text-gray-500 dark:bg-white/10" : m.draftStatus === "accepte" ? "bg-success-50 text-success-700 dark:bg-success-500/15" : "bg-warning-50 text-warning-700 dark:bg-warning-500/15")}>
                         {AI_DISCLAIMER}{m.draftStatus === "accepte" ? " · accepté comme texte de travail" : m.draftStatus === "rejete" ? " · rejeté" : m.draftStatus === "modifie" ? " · modifié" : ""}

@@ -1,0 +1,209 @@
+// État INITIAL de production : la structure complète du schéma v23, mais
+// VIDE de toute donnée de démonstration. Utilisé par le seed de production
+// (apps/api/prisma/seed-prod.ts) — jamais par createSeed() ni par le mode
+// démo localStorage.
+//
+// Règle : AUCUNE valeur ne doit contenir « DEMO », « fictif » ou
+// « démonstration » — un test le vérifie (scripts/test-business-rules.ts).
+import type { DemoDB, Establishment, Settings, User } from "./types";
+import { DEFAULT_BRANDING } from "./branding";
+import { SCHEMA_VERSION } from "./seed";
+import { defaultPrograms } from "./prophylaxis";
+import { DEFAULT_TUTORIALS } from "./tutorials";
+
+/** Membre de l'équipe provisionné par le seed de production (hors DG). */
+export interface ProdTeamMember {
+  name: string;
+  email: string;
+  roleId: User["roleId"];
+  title?: string;
+  phone?: string;
+}
+
+export interface EmptyClinicInput {
+  clinicName: string;
+  city: string;
+  phone: string;
+  email: string;
+  dgName: string;
+  dgEmail: string;
+  team?: ProdTeamMember[];
+  /** « AAAA-MM-JJ » — date de création de l'état. */
+  today: string;
+}
+
+/** Réglages par défaut d'une clinique réelle (numérotation FAC-/DEV-). */
+export function prodSettings(input: EmptyClinicInput): Settings {
+  return {
+    clinicName: input.clinicName,
+    legalName: input.clinicName,
+    address: input.city,
+    phone: input.phone,
+    email: input.email,
+    currency: "XOF",
+    dateFormat: "dd/MM/yyyy",
+    compactTables: false,
+    productCategories: ["medicament", "vaccin", "antiparasitaire", "consommable", "aliment", "materiel"],
+    expenseCategories: ["Achats stock", "Loyer", "Électricité / eau", "Carburant", "Maintenance", "Salaires", "Fournitures", "Communication", "Divers"],
+    expiryAlertDays: 60,
+    discountDelegationPct: 10,
+    expenseDelegationAmount: 100000,
+    reminderDefaultHours: 24,
+    reminderDefaultChannel: "sms",
+    vaccineReminderNote: "Les échéances de rappel sont saisies par le vétérinaire pour chaque patient ; aucune fréquence universelle n'est appliquée.",
+    notifyLowStock: true,
+    notifyExpiry: true,
+    notifyOverdueInvoices: true,
+    notifyTasks: true,
+    documentFooter: "",
+    invoicePrefix: "FAC",
+    quotePrefix: "DEV",
+    branding: { ...DEFAULT_BRANDING },
+    promo: { active: false, title: "", text: "", imageDataUrl: "", link: "", from: "", to: "" },
+  };
+}
+
+/**
+ * État de clinique VIDE et complet (v23) : un seul établissement, le DG +
+ * son équipe, réglages et droits par défaut, compteurs à 0, contenus
+ * produit utiles (modèles de prophylaxie, tutoriels). Aucun client, patient,
+ * produit, facture, rendez-vous… ni donnée de démonstration.
+ */
+export function createEmptyState(input: EmptyClinicInput): DemoDB {
+  const est: Establishment = {
+    id: "est-1",
+    name: input.clinicName,
+    city: input.city,
+    address: input.city,
+    phone: input.phone,
+    email: input.email,
+    slotMinutes: 30,
+    openingHours: "Lun–Sam 08:00–18:00",
+    active: true,
+    resources: ["Salle de consultation 1"],
+    locations: ["Pharmacie — Armoire A"],
+    cages: [],
+  };
+  const createdAt = `${input.today}T08:00:00`;
+  const users: User[] = [
+    {
+      id: "u-dg",
+      name: input.dgName,
+      email: input.dgEmail.toLowerCase().trim(),
+      roleId: "dg",
+      establishmentId: est.id,
+      title: "Direction générale",
+      phone: input.phone,
+      active: true,
+      createdAt,
+      demoPassword: "",
+    },
+    ...(input.team ?? []).map((m, i) => ({
+      id: `u-team-${i + 1}`,
+      name: m.name,
+      email: m.email.toLowerCase().trim(),
+      roleId: m.roleId,
+      establishmentId: est.id,
+      title: m.title ?? "",
+      phone: m.phone ?? "",
+      active: true,
+      createdAt,
+      demoPassword: "",
+    })),
+  ];
+  const prophylaxisPrograms = defaultPrograms(input.today);
+  const counters: Record<string, number> = {};
+  for (const key of ["client", "patient", "farm", "appointment", "consultation", "prescription", "hospitalization", "mission", "invoice", "creditNote", "quote", "payment", "expense", "transfer", "credit", "po", "reception", "inventory", "stockTransfer", "session", "receivable", "product", "supplier", "lot", "care", "box", "prophyPlan"])
+    counters[key] = 0;
+  counters.prophyProgram = prophylaxisPrograms.length;
+
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    seededAt: createdAt,
+    users,
+    establishments: [est],
+    clients: [],
+    patients: [],
+    farms: [],
+    appointments: [],
+    unavailabilities: [],
+    consultations: [],
+    prescriptions: [],
+    hospitalizations: [],
+    missions: [],
+    products: [],
+    lots: [],
+    movements: [],
+    corrections: [],
+    inventories: [],
+    stockTransfers: [],
+    suppliers: [],
+    purchaseOrders: [],
+    receptions: [],
+    quotes: [],
+    invoices: [],
+    payments: [],
+    accounts: [],
+    expenses: [],
+    accountTransfers: [],
+    closings: [],
+    credits: [],
+    openingReceivables: [],
+    salaries: [],
+    tasks: [],
+    templates: [],
+    interactions: [],
+    followUps: [],
+    pharma: { states: {}, drafts: [], calcLog: [], referentIds: [] },
+    announcements: [],
+    bills: [],
+    approvals: [],
+    protocols: [],
+    links: [],
+    alertLog: {},
+    treatments: [],
+    leaves: [],
+    objectives: [],
+    evaluations: [],
+    budgets: [],
+    cashBoxes: [],
+    careCases: [],
+    drugIndex: { entries: [], sources: [] },
+    prophylaxisPrograms,
+    prophylaxisPlans: [],
+    // platform : absent — l'espace éditeur n'existe pas dans les données
+    // d'une clinique de production.
+    tutorials: [...DEFAULT_TUTORIALS],
+    projects: [],
+    equipment: [],
+    adminFiles: [],
+    adminDirectory: [],
+    adminObligations: [],
+    prospects: [],
+    trainings: [],
+    sessions: [],
+    documents: [],
+    audit: [
+      {
+        id: "aud-init",
+        date: createdAt,
+        userId: "u-dg",
+        module: "admin",
+        action: "creation",
+        target: "Clinique",
+        newValue: `État initial de « ${input.clinicName} » créé (mise en production).`,
+      },
+    ],
+    notifications: [],
+    syncQueue: [],
+    aiConversations: [],
+    consignments: [],
+    staffPosts: [],
+    meetings: [],
+    licences: [],
+    news: [],
+    orderReviews: [],
+    settings: prodSettings(input),
+    counters,
+  };
+}

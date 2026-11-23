@@ -1,6 +1,7 @@
 "use client";
 
 import { useQueryParam } from "@/hooks/useQueryFlag";
+import { apiMode } from "@/lib/api";
 import { useNow } from "@/hooks/useNow";
 import AnnouncementCarousel from "@/components/common/AnnouncementCarousel";
 import { universe } from "@/lib/universe";
@@ -138,7 +139,7 @@ export default function Dashboard() {
         {view === "rural" && <RuralView data={data} />}
         {view === "gestion" && <GestionView data={data} est={est} />}
       </div>
-      <p className="text-center text-theme-xs text-gray-400 dark:text-gray-500">Indicateurs calculés à partir des données fictives enregistrées dans ce navigateur ; ils évoluent après chaque opération simulée.</p>
+      <p className="text-center text-theme-xs text-gray-400 dark:text-gray-500">{apiMode ? "Indicateurs calculés à partir des données de la clinique ; ils évoluent après chaque opération." : "Indicateurs calculés à partir des données fictives enregistrées dans ce navigateur ; ils évoluent après chaque opération simulée."}</p>
     </div>
   );
 }

@@ -178,3 +178,19 @@ export interface OpResponse {
 
 export const apiPostOp = (op: PendingOp) =>
   apiFetch<OpResponse>("/ops", { method: "POST", body: JSON.stringify(op) });
+
+export const apiGetBackup = () =>
+  apiFetch<{ exportedAt: string; version: number; data: unknown }>("/backup/export");
+
+/** Télécharge l'état complet de la clinique en JSON (endpoint DG /backup/export). */
+export async function apiDownloadBackup(): Promise<void> {
+  const data = await apiGetBackup();
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `cliva-sauvegarde-${data.exportedAt.slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+

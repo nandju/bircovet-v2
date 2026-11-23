@@ -1,8 +1,11 @@
+import { apiMode } from "@/lib/api";
 import { InfoIcon } from "@/icons";
 import { cn } from "@/utils";
 
-/** Mention explicite des fonctionnalités simulées / dépendant du futur backend. */
+/** Mention explicite des fonctionnalités simulées / dépendant du futur backend.
+ *  En mode connecté (API), aucune mention de démonstration n'est affichée. */
 export default function DemoNotice({ children, tone = "info", className }: { children: React.ReactNode; tone?: "info" | "warning"; className?: string }) {
+  if (apiMode) return null;
   return (
     <div
       className={cn(

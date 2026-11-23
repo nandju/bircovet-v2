@@ -6,9 +6,11 @@ import { WifiIcon, WifiOffIcon } from "@/icons";
 import { cn } from "@/utils";
 import HeaderPopover from "./HeaderPopover";
 
-/** Indicateur de connexion + bascule du mode hors ligne SIMULÉ. */
+/** Indicateur de connexion + bascule du mode hors ligne SIMULÉ (démo seulement). */
 export default function ConnectionToggle() {
-  const { session, setOffline, db } = useDemo();
+  const { session, setOffline, db, apiMode } = useDemo();
+  // Mode connecté : pas de simulation hors ligne — le badge n'a pas lieu d'être.
+  if (apiMode) return null;
   const pending = db.syncQueue.filter((o) => o.status !== "synchronise").length;
   return (
     <HeaderPopover
