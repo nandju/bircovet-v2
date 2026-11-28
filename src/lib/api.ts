@@ -51,6 +51,10 @@ export class ApiHttpError extends Error {
   }
 }
 
+/** Serveur momentanément injoignable : coupure réseau OU 503 (base Neon indisponible). */
+export const isUnavailableError = (e: unknown): boolean =>
+  e instanceof ApiNetworkError || (e instanceof ApiHttpError && e.status === 503);
+
 /** fetch authentifié : cookie inclus, jeton en mémoire, retry unique après 401. */
 export async function apiFetch<T>(path: string, init?: RequestInit, retry = true): Promise<T> {
   let res: Response;

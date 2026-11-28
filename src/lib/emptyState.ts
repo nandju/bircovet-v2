@@ -1,4 +1,4 @@
-// État INITIAL de production : la structure complète du schéma v23, mais
+// État INITIAL de production : la structure complète du schéma v24, mais
 // VIDE de toute donnée de démonstration. Utilisé par le seed de production
 // (apps/api/prisma/seed-prod.ts) — jamais par createSeed() ni par le mode
 // démo localStorage.
@@ -64,7 +64,7 @@ export function prodSettings(input: EmptyClinicInput): Settings {
 }
 
 /**
- * État de clinique VIDE et complet (v23) : un seul établissement, le DG +
+ * État de clinique VIDE et complet (v24) : un seul établissement, le DG +
  * son équipe, réglages et droits par défaut, compteurs à 0, contenus
  * produit utiles (modèles de prophylaxie, tutoriels). Aucun client, patient,
  * produit, facture, rendez-vous… ni donnée de démonstration.

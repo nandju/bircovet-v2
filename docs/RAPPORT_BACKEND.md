@@ -209,7 +209,7 @@ Following migration have not yet been applied:
 
 ### Validation des variables au démarrage
 
-`apps/api/src/config/env.ts:7-15` liste les 7 variables exigées ; `validateEnv()` (`env.ts:20-29`) est appelée en premier dans `main.ts:13` et **refuse le démarrage** en n'affichant que les noms manquants. Vérifié au démarrage réel : `API Cliva démarrée sur http://localhost:3001/api (schéma métier v23)`.
+`apps/api/src/config/env.ts:7-15` liste les 7 variables exigées ; `validateEnv()` (`env.ts:20-29`) est appelée en premier dans `main.ts:13` et **refuse le démarrage** en n'affichant que les noms manquants. Vérifié au démarrage réel : `API Cliva démarrée sur http://localhost:3001/api (schéma métier v24)`.
 
 ### Authentification
 
@@ -347,7 +347,7 @@ Time:        47.539 s
 | ids déterministes (opKey) | ✅ fait | `services/core.ts:19-28`, `format.ts:85-91`, test :880-895 |
 | registre `OPERATIONS` | ⚠️ partiel | `registry.ts` (134 ops) mais **135 services d'écran non enregistrés** |
 | monorepo | ⚠️ partiel | `pnpm-workspace.yaml`, `apps/api`, `packages/core` OK — **mais `apps/web` inexistant** (front racine), `@cliva/core` ré-exporte `src/lib` au lieu d'héberger le code |
-| API qui démarre | ✅ fait | log réel : `API Cliva démarrée sur http://localhost:3001/api (schéma métier v23)` |
+| API qui démarre | ✅ fait | log réel : `API Cliva démarrée sur http://localhost:3001/api (schéma métier v24)` |
 | `/api/health` | ✅ fait | `health.controller.ts:13-21` (`SELECT 1`, 503 sinon) |
 | tables Neon | ⚠️ partiel | Schéma + migration présents ; **non appliqués sur `DATABASE_URL`** (P2021 réel), appliqués sur `cliva_test` |
 | seed | ✅ fait | `seed.ts` (idempotent, demoPassword retirés) — NON VÉRIFIÉ en exécution (bloqué par la migration absente) |

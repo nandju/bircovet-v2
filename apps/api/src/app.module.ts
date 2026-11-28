@@ -2,8 +2,10 @@
 // La preuve que @cliva/core (TypeScript source, non compilé) est bien
 // importable depuis l'API : SCHEMA_VERSION vient du code métier partagé.
 import { Module } from "@nestjs/common";
+import { APP_INTERCEPTOR } from "@nestjs/core";
 import { SCHEMA_VERSION } from "@cliva/core";
 import { PrismaModule } from "./prisma/prisma.module";
+import { DbResilienceInterceptor } from "./prisma/db-resilience";
 import { HealthModule } from "./health/health.module";
 import { AuthModule } from "./auth/auth.module";
 import { StateModule } from "./state/state.module";
@@ -18,5 +20,10 @@ export const CLIVA_SCHEMA_VERSION = SCHEMA_VERSION;
 
 @Module({
   imports: [PrismaModule, HealthModule, AuthModule, StateModule, OpsModule, AccountsModule, AlertsModule, BackupModule],
+  providers: [
+    // Coupure Neon : une nouvelle tentative par requête (connexion recréée),
+    // puis 503 propre si la base reste injoignable.
+    { provide: APP_INTERCEPTOR, useClass: DbResilienceInterceptor },
+  ],
 })
 export class AppModule {}

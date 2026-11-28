@@ -97,6 +97,17 @@ export const USERS: User[] = [
   }),
 ];
 
+/** Profils de démonstration des rôles ajoutés au schéma v24 (connexion en un clic). */
+export const ROLE_DEMO_USERS: User[] = [
+  u("u-assoc", "Dr Jean-Marc Ehui", "associe@cliva.demo", "associe", "est-abj", "Associé de la clinique", "+225 07 00 00 10 10", { createdAt: "2026-01-05" }),
+  u("u-gerant", "Awa Konaté", "gerant@cliva.demo", "gerant", "est-abj", "Gérante de la clinique", "+225 07 00 00 10 11", { createdAt: "2026-01-05" }),
+  u("u-vetc", "Dr Lamine Sangaré", "vet.consultant@cliva.demo", "vet_consultant", "est-abj", "Vétérinaire consultant (vacations)", "+225 07 00 00 10 12", { createdAt: "2026-01-05" }),
+  u("u-compta", "Esther Kouamé", "comptabilite@cliva.demo", "comptabilite", "est-abj", "Responsable comptable", "+225 07 00 00 10 13", { createdAt: "2026-01-05" }),
+  u("u-acompta", "Didier Yapi", "assistant.comptable@cliva.demo", "assistant_comptable", "est-abj", "Assistant comptable", "+225 07 00 00 10 14", { createdAt: "2026-01-05" }),
+  u("u-ctech", "Rokia Diabaté", "consultant.technicien@cliva.demo", "consultant_tech", "est-abj", "Consultante technicienne terrain", "+225 07 00 00 10 15", { createdAt: "2026-01-05" }),
+  u("u-stag", "Kevin Aka", "stagiaire@cliva.demo", "stagiaire", "est-abj", "Stagiaire vétérinaire", "+225 07 00 00 10 16", { createdAt: "2026-01-05" }),
+];
+
 export const SUPPLIERS: Supplier[] = [
   { id: "sup-1", code: "FRN-001", name: "VetoPharma Abidjan (fictif)", contactName: "M. Kadio", phone: "+225 27 21 11 11 11", email: "commandes@vetopharma.demo", address: "Zone 4, Marcory", category: "Médicaments", paymentTerms: "30 jours fin de mois", status: "actif" },
   { id: "sup-2", code: "FRN-002", name: "AgroSanté Distribution (fictif)", contactName: "Mme Assi", phone: "+225 27 21 22 22 22", email: "ventes@agrosante.demo", address: "Yopougon industriel", category: "Vaccins et biologiques", paymentTerms: "Comptant", status: "actif" },

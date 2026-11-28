@@ -1,7 +1,7 @@
 // Seed de PRODUCTION : `pnpm --filter api seed:prod` (lit apps/api/.env.prod).
 //
 // Crée UNE clinique réelle VIDE :
-//   - état initial = structure v23 complète SANS aucune donnée de
+//   - état initial = structure v24 complète SANS aucune donnée de
 //     démonstration (createEmptyState, src/lib/emptyState.ts) ;
 //   - un seul établissement, un seul utilisateur (le DG) + son Account ;
 //   - membres d'équipe optionnels lus dans prisma/equipe-prod.json
@@ -39,7 +39,8 @@ function loadTeam(dgEmail: string): ProdTeamMember[] {
   if (!existsSync(TEAM_FILE)) return [];
   const raw = JSON.parse(readFileSync(TEAM_FILE, "utf8")) as unknown;
   if (!Array.isArray(raw)) throw new Error(`${TEAM_FILE} : une liste d'objets est attendue.`);
-  const validRoles = new Set(Object.keys(ROLE_LABELS));
+  // Tous les rôles de clinique + confrère — jamais « editeur » (console plateforme).
+  const validRoles = new Set<RoleId>((Object.keys(ROLE_LABELS) as RoleId[]).filter((r) => r !== "editeur"));
   const seen = new Set<string>([dgEmail]);
   return raw.map((entry, i) => {
     const m = entry as Partial<ProdTeamMember>;
@@ -91,7 +92,7 @@ async function main(): Promise<void> {
       throw new Error("PROD_TEAM_PASSWORD : 10 caractères minimum (mot de passe temporaire).");
     }
 
-    // 1) Clinique + état vide (v23, sans données de démonstration).
+    // 1) Clinique + état vide (v24, sans données de démonstration).
     const clinic = await prisma.clinic.create({
       data: { name: input.clinicName, country: "CI", licenseStatus: "trial" },
     });

@@ -12,8 +12,9 @@ export class AccountUserDto {
   @IsEmail()
   email!: string;
 
-  // Rôles applicatifs du métier — l'éditeur plateforme n'est jamais créable ici.
-  @IsIn(["dg", "vet", "assistant", "accueil", "comptable", "confrere"])
+  // Rôles applicatifs du métier (12 rôles de clinique + confrère) —
+  // l'éditeur plateforme n'est jamais créable ici.
+  @IsIn(["dg", "associe", "gerant", "vet_consultant", "vet", "accueil", "comptabilite", "assistant", "assistant_comptable", "consultant_tech", "comptable", "stagiaire", "confrere"])
   roleId!: string;
 
   @IsString()

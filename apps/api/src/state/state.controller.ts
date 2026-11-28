@@ -6,20 +6,25 @@ import { redactForRole, type User } from "@cliva/core";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { PrismaService } from "../prisma/prisma.service";
 import { ClinicStateCache } from "./clinic-state-cache.service";
+import { SchemaMigrationService } from "./schema-migration.service";
 
 @Controller("state")
 export class StateController {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(ClinicStateCache) private readonly cache: ClinicStateCache,
+    @Inject(SchemaMigrationService) private readonly migration: SchemaMigrationService,
   ) {}
 
   // GET /api/state : état complet, filtré selon le rôle (jamais de salaires,
   // platform ni demoPassword pour un rôle non autorisé). La version est relue
   // en base à chaque appel ; data vient du cache quand la version n'a pas
-  // bougé — ~1 Mo de lecture Neon économisé par requête.
+  // bougé — ~1 Mo de lecture Neon économisé par requête. Un état écrit par
+  // un schéma plus ancien est migré en base AVANT la lecture (snapshot
+  // « avant migration » conservé dans clinic_snapshots).
   @Get()
   async getState(@CurrentUser() auth: AuthUser) {
+    await this.migration.ensureCurrent(auth.clinicId);
     const { version, data } = await this.cache.forRead(this.prisma, auth.clinicId);
     const user = data.users.find((u: User) => u.id === auth.userId);
     if (!user) throw new ForbiddenException("Utilisateur absent de l'état de la clinique");

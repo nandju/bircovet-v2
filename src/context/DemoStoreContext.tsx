@@ -16,7 +16,7 @@ import { LogoMark } from "@/icons";
 import ChangePasswordScreen from "@/components/auth/ChangePasswordScreen";
 import {
   apiMode, apiLogin, apiLogout, apiMe, apiGetState, apiGetVersion, apiPostOp, apiRefresh,
-  ApiNetworkError, clearAccessToken, type PendingOp,
+  clearAccessToken, isUnavailableError, type PendingOp,
 } from "@/lib/api";
 import { loadPendingOps, savePendingOps } from "@/lib/offlineQueue";
 import { OPERATIONS } from "@/lib/services/registry";
@@ -25,24 +25,7 @@ import { LOCAL_ONLY_API_OPS } from "@/lib/localOnlyOps";
 import { isoLocal } from "@/lib/format";
 import { applyRoleSettings, can as canRole, type ModuleId, type PermAction } from "@/lib/permissions";
 import { applyCategoryList, applyLabelOverrides } from "@/lib/labels";
-import { migrateToV6 } from "@/lib/followup";
-import { migrateToV8 } from "@/lib/pharma/state";
-import { migrateToV9 } from "@/lib/clientActivity";
-import { migrateToV10 } from "@/lib/announcements";
-import { migrateToV11 } from "@/lib/migrateV11";
-import { migrateToV12 } from "@/lib/migrateV12";
-import { migrateToV13 } from "@/lib/migrateV13";
-import { migrateToV14 } from "@/lib/migrateV14";
-import { migrateToV15 } from "@/lib/migrateV15";
-import { migrateToV16 } from "@/lib/migrateV16";
-import { migrateToV17 } from "@/lib/migrateV17";
-import { migrateToV18 } from "@/lib/migrateV18";
-import { migrateToV19 } from "@/lib/migrateV19";
-import { migrateToV20 } from "@/lib/migrateV20";
-import { migrateToV21 } from "@/lib/migrateV21";
-import { migrateToV22 } from "@/lib/migrateV22";
-import { migrateToV23 } from "@/lib/migrateV23";
-import { migrateToV7 } from "@/lib/rural";
+import { migrateDb } from "@/lib/migrations";
 import { SCHEMA_VERSION, createSeed } from "@/lib/seed";
 import { executeService, refreshDerived, type Service } from "@/lib/services/core";
 import type { ActionCtx, DemoDB, Establishment, ServiceResult, SessionState, User } from "@/lib/types";
@@ -97,31 +80,12 @@ export const useDemo = () => {
 function isValidDb(x: unknown): x is DemoDB {
   if (!x || typeof x !== "object") return false;
   const d = x as Partial<DemoDB>;
-  return (d.schemaVersion === SCHEMA_VERSION || d.schemaVersion === 5 || d.schemaVersion === 6 || d.schemaVersion === 7 || d.schemaVersion === 8 || d.schemaVersion === 9 || d.schemaVersion === 10 || d.schemaVersion === 11 || d.schemaVersion === 12 || d.schemaVersion === 13 || d.schemaVersion === 14 || d.schemaVersion === 15 || d.schemaVersion === 16 || d.schemaVersion === 17 || d.schemaVersion === 18 || d.schemaVersion === 19 || d.schemaVersion === 20 || d.schemaVersion === 21 || d.schemaVersion === 22) && Array.isArray(d.clients) && Array.isArray(d.users) && Array.isArray(d.invoices) && !!d.settings && !!d.counters;
+  return (typeof d.schemaVersion === "number" && d.schemaVersion >= 5 && d.schemaVersion <= SCHEMA_VERSION) && Array.isArray(d.clients) && Array.isArray(d.users) && Array.isArray(d.invoices) && !!d.settings && !!d.counters;
 }
 
 /** Met à niveau une base enregistrée par une version précédente sans perdre les données saisies. */
 function upgrade(d: DemoDB): DemoDB {
-  let x = d;
-  if (x.schemaVersion === 5) x = migrateToV6(x, nowIso().slice(0, 10));
-  if (x.schemaVersion === 6) x = migrateToV7(x, nowIso());
-  if (x.schemaVersion === 7) x = migrateToV8(x);
-  if (x.schemaVersion === 8) x = migrateToV9(x, nowIso().slice(0, 10));
-  if (x.schemaVersion === 9) x = migrateToV10(x, nowIso().slice(0, 10));
-  if (x.schemaVersion === 10) x = migrateToV11(x, isoLocal());
-  if (x.schemaVersion === 11) x = migrateToV12(x, isoLocal());
-  if (x.schemaVersion === 12) x = migrateToV13(x, isoLocal());
-  if (x.schemaVersion === 13) x = migrateToV14(x, isoLocal());
-  if (x.schemaVersion === 14) x = migrateToV15(x, isoLocal());
-  if (x.schemaVersion === 15) x = migrateToV16(x, isoLocal());
-  if (x.schemaVersion === 16) x = migrateToV17(x, isoLocal());
-  if (x.schemaVersion === 17) x = migrateToV18(x, isoLocal());
-  if (x.schemaVersion === 18) x = migrateToV19(x, isoLocal());
-  if (x.schemaVersion === 19) x = migrateToV20(x, isoLocal());
-  if (x.schemaVersion === 20) x = migrateToV21(x, isoLocal());
-  if (x.schemaVersion === 21) x = migrateToV22(x);
-  if (x.schemaVersion === 22) x = migrateToV23(x);
-  return x;
+  return migrateDb(d);
 }
 
 function loadDb(): { db: DemoDB; restored: boolean } {
@@ -179,6 +143,20 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   const autoWarnRef = useRef(0);
   const sendingRef = useRef(false);
   const offlineToastRef = useRef(false);
+  // Connexion serveur perdue (coupure réseau ou 503 Neon) : bandeau discret +
+  // attentes PROGRESSIVES — les renvois d'opérations comme la sonde de
+  // version espacent leurs tentatives (×2, 60 s max) au lieu de marteler
+  // toutes les 10 s. Tout repart seul dès que le serveur répond.
+  const [serverLost, setServerLost] = useState(false);
+  const retryDelayRef = useRef(5_000);
+  const pollDelayRef = useRef(10_000);
+
+  const markServerLost = () => setServerLost(true);
+  const markServerOk = () => {
+    retryDelayRef.current = 5_000;
+    pollDelayRef.current = 10_000;
+    setServerLost(false);
+  };
 
   const persist = useCallback(
     (next: DemoDB) => {
@@ -220,9 +198,10 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   const reloadState = useCallback(async () => {
     try {
       const st = await apiGetState();
+      markServerOk();
       applyServerState(st.data, st.version);
     } catch {
-      /* réessayé par l'interrogation périodique */
+      markServerLost(); /* réessayé par l'interrogation périodique */
     }
   }, [applyServerState]);
 
@@ -246,6 +225,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         const op = queueRef.current[0];
         try {
           const res = await apiPostOp(op);
+          markServerOk();
           queueRef.current.shift();
           touchQueue();
           offlineToastRef.current = false;
@@ -256,13 +236,17 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
             await reloadState();
           }
         } catch (e) {
-          if (e instanceof ApiNetworkError) {
-            // Erreur réseau : on garde l'opération (même opKey) et on réessaie plus tard.
+          if (isUnavailableError(e)) {
+            // Serveur injoignable (coupure réseau ou 503 Neon) : on garde
+            // l'opération (même opKey) et on réessaie avec une attente qui
+            // s'allonge — pas de martèlement toutes les 10 s.
+            markServerLost();
             if (!offlineToastRef.current) {
               offlineToastRef.current = true;
               toast.show("warning", "Envoi en attente : serveur injoignable, nouvelle tentative automatique.");
             }
-            setTimeout(() => void pumpQueue(), 5000);
+            setTimeout(() => void pumpQueue(), retryDelayRef.current);
+            retryDelayRef.current = Math.min(retryDelayRef.current * 2, 60_000);
             return;
           }
           // Erreur HTTP (400/403…) : opération rejetée définitivement.
@@ -365,29 +349,42 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Mode connecté : toutes les 10 s et au retour sur l'onglet, comparer la
-  // version serveur ; recharger l'état si elle a changé et que la file est vide.
+  // Mode connecté : périodiquement et au retour sur l'onglet, comparer la
+  // version serveur ; recharger l'état si elle a changé et que la file est
+  // vide. En cas de coupure, l'attente entre les sondes s'allonge (×2, 60 s
+  // max) — le serveur n'est pas martelé, tout repart à 10 s dès qu'il répond.
   useEffect(() => {
     if (!apiMode || !session.userId) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const check = async () => {
       if (queueRef.current.length > 0 || sendingRef.current) return;
       try {
         const { version } = await apiGetVersion();
+        markServerOk();
         if (version !== serverVersionRef.current && queueRef.current.length === 0) {
           serverVersionRef.current = version;
           await reloadState();
         }
       } catch {
-        /* serveur injoignable : on réessaiera au prochain tour */
+        markServerLost();
+        pollDelayRef.current = Math.min(pollDelayRef.current * 2, 60_000);
       }
     };
-    const interval = setInterval(() => void check(), 10_000);
+    const schedule = () => {
+      if (cancelled) return;
+      timer = setTimeout(() => {
+        void check().then(schedule);
+      }, pollDelayRef.current);
+    };
+    schedule();
     const onVisible = () => {
       if (document.visibilityState === "visible") void check();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
-      clearInterval(interval);
+      cancelled = true;
+      if (timer) clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [session.userId, reloadState]);
@@ -572,6 +569,14 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   // L'écran est rendu DANS le Provider : il utilise ClivaLogo → useDemo().
   return (
     <DemoStoreContext.Provider value={value}>
+      {apiMode && serverLost && (
+        <div
+          role="status"
+          className="fixed bottom-4 end-4 z-999999 rounded-full bg-error-500 px-4 py-2 text-theme-xs font-medium text-white shadow-theme-lg"
+        >
+          Connexion au serveur perdue — vos actions sont gardées et seront envoyées
+        </div>
+      )}
       {apiMode && pendingCount > 0 && (
         <div
           role="status"

@@ -1,10 +1,12 @@
 // Configuration commune de l'application Express/Nest, factorisée pour être
 // réutilisée telle quelle par les tests e2e (mêmes middlewares, mêmes règles).
 import { ValidationPipe, type INestApplication } from "@nestjs/common";
+import { HttpAdapterHost } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import compression from "compression";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
+import { DbTransientFilter } from "./prisma/db-resilience";
 
 export function configureApp(app: INestApplication): void {
   // En-têtes HTTP de sécurité standards.
@@ -32,6 +34,9 @@ export function configureApp(app: INestApplication): void {
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
   );
+  // Coupure Neon : toute erreur transitoire non interceptée devient un 503
+  // propre (« Serveur momentanément indisponible… »), jamais une pile d'erreurs.
+  app.useGlobalFilters(new DbTransientFilter(app.get(HttpAdapterHost).httpAdapter));
   // Toutes les routes sous /api (ex. GET /api/health, POST /api/auth/login).
   app.setGlobalPrefix("api");
 }

@@ -20,6 +20,7 @@ import { migrateToV20 } from "../migrateV20";
 import { migrateToV21 } from "../migrateV21";
 import { migrateToV22 } from "../migrateV22";
 import { migrateToV23 } from "../migrateV23";
+import { migrateToV24 } from "../migrateV24";
 import { docTotal } from "../calc";
 import { addDays, isoDay, isoLocal } from "../format";
 import type {
@@ -49,9 +50,9 @@ import type {
   Task,
   TrainingSession,
 } from "../types";
-import { ACCOUNTS, ESTABLISHMENTS, PRODUCTS, SETTINGS, SUPPLIERS, TEMPLATES, TRAININGS, USERS } from "./base";
+import { ACCOUNTS, ESTABLISHMENTS, PRODUCTS, ROLE_DEMO_USERS, SETTINGS, SUPPLIERS, TEMPLATES, TRAININGS, USERS } from "./base";
 
-export const SCHEMA_VERSION = 23;
+export const SCHEMA_VERSION = 24;
 
 function rng(seed: number) {
   let a = seed;
@@ -997,7 +998,7 @@ export function createSeed(now: Date = new Date()): DemoDB {
   const base = {
     schemaVersion: SCHEMA_VERSION,
     seededAt: isoLocal(now),
-    users: USERS.map((x) => ({ ...x })),
+    users: [...USERS, ...ROLE_DEMO_USERS].map((x) => ({ ...x })),
     establishments: ESTABLISHMENTS.map((x) => ({ ...x })),
     clients,
     patients,
@@ -1166,5 +1167,5 @@ export function createSeed(now: Date = new Date()): DemoDB {
     },
   } as unknown as DemoDB;
   // Suivi client : parcours de relance et prospects construits à partir des données ci-dessus.
-  return migrateToV23(migrateToV22(migrateToV21(migrateToV20(migrateToV19(migrateToV18(migrateToV17(migrateToV16(migrateToV15(migrateToV14(migrateToV13(migrateToV12(migrateToV11(migrateToV10(migrateToV9(migrateToV8(migrateToV7(migrateToV6(base, today), isoLocal(now))), today), today), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now))));
+  return migrateToV24(migrateToV23(migrateToV22(migrateToV21(migrateToV20(migrateToV19(migrateToV18(migrateToV17(migrateToV16(migrateToV15(migrateToV14(migrateToV13(migrateToV12(migrateToV11(migrateToV10(migrateToV9(migrateToV8(migrateToV7(migrateToV6(base, today), isoLocal(now))), today), today), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)))));
 }

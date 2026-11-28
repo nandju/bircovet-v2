@@ -20,6 +20,7 @@ const TEST_DB_URL = process.env.DATABASE_URL_TEST;
 const PASSWORD = "MotDePasse-Test!1";
 const CLINIC1 = "00000000-0000-4000-8000-0000000000c1";
 const CLINIC2 = "00000000-0000-4000-8000-0000000000c2";
+const CLINIC3 = "00000000-0000-4000-8000-0000000000c3";
 const MARKER = "MARQUEUR-BIRCOVET-UNIQUE-9f3";
 
 // Corps JSON d'un POST /api/ops.
@@ -62,9 +63,14 @@ describe("State & Ops (e2e)", () => {
   let prisma: PrismaClient;
   let tokenDg: string;
   let tokenAssistant: string;
+  let tokenStagiaire: string;
+  let tokenAssocie: string;
   let tokenClinic2: string;
+  let tokenClinic3: string;
   // État initial de la clinique 1 : sert à construire les opérations par module.
   let seed1: DemoDB;
+  // État v23 écrit en base pour la clinique 3 (avant migration serveur).
+  let seedV23: DemoDB;
 
   const login = async (email: string): Promise<string> => {
     const res = await request(app.getHttpServer())
@@ -106,6 +112,8 @@ describe("State & Ops (e2e)", () => {
     for (const [userId, email, roleId] of [
       ["u-dg", "dg.e2e@cliva.demo", "dg"],
       ["u-asst1", "asst.e2e@cliva.demo", "assistant"],
+      ["u-stag", "stag.e2e@cliva.demo", "stagiaire"],
+      ["u-assoc", "assoc.e2e@cliva.demo", "associe"],
     ] as const) {
       await prisma.account.upsert({
         where: { clinicId_userId: { clinicId: CLINIC1, userId } },
@@ -140,6 +148,35 @@ describe("State & Ops (e2e)", () => {
       },
     });
 
+    // Clinique 3 : état v23 en base (schéma plus ancien) — la première
+    // lecture via l'API doit déclencher la migration serveur vers v24.
+    const v23 = stripDemoPasswords(createSeed(new Date())) as DemoDB;
+    const v23Data: DemoDB = { ...v23, schemaVersion: 23 };
+    delete v23Data.settings.permissions?.stagiaire; // la matrice v23 ne connaît pas les nouveaux rôles
+    seedV23 = v23Data;
+    await prisma.clinic.upsert({
+      where: { id: CLINIC3 },
+      update: {},
+      create: { id: CLINIC3, name: "Clinique 3 v23 (test)", country: "CI", licenseStatus: "trial" },
+    });
+    await prisma.clinicState.upsert({
+      where: { clinicId: CLINIC3 },
+      update: { data: v23Data as object, schemaVersion: 23, version: { increment: 1 } },
+      create: { clinicId: CLINIC3, version: 1, schemaVersion: 23, data: v23Data as object },
+    });
+    await prisma.account.upsert({
+      where: { clinicId_userId: { clinicId: CLINIC3, userId: "u-dg" } },
+      update: { passwordHash, active: true },
+      create: {
+        clinicId: CLINIC3,
+        userId: "u-dg",
+        email: "dg3.e2e@cliva.demo",
+        passwordHash,
+        roleId: "dg",
+        active: true,
+      },
+    });
+
     process.env.DATABASE_URL = TEST_DB_URL;
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -148,11 +185,14 @@ describe("State & Ops (e2e)", () => {
 
     tokenDg = await login("dg.e2e@cliva.demo");
     tokenAssistant = await login("asst.e2e@cliva.demo");
+    tokenStagiaire = await login("stag.e2e@cliva.demo");
+    tokenAssocie = await login("assoc.e2e@cliva.demo");
     tokenClinic2 = await login("dg2.e2e@cliva.demo");
+    tokenClinic3 = await login("dg3.e2e@cliva.demo");
   });
 
   afterAll(async () => {
-    await prisma?.clinic.deleteMany({ where: { id: { in: [CLINIC1, CLINIC2] } } });
+    await prisma?.clinic.deleteMany({ where: { id: { in: [CLINIC1, CLINIC2, CLINIC3] } } });
     await prisma?.$disconnect();
     await app?.close();
   });
@@ -370,5 +410,73 @@ describe("State & Ops (e2e)", () => {
       .send({ email: NEW_EMAIL, password: "Nouveau-Temp-E2E!456" });
     expect(newLogin.status).toBe(200);
     expect(newLogin.body.mustChangePassword).toBe(true);
+  });
+
+  /* ---------- Rôles de la version commerciale ---------- */
+
+  it("POST /api/ops : un stagiaire reçoit 403 sur la validation d'une facture", async () => {
+    const res = await authed(tokenStagiaire)
+      .post("/api/ops")
+      .send(opBody("factures.valider", { id: seed1.invoices[0].id }));
+    expect(res.status).toBe(403);
+  });
+
+  it("GET /api/state : un associé ne reçoit pas les salaires (ni platform ni demoPassword)", async () => {
+    const res = await authed(tokenAssocie).get("/api/state");
+    expect(res.status).toBe(200);
+    const data = res.body.data as DemoDB;
+    expect(data.salaries).toBeUndefined();
+    expect(data.platform).toBeUndefined();
+    expect(JSON.stringify(data)).not.toContain("demoPassword");
+  });
+
+  it("POST /api/accounts : le DG crée un compte « Gérant » qui peut se connecter", async () => {
+    const email = `gerant-${randomUUID().slice(0, 8)}@cliva.test`;
+    const res = await authed(tokenDg)
+      .post("/api/accounts")
+      .send({
+        user: { name: "Gérant E2E", email, roleId: "gerant", establishmentId: await firstEstablishmentId(), title: "Gérant de test", phone: "01 02 03 04 05" },
+        email,
+        temporaryPassword: NEW_PASSWORD,
+      });
+    expect(res.status).toBe(200);
+    expect(res.body.ok).toBe(true);
+
+    const state = await authed(tokenDg).get("/api/state");
+    const created = state.body.data.users.find((u: { id: string }) => u.id === res.body.userId);
+    expect(created?.roleId).toBe("gerant");
+
+    const loginRes = await request(app.getHttpServer())
+      .post("/api/auth/login")
+      .send({ email, password: NEW_PASSWORD });
+    expect(loginRes.status).toBe(200);
+    expect(loginRes.body.mustChangePassword).toBe(true);
+  });
+
+  /* ---------- Migration serveur v23 → v24 ---------- */
+
+  it("État v23 migré automatiquement en v24 : mêmes comptes de données, snapshot + Operation", async () => {
+    // La première lecture déclenche ensureCurrent → migration transactionnelle.
+    const res = await authed(tokenClinic3).get("/api/state");
+    expect(res.status).toBe(200);
+    const data = res.body.data as DemoDB;
+    expect(data.schemaVersion).toBe(SCHEMA_VERSION);
+
+    // Aucune donnée existante n'a changé : mêmes comptes qu'en v23.
+    for (const key of ["clients", "patients", "invoices", "payments", "products", "lots", "users"] as const) {
+      expect((data[key] as unknown[]).length).toBe((seedV23[key] as unknown[]).length);
+    }
+    // La matrice a été complétée pour les nouveaux rôles.
+    expect(data.settings.permissions?.stagiaire).toBeDefined();
+
+    // Une copie d'avant migration est conservée pour le retour arrière…
+    const snap = await prisma.clinicSnapshot.findFirst({
+      where: { clinicId: CLINIC3, reason: `avant migration v23 → v${SCHEMA_VERSION}` },
+    });
+    expect(snap).not.toBeNull();
+    // … et la migration est journalisée comme une opération système.
+    const op = await prisma.operation.findFirst({ where: { clinicId: CLINIC3, name: "systeme.migration" } });
+    expect(op).not.toBeNull();
+    expect(op?.resultVersion).toBe(res.body.version);
   });
 });

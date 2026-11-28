@@ -18,7 +18,7 @@ import { allMolecules } from "../src/lib/pharma/state";
 import { counterSale } from "../src/lib/services/counterSaleService";
 import { convertQuote, validateInvoice, createCreditNote, createGroupedInvoice, updateInvoiceDraft } from "../src/lib/services/invoicesService";
 import { recordPayment } from "../src/lib/services/paymentsService";
-import { requestCredit, decideCredit, createAccountTransfer } from "../src/lib/services/financesService";
+import { requestCredit, decideCredit, createAccountTransfer, decideExpense } from "../src/lib/services/financesService";
 import { admitPatient, recordCareAct, dischargePatient, invoiceStay } from "../src/lib/services/hospitalizationsService";
 import { createMission, setMissionStatus, transferToMission, recordMissionUsage, reconcileMission } from "../src/lib/services/missionsService";
 import { createSession, registerParticipant } from "../src/lib/services/trainingsService";
@@ -41,7 +41,7 @@ import { rulesOf } from "../src/lib/alerts";
 import { visibleTo } from "../src/lib/notifications";
 import { scaleSettings } from "../src/lib/farmProfile";
 import { receiptsOn, stockOut } from "../src/lib/daily";
-import { applyRoleSettings, can as canDo, MODULE_LABELS, ACTION_LETTER } from "../src/lib/permissions";
+import { applyRoleSettings, can as canDo, MODULE_LABELS, ACTION_LETTER, ROLE_LABELS, roleAllows, type ModuleId } from "../src/lib/permissions";
 import { canRunOperation, OPERATIONS } from "../src/lib/services/registry";
 import { LOCAL_ONLY_API_OPS } from "../src/lib/localOnlyOps";
 import { automaticRuns, NOT_IN_API, screenOpsCoverage } from "./opsCoverage";
@@ -89,7 +89,8 @@ import { assignTeamTask, completeTeamTask, reviewTeamTask } from "../src/lib/ser
 import { addCashBoxEntry, assignToCashBox, boxTotal, saveCashBox } from "../src/lib/services/cashBoxService";
 import { vitalAlerts } from "../src/lib/vitals";
 import { redactForRole } from "../src/lib/redact";
-import type { ActionCtx, DemoDB, ServiceResult } from "../src/lib/types";
+import { migrateToV24 } from "../src/lib/migrateV24";
+import type { ActionCtx, DemoDB, RoleId, ServiceResult } from "../src/lib/types";
 
 let db: DemoDB = createSeed(new Date());
 const now = isoLocal(new Date());
@@ -1026,7 +1027,7 @@ test("État de production (createEmptyState) : aucune donnée de démonstration"
     team: [{ name: "Vet Test", email: "vet@test.ci", roleId: "vet" }],
     today: "2026-11-23",
   });
-  check(db.schemaVersion === 23, `schéma attendu v23, obtenu v${db.schemaVersion}`);
+  check(db.schemaVersion === 24, `schéma attendu v24, obtenu v${db.schemaVersion}`);
   check(!("platform" in db), "platform doit être absent");
   // Aucune VALEUR ne doit contenir une trace de démonstration (les noms de
   // champs comme « demoPassword » ne comptent pas — ils font partie du schéma).
@@ -1048,6 +1049,105 @@ test("État de production (createEmptyState) : aucune donnée de démonstration"
   // Contenus produit conservés : prophylaxie et tutoriels non vides.
   check((db.prophylaxisPrograms?.length ?? 0) > 0, "les modèles de prophylaxie doivent être présents");
   check((db.tutorials?.length ?? 0) > 0, "les tutoriels doivent être présents");
+});
+
+// ---------- Gestion des rôles (calquée sur la version commerciale) ----------
+
+test("Libellés : les 12 rôles de clinique, dans l'ordre de la version commerciale", () => {
+  const order: RoleId[] = ["dg", "associe", "gerant", "vet_consultant", "vet", "accueil", "comptabilite", "assistant", "assistant_comptable", "consultant_tech", "comptable", "stagiaire"];
+  const expected = ["Directeur Général", "Associé", "Gérant", "Vétérinaire consultant", "Vétérinaire", "Administration", "Comptabilité", "Assistant technique", "Assistant comptable", "Consultant technicien", "Consultant comptable", "Stagiaire"];
+  check(order.map((r) => ROLE_LABELS[r]).join("|") === expected.join("|"), `libellés ou ordre inattendus : ${order.map((r) => ROLE_LABELS[r]).join(", ")}`);
+  check(ROLE_LABELS.confrere === "Confrère référent" && ROLE_LABELS.editeur === "Éditeur Cliva", "confrère et éditeur libellés");
+  // Chaque rôle de clinique a un accès minimal par défaut dans la matrice.
+  for (const role of order) check(canDo(role, "dashboard", "read"), `${role} doit exister dans la matrice`);
+});
+
+test("Stagiaire : pas de validation ni d'export, pas de salaires", () => {
+  const stag = db.users.find((u) => u.roleId === "stagiaire")!;
+  check(!!stag, "le seed de démo contient un stagiaire");
+  const sctx = ctx(stag.id);
+  check(!canDo("stagiaire", "facturation", "validate"), "stagiaire : validation de facture refusée");
+  check(!canDo("stagiaire", "salaires", "read"), "stagiaire : pas d'accès aux salaires");
+  check(!canDo("stagiaire", "finances", "validate") && !canDo("stagiaire", "finances", "export"), "stagiaire : ni validation ni export financier");
+  const redacted = redactForRole(db, stag);
+  check((redacted.salaries ?? []).length === 0, "stagiaire : pas de salaires dans l'état redigé");
+  ko(validateInvoice(db, sctx, { id: db.invoices[0].id }), "validateInvoice par un stagiaire");
+  const con = db.consultations.find((c) => c.status === "a_valider") ?? db.consultations[0];
+  if (con) ko(validateConsultation(db, sctx, { id: con.id }), "validateConsultation par un stagiaire");
+});
+
+test("Assistant comptable / Comptabilité : saisie déléguée, validation réservée", () => {
+  const ac = db.users.find((u) => u.roleId === "assistant_comptable")!;
+  const cp = db.users.find((u) => u.roleId === "comptabilite")!;
+  check(!!ac && !!cp, "le seed de démo contient un assistant comptable et la comptabilité");
+  // Lecture des finances pour les deux ; validation seulement pour la comptabilité.
+  check(canDo("assistant_comptable", "finances", "read") && !canDo("assistant_comptable", "finances", "validate"), "assistant comptable : lecture sans validation");
+  check(canDo("comptabilite", "finances", "validate"), "comptabilité : validation financière");
+  // Niveau service : la saisie de dépense est déléguée (extra), pas sa validation (validate=false).
+  check(roleAllows("assistant_comptable", ["dg", "accueil"], "saisie de dépense"), "saisie de dépense déléguée à l'assistant comptable");
+  check(!roleAllows("assistant_comptable", ["dg"], "validation de dépense"), "l'assistant comptable ne valide pas");
+  check(roleAllows("comptabilite", ["dg"], "validation de dépense"), "la comptabilité peut valider une dépense");
+  // Le flux complet : l'assistant comptable saisit une dépense hors délégation,
+  // ne peut pas la décider ; la comptabilité la rejette.
+  ok(createExpense(db, ctx(ac.id), { accountId: db.accounts[0].id, category: "Fonctionnement", label: "Test rôles", amount: 9_999_999, date: today }), "createExpense par un assistant comptable");
+  const e = db.expenses.find((x) => x.label === "Test rôles")!;
+  check(e.status === "en_attente", "dépense hors délégation en attente de décision");
+  ko(decideExpense(db, ctx(ac.id), { id: e.id, approve: false, note: "n" }), "decideExpense par un assistant comptable");
+  ok(decideExpense(db, ctx(cp.id), { id: e.id, approve: false, note: "hors budget" }), "decideExpense par la comptabilité");
+  check(db.expenses.find((x) => x.id === e.id)!.status === "rejetee", "dépense rejetée par la comptabilité");
+});
+
+test("Associé : lecture de toute l'activité, aucune écriture ni validation", () => {
+  check(canDo("associe", "finances", "read") && canDo("associe", "rapports", "read"), "associé : lecture financière");
+  check(!canDo("associe", "salaires", "read") && !canDo("associe", "admin", "read"), "associé : ni salaires ni administration");
+  for (const m of Object.keys(MODULE_LABELS) as ModuleId[]) {
+    for (const a of ["create", "update", "validate", "export", "admin"] as const) {
+      check(!canDo("associe", m, a), `associé : ${m}/${a} doit être refusé`);
+    }
+  }
+  const assoc = db.users.find((u) => u.roleId === "associe")!;
+  check(!!assoc, "le seed de démo contient un associé");
+  ko(validateInvoice(db, ctx(assoc.id), { id: db.invoices[0].id }), "validateInvoice par un associé");
+  check(!roleAllows("associe", ["dg", "vet", "accueil"], "facturation"), "associé : aucune action de service");
+});
+
+test("ROLE_BASE : délégations de la version commerciale", () => {
+  // Gérant = accueil + validations courantes + validations stock.
+  check(canDo("gerant", "clients", "create") && canDo("gerant", "facturation", "validate"), "gérant : gestion courante avec validations");
+  check(roleAllows("gerant", ["dg", "accueil"], "facturation"), "gérant hérite des actions d'accueil");
+  check(roleAllows("gerant", ["dg"], "validation de correction de stock"), "gérant valide les corrections de stock");
+  check(roleAllows("gerant", ["dg"], "validation d'inventaire"), "gérant valide les inventaires");
+  // Vétérinaire consultant = vet sans facturation.
+  check(canDo("vet_consultant", "consultations", "create"), "vet consultant consulte");
+  check(!canDo("vet_consultant", "facturation", "read"), "vet consultant : matrice sans facturation");
+  check(!roleAllows("vet_consultant", ["dg", "vet", "accueil"], "facturation"), "vet consultant : facturation refusée (deny)");
+  check(!roleAllows("vet_consultant", ["dg", "vet", "accueil"], "vente au comptoir"), "vet consultant : pas de vente au comptoir");
+  // Consultant technicien = assistant sans vente au comptoir ni validation.
+  check(canDo("consultant_tech", "hospitalisation", "update"), "consultant tech : soins");
+  check(roleAllows("consultant_tech", ["dg", "assistant"], "changement de statut de lot"), "consultant tech hérite d'assistant");
+  check(!roleAllows("consultant_tech", ["dg", "vet", "accueil", "assistant"], "vente au comptoir"), "consultant tech : pas de vente au comptoir");
+  check(!roleAllows("consultant_tech", ["dg", "assistant"], "validation de correction de stock"), "consultant tech : aucune validation");
+  // roleAllows : sans ROLE_BASE, un rôle ne vaut que pour lui-même.
+  check(!roleAllows("stagiaire", ["dg", "accueil"], "facturation"), "stagiaire : aucun héritage");
+  check(roleAllows("stagiaire", ["stagiaire"], "facturation"), "rôle présent directement dans la liste");
+});
+
+test("Migration v24 : complète la matrice sans toucher aux données ni créer de profils démo", () => {
+  const dgPerms = db.settings.permissions?.dg ?? {};
+  const v23: DemoDB = { ...db, schemaVersion: 23, settings: { ...db.settings, permissions: { dg: dgPerms } } };
+  const migrated = migrateToV24(v23);
+  check(migrated.schemaVersion === 24, `schéma attendu v24, obtenu v${migrated.schemaVersion}`);
+  check(migrated.users.length === db.users.length, "aucun utilisateur ajouté ni retiré (pas de profils démo)");
+  check(migrated.clients.length === db.clients.length && migrated.patients.length === db.patients.length, "clients et patients inchangés");
+  check(migrated.invoices.length === db.invoices.length && migrated.payments.length === db.payments.length, "factures et paiements inchangés");
+  check(migrated.products.length === db.products.length && migrated.lots.length === db.lots.length, "produits et lots inchangés");
+  check(migrated.settings.permissions?.dg === dgPerms, "les droits enregistrés du DG sont conservés à l'identique");
+  for (const r of ["associe", "gerant", "vet_consultant", "comptabilite", "assistant_comptable", "consultant_tech", "stagiaire"] as RoleId[]) {
+    check(!!migrated.settings.permissions?.[r], `matrice complétée pour ${r}`);
+  }
+  // Idempotence : une seconde migration ne change rien.
+  const again = migrateToV24(migrated);
+  check(again.schemaVersion === 24 && again.users.length === db.users.length, "seconde migration sans effet");
 });
 
 console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);

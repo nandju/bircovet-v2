@@ -13,6 +13,7 @@ import {
 import type { Prisma } from "../generated/prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { ClinicStateCache } from "../state/clinic-state-cache.service";
+import { SchemaMigrationService } from "../state/schema-migration.service";
 import type { AuthUser } from "../auth/current-user.decorator";
 import type { OpDto } from "./ops.dto";
 
@@ -37,6 +38,7 @@ export class OpsService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(ClinicStateCache) private readonly cache: ClinicStateCache,
+    @Inject(SchemaMigrationService) private readonly migration: SchemaMigrationService,
   ) {}
 
   async execute(auth: AuthUser, dto: OpDto): Promise<OpResponse> {
@@ -59,6 +61,10 @@ export class OpsService {
     // 2) L'opération doit exister dans le registre partagé (jamais de clé libre).
     const def = OPERATIONS[dto.name];
     if (!def) throw new BadRequestException(`Opération inconnue : ${dto.name}`);
+
+    // Migration automatique si l'état en base est d'un schéma plus ancien
+    // (snapshot « avant migration » + transaction, cf. SchemaMigrationService).
+    await this.migration.ensureCurrent(auth.clinicId);
 
     // Lecture de contrôle avant la transaction (l'état est relu VERROUILLÉ
     // dans la transaction : cette première lecture sert à répondre vite

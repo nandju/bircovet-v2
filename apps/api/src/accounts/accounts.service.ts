@@ -18,6 +18,7 @@ import {
 } from "@cliva/core";
 import { PrismaService } from "../prisma/prisma.service";
 import { ClinicStateCache } from "../state/clinic-state-cache.service";
+import { SchemaMigrationService } from "../state/schema-migration.service";
 import type { AuthUser } from "../auth/current-user.decorator";
 import type { CreateAccountDto, ResetPasswordDto } from "./accounts.dto";
 
@@ -43,6 +44,7 @@ export class AccountsService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(ClinicStateCache) private readonly cache: ClinicStateCache,
+    @Inject(SchemaMigrationService) private readonly migration: SchemaMigrationService,
   ) {}
 
   /**
@@ -54,6 +56,9 @@ export class AccountsService {
     // Le hash Argon2 (~1 s) est calculé AVANT la transaction : inutile de
     // garder le verrou de ligne de la clinique pendant ce calcul.
     const passwordHash = await hash(dto.temporaryPassword);
+
+    // État d'un schéma plus ancien ? Migré en base avant toute écriture.
+    await this.migration.ensureCurrent(auth.clinicId);
 
     return this.prisma.$transaction(async (tx) => {
       // Verrou de ligne + état (cache si la version verrouillée correspond).
@@ -135,6 +140,7 @@ export class AccountsService {
    * TOUTES les sessions du compte révoquées (oblige une reconnexion).
    */
   async resetPassword(auth: AuthUser, userId: string, dto: ResetPasswordDto): Promise<{ ok: true }> {
+    await this.migration.ensureCurrent(auth.clinicId);
     const { data } = await this.cache.forRead(this.prisma, auth.clinicId);
     const caller = data.users.find((u: User) => u.id === auth.userId);
     if (!caller || !canWith(data.settings?.permissions, caller.roleId, "admin", "admin")) {

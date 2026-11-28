@@ -10,10 +10,17 @@ export type ISODate = string; // "2026-10-11" ou ISO complet
 export type RoleId =
   | "editeur"
   | "dg"
+  | "associe"
+  | "gerant"
+  | "vet_consultant"
   | "vet"
-  | "assistant"
   | "accueil"
+  | "comptabilite"
+  | "assistant"
+  | "assistant_comptable"
+  | "consultant_tech"
   | "comptable"
+  | "stagiaire"
   | "confrere";
 
 export type SyncStatus = "synchronise" | "en_attente" | "conflit";

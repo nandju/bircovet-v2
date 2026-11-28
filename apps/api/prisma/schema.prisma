@@ -107,6 +107,7 @@ model ClinicSnapshot {
   clinicId  String   @map("clinic_id") @db.Uuid
   version   Int
   data      Json
+  reason    String? // ex. « avant migration v23 → v24 » (null = copie quotidienne)
   createdAt DateTime @default(now()) @map("created_at")
 
   clinic    Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)

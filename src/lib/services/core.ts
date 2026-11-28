@@ -6,6 +6,7 @@
  */
 import { deriveInvoiceStatus } from "../calc";
 import { setUidFactory, uid } from "../format";
+import { roleAllows } from "../permissions";
 import type { ActionCtx, AppNotification, AuditEntry, DemoDB, RoleId, ServiceResult } from "../types";
 
 export type Service<I, T = undefined> = (db: DemoDB, ctx: ActionCtx, input: I) => ServiceResult<T>;
@@ -53,8 +54,9 @@ export function must<T>(v: T | undefined | null, msg = "Élément introuvable.")
   return v as T;
 }
 
-export function requireRole(ctx: ActionCtx, roles: RoleId[], what: string) {
-  if (!roles.includes(ctx.user.roleId)) fail(`Action réservée (${what}). Profil actuel non autorisé dans la simulation.`);
+/** Contrôle de rôle des services ; les nouveaux rôles passent par la correspondance ROLE_BASE. */
+export function requireRole(ctx: ActionCtx, roles: readonly RoleId[], what: string) {
+  if (!roleAllows(ctx.user.roleId, roles, what)) fail(`Action réservée (${what}). Profil actuel non autorisé dans la simulation.`);
 }
 
 export function requireOnline(ctx: ActionCtx, what: string) {
