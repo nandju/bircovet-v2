@@ -7,7 +7,7 @@ import {
   BadRequestException, ForbiddenException, Inject, Injectable,
 } from "@nestjs/common";
 import {
-  canWith, executeService, isoLocal, OPERATIONS, refreshDerived, SCHEMA_VERSION,
+  canRunOperation, executeService, isoLocal, OPERATIONS, refreshDerived, SCHEMA_VERSION,
   type ActionCtx, type DemoDB, type ServiceResult, type User,
 } from "@cliva/core";
 import type { Prisma } from "../generated/prisma/client";
@@ -68,9 +68,10 @@ export class OpsService {
     const user = data.users.find((u: User) => u.id === auth.userId);
     if (!user) throw new ForbiddenException("Utilisateur absent de l'état de la clinique");
 
-    // 3) Droits : canWith est la version pure (sans état global) de can() —
-    //    elle lit la matrice depuis l'état lui-même.
-    if (!canWith(data.settings?.permissions, user.roleId, def.module, def.action)) {
+    // 3) Droits : canRunOperation s'appuie sur canWith, version pure (sans
+    //    état global) de can() — elle lit la matrice depuis l'état lui-même
+    //    (module/action du registre, ou l'un de ses droits alternatifs).
+    if (!canRunOperation(data.settings?.permissions, user.roleId, def)) {
       throw new ForbiddenException("Action non autorisée pour votre rôle");
     }
 
@@ -83,7 +84,7 @@ export class OpsService {
       const lockedUser = lockedData.users.find((u: User) => u.id === auth.userId);
       if (!lockedUser) throw new ForbiddenException("Utilisateur absent de l'état de la clinique");
       // Le contrôle de droits est refait sur l'état VERROUILLÉ (il a pu changer).
-      if (!canWith(lockedData.settings?.permissions, lockedUser.roleId, def.module, def.action)) {
+      if (!canRunOperation(lockedData.settings?.permissions, lockedUser.roleId, def)) {
         throw new ForbiddenException("Action non autorisée pour votre rôle");
       }
 

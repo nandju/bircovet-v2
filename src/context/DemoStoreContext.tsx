@@ -21,7 +21,7 @@ import {
 import { loadPendingOps, savePendingOps } from "@/lib/offlineQueue";
 import { OPERATIONS } from "@/lib/services/registry";
 import { markNotificationsRead as markNotificationsReadSvc } from "@/lib/services/notificationsService";
-import { isMvpModule, LOCAL_ONLY_API_OPS } from "@/lib/mvp";
+import { LOCAL_ONLY_API_OPS } from "@/lib/localOnlyOps";
 import { isoLocal } from "@/lib/format";
 import { applyRoleSettings, can as canRole, type ModuleId, type PermAction } from "@/lib/permissions";
 import { applyCategoryList, applyLabelOverrides } from "@/lib/labels";
@@ -421,7 +421,9 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         // Mode connecté : une opération absente du registre ne peut PAS être
         // enregistrée côté serveur — on refuse tout de suite plutôt que de
         // laisser croire qu'elle a réussi puis la perdre au rechargement.
-        const r = { ok: false as const, error: "Cette fonction n'est pas encore disponible dans la version de test." };
+        // (Seuls les outils de démonstration et la console éditeur sont
+        // concernés : toute opération d'écran est déclarée — test:rules.)
+        const r = { ok: false as const, error: "Fonction de démonstration indisponible en mode connecté." };
         toast.show("error", r.error);
         if (process.env.NODE_ENV === "development") {
           console.warn("[Cliva API] Opération absente du registre OPERATIONS : ajoutez-la dans src/lib/services/registry.ts pour l'activer.", svc.name || svc);
@@ -516,7 +518,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       today: nowIso().slice(0, 10),
       apiMode,
       run,
-      can: (m, a = "read") => canRole(user?.roleId, m, a) && (!apiMode || isMvpModule(m)),
+      can: (m, a = "read") => canRole(user?.roleId, m, a),
       login,
       logout: () => {
         if (apiMode) void apiLogout(); // révoque le cookie côté serveur

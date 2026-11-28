@@ -18,5 +18,5 @@ export { isoLocal } from "../../../src/lib/format";
 export { executeService, refreshDerived, ServiceError } from "../../../src/lib/services/core";
 export type { Service } from "../../../src/lib/services/core";
 // Registre des opérations exposables par l'API (nom → {fn, module, action}).
-export { OPERATIONS } from "../../../src/lib/services/registry";
+export { OPERATIONS, canRunOperation } from "../../../src/lib/services/registry";
 export type { OperationDef, AnyService } from "../../../src/lib/services/registry";

@@ -42,7 +42,9 @@ import { visibleTo } from "../src/lib/notifications";
 import { scaleSettings } from "../src/lib/farmProfile";
 import { receiptsOn, stockOut } from "../src/lib/daily";
 import { applyRoleSettings, can as canDo, MODULE_LABELS, ACTION_LETTER } from "../src/lib/permissions";
-import { OPERATIONS } from "../src/lib/services/registry";
+import { canRunOperation, OPERATIONS } from "../src/lib/services/registry";
+import { LOCAL_ONLY_API_OPS } from "../src/lib/localOnlyOps";
+import { automaticRuns, NOT_IN_API, screenOpsCoverage } from "./opsCoverage";
 import { saveCategories, setRolePermission } from "../src/lib/services/adminService";
 import { setFneNumber } from "../src/lib/services/invoicesService";
 import { billState, payablesSummary, paymentPlan } from "../src/lib/payables";
@@ -911,7 +913,7 @@ test("redactForRole : platform/demoPassword toujours retirés, salaires selon le
   // Assistant : module « salaires » absent de sa matrice → collections retirées.
   const forAsst = redactForRole(db, asst) as Partial<DemoDB>;
   check(forAsst.salaries === undefined, "l'assistant ne doit pas recevoir les salaires");
-  check(forAsst.budgets === undefined, "l'assistant ne doit pas recevoir les budgets");
+  check((forAsst.budgets ?? []).every((b) => b.preparedById === asst.id || b.status === "valide"), "l'assistant ne reçoit que ses budgets et les budgets validés");
   check(forAsst.platform === undefined, "platform retiré pour l'assistant");
   check(forAsst.clients?.length === db.clients.length, "l'assistant garde ses autres données");
 
@@ -927,6 +929,77 @@ test("redactForRole : platform/demoPassword toujours retirés, salaires selon le
   check(forConf.patients.every((p) => (conf.sharedPatientIds ?? []).includes(p.id)), "le confrère ne voit que les dossiers partagés");
 });
 
+test("redactForRole : données confidentielles des modules réactivés (personnel, résultat, budgets, notifications)", () => {
+  const dg = db.users.find((u) => u.roleId === "dg")!;
+  const vet = db.users.find((u) => u.id === VET)!;
+  const other = db.users.find((u) => u.id === ASST)!;
+  // Jeu de données maîtrisé : évaluations, objectifs, absences, budgets, dépense confidentielle, notifications.
+  const ev = (userId: string) => ({ id: `ev-${userId}`, userId, period: "T4", date: now, byId: dg.id, scores: { rigueur: 4 }, strengths: "s", improvements: "i", comment: "c" });
+  const ob = (userId: string) => ({ id: `ob-${userId}`, userId, title: "t", metric: "m", target: 10, current: 0, unit: "u", period: "T4", dueDate: today, status: "en_cours" as const, reviews: [], createdById: dg.id, createdAt: now });
+  const lv = (id: string, userId: string, status: "en_attente" | "approuvee") => ({ id, userId, kind: "conge" as const, start: today, end: today, reason: "Motif privé", status, requestedAt: now, decisionNote: "Note DG" });
+  const bud = (id: string, preparedById: string, status: "brouillon" | "valide") => ({ id, code: id, title: id, period: today.slice(0, 7), establishmentId: "est-abj", preparedById, lines: [], justification: "", status, history: [] });
+  const ntf = (id: string, extra: object) => ({ id, date: now, read: false, title: id, body: "", level: "info" as const, ...extra });
+  const conf = { ...db.expenses[0], id: "exp-conf", confidential: true, label: "Masse salariale", detail: "Paie", attachmentName: "paie.pdf", attachmentDataUrl: "data:x", amount: 1234 };
+  const base: DemoDB = {
+    ...db,
+    evaluations: [ev(vet.id), ev(other.id)],
+    objectives: [ob(vet.id), ob(other.id)],
+    leaves: [lv("lv-v", vet.id, "en_attente"), lv("lv-o1", other.id, "en_attente"), lv("lv-o2", other.id, "approuvee")],
+    budgets: [bud("b-v", vet.id, "brouillon"), bud("b-o", other.id, "brouillon"), bud("b-ok", other.id, "valide")],
+    expenses: [...db.expenses, conf],
+    notifications: [ntf("n-all", {}), ntf("n-dg", { toRoles: ["dg"] }), ntf("n-me", { toUserIds: [vet.id] }), ntf("n-other", { toUserIds: [other.id] })],
+  };
+
+  const v = redactForRole(base, vet);
+  check(v.evaluations!.length === 1 && v.evaluations![0].userId === vet.id, "évaluations : uniquement les siennes");
+  check(v.objectives!.length === 1 && v.objectives![0].userId === vet.id, "objectifs : uniquement les siens");
+  check(!v.leaves!.some((l) => l.id === "lv-o1"), "absence en attente d'un collègue retirée");
+  const coll = v.leaves!.find((l) => l.id === "lv-o2");
+  check(!!coll && coll.reason === "" && coll.decisionNote === undefined, "absence approuvée d'un collègue : sans motif ni note");
+  check(v.leaves!.find((l) => l.id === "lv-v")?.reason === "Motif privé", "ses propres absences restent complètes");
+  check(v.budgets!.map((b) => b.id).sort().join() === "b-ok,b-v", "budgets : les siens + les validés");
+  const mc = v.expenses.find((e) => e.id === "exp-conf")!;
+  check(mc.amount === 1234 && mc.label === "Dépense confidentielle" && !mc.detail && !mc.attachmentDataUrl && !mc.attachmentName, "dépense confidentielle : montant seul");
+  check(v.notifications.map((n) => n.id).sort().join() === "n-all,n-me", "notifications : uniquement les siennes");
+  check(base.evaluations!.length === 2 && base.expenses[base.expenses.length - 1].label === "Masse salariale", "l'original ne doit pas être muté");
+
+  const d = redactForRole(base, dg);
+  check(d.evaluations!.length === 2 && d.objectives!.length === 2 && d.leaves!.length === 3 && d.budgets!.length === 3, "le DG voit toute l'équipe");
+  check(d.expenses.find((e) => e.id === "exp-conf")!.label === "Masse salariale", "le DG voit le détail des dépenses confidentielles");
+  check(d.notifications.map((n) => n.id).sort().join() === "n-all,n-dg", "notifications du DG");
+});
+
+test("Registre OPERATIONS : toute opération appelée par un écran est déclarée (hors démo / synchro simulée / console éditeur)", () => {
+  const c = screenOpsCoverage();
+  console.log(`      opérations appelées par les écrans : ${c.called.length} (dont ${c.excluded.length} exclues) / déclarées : ${c.declared.length}`);
+  check(c.missing.length === 0, `opérations d'écran absentes du registre : ${c.missing.join(", ")}`);
+  for (const k of Object.keys(NOT_IN_API)) check(!c.declared.includes(k), `${k} ne doit jamais être exposé à l'API`);
+  const platformOps = Object.entries(OPERATIONS).filter(([, def]) => def.module === "plateforme" || def.or?.some(([m]) => m === "plateforme"));
+  check(platformOps.length === 0, "aucune opération de la console éditeur dans le registre");
+});
+
+test("Anti-boucle : aucune opération automatique n'est envoyée au serveur", () => {
+  const auto = automaticRuns();
+  check(auto.length > 0, "le scan statique doit trouver les appels automatiques connus");
+  for (const a of auto) {
+    check(a.flagged, `${a.file} : appel automatique sans { auto: true } — ${a.snippet}`);
+    check(!!a.op && LOCAL_ONLY_API_OPS.has(a.op), `${a.file} : l'opération automatique ${a.op ?? a.snippet} doit rester locale (LOCAL_ONLY_API_OPS)`);
+  }
+});
+
+test("Registre : droits alternatifs (or) = règles des boutons, sans élargir au-delà", () => {
+  const assistant = "assistant" as const, accueil = "accueil" as const, comptable = "comptable" as const;
+  // Traitement : l'assistant (hospitalisation « u ») peut le créer, comme l'écran le lui propose.
+  check(canRunOperation(undefined, assistant, OPERATIONS["traitements.creer"]), "assistant → traitements.creer autorisé");
+  check(!canRunOperation(undefined, comptable, OPERATIONS["traitements.creer"]), "comptable → traitements.creer refusé");
+  // Dette fournisseur : achats OU finances.
+  check(canRunOperation(undefined, accueil, OPERATIONS["dettes.creer"]), "accueil → dettes.creer autorisé");
+  check(!canRunOperation(undefined, comptable, OPERATIONS["dettes.creer"]), "comptable (lecture seule) → dettes.creer refusé");
+  // Réglages du DG appliqués aux droits alternatifs aussi.
+  check(!canRunOperation({ assistant: { hospitalisation: "r", consultations: "r", prescriptions: "r" } }, assistant, OPERATIONS["traitements.creer"]), "réglages DG respectés");
+  check(!canRunOperation(undefined, "editeur", OPERATIONS["missions.creer"]), "éditeur → aucune opération de clinique");
+});
+
 test("Registre OPERATIONS : chaque entrée pointe vers une fonction et un module/action valides", () => {
   const validModules = new Set(Object.keys(MODULE_LABELS));
   const validActions = new Set(Object.keys(ACTION_LETTER));
@@ -937,7 +1010,9 @@ test("Registre OPERATIONS : chaque entrée pointe vers une fonction et un module
     check(typeof def.fn === "function", `${name} : fn doit être une fonction`);
     check(validModules.has(def.module), `${name} : module inconnu "${def.module}"`);
     check(validActions.has(def.action), `${name} : action inconnue "${def.action}"`);
+    for (const [m, a] of def.or ?? []) check(validModules.has(m) && validActions.has(a), `${name} : droit alternatif invalide ${m}/${a}`);
   }
+  check(new Set(Object.values(OPERATIONS).map((d) => d.fn)).size === names.length, "un service ne doit être déclaré qu'une fois");
 });
 
 test("État de production (createEmptyState) : aucune donnée de démonstration", () => {

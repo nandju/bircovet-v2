@@ -13,7 +13,8 @@ import request from "supertest";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
-import { createSeed, stripDemoPasswords, SCHEMA_VERSION, type DemoDB } from "@cliva/core";
+import { createSeed, isoLocal, stripDemoPasswords, SCHEMA_VERSION, type DemoDB } from "@cliva/core";
+import { markerOf, moduleOpCases } from "./module-ops.cases";
 
 const TEST_DB_URL = process.env.DATABASE_URL_TEST;
 const PASSWORD = "MotDePasse-Test!1";
@@ -62,6 +63,8 @@ describe("State & Ops (e2e)", () => {
   let tokenDg: string;
   let tokenAssistant: string;
   let tokenClinic2: string;
+  // État initial de la clinique 1 : sert à construire les opérations par module.
+  let seed1: DemoDB;
 
   const login = async (email: string): Promise<string> => {
     const res = await request(app.getHttpServer())
@@ -89,6 +92,7 @@ describe("State & Ops (e2e)", () => {
     const db1 = stripDemoPasswords(createSeed(new Date())) as DemoDB;
     // Marqueur unique : seule la clinique 1 doit le renvoyer dans /api/state.
     db1.settings = { ...db1.settings, clinicName: MARKER };
+    seed1 = db1;
     await prisma.clinic.upsert({
       where: { id: CLINIC1 },
       update: {},
@@ -201,13 +205,40 @@ describe("State & Ops (e2e)", () => {
     expect(res.status).toBe(403);
   });
 
-  it("GET /api/state : un assistant ne reçoit ni salaires, ni platform, ni demoPassword", async () => {
+  it("GET /api/state : un assistant ne reçoit ni salaires, ni platform, ni demoPassword, ni les données RH des autres", async () => {
     const res = await authed(tokenAssistant).get("/api/state");
     expect(res.status).toBe(200);
-    expect(res.body.data.salaries).toBeUndefined();
-    expect(res.body.data.budgets).toBeUndefined();
-    expect(res.body.data.platform).toBeUndefined();
-    expect(JSON.stringify(res.body.data)).not.toContain("demoPassword");
+    const data = res.body.data as DemoDB;
+    expect(data.salaries).toBeUndefined();
+    expect(data.platform).toBeUndefined();
+    expect(JSON.stringify(data)).not.toContain("demoPassword");
+    // Budgets : les siens et les budgets validés seulement.
+    expect((data.budgets ?? []).every((b) => b.preparedById === "u-asst1" || b.status === "valide")).toBe(true);
+    // Personnel : ses évaluations / objectifs ; des autres, absences approuvées sans motif.
+    expect((data.evaluations ?? []).every((e) => e.userId === "u-asst1")).toBe(true);
+    expect((data.objectives ?? []).every((o) => o.userId === "u-asst1")).toBe(true);
+    expect((data.leaves ?? []).every((l) => l.userId === "u-asst1" || (l.status === "approuvee" && l.reason === ""))).toBe(true);
+    // Dépenses confidentielles : montant seul.
+    expect(data.expenses.filter((e) => e.confidential).every((e) => e.label === "Dépense confidentielle" && !e.attachmentDataUrl)).toBe(true);
+  });
+
+  it("POST /api/ops : une opération typique par module passe et persiste", async () => {
+    const d = new Date();
+    const cases = moduleOpCases(seed1, isoLocal(d).slice(0, 10));
+    const failures: string[] = [];
+    for (const c of cases) {
+      const res = await authed(c.as === "assistant" ? tokenAssistant : tokenDg).post("/api/ops").send(opBody(c.name, c.input));
+      if (res.status !== 200 || res.body.ok !== true) failures.push(`${c.module} (${c.name}) : HTTP ${res.status} ${res.body.error ?? res.body.message ?? ""}`);
+    }
+    expect(failures).toEqual([]);
+
+    // Une seule relecture de l'état (quota Neon) : chaque opération y a laissé sa trace.
+    const state = (await authed(tokenDg).get("/api/state")).body.data as DemoDB;
+    const json = JSON.stringify(state);
+    const notPersisted = cases
+      .filter((c) => (c.persisted ? !c.persisted(state) : !json.includes(markerOf(c) ?? "\u0000")))
+      .map((c) => `${c.module} (${c.name})`);
+    expect(notPersisted).toEqual([]);
   });
 
   it("GET /api/state : la clinique 2 ne voit JAMAIS les données de BIRCOVET", async () => {

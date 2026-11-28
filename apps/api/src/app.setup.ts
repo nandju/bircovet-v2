@@ -1,6 +1,7 @@
 // Configuration commune de l'application Express/Nest, factorisée pour être
 // réutilisée telle quelle par les tests e2e (mêmes middlewares, mêmes règles).
 import { ValidationPipe, type INestApplication } from "@nestjs/common";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import compression from "compression";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
@@ -13,6 +14,10 @@ export function configureApp(app: INestApplication): void {
   app.use(compression());
   // Lecture des cookies (jeton de renouvellement httpOnly).
   app.use(cookieParser());
+  // Corps JSON jusqu'à 10 Mo (100 Ko par défaut) : certaines opérations
+  // transportent des images en data URL — photos de rapport de mission,
+  // justificatifs de dépense (800 Ko), logo de la clinique (400 Ko).
+  (app as NestExpressApplication).useBodyParser("json", { limit: "10mb" });
   // Derrière les proxies (Vercel → Render) : honorer X-Forwarded-For pour
   // que la limitation par IP (login) voie la vraie adresse du client et non
   // celle du proxy — sinon tous les utilisateurs partageraient la limite.

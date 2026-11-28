@@ -128,4 +128,6 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 - Workspace pnpm : `apps/api` (API NestJS, port 3001, préfixe `/api`), `packages/core` (`@cliva/core` — ré-exporte `src/lib`, code métier partagé).
 - Commandes : `pnpm dev:api` (API dev), `pnpm --filter api seed`, `pnpm --filter api build`.
+- Mode API = tous les modules, comme en démo (aucun filtrage « MVP ») : seuls les droits du rôle décident. Tout service appelé par un écran doit être déclaré dans `OPERATIONS` (`src/lib/services/registry.ts`, droits alternatifs via `or`) — `npm run test:rules` échoue sinon ; compte détaillé : `npm run ops:coverage`. Exclusions : `NOT_IN_API` dans `scripts/opsCoverage.ts`. Un `run()` dans un useEffect/setInterval doit porter `{ auto: true }` et figurer dans `LOCAL_ONLY_API_OPS` (`src/lib/localOnlyOps.ts`). Périmètre et confidentialité : `docs/PERIMETRE_API.md`.
+- Tests e2e API : `pnpm --filter api test:e2e` (base Neon de test `DATABASE_URL_TEST`) ; opérations par module dans `apps/api/test/module-ops.cases.ts`.
 - `apps/api/.env` (ignoré par Git) contient les variables requises ; voir `apps/api/.env.example`. Base PostgreSQL hébergée sur Neon : `DATABASE_URL` (pooled, application) / `DIRECT_URL` (directe, migrations via `prisma migrate deploy`).

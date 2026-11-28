@@ -13,7 +13,7 @@ import {
 } from "@nestjs/common";
 import { hash } from "@node-rs/argon2";
 import {
-  canWith, executeService, isoLocal, OPERATIONS, refreshDerived, SCHEMA_VERSION,
+  canRunOperation, canWith, executeService, isoLocal, OPERATIONS, refreshDerived, SCHEMA_VERSION,
   type ActionCtx, type DemoDB, type ServiceResult, type User,
 } from "@cliva/core";
 import { PrismaService } from "../prisma/prisma.service";
@@ -62,7 +62,7 @@ export class AccountsService {
       if (!lockedUser) throw new ForbiddenException("Utilisateur absent de l'état de la clinique");
 
       const def = OPERATIONS[CREATE_USER_OP];
-      if (!canWith(lockedData.settings?.permissions, lockedUser.roleId, def.module, def.action)) {
+      if (!canRunOperation(lockedData.settings?.permissions, lockedUser.roleId, def)) {
         throw new ForbiddenException("Action non autorisée pour votre rôle");
       }
 

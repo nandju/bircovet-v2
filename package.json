@@ -9,7 +9,8 @@
     "start": "next start",
     "lint": "eslint .",
     "test:rules": "tsc scripts/test-business-rules.ts --outDir scripts/tmp --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck --strict --resolveJsonModule && node scripts/tmp/scripts/test-business-rules.js",
-    "lint:api": "pnpm --filter api lint"
+    "lint:api": "pnpm --filter api lint",
+    "ops:coverage": "tsc scripts/opsCoverage.ts --outDir scripts/tmp/cov --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck --strict && node scripts/tmp/cov/opsCoverage.js"
   },
   "dependencies": {
     "@google/genai": "^2.30.0",
