@@ -1,5 +1,7 @@
 "use client";
 
+import { ImageSpecHint } from "@/components/common/ImageSpecs";
+import { fitImage } from "@/utils/image";
 import ComponentCard from "@/components/common/ComponentCard";
 import DemoNotice from "@/components/common/DemoNotice";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -47,10 +49,9 @@ export default function SettingsPage() {
     setPromoError("");
     if (!file) return;
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) return setPromoError("Format non pris en charge : PNG, JPG ou WebP.");
-    if (file.size > MAX_LOGO_SIZE) return setPromoError("Fichier trop volumineux : 400 Ko maximum.");
-    const reader = new FileReader();
-    reader.onload = () => setPromo({ imageDataUrl: String(reader.result) });
-    reader.readAsDataURL(file);
+    fitImage(file, 560, 400, 0.8)
+      .then((imageDataUrl) => setPromo({ imageDataUrl }))
+      .catch(() => setPromoError("Image illisible."));
   };
   const save = () => run(updateSettings, { ...v, expenseCategories: expCats.split("\n").map((x) => x.trim()).filter(Boolean) });
 
@@ -126,7 +127,7 @@ export default function SettingsPage() {
                   </label>
                   {branding.logoDataUrl && <Button size="sm" variant="outline" onClick={() => setBranding({ logoDataUrl: "" })}>Supprimer</Button>}
                 </div>
-                {logoError ? <p className="mt-1 text-theme-xs text-error-500">{logoError}</p> : <p className="mt-1 text-theme-xs text-gray-400">PNG, JPG, WebP ou SVG — 400 Ko max. Le fichier original du projet n&apos;est pas modifié.</p>}
+                {logoError ? <p className="mt-1 text-theme-xs text-error-500">{logoError}</p> : <p className="mt-1 text-theme-xs text-gray-400">Conseillé : 512 × 512 px (carré) ou 1000 × 300 px (horizontal), PNG à fond transparent ou SVG — 400 Ko max.</p>}
               </div>
             </FormGrid>
             <div className="space-y-4">
@@ -187,7 +188,7 @@ export default function SettingsPage() {
                 </label>
                 {v.promo.imageDataUrl && <Button size="sm" variant="outline" onClick={() => setPromo({ imageDataUrl: "" })}>Supprimer</Button>}
               </div>
-              {promoError ? <p className="mt-1 text-theme-xs text-error-500">{promoError}</p> : <p className="mt-1 text-theme-xs text-gray-400">PNG, JPG ou WebP — 400 Ko max.</p>}
+              {promoError ? <p className="mt-1 text-theme-xs text-error-500">{promoError}</p> : <ImageSpecHint spec="promo" />}
             </div>
           </FormGrid>
         </ComponentCard>

@@ -1,0 +1,39 @@
+"use client";
+
+import Thumb from "@/components/common/Thumb";
+import { speciesEmoji } from "@/components/common/SpeciesIcon";
+import { useDemo } from "@/context/DemoStoreContext";
+import { patientThumb } from "@/lib/calc";
+import { setPatientAvatar } from "@/lib/services/patientsService";
+import type { Patient } from "@/lib/types";
+import { squarePhoto } from "@/utils/image";
+import { useRef } from "react";
+
+/** Miniature d'un animal (photo de profil, sinon pictogramme de l'espèce). */
+export function PatientThumb({ patient, size = "sm", className }: { patient?: Pick<Patient, "name" | "species" | "avatar" | "photos"> | null; size?: "xs" | "sm" | "md" | "lg" | "xl"; className?: string }) {
+  return <Thumb src={patientThumb(patient)} alt={patient?.name ?? "Animal"} size={size} className={className} fallback={<span className="text-[1.4em] leading-none">{speciesEmoji(patient?.species)}</span>} />;
+}
+
+/** Grande photo de la fiche : un appui prend une photo (téléphone) ou en choisit une. */
+export default function PatientAvatar({ patient, editable }: { patient: Patient; editable: boolean }) {
+  const { run } = useDemo();
+  const input = useRef<HTMLInputElement>(null);
+  const pick = async (f?: File) => {
+    if (!f) return;
+    try {
+      run(setPatientAvatar, { patientId: patient.id, dataUrl: await squarePhoto(f) });
+    } catch {
+      /* image illisible : rien n'est enregistré */
+    }
+  };
+  if (!editable) return <PatientThumb patient={patient} size="xl" />;
+  return (
+    <div className="relative shrink-0">
+      <button type="button" onClick={() => input.current?.click()} className="group relative block rounded-3xl focus:outline-hidden focus-visible:ring-3 focus-visible:ring-brand-500/40" aria-label={patientThumb(patient) ? `Changer la photo de ${patient.name}` : `Prendre une photo de ${patient.name}`}>
+        <PatientThumb patient={patient} size="xl" />
+        <span className="absolute inset-x-1 bottom-1 rounded-xl bg-black/55 py-0.5 text-center text-[10px] font-medium text-white opacity-90 group-hover:opacity-100">📷 {patientThumb(patient) ? "Changer" : "Photo"}</span>
+      </button>
+      <input ref={input} type="file" accept="image/*" className="hidden" aria-label={`Photo de ${patient.name}`} onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
+    </div>
+  );
+}

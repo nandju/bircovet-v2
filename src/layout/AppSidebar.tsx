@@ -1,5 +1,6 @@
 "use client";
 
+import { disabledModule } from "@/lib/services/healthService";
 import { universe } from "@/lib/universe";
 import ClivaLogo from "@/components/common/ClivaLogo";
 import { useDemo } from "@/context/DemoStoreContext";
@@ -34,10 +35,11 @@ const AppSidebar: React.FC = () => {
         ...g,
         items: g.items
           .filter((it) => can(it.module) || (it.orModule && can(it.orModule)) || it.subItems?.some((s) => s.module && can(s.module)))
+          .filter((it) => user?.roleId === "dg" || !disabledModule(db, it.module))
           .filter((it) => !simple || SIMPLE_MENU.has(it.key))
           .map((it) => ({ ...it, subItems: it.subItems?.filter((s) => can(s.module ?? it.module) && (!simple || SIMPLE_MENU.has(s.key))) })),
       })).filter((g) => g.items.length),
-    [can, simple],
+    [can, simple, db, user],
   );
 
   /** Sous-élément actif = préfixe le plus long correspondant à l'URL. */

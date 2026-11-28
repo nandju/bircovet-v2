@@ -1,5 +1,6 @@
 "use client";
 
+import { PatientThumb } from "./PatientAvatar";
 import SpeciesIcon from "@/components/common/SpeciesIcon";
 import Can from "@/components/common/Can";
 import FilterBar from "@/components/common/FilterBar";
@@ -61,7 +62,8 @@ export default function PatientsList() {
       primary: true,
       sortValue: (p) => p.name,
       render: (p) => (
-        <span className="flex items-center gap-2">
+        <span className="flex items-center gap-2.5">
+          <PatientThumb patient={p} size="md" />
           <span className="flex flex-col">
             <span className="font-medium text-gray-800 dark:text-white/90">{p.name}</span>
             <span className="text-theme-xs text-gray-500">

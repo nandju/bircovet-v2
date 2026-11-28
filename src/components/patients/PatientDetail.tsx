@@ -1,5 +1,6 @@
 "use client";
 
+import PatientAvatar from "./PatientAvatar";
 import SpeciesIcon from "@/components/common/SpeciesIcon";
 import { AreaChart } from "@/components/charts/AppCharts";
 import AccessDenied from "@/components/common/AccessDenied";
@@ -99,7 +100,9 @@ export default function PatientDetail({ id }: { id: string }) {
       )}
 
       <div className="grid grid-cols-1 gap-4 rounded-3xl border border-gray-200/70 bg-white shadow-cliva p-4 sm:p-5 lg:grid-cols-[1fr_auto] dark:border-gray-800 dark:bg-white/3">
-        <div>
+        <div className="flex items-start gap-4">
+          <PatientAvatar patient={p} editable={can("patients", "update") && p.vitalStatus !== "decede"} />
+          <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-lg font-semibold text-gray-800 dark:text-white/90">{p.name}</p>
             <StatusBadge kind="vital" value={p.vitalStatus} />
@@ -129,6 +132,7 @@ export default function PatientDetail({ id }: { id: string }) {
             </div>
           )}
           {dead && <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">Décès enregistré le {formatDate(p.deathDate)} — {p.deathReason}</p>}
+          </div>
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:w-[28rem]">
           {[

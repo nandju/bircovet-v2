@@ -16,6 +16,12 @@ import { migrateToV20 } from "../migrateV20";
 import { migrateToV21 } from "../migrateV21";
 import { migrateToV22 } from "../migrateV22";
 import { migrateToV23 } from "../migrateV23";
+import { migrateToV24 } from "../migrateV24";
+import { migrateToV25 } from "../migrateV25";
+import { migrateToV26 } from "../migrateV26";
+import { migrateToV27 } from "../migrateV27";
+import { migrateToV28 } from "../migrateV28";
+import { migrateToV29 } from "../migrateV29";
 import { uid } from "../format";
 import { DEMO_PASSWORD } from "../seed/base";
 import type { Announcement, DemoDB, Establishment, RoleId, Settings, User } from "../types";
@@ -97,7 +103,7 @@ export const restoreBackup: Service<{ json: string }> = (db, ctx, { json }) => {
   } catch {
     return { ok: false, error: "Fichier de sauvegarde illisible (JSON invalide)." };
   }
-  if ((parsed.schemaVersion !== db.schemaVersion && parsed.schemaVersion !== 5 && parsed.schemaVersion !== 6 && parsed.schemaVersion !== 7 && parsed.schemaVersion !== 8 && parsed.schemaVersion !== 9 && parsed.schemaVersion !== 10 && parsed.schemaVersion !== 11 && parsed.schemaVersion !== 12 && parsed.schemaVersion !== 13 && parsed.schemaVersion !== 14 && parsed.schemaVersion !== 15 && parsed.schemaVersion !== 16 && parsed.schemaVersion !== 17 && parsed.schemaVersion !== 18 && parsed.schemaVersion !== 19 && parsed.schemaVersion !== 20 && parsed.schemaVersion !== 21 && parsed.schemaVersion !== 22) || !Array.isArray(parsed.clients) || !Array.isArray(parsed.invoices)) {
+  if ((parsed.schemaVersion !== db.schemaVersion && parsed.schemaVersion !== 5 && parsed.schemaVersion !== 6 && parsed.schemaVersion !== 7 && parsed.schemaVersion !== 8 && parsed.schemaVersion !== 9 && parsed.schemaVersion !== 10 && parsed.schemaVersion !== 11 && parsed.schemaVersion !== 12 && parsed.schemaVersion !== 13 && parsed.schemaVersion !== 14 && parsed.schemaVersion !== 15 && parsed.schemaVersion !== 16 && parsed.schemaVersion !== 17 && parsed.schemaVersion !== 18 && parsed.schemaVersion !== 19 && parsed.schemaVersion !== 20 && parsed.schemaVersion !== 21 && parsed.schemaVersion !== 22 && parsed.schemaVersion !== 23 && parsed.schemaVersion !== 24 && parsed.schemaVersion !== 25 && parsed.schemaVersion !== 26 && parsed.schemaVersion !== 27 && parsed.schemaVersion !== 28) || !Array.isArray(parsed.clients) || !Array.isArray(parsed.invoices)) {
     return { ok: false, error: "Sauvegarde invalide ou créée avec une autre version de la démonstration." };
   }
   if (parsed.schemaVersion === 5) parsed = migrateToV6(parsed, ctx.now.slice(0, 10));
@@ -118,6 +124,12 @@ export const restoreBackup: Service<{ json: string }> = (db, ctx, { json }) => {
   if (parsed.schemaVersion === 20) parsed = migrateToV21(parsed, ctx.now.slice(0, 16));
   if (parsed.schemaVersion === 21) parsed = migrateToV22(parsed);
   if (parsed.schemaVersion === 22) parsed = migrateToV23(parsed);
+  if (parsed.schemaVersion === 23) parsed = migrateToV24(parsed);
+  if (parsed.schemaVersion === 24) parsed = migrateToV25(parsed, ctx.now.slice(0, 16));
+  if (parsed.schemaVersion === 25) parsed = migrateToV26(parsed, ctx.now.slice(0, 16));
+  if (parsed.schemaVersion === 26) parsed = migrateToV27(parsed, ctx.now.slice(0, 16));
+  if (parsed.schemaVersion === 27) parsed = migrateToV28(parsed, ctx.now.slice(0, 16));
+  if (parsed.schemaVersion === 28) parsed = migrateToV29(parsed, ctx.now.slice(0, 16));
   parsed.audit.unshift({ id: uid("aud"), date: ctx.now, userId: ctx.user.id, module: "Démonstration", action: "Restauration d'une sauvegarde", target: "Environnement complet" });
   return { ok: true, db: parsed, message: "Sauvegarde de démonstration restaurée." };
 };

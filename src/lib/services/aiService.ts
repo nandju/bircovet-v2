@@ -8,6 +8,8 @@ import { formatDate, formatXOF, normalize, uid } from "../format";
 import type { AIMessage, DemoDB } from "../types";
 import { fail, must, produce, type Service } from "./core";
 import { duplicateGroups } from "./clientsService";
+import { positionsOfUser, searchProcesses } from "../organisation";
+import { leaveBalance } from "../staff";
 
 export const AI_DISCLAIMER = "Brouillon à vérifier";
 
@@ -17,7 +19,48 @@ export const AI_SUGGESTIONS = [
   { label: "Rechercher un document", prompt: "Recherche les documents sur la mission" },
   { label: "Extraire les champs d'un document", prompt: "Extrais les champs du document Ordonnance ORD-0001" },
   { label: "Anomalies administratives", prompt: "Signale les anomalies administratives" },
+  { label: "Comment demander un congé ?", prompt: "Comment demander un congé ?" },
+  { label: "Que faire en cas d'écart de caisse ?", prompt: "Que faire en cas d'écart de caisse ?" },
 ];
+
+const HOWTO = /(comment|procedure|process|qui (valide|remplace|fait|doit|s'occupe)|combien de (jours|temps)|que faire|quel delai|etapes?|ou trouver|a qui)/;
+
+/**
+ * Réponse tirée des fiches de process : la réponse de la FAQ la plus proche, puis les étapes avec
+ * le poste qui les réalise. Pour une question de congé, ajoute le solde et le remplaçant de l'utilisateur.
+ */
+export function processAnswer(db: DemoDB, prompt: string, userId?: string): AIAnswer | null {
+  const p = normalize(prompt);
+  const hits = searchProcesses(db, prompt);
+  if (!hits.length || (!HOWTO.test(p) && hits[0].score < 6)) return null;
+  const { sheet, faq } = hits[0];
+  const pos = (id?: string) => {
+    const x = id ? db.orgPositions?.find((o) => o.id === id) : undefined;
+    if (!x) return "vous";
+    const who = x.holderIds.map((u) => userName(db, u)).join(", ");
+    return who ? `${x.title} (${who})` : x.title;
+  };
+  const lines: string[] = [];
+  lines.push(`D'après la fiche « ${sheet.title} » (${sheet.code}${sheet.status === "valide" ? ", validée" : ", BROUILLON non validé par la direction"}) :`);
+  if (faq) lines.push("", faq.a);
+  lines.push("", "Étapes :");
+  sheet.steps.forEach((s, i) => lines.push(`${i + 1}. ${s.text}`, `   Qui : ${pos(s.positionId)}${s.delay ? ` · Quand : ${s.delay}` : ""}${s.tool ? ` · Où : ${s.tool}` : ""}`));
+  if (userId && sheet.keywords.some((k) => /cong|absence|permission/.test(normalize(k)))) {
+    const year = new Date().toISOString().slice(0, 4);
+    const b = leaveBalance(db, userId, year);
+    const mine = positionsOfUser(db, userId);
+    const backups = mine.map((m) => (m.backupId ? db.orgPositions?.find((o) => o.id === m.backupId) : undefined)).filter(Boolean);
+    lines.push("", `Pour vous : ${b.left} jour(s) de congé restant(s) en ${year}${b.pending ? `, dont ${b.pending} en attente de décision` : ""}.`);
+    if (backups.length) lines.push(`Votre remplaçant : ${backups.map((x) => pos(x!.id)).join(", ")}.`);
+  }
+  if (sheet.documents.length) lines.push("", `Documents : ${sheet.documents.join(", ")}.`);
+  if (hits.length > 1) lines.push("", `Voir aussi : ${hits.slice(1, 3).map((h) => `${h.sheet.code} ${h.sheet.title}`).join(" ; ")}.`);
+  return {
+    scenario: "process",
+    references: [sheet, ...hits.slice(1, 3).map((h) => h.sheet)].map((x) => ({ label: `${x.code} — ${x.title}`, href: `/processus/${x.id}` })),
+    content: lines.join("\n"),
+  };
+}
 
 const FORBIDDEN: [RegExp, string][] = [
   [/(dose|posolog|mg\/kg|combien de (ml|mg))/, "proposer une dose"],
@@ -37,7 +80,7 @@ interface AIAnswer {
   references: { label: string; href?: string }[];
 }
 
-export function generateAIResponse(db: DemoDB, prompt: string): AIAnswer {
+export function generateAIResponse(db: DemoDB, prompt: string, userId?: string): AIAnswer {
   const p = normalize(prompt);
   for (const [re, what] of FORBIDDEN)
     if (re.test(p))
@@ -46,6 +89,9 @@ export function generateAIResponse(db: DemoDB, prompt: string): AIAnswer {
         references: [],
         content: `Je ne peux pas ${what}. Cette décision relève exclusivement d'un professionnel habilité et des validations prévues dans Cliva.\n\nJe peux en revanche : résumer un dossier fictif, préparer un brouillon de compte rendu à partir de consignes déjà validées, rechercher dans la bibliothèque documentaire ou signaler des anomalies administratives.`,
       };
+
+  const howto = processAnswer(db, prompt, userId);
+  if (howto) return howto;
 
   if (/anomal|incoheren|verifi/.test(p)) {
     const today = new Date().toISOString().slice(0, 10);
@@ -144,7 +190,7 @@ export function generateAIResponse(db: DemoDB, prompt: string): AIAnswer {
   return {
     scenario: "aide",
     references: [],
-    content: "Je suis un assistant SIMULÉ (aucun modèle d'IA réel). Je peux :\n• résumer une consultation fictive (ex. « résume CONS-0003 ») ;\n• préparer un compte rendu client à partir de consignes validées ;\n• rechercher dans la bibliothèque documentaire ;\n• extraire les champs d'un document de démonstration ;\n• signaler des anomalies administratives.",
+    content: "Je suis un assistant SIMULÉ (aucun modèle d'IA réel). Je peux :\n• résumer une consultation fictive (ex. « résume CONS-0003 ») ;\n• préparer un compte rendu client à partir de consignes validées ;\n• rechercher dans la bibliothèque documentaire ;\n• extraire les champs d'un document de démonstration ;\n• signaler des anomalies administratives ;\n• répondre aux questions « comment… » à partir des fiches de process (ex. « comment demander un congé ? »).",
   };
 }
 
@@ -156,9 +202,9 @@ export const askAssistant: Service<{ conversationId?: string; prompt: string }, 
       conv = { id: uid("ai"), title: prompt.slice(0, 60), date: ctx.now, messages: [] };
       d.aiConversations.unshift(conv);
     }
-    const ans = generateAIResponse(d, prompt);
+    const ans = generateAIResponse(d, prompt, ctx.user.id);
     const user: AIMessage = { id: uid("aim"), role: "user", content: prompt, date: ctx.now };
-    const bot: AIMessage = { id: uid("aim"), role: "assistant", content: ans.content, date: ctx.now, scenario: ans.scenario, references: ans.references, draftStatus: ans.scenario === "refus" || ans.scenario === "aide" ? undefined : "brouillon" };
+    const bot: AIMessage = { id: uid("aim"), role: "assistant", content: ans.content, date: ctx.now, scenario: ans.scenario, references: ans.references, draftStatus: ans.scenario === "refus" || ans.scenario === "aide" || ans.scenario === "process" ? undefined : "brouillon" };
     conv.messages.push(user, bot);
     return { data: conv.id };
   });

@@ -7,6 +7,7 @@ import { formatDateTime, isoLocal } from "@/lib/format";
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Watermark from "./Watermark";
+import { cn } from "@/utils";
 
 export interface PrintColumn<T> {
   header: string;
@@ -30,7 +31,7 @@ interface Props<T> {
 }
 
 /** Cadre d'impression A4 réutilisable : superpose l'aperçu et n'imprime que lui. */
-export function PrintFrame({ open, onClose, title, toolbar, children }: { open: boolean; onClose: () => void; title: string; toolbar?: ReactNode; children: ReactNode }) {
+export function PrintFrame({ open, onClose, title, toolbar, children, landscape }: { open: boolean; onClose: () => void; title: string; toolbar?: ReactNode; children: ReactNode; landscape?: boolean }) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   useEffect(() => {
@@ -46,15 +47,16 @@ export function PrintFrame({ open, onClose, title, toolbar, children }: { open: 
   if (!open || !mounted) return null;
   return createPortal(
     <div id="print-sheet" role="dialog" aria-modal="true" aria-label={title} className="cliva-fade fixed inset-0 z-[100000] overflow-y-auto bg-gray-900/60 p-3 sm:p-6 print:static print:overflow-visible print:bg-white print:p-0">
-      <div className="mx-auto mb-3 flex max-w-[210mm] flex-wrap items-center justify-between gap-2 print:hidden">
+      {landscape && <style>{"@page { size: A4 landscape; }"}</style>}
+      <div className={cn("mx-auto mb-3 flex flex-wrap items-center justify-between gap-2 print:hidden", landscape ? "max-w-[297mm]" : "max-w-[210mm]")}>
         <p className="text-sm text-white">Aperçu avant impression · choisissez « Enregistrer au format PDF » dans la fenêtre d&apos;impression.</p>
         <div className="flex gap-2">
           <Button size="sm" startIcon={<PrinterIcon />} onClick={() => window.print()}>Imprimer / PDF</Button>
           <Button size="sm" variant="outline" onClick={onClose} className="bg-white">Fermer</Button>
         </div>
       </div>
-      {toolbar && <div className="mx-auto mb-3 flex max-w-[210mm] flex-wrap items-center gap-2 rounded-xl bg-white p-2 print:hidden dark:bg-gray-900">{toolbar}</div>}
-      <article className="relative mx-auto max-w-[210mm] bg-white p-[12mm] text-[12px] text-gray-900 shadow-xl print:max-w-none print:p-0 print:shadow-none">{children}</article>
+      {toolbar && <div className={cn("mx-auto mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-white p-2 print:hidden dark:bg-gray-900", landscape ? "max-w-[297mm]" : "max-w-[210mm]")}>{toolbar}</div>}
+      <article className={cn("relative mx-auto bg-white p-[12mm] text-[12px] text-gray-900 shadow-xl print:max-w-none print:p-0 print:shadow-none", landscape ? "max-w-[297mm]" : "max-w-[210mm]")}>{children}</article>
       <Watermark inFrame />
     </div>,
     document.body,

@@ -8,7 +8,30 @@ export function exportCsv(filename: string, headers: string[], rows: (string | n
   downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), filename.endsWith(".csv") ? filename : `${filename}.csv`);
 }
 
+type DownloadsApi = { save: (r: { filename: string; data: Blob }) => Promise<unknown> };
+type ClaudeHost = { claude?: { use?: (name: string) => Promise<unknown> } };
+/** Extensions que la page publiée sur claude.ai peut proposer au téléchargement. */
+const HOST_EXT = /\.(csv|txt|json|md|pdf|xlsx|docx|zip|html|svg|png|jpe?g)$/i;
+
+/**
+ * Télécharge un fichier. Dans la page publiée sur claude.ai, passe par la capacité « downloads »
+ * (le visiteur confirme) ; ailleurs, lien de téléchargement classique.
+ */
 export function downloadBlob(blob: Blob, filename: string) {
+  const host = (window as unknown as ClaudeHost).claude;
+  if (host?.use && HOST_EXT.test(filename)) {
+    void host
+      .use("downloads")
+      .then((d) => (d ? (d as DownloadsApi).save({ filename, data: blob }) : directDownload(blob, filename)))
+      .catch((e: { code?: string }) => {
+        if (e?.code !== "declined") directDownload(blob, filename);
+      });
+    return;
+  }
+  directDownload(blob, filename);
+}
+
+function directDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

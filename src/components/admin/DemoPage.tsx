@@ -17,7 +17,9 @@ import { ROLE_LABELS } from "@/lib/permissions";
 import { restoreBackup } from "@/lib/services/adminService";
 import { clearSynced, resolveConflict, simulateRemoteConflict, synchronize } from "@/lib/services/syncService";
 import { DEMO_PASSWORD } from "@/lib/seed/base";
-import { useState } from "react";
+import { storageEstimate } from "@/lib/idb";
+import { downloadText } from "@/utils/export";
+import { useEffect, useState } from "react";
 
 export default function DemoPage() {
   const { db, session, run, switchUser, setOffline, resetDemo, logout, user } = useDemo();
@@ -25,6 +27,12 @@ export default function DemoPage() {
   const [tab, setTab] = useState("profils");
   const [confirm, setConfirm] = useState<null | "logout" | "reset" | "backup" | "restore" | "clear">(null);
   const [restoreText, setRestoreText] = useState("");
+  const [space, setSpace] = useState<Awaited<ReturnType<typeof storageEstimate>>>(null);
+  useEffect(() => {
+    void storageEstimate().then(setSpace);
+  }, [db]);
+  const mo = (n: number) => `${(n / 1048576).toLocaleString("fr-FR", { maximumFractionDigits: n < 10485760 ? 1 : 0 })} Mo`;
+  const dbSize = JSON.stringify(db).length;
 
   const queue = db.syncQueue;
   const pending = queue.filter((q) => q.status === "en_attente").length;
@@ -44,13 +52,7 @@ export default function DemoPage() {
     } else if (confirm === "reset") {
       resetDemo();
     } else if (confirm === "backup") {
-      const blob = new Blob([JSON.stringify(db, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "cliva-sauvegarde-demo.json";
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadText(`cliva-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(db), "application/json");
     } else if (confirm === "restore") {
       if (restoreText.trim()) run(restoreBackup, { json: restoreText });
     } else if (confirm === "clear") {
@@ -64,7 +66,7 @@ export default function DemoPage() {
     <div className="space-y-4 md:space-y-6">
       <PageBreadcrumb pageTitle="Environnement de démonstration" trail={[{ label: "Administration", href: "/administration/utilisateurs" }]} />
       <DemoNotice>
-        Toutes les données sont fictives et conservées localement dans ce navigateur (localStorage versionné). Aucun serveur, compte bancaire, opérateur Mobile Money, service SMS/WhatsApp ou modèle d&apos;IA n&apos;est sollicité.
+        Les données sont conservées uniquement dans ce navigateur, sur cet appareil (base IndexedDB versionnée) : elles ne sont pas partagées entre plusieurs postes. Téléchargez une sauvegarde régulièrement. Aucun serveur, compte bancaire, opérateur Mobile Money, service SMS/WhatsApp ou modèle d&apos;IA n&apos;est sollicité.
       </DemoNotice>
       <Tabs tabs={[{ key: "profils", label: "Profils de test" }, { key: "data", label: "Données de démonstration" }, { key: "offline", label: "Hors ligne et synchronisation", count: pending + conflicts }]} active={tab} onChange={setTab} />
 
@@ -111,6 +113,25 @@ export default function DemoPage() {
               <Button size="sm" variant="outline" startIcon={<UploadIcon />} onClick={() => { setRestoreText(""); setConfirm("restore"); }}>Importer une sauvegarde</Button>
               <Button size="sm" variant="danger" startIcon={<TrashBinIcon />} onClick={() => setConfirm("reset")}>Réinitialiser l&apos;environnement de démonstration</Button>
             </div>
+            <div className="rounded-xl bg-gray-50 p-3 text-theme-sm text-gray-700 dark:bg-white/3 dark:text-gray-300">
+              <p>Taille des données : <strong>{mo(dbSize)}</strong>{space ? <> · espace utilisé par le site : {mo(space.usage)} sur {mo(space.quota)} disponibles</> : null}</p>
+              <p className="mt-0.5 text-theme-xs text-gray-500">{space?.persisted ? "Stockage protégé : le navigateur ne l'effacera pas pour gagner de la place." : "Stockage non protégé : le navigateur pourrait l'effacer s'il manque de place. Installez l'application ou gardez des sauvegardes."}</p>
+            </div>
+            <label className="block text-theme-sm text-gray-700 dark:text-gray-300">
+              Importer depuis un fichier de sauvegarde
+              <input
+                type="file"
+                accept="application/json,.json"
+                className="mt-1 block w-full text-theme-xs file:me-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-brand-700"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  setRestoreText(await f.text());
+                  setConfirm("restore");
+                  e.target.value = "";
+                }}
+              />
+            </label>
             <p className="text-theme-xs text-gray-500">La réinitialisation restaure le jeu de données fictif initial et efface toutes vos modifications locales.</p>
             <TextAreaField label="Contenu JSON (import)" value={restoreText} onChange={setRestoreText} rows={4} />
           </ComponentCard>

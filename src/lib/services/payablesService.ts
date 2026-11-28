@@ -1,3 +1,4 @@
+import { checkPettyCash } from "./treasuryService";
 import { accountBalance } from "../calc";
 import { uid } from "../format";
 import { billState, dueFromTerms } from "../payables";
@@ -45,7 +46,9 @@ export const payBill: Service<{ id: string; amount: number; accountId: string; m
     if (input.amount > max + 0.5) fail(`Le montant dépasse le reste à payer (${max} FCFA).`);
     must(d.accounts.find((a) => a.id === input.accountId), "Compte introuvable.");
     if (accountBalance(d, input.accountId) < input.amount) fail("Solde du compte insuffisant pour ce paiement.");
+    if (input.method === "cheque" && !input.reference.trim()) fail("N° de chèque requis.");
     b.payments.push({ id: uid("bpay"), date: input.date || ctx.now, amount: input.amount, accountId: input.accountId, method: input.method, reference: input.reference.trim(), byId: ctx.user.id });
+    checkPettyCash(d, ctx, input.accountId);
     const after = billState(d, b, ctx.now.slice(0, 10));
     if (b.kind !== "depot_vente" && after.remaining <= 0) b.status = "soldee";
     if (b.kind === "depot_vente" && after.paid >= b.amount) b.status = "soldee";

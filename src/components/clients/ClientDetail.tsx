@@ -1,5 +1,6 @@
 "use client";
 
+import { PatientThumb } from "@/components/patients/PatientAvatar";
 import SpeciesIcon from "@/components/common/SpeciesIcon";
 import AvatarInitials from "@/components/common/AvatarInitials";
 import Can from "@/components/common/Can";
@@ -174,7 +175,7 @@ export default function ClientDetail({ id }: { id: string }) {
             rowKey={(p) => p.id}
             onRowClick={(p) => router.push(`/patients/${p.id}`)}
             columns={[
-              { key: "n", header: "Nom", primary: true, render: (p) => <span className="font-medium">{p.name} {p.ownerId !== c.id && <span className="text-theme-xs text-gray-500">(cédé)</span>}</span> },
+              { key: "n", header: "Nom", primary: true, render: (p) => <span className="flex items-center gap-2.5"><PatientThumb patient={p} size="md" /><span className="font-medium">{p.name} {p.ownerId !== c.id && <span className="text-theme-xs text-gray-500">(cédé)</span>}</span></span> },
               { key: "s", header: "Espèce / race", render: (p) => <span className="inline-flex items-center gap-1.5"><SpeciesIcon species={p.species} />{p.species} — {p.breed}</span> },
               { key: "a", header: "Âge", render: (p) => ageFrom(p.birthDate) },
               { key: "v", header: "Statut", render: (p) => <StatusBadge kind="vital" value={p.vitalStatus} /> },

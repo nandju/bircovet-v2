@@ -1,3 +1,4 @@
+import { busyEvents } from "../agendaEvents";
 import { formatDateTime, uid } from "../format";
 import type { Appointment, DemoDB, QueueStatus, Reminder } from "../types";
 import { audit, fail, must, notify, produce, type Service } from "./core";
@@ -41,6 +42,8 @@ export function findConflicts(db: DemoDB, a: Pick<AppointmentInput, "practitione
   for (const u of db.unavailabilities) {
     if (u.userId === a.practitionerId && toMs(u.start) < e && s < toMs(u.end)) out.push({ kind: "indisponibilite", label: `Indisponibilité : ${u.reason}` });
   }
+  // Événements de l'agenda personnel marqués « bloque les rendez-vous » : signalés sans en dévoiler le contenu.
+  for (const ev of busyEvents(db, a.practitionerId, s, e)) out.push({ kind: "indisponibilite", label: `Occupé dans son agenda (${formatDateTime(ev.start)} → ${ev.end.slice(11, 16)})` });
   return out;
 }
 

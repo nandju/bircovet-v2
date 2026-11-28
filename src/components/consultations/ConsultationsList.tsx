@@ -1,5 +1,6 @@
 "use client";
 
+import { PatientThumb } from "@/components/patients/PatientAvatar";
 import Can from "@/components/common/Can";
 import FilterBar from "@/components/common/FilterBar";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -82,7 +83,7 @@ export default function ConsultationsList() {
           initialSort={{ key: "d", dir: "desc" }}
           columns={[
             { key: "d", header: "Date", primary: true, sortValue: (c) => c.date, render: (c) => <span className="flex flex-col"><span className="font-medium">{c.code}</span><span className="text-theme-xs text-gray-500">{formatDateTime(c.date)}</span></span> },
-            { key: "p", header: "Patient", sortValue: (c) => patientName(db, c.patientId), render: (c) => patientName(db, c.patientId) },
+            { key: "p", header: "Patient", sortValue: (c) => patientName(db, c.patientId), render: (c) => <span className="flex items-center gap-2"><PatientThumb patient={db.patients.find((x) => x.id === c.patientId)} size="sm" />{patientName(db, c.patientId)}</span> },
             { key: "c", header: "Client", render: (c) => clientName(db, c.clientId), hideOnMobile: true },
             { key: "r", header: "Motif", render: (c) => c.reason },
             { key: "v", header: "Responsable", render: (c) => userName(db, c.vetId) },

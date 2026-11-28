@@ -45,7 +45,7 @@ export default function AnnouncementCarousel({ placement, tone = "light", classN
     <div key={cur.id} className={cn("cliva-fade flex min-w-0 gap-4", dark ? "flex-col" : "items-center")}>
       {cur.imageDataUrl && (
         // eslint-disable-next-line @next/next/no-img-element -- image ou GIF de l'annonce (data URL)
-        <img src={cur.imageDataUrl} alt="" className={dark ? "aspect-[16/7] w-full rounded-xl object-cover" : "h-20 w-32 shrink-0 rounded-xl object-cover sm:h-24 sm:w-44"} />
+        <img src={cur.imageDataUrl} alt="" className={dark ? "aspect-video w-full rounded-xl object-cover" : "aspect-video w-32 shrink-0 rounded-xl object-cover sm:w-44"} />
       )}
       <div className="min-w-0 flex-1">
         <p className={cn("text-[11px] font-medium tracking-wide uppercase", dark ? "text-white/60" : "text-gray-500 dark:text-gray-400")}>{label}</p>

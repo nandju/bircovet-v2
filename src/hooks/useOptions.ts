@@ -16,7 +16,7 @@ export function useOptions() {
       users: db.users.filter((u) => u.active).map((u) => ({ value: u.id, label: u.name })),
       staff: db.users.filter((u) => u.active && ["dg", "vet", "assistant"].includes(u.roleId)).map((u) => ({ value: u.id, label: u.name })),
       products: db.products.filter((p) => p.status === "actif").map((p) => ({ value: p.id, label: `${p.name} (${p.code})` })),
-      accounts: db.accounts.map((a) => ({ value: a.id, label: a.name })),
+      accounts: db.accounts.filter((a) => !a.closedAt).map((a) => ({ value: a.id, label: a.type === "avance" ? `${a.name} (caisse de dépenses)` : a.name })),
       suppliers: db.suppliers.filter((s) => s.status === "actif").map((s) => ({ value: s.id, label: s.name })),
       establishments: db.establishments.filter((e) => e.active).map((e) => ({ value: e.id, label: e.name })),
       farms: db.farms.map((f) => ({ value: f.id, label: `${f.name} (${f.code})` })),

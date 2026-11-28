@@ -17,7 +17,7 @@ export function migrateToV23(db: DemoDB): DemoDB {
     saleUnit: "Flacon",
     conversion: 10,
     alertThreshold: 2,
-    purchasePrice: 25000,
+    purchasePrice: 2500,
     salePrice: 0,
     supplierId: db.suppliers[0]?.id ?? "sup-1",
     status: "actif",

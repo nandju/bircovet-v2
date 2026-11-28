@@ -3,7 +3,7 @@
 import AvatarInitials from "@/components/common/AvatarInitials";
 import { useDemo } from "@/context/DemoStoreContext";
 import { Link, useRouter } from "@/i18n/navigation";
-import { ChevronDownIcon, LogoutIcon, RefreshIcon, SettingsIcon, UserCircleIcon } from "@/icons";
+import { ChevronDownIcon, LogoutIcon, RefreshIcon, SettingsIcon, UserCircleIcon, WalletIcon } from "@/icons";
 import { ROLE_LABELS } from "@/lib/permissions";
 import { cn } from "@/utils";
 import { useState } from "react";
@@ -42,6 +42,13 @@ export default function UserDropdown() {
                 <UserCircleIcon /> Mon profil
               </Link>
             </li>
+            {db.accounts.some((a) => a.type === "avance" && !a.closedAt && a.holderId === user.id) && (
+              <li>
+                <Link href="/ma-caisse" onClick={close} className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/5">
+                  <WalletIcon /> Ma caisse de dépenses
+                </Link>
+              </li>
+            )}
             <li>
               <button onClick={() => setShowSwitch((s) => !s)} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/5">
                 <RefreshIcon /> Changer de profil de démonstration

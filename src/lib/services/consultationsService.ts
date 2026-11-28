@@ -1,3 +1,4 @@
+import { syncAdministered } from "./clinicUseService";
 import { settingsOf } from "../followup";
 import { startPlanInDraft } from "./followUpService";
 import { CLINICAL_VALIDATORS, RESPONSIBLE_VET_ROLES } from "../permissions";
@@ -34,6 +35,10 @@ export const createConsultation: Service<ConsultationInput, string> = (db, ctx, 
       acts: input.acts.length ? input.acts : [{ id: uid("act"), label: "Consultation", qty: 1, unitPrice: 15000 }],
       syncStatus: ctx.offline ? "en_attente" : undefined,
     });
+    if (input.administered?.length) {
+      if (ctx.offline) fail("Soins administrés : le prélèvement dans les flacons demande d'être en ligne.");
+      syncAdministered(d, ctx, d.consultations[0], []);
+    }
     if (input.appointmentId) {
       const a = d.appointments.find((x) => x.id === input.appointmentId);
       if (a) a.consultationId = id;
@@ -47,7 +52,13 @@ export const updateConsultation: Service<{ id: string; patch: Partial<Consultati
     const c = must(d.consultations.find((x) => x.id === id));
     if (c.status === "valide") fail("Consultation validée : modification verrouillée. Ajoutez une observation complémentaire si nécessaire.");
     if (patch.vetId) checkVet(d, patch.vetId);
+    if (c.invoiceId && patch.administered) fail("Consultation déjà facturée : les soins administrés ne peuvent plus changer.");
+    const before = (c.administered ?? []).map((x) => ({ ...x }));
     Object.assign(c, patch);
+    if (patch.administered) {
+      if (ctx.offline && JSON.stringify(before.map((x) => [x.id, x.qty, x.productId])) !== JSON.stringify(patch.administered.map((x) => [x.id, x.qty, x.productId]))) fail("Soins administrés : le prélèvement dans les flacons demande d'être en ligne.");
+      syncAdministered(d, ctx, c, before);
+    }
     return { message: "Brouillon enregistré." };
   });
 

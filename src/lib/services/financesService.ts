@@ -2,12 +2,21 @@ import { findLine, lineUsage } from "../budgets";
 import { accountBalance } from "../calc";
 import { uid } from "../format";
 import { isHttpUrl } from "../protocols";
+import type { PaymentMethod } from "../types";
+import { checkPettyCash } from "./treasuryService";
 import { audit, fail, must, nextCode, notify, positive, produce, requireOnline, requireRole, today, type Service } from "./core";
 
 /** Dépense : approuvée d'office si dans la délégation, sinon circuit de validation DG. */
-export const createExpense: Service<{ accountId: string; category: string; detail?: string; budgetLineId?: string; label: string; amount: number; date: string; attachmentName?: string; attachmentDataUrl?: string; projectId?: string; proofLinks?: { label: string; url: string }[]; photos?: { name: string; dataUrl: string }[] }> = (db, ctx, input) =>
+export const createExpense: Service<{ accountId: string; category: string; detail?: string; budgetLineId?: string; label: string; amount: number; date: string; attachmentName?: string; attachmentDataUrl?: string; projectId?: string; proofLinks?: { label: string; url: string }[]; photos?: { name: string; dataUrl: string }[]; method?: PaymentMethod; reference?: string }> = (db, ctx, input) =>
   produce(db, (d) => {
-    requireRole(ctx, ["dg", "accueil"], "saisie de dépense");
+    const acc = must(d.accounts.find((a) => a.id === input.accountId), "Compte requis.");
+    // Caisse de dépenses : son titulaire y saisit ses dépenses, quel que soit son rôle.
+    const holder = acc.type === "avance" && acc.holderId === ctx.user.id;
+    if (acc.type === "avance" && !holder && ctx.user.roleId !== "dg") fail(`Seul ${d.users.find((u) => u.id === acc.holderId)?.name ?? "le titulaire"} ou le DG dépense sur la caisse « ${acc.name} ».`);
+    if (!holder) requireRole(ctx, ["dg", "accueil"], "saisie de dépense");
+    if (acc.closedAt) fail("Cette caisse de dépenses est clôturée.");
+    if (input.method === "cheque" && !input.reference?.trim()) fail("N° de chèque requis.");
+    if (input.method === "cheque" && acc.type !== "banque") fail("Un chèque se tire sur un compte bancaire.");
     for (const l of input.proofLinks ?? []) if (!isHttpUrl(l.url)) fail(`Lien de preuve invalide : ${l.url || "(vide)"}`);
     if ((input.photos?.length ?? 0) > 6) fail("6 photos maximum par dépense.");
     if (input.projectId) {
@@ -16,12 +25,12 @@ export const createExpense: Service<{ accountId: string; category: string; detai
     }
     positive(input.amount, "Le montant");
     if (!input.label.trim()) fail("Libellé requis.");
-    must(d.accounts.find((a) => a.id === input.accountId), "Compte requis.");
     // Hors budget validé (ou dépassement de la ligne imputée) : validation du DG obligatoire.
     const line = findLine(d, input.budgetLineId);
     const inBudget = !!line && line.budget.status === "valide" && lineUsage(d, line.line).left >= input.amount;
     const within = input.amount <= d.settings.expenseDelegationAmount && (inBudget || !input.budgetLineId);
-    const auto = within || ctx.user.roleId === "dg";
+    // L'argent d'une caisse de dépenses est déjà sorti : la dépense est toujours déduite, la direction est prévenue au-delà de la délégation.
+    const auto = within || ctx.user.roleId === "dg" || acc.type === "avance";
     if (auto && accountBalance(d, input.accountId) < input.amount) fail("Solde du compte insuffisant (simulation).");
     const code = nextCode(d, "expense", "DEP");
     d.expenses.unshift({
@@ -45,7 +54,11 @@ export const createExpense: Service<{ accountId: string; category: string; detai
       projectId: input.projectId || undefined,
       proofLinks: input.proofLinks?.length ? input.proofLinks.map((l) => ({ id: uid("prf"), label: l.label.trim() || "Preuve", url: l.url.trim(), addedById: ctx.user.id, addedAt: ctx.now })) : undefined,
       photos: input.photos?.length ? input.photos.map((x) => ({ id: uid("pho"), name: x.name, dataUrl: x.dataUrl, addedById: ctx.user.id, addedAt: ctx.now })) : undefined,
+      method: input.method,
+      reference: input.reference?.trim() || undefined,
     });
+    if (acc.type === "avance" && !within && ctx.user.roleId !== "dg") notify(d, ctx, { title: `Dépense importante sur « ${acc.name} »`, body: `${code} — ${input.label} : ${input.amount.toLocaleString("fr-FR")} F (au-delà de la délégation).`, level: "info", link: "/finances/caisses-depenses", toRoles: ["dg"] });
+    checkPettyCash(d, ctx, acc.id);
     if (!auto) notify(d, ctx, { title: "Dépense hors délégation", body: `${code} — ${input.label} (${input.amount} F) attend une validation DG.`, level: "info", link: "/finances/depenses" });
     audit(d, ctx, { module: "Finances", action: "Saisie de dépense", target: code, newValue: String(input.amount), decision: auto ? "Dans la délégation" : "Hors délégation — en attente DG" });
     return { message: auto ? `Dépense ${code} enregistrée.` : `Dépense ${code} hors délégation : soumise à la validation du DG.` };
@@ -61,6 +74,7 @@ export const decideExpense: Service<{ id: string; approve: boolean; note: string
     e.status = approve ? "approuvee" : "rejetee";
     e.decidedById = ctx.user.id;
     e.decidedAt = ctx.now;
+    if (approve) checkPettyCash(d, ctx, e.accountId);
     audit(d, ctx, { module: "Finances", action: "Décision sur dépense", target: e.code, reason: note, decision: approve ? "Approuvée" : "Rejetée" });
     return { message: approve ? "Dépense approuvée." : "Dépense rejetée." };
   });

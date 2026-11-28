@@ -64,9 +64,9 @@ export function PurchaseOrderModal({ isOpen, onClose, po, onCreated }: { isOpen:
             const p = db.products.find((x) => x.id === l.productId);
             return (
               <div key={l.id} className="grid grid-cols-1 items-end gap-2 rounded-xl border border-gray-100 p-3 sm:grid-cols-[1fr_6rem_8rem_auto] dark:border-gray-800">
-                <SelectField label="Article" value={l.productId} onChange={(x) => { const pr = db.products.find((y) => y.id === x); setLine(i, { productId: x, unitPrice: pr ? Math.round(pr.purchasePrice / pr.conversion) : 0 }); }} options={opts.products} />
+                <SelectField label="Article" value={l.productId} onChange={(x) => { const pr = db.products.find((y) => y.id === x); setLine(i, { productId: x, unitPrice: pr ? pr.purchasePrice : 0 }); }} options={opts.products} />
                 <NumberField label={`Qté${p ? ` (${p.stockUnit})` : ""}`} value={l.qtyOrdered} onChange={(x) => setLine(i, { qtyOrdered: x })} min={1} />
-                <NumberField label="Prix unit." suffix="F" value={l.unitPrice} onChange={(x) => setLine(i, { unitPrice: x })} min={0} />
+                <NumberField label={`Prix${p ? ` / ${p.stockUnit.toLowerCase()}` : " unit."}`} suffix="F" value={l.unitPrice} onChange={(x) => setLine(i, { unitPrice: x })} min={0} />
                 <Button size="sm" variant="ghost" onClick={() => setLines(lines.filter((_, j) => j !== i))} title="Retirer">
                   <TrashBinIcon className="size-4" />
                 </Button>

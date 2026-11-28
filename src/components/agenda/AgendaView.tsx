@@ -28,6 +28,10 @@ import ActivityIcon from "@/components/common/ActivityIcon";
 import { ACTIVITY_KINDS, apptKind, kindMeta } from "@/lib/activityKinds";
 import { WORLD_DAY_CATS, worldDaysBetween, worldDaysOn, type WorldDay } from "@/lib/worldDays";
 import AgendaGrid from "./AgendaGrid";
+import AgendaEventModal from "./AgendaEventModal";
+import { describeVisibility, EVENT_COLORS, EVENT_KIND_LABEL, isInternal, seesClinicalAgenda, visibleEvents } from "@/lib/agendaEvents";
+import { roleLabel } from "@/lib/permissions";
+import type { AgendaEvent } from "@/lib/types";
 import AppointmentModal from "./AppointmentModal";
 
 type View = "jour" | "semaine" | "mois" | "liste";
@@ -66,6 +70,15 @@ export default function AgendaView() {
     }
   };
   const [showDays, setShowDays] = useState(true);
+  const [scope, setScope] = useState<"equipe" | "moi">("equipe");
+  const [evtSel, setEvtSel] = useState<AgendaEvent | undefined>();
+  const [evtStart, setEvtStart] = useState<string | undefined>();
+  const evtModal = useModal();
+  const openEvent = (e?: AgendaEvent, start?: string) => {
+    setEvtSel(e);
+    setEvtStart(start);
+    evtModal.openModal();
+  };
   const [selected, setSelected] = useState<Appointment | undefined>();
   const [defaultStart, setDefaultStart] = useState<string | undefined>();
   const apptModal = useModal();
@@ -89,16 +102,19 @@ export default function AgendaView() {
 
   const filtered = useMemo(() => {
     const t = normalize(filters.q);
+    if (!seesClinicalAgenda(user)) return [];
     return db.appointments.filter(
       (a) =>
+        (scope === "equipe" || a.practitionerId === user?.id) &&
         (!filters.practitioner || a.practitionerId === filters.practitioner) &&
         (!filters.est || a.establishmentId === filters.est) &&
         (!filters.status || a.status === filters.status) &&
         (cat === "all" || apptCategory(db, a) === cat) &&
         (!t || normalize(`${patientName(db, a.patientId)} ${clientName(db, a.clientId)} ${a.reason}`).includes(t)),
     );
-  }, [db, filters, cat]);
-  const missions = useMemo(() => (cat === "compagnie" ? [] : db.missions.filter((m) => (!filters.est || m.establishmentId === filters.est) && (!filters.practitioner || m.leaderId === filters.practitioner || m.teamIds.includes(filters.practitioner)))), [db, cat, filters]);
+  }, [db, filters, cat, scope, user]);
+  const missions = useMemo(() => (cat === "compagnie" || !seesClinicalAgenda(user) ? [] : db.missions.filter((m) => (!filters.est || m.establishmentId === filters.est) && (!filters.practitioner || m.leaderId === filters.practitioner || m.teamIds.includes(filters.practitioner)) && (scope === "equipe" || m.leaderId === user?.id || m.teamIds.includes(user?.id ?? "")))), [db, cat, filters, scope, user]);
+  const events = useMemo(() => (cat === "all" ? visibleEvents(db, user, scope, filters.practitioner) : []), [db, user, scope, filters.practitioner, cat]);
 
   const conflictIds = useMemo(() => {
     const s = new Set<string>();
@@ -121,7 +137,11 @@ export default function AgendaView() {
   };
 
   const openSlot = (iso: string) => {
-    if (user && !["dg", "vet", "assistant", "accueil"].includes(user.roleId)) return;
+    if (user && !["dg", "vet", "assistant", "accueil"].includes(user.roleId)) {
+      // Sans droit de prise de rendez-vous (ex. comptable) : un clic sur un créneau crée un événement personnel.
+      if (iso && isInternal(user)) openEvent(undefined, iso);
+      return;
+    }
     setSelected(undefined);
     setDefaultStart(iso);
     apptModal.openModal();
@@ -141,7 +161,8 @@ export default function AgendaView() {
   const worldDays = useMemo(() => (showDays ? worldDaysBetween(range[0], range[1]) : []), [showDays, range]);
 
   const title = view === "jour" ? formatDateLong(cursor) : view === "semaine" ? `Semaine du ${formatDate(days[0])} au ${formatDate(days[6])}` : cursor.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
-  const visibleUna = db.unavailabilities.filter((u) => !filters.practitioner || u.userId === filters.practitioner);
+  const visibleUna = db.unavailabilities.filter((u) => seesClinicalAgenda(user) && (!filters.practitioner || u.userId === filters.practitioner) && (scope === "equipe" || u.userId === user?.id));
+  const upcoming = events.filter(({ ev }) => ev.end.slice(0, 10) >= today && ev.start.slice(0, 10) <= addDays(today, 30));
 
   return (
     <div>
@@ -149,6 +170,12 @@ export default function AgendaView() {
         pageTitle="Agenda"
         subtitle={`${establishment?.name} · créneau par défaut ${establishment?.slotMinutes} min`}
         actions={
+          <>
+          {isInternal(user) && (
+            <Button size="sm" variant="outline" onClick={() => openEvent(undefined, "")}>
+              Mon événement
+            </Button>
+          )}
           <Can module="agenda" action="create">
             <Button size="sm" variant="outline" onClick={() => { setUna({ userId: "", start: isoLocal(), end: isoLocal(new Date(Date.now() + 3600000)), reason: "" }); unaModal.openModal(); }}>
               Indisponibilité
@@ -157,8 +184,22 @@ export default function AgendaView() {
               Nouveau rendez-vous
             </Button>
           </Can>
+          </>
         }
       />
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <div role="tablist" aria-label="Quel agenda" className="grid grid-cols-2 gap-1 rounded-2xl border border-gray-200 bg-gray-50 p-1 dark:border-gray-800 dark:bg-gray-900">
+          {([{ k: "equipe", label: "Agenda de l'équipe" }, { k: "moi", label: "Mon agenda" }] as const).map((x) => (
+            <button key={x.k} role="tab" aria-selected={scope === x.k} onClick={() => setScope(x.k)} className={cn("cliva-press rounded-xl px-3 py-2 text-sm font-medium transition", scope === x.k ? "bg-white text-gray-900 shadow-theme-xs dark:bg-gray-800 dark:text-white" : "text-gray-600 hover:bg-white/60 dark:text-gray-400 dark:hover:bg-white/5")}>
+              {x.label}
+            </button>
+          ))}
+        </div>
+        <p className="w-full text-theme-xs text-gray-500 md:w-auto md:min-w-0 md:flex-1">
+          {scope === "moi" ? "Vos rendez-vous, vos missions, vos événements et ceux où vous êtes invité." : "Rendez-vous de toute l'équipe, événements partagés avec vous, et « Occupé » pour ce qui ne vous est pas partagé."}
+          {" "}Pour tester, changez de profil de démonstration : chacun ne voit que ce qu&apos;on lui partage.
+        </p>
+      </div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div role="tablist" aria-label="Agenda" className="grid grid-cols-3 gap-1 rounded-2xl border border-gray-200 bg-gray-50 p-1 dark:border-gray-800 dark:bg-gray-900">
           {([
@@ -176,6 +217,8 @@ export default function AgendaView() {
           {(Object.keys(AGENDA_COLORS) as AgendaCat[]).map((k) => (
             <li key={k} className="flex items-center gap-1.5"><span className={cn("size-2.5 rounded-sm", AGENDA_COLORS[k].dot)} />{AGENDA_COLORS[k].label}</li>
           ))}
+          <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm border border-theme-purple-300 bg-theme-purple-50" />Événement d&apos;agenda</li>
+          <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-[repeating-linear-gradient(135deg,var(--color-gray-200)_0_2px,var(--color-gray-400)_2px_4px)]" />Occupé (non partagé)</li>
           <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm border border-dashed border-gray-400" />Absent</li>
           <li className="flex items-center gap-1.5 line-through">Annulé</li>
           <li>
@@ -215,9 +258,9 @@ export default function AgendaView() {
         </div>
         {conflictIds.size > 0 && <p className="mx-4 mb-3 rounded-lg bg-error-25 px-3 py-2 text-theme-xs text-error-700 dark:bg-error-500/10 dark:text-error-300">{conflictIds.size} rendez-vous en conflit de créneau (cerclés de rouge).</p>}
 
-        {(view === "jour" || view === "semaine") && <AgendaGrid days={days} appointments={filtered} unavailabilities={visibleUna} conflictIds={conflictIds} onSlot={openSlot} onOpen={openExisting} missions={missions} worldDays={worldDays} />}
+        {(view === "jour" || view === "semaine") && <AgendaGrid days={days} appointments={filtered} unavailabilities={visibleUna} conflictIds={conflictIds} onSlot={openSlot} onOpen={openExisting} missions={missions} worldDays={worldDays} events={events} onOpenEvent={(e) => openEvent(e)} />}
 
-        {view === "mois" && <MonthGrid cursor={cursor} appointments={filtered} missions={missions} worldDays={worldDays} onDay={(d) => { setCursor(d); setView("jour"); }} />}
+        {view === "mois" && <MonthGrid cursor={cursor} appointments={filtered} missions={missions} worldDays={worldDays} eventCount={(k) => events.filter(({ ev }) => ev.start.slice(0, 10) === k).length} onDay={(d) => { setCursor(d); setView("jour"); }} />}
 
         {view === "liste" && (
           <DataTable
@@ -241,6 +284,28 @@ export default function AgendaView() {
       </Panel>
 
 
+      {upcoming.length > 0 && (
+        <Panel className="mt-4" title={scope === "moi" ? "Mes événements (30 prochains jours)" : "Événements d'agenda (30 prochains jours)"}>
+          <ul className="divide-y divide-gray-100 px-4 dark:divide-gray-800">
+            {upcoming.map(({ ev, access }) => (
+              <li key={ev.id}>
+                <button onClick={() => openEvent(ev)} className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2 text-start text-sm hover:bg-gray-50 dark:hover:bg-white/3">
+                  <span className="w-32 shrink-0 text-theme-xs tabular-nums text-gray-500">{formatDateTime(ev.start)}</span>
+                  {access === "occupe" ? (
+                    <span className="min-w-0 flex-1 text-gray-500">Occupé — {userName(db, ev.ownerId)}</span>
+                  ) : (
+                    <>
+                      <span className={cn("rounded-full border px-2 py-0.5 text-[11px]", EVENT_COLORS[ev.kind])}>{EVENT_KIND_LABEL[ev.kind]}</span>
+                      <span className="min-w-0 flex-1 font-medium text-gray-800 dark:text-white/90">{ev.title}<span className="block text-[11px] font-normal text-gray-500">{userName(db, ev.ownerId)} · {describeVisibility(db, ev, roleLabel)}</span></span>
+                    </>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
       {visibleUna.length > 0 && (
         <Panel className="mt-4" title="Indisponibilités des intervenants">
           <ul className="divide-y divide-gray-100 px-4 dark:divide-gray-800">
@@ -260,6 +325,7 @@ export default function AgendaView() {
         </Panel>
       )}
 
+      <AgendaEventModal isOpen={evtModal.isOpen} onClose={evtModal.closeModal} event={evtSel ? (db.agendaEvents ?? []).find((x) => x.id === evtSel.id) : undefined} defaultStart={evtStart} />
       <AppointmentModal isOpen={apptModal.isOpen} onClose={apptModal.closeModal} appointment={selected ? db.appointments.find((a) => a.id === selected.id) : undefined} defaultStart={defaultStart} />
       <AppModal
         isOpen={unaModal.isOpen}
@@ -287,7 +353,7 @@ export default function AgendaView() {
   );
 }
 
-function MonthGrid({ cursor, appointments, missions, worldDays, onDay }: { cursor: Date; appointments: Appointment[]; missions: import("@/lib/types").Mission[]; worldDays: WorldDay[]; onDay: (d: Date) => void }) {
+function MonthGrid({ cursor, appointments, missions, worldDays, onDay, eventCount }: { cursor: Date; appointments: Appointment[]; missions: import("@/lib/types").Mission[]; worldDays: WorldDay[]; onDay: (d: Date) => void; eventCount: (day: string) => number }) {
   const { db, today } = useDemo();
   const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
   const start = startOfWeek(first);
@@ -324,6 +390,12 @@ function MonthGrid({ cursor, appointments, missions, worldDays, onDay }: { curso
                     {counts[k]}<span className="hidden sm:inline"> {k === "compagnie" ? "compagnie" : k === "rente" ? "rente" : "urgence"}</span>
                   </span>
                 ))}
+                {eventCount(key) > 0 && (
+                  <span className="flex items-center gap-1 rounded-md bg-theme-purple-50 px-1 py-0.5 text-[10px] font-medium text-theme-purple-700 sm:text-theme-xs dark:bg-theme-purple-500/15 dark:text-theme-purple-300">
+                    <span className="size-1.5 rounded-full bg-theme-purple-500" />
+                    {eventCount(key)}<span className="hidden sm:inline"> agenda</span>
+                  </span>
+                )}
               </span>
             </button>
           );

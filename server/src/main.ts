@@ -1,0 +1,33 @@
+/**
+ * Point d'entrée du serveur Cliva.
+ *   DATABASE_URL=postgres://…  CLIVA_SECRET=…  npm start
+ * Sans DATABASE_URL : base PostgreSQL en mémoire (PGlite), pour le développement uniquement.
+ */
+import { pgliteDb, postgresDb } from "./core/db.ts";
+import { createKernel } from "./core/kernel.ts";
+import { MODULES } from "./modules/index.ts";
+import { configurePayments } from "./modules/paiements.ts";
+
+const secret = process.env.CLIVA_SECRET;
+if (!secret && process.env.NODE_ENV === "production") throw new Error("CLIVA_SECRET est obligatoire en production.");
+
+// Paiements en ligne : clé de chiffrement des identifiants marchands, adresse publique pour les webhooks.
+// Les intégrateurs réels (CinetPay, Paystack, Wave…) s'ajoutent ici : configurePayments({ ..., providers: [cinetpay] }).
+configurePayments({ secret: secret ?? "dev-secret-a-changer", publicUrl: process.env.PUBLIC_URL });
+
+const db = process.env.DATABASE_URL ? postgresDb(process.env.DATABASE_URL) : await pgliteDb();
+const kernel = await createKernel({ db, modules: MODULES, secret: secret ?? "dev-secret-a-changer", logger: true });
+
+// Une erreur oubliée quelque part ne doit jamais arrêter le serveur : elle est notée, le service continue.
+process.on("unhandledRejection", (e) => void kernel.recordIncident("processus", "promesse_non_traitee", e));
+process.on("uncaughtException", (e) => void kernel.recordIncident("processus", "exception_non_traitee", e));
+
+kernel.startWorker(Number(process.env.OUTBOX_INTERVAL_MS ?? 5000));
+await kernel.app.listen({ host: "0.0.0.0", port: Number(process.env.PORT ?? 4000) });
+
+for (const sig of ["SIGINT", "SIGTERM"] as const)
+  process.on(sig, async () => {
+    await kernel.stop();
+    await db.close();
+    process.exit(0);
+  });

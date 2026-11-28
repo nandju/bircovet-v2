@@ -6,14 +6,17 @@ import { FormGrid, NumberField, SelectField, TextAreaField } from "@/components/
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { formatXOF } from "@/lib/format";
+import { PAY_PROVIDERS } from "@/lib/platform";
 import { saveOffer } from "@/lib/services/platformService";
-import type { PlatformOffer } from "@/lib/types";
+import type { PayProvider, PlatformOffer } from "@/lib/types";
 import { useState } from "react";
 
 export default function OfferPage() {
   const { db, run } = useDemo();
   const [v, setV] = useState<PlatformOffer>(() => ({ ...db.platform!.offer }));
   const [n, setN] = useState(10);
+  const online = v.online ?? { enabled: false, provider: "simule" as PayProvider, feeRate: 2 };
+  const setOnline = (o: Partial<typeof online>) => setV({ ...v, online: { ...online, ...o } });
   const yearly = v.maintenancePeriod === "annuel" ? v.maintenanceAmount : v.maintenanceAmount * 12;
   return (
     <div className="space-y-4 md:space-y-6">
@@ -30,6 +33,23 @@ export default function OfferPage() {
           <p className="mt-3 rounded-xl bg-gray-50 px-3 py-2 text-theme-sm text-gray-600 dark:bg-white/5 dark:text-gray-400">
             Principe retenu : la clinique achète sa licence et garde la main sur ses données, même si la maintenance n&apos;est plus payée. Sans maintenance, elle perd les mises à jour et l&apos;assistance ; un rappel discret s&apos;affiche chez son DG, sans blocage. Les publicités Cliva restent toujours affichées.
           </p>
+        </ComponentCard>
+        <ComponentCard title="Paiement en ligne" desc="Les cabinets paient leur maintenance par Mobile Money ou carte ; la couverture se prolonge seule.">
+          <label className="mb-3 flex items-center gap-2 text-sm font-medium text-gray-800 dark:text-white/90">
+            <input type="checkbox" checked={online.enabled} onChange={(e) => setOnline({ enabled: e.target.checked })} className="size-4 accent-brand-500" />
+            Activer les liens de paiement en ligne
+          </label>
+          <FormGrid>
+            <SelectField label="Intégrateur" value={online.provider} onChange={(x) => setOnline({ provider: x as PayProvider })} options={Object.entries(PAY_PROVIDERS).map(([value, p]) => ({ value, label: p.label }))} hint={PAY_PROVIDERS[online.provider]?.hint} />
+            <NumberField label="Frais de l'intégrateur" suffix="%" value={online.feeRate} onChange={(x) => setOnline({ feeRate: x })} min={0} max={10} step={0.1} hint="Notés à part et passés en dépense" />
+          </FormGrid>
+          <ul className="mt-3 list-disc space-y-1 rounded-xl bg-gray-50 py-2 ps-7 pe-3 text-theme-sm text-gray-600 dark:bg-white/5 dark:text-gray-400">
+            <li>L&apos;argent arrive sur <strong>votre</strong> compte marchand, ouvert au nom de votre société (RCCM, pièce du dirigeant).</li>
+            <li>Les clés de l&apos;intégrateur sont saisies côté serveur, chiffrées ; elles ne passent jamais par cet écran.</li>
+            <li>Un paiement n&apos;est constaté qu&apos;après confirmation signée de l&apos;intégrateur, jamais sur la seule page de retour.</li>
+            <li>Si l&apos;intégrateur est en panne, les paiements par virement, chèque ou espèces s&apos;enregistrent comme avant.</li>
+            <li>Dans cette démonstration, le paiement est simulé : aucun argent réel.</li>
+          </ul>
         </ComponentCard>
         <ComponentCard title="Simulation" desc="Pour se projeter, à affiner avec le vrai prix.">
           <label className="flex items-center gap-3 text-sm text-gray-700 dark:text-gray-300">Cliniques vendues

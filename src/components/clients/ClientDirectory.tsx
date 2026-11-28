@@ -1,5 +1,6 @@
 "use client";
 
+import { PatientThumb } from "@/components/patients/PatientAvatar";
 import SpeciesIcon from "@/components/common/SpeciesIcon";
 import { PrintFrame, PrintHeader } from "@/components/print/PrintSheet";
 import { useDemo } from "@/context/DemoStoreContext";
@@ -37,7 +38,7 @@ function Card({ c, paper = false }: { c: Client; paper?: boolean }) {
         {c.contacts.length > 0 && <><dt className="text-gray-500">Contacts</dt><dd className="text-gray-800 dark:text-white/90">{c.contacts.map((x) => `${x.name} (${x.relation}) ${x.phone}`).join(" ; ")}</dd></>}
         {(c.referredBy || c.acquisition) && <><dt className="text-gray-500">Origine</dt><dd className="text-gray-800 dark:text-white/90">{[c.acquisition, c.referredBy && `recommandé par ${c.referredBy}`].filter(Boolean).join(" · ")}</dd></>}
         <dt className="text-gray-500">Animaux</dt>
-        <dd className="text-gray-800 dark:text-white/90">{pets.length ? pets.map((p) => <span key={p.id} className="me-2 inline-flex items-center gap-1"><SpeciesIcon species={p.species} />{p.name}</span>) : "—"}</dd>
+        <dd className="text-gray-800 dark:text-white/90">{pets.length ? pets.map((p) => <span key={p.id} className="me-2 mb-1 inline-flex items-center gap-1.5"><PatientThumb patient={p} size="xs" />{p.name}</span>) : "—"}</dd>
         {farms.length > 0 && <><dt className="text-gray-500">Élevage(s)</dt><dd className="text-gray-800 dark:text-white/90">{farms.map((f) => <span key={f.id} className="block">{f.name} ({f.location}) : {farmHerd(f).map((h) => <span key={h.species} className="me-1.5 inline-flex items-center gap-0.5"><SpeciesIcon species={h.species} />{h.count.toLocaleString("fr-FR")}</span>)}</span>)}</dd></>}
         <dt className="text-gray-500">Dernière visite</dt><dd className="text-gray-800 dark:text-white/90">{formatDate(c.lastActivityAt)}</dd>
         <dt className="text-gray-500">Solde dû</dt><dd className={due > 0 ? "font-semibold text-error-600" : "text-gray-800 dark:text-white/90"}>{formatXOF(due)}</dd>
