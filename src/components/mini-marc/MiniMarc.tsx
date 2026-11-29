@@ -1,5 +1,6 @@
 "use client";
 
+import BodyPortal from "@/components/common/BodyPortal";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { usePathname, useRouter } from "@/i18n/navigation";
@@ -63,6 +64,18 @@ export default function MiniMarc() {
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [messages, loading]);
+  // Hauteur RÉELLE de l'en-tête de l'application (1 ou 2 lignes selon la largeur) :
+  // exposée en --header-height pour que le panneau ne passe jamais dessous.
+  useEffect(() => {
+    const header = document.querySelector<HTMLElement>("[data-app-header]");
+    if (!header) return;
+    const root = document.documentElement;
+    const sync = () => root.style.setProperty("--header-height", `${Math.ceil(header.getBoundingClientRect().height)}px`);
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(header);
+    return () => ro.disconnect();
+  }, []);
 
   const platform = db.settings.branding?.platformName || DEFAULT_BRANDING.platformName;
 
@@ -151,12 +164,14 @@ export default function MiniMarc() {
   };
 
   return (
-    <>
-      {/* Fenêtre de discussion */}
-      {/* Téléphone (< 640 px) : plein écran. Au-delà : fenêtre ancrée en bas à droite, toujours
-          contenue dans la zone visible (100dvh / 100vw moins une marge), recalculée au redimensionnement. */}
+    <BodyPortal>
+      {/* Fenêtre de discussion — rendue dans document.body (aucun parent ne peut la couper)
+          et au-dessus de l'en-tête, des menus et de la barre latérale (z-999999).
+          Téléphone (< 640 px) : plein écran. Au-delà : ancrée en bas à droite (bas à 6rem),
+          hauteur ≤ 100dvh − hauteur réelle de l'en-tête − 7rem : le haut reste toujours
+          1rem sous l'en-tête ; seule la conversation défile. */}
       <div
-        className={`fixed inset-0 z-99999 flex h-dvh w-full flex-col overflow-hidden bg-white transition-all duration-200 sm:inset-auto sm:end-5 sm:bottom-24 sm:z-999 sm:h-[min(35rem,calc(100dvh-7.5rem))] sm:w-[calc(100vw-2.5rem)] sm:max-w-sm sm:origin-bottom-right sm:rounded-3xl sm:border sm:border-gray-200/70 sm:shadow-cliva sm:shadow-theme-xl dark:bg-gray-900 sm:dark:border-gray-700 print:hidden ${
+        className={`fixed inset-0 z-999999 flex h-dvh w-full flex-col overflow-hidden bg-white transition-all duration-200 sm:inset-auto sm:end-5 sm:bottom-24 sm:h-[min(35rem,calc(100dvh_-_var(--header-height,80px)_-_7rem))] sm:w-[calc(100vw-2.5rem)] sm:max-w-sm sm:origin-bottom-right sm:rounded-3xl sm:border sm:border-gray-200/70 sm:shadow-cliva sm:shadow-theme-xl dark:bg-gray-900 sm:dark:border-gray-700 print:hidden ${
           open ? "pointer-events-auto visible scale-100 opacity-100" : "pointer-events-none invisible scale-95 opacity-0"
         }`}
         role="dialog"
@@ -304,6 +319,6 @@ export default function MiniMarc() {
       >
         {open ? <ChevronDownIcon className="size-6" /> : <span className="relative"><SparklesIcon className="size-6" /><MicrophoneIcon className="absolute -bottom-0.5 -end-1 size-3.5 text-white/90" /></span>}
       </button>
-    </>
+    </BodyPortal>
   );
 }
