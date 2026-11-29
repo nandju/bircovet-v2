@@ -1,5 +1,6 @@
 "use client";
 
+import { disabledModule } from "@/lib/services/healthService";
 import { universe } from "@/lib/universe";
 import ClivaLogo from "@/components/common/ClivaLogo";
 import { useDemo } from "@/context/DemoStoreContext";
@@ -20,7 +21,7 @@ const AppSidebar: React.FC = () => {
   const { isExpanded, isMobileOpen, isHovered, setIsHovered } = useSidebar();
   const pathname = usePathname();
   const t = useTranslations("sidebar");
-  const { can, db, user } = useDemo();
+  const { can, db, user, apiMode } = useDemo();
   const [{ simple }] = useDisplayPrefs();
   const badges = navBadges(db, user);
   const Badge = (k: string) => (badges[k] ? <span className="ms-auto inline-flex min-w-5 items-center justify-center rounded-full bg-error-500 px-1.5 text-[11px] leading-5 font-semibold text-white" aria-label={`${badges[k]} à traiter`}>{badges[k]}</span> : null);
@@ -34,10 +35,11 @@ const AppSidebar: React.FC = () => {
         ...g,
         items: g.items
           .filter((it) => can(it.module) || (it.orModule && can(it.orModule)) || it.subItems?.some((s) => s.module && can(s.module)))
+          .filter((it) => user?.roleId === "dg" || !disabledModule(db, it.module))
           .filter((it) => !simple || SIMPLE_MENU.has(it.key))
-          .map((it) => ({ ...it, subItems: it.subItems?.filter((s) => can(s.module ?? it.module) && (!simple || SIMPLE_MENU.has(s.key))) })),
+          .map((it) => ({ ...it, subItems: it.subItems?.filter((s) => (!apiMode || !s.demoOnly) && can(s.module ?? it.module) && (!simple || SIMPLE_MENU.has(s.key))) })),
       })).filter((g) => g.items.length),
-    [can, simple],
+    [can, simple, db, user, apiMode],
   );
 
   /** Sous-élément actif = préfixe le plus long correspondant à l'URL. */

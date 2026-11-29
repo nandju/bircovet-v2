@@ -9,7 +9,8 @@ import { formatTime, isoDay } from "@/lib/format";
 import { AGENDA_COLORS, apptCategory, missionCategory, missionsOn } from "@/lib/agendaCategory";
 import { Link } from "@/i18n/navigation";
 import { RURAL_LABEL, ruralTypeOf } from "@/lib/rural";
-import type { Appointment, Mission, Unavailability } from "@/lib/types";
+import type { AgendaEvent, Appointment, Mission, Unavailability } from "@/lib/types";
+import { EVENT_COLORS, EVENT_KIND_LABEL, type VisibleEvent } from "@/lib/agendaEvents";
 import { cn } from "@/utils";
 
 const START_H = 7;
@@ -44,10 +45,13 @@ interface Props {
   missions?: Mission[];
   /** Journées mondiales et fêtes (ligne « Journées »). */
   worldDays?: WorldDay[];
+  /** Événements des agendas individuels (complets ou « Occupé »). */
+  events?: VisibleEvent[];
+  onOpenEvent?: (e: AgendaEvent) => void;
 }
 
 /** Grille horaire jour / semaine (positionnement des créneaux, indisponibilités, conflits). */
-export default function AgendaGrid({ days, appointments, unavailabilities, conflictIds, onSlot, onOpen, missions = [], worldDays = [] }: Props) {
+export default function AgendaGrid({ days, appointments, unavailabilities, conflictIds, onSlot, onOpen, missions = [], worldDays = [], events = [], onOpenEvent }: Props) {
   const { db, today } = useDemo();
   const hours = Array.from({ length: END_H - START_H }, (_, i) => START_H + i);
   return (
@@ -102,6 +106,7 @@ export default function AgendaGrid({ days, appointments, unavailabilities, confl
             const key = isoDay(d);
             const dayAppts = appointments.filter((a) => a.start.slice(0, 10) === key);
             const dayUna = unavailabilities.filter((u) => u.start.slice(0, 10) <= key && u.end.slice(0, 10) >= key);
+            const dayEvents = events.filter(({ ev }) => ev.start.slice(0, 10) <= key && ev.end.slice(0, 10) >= key);
             return (
               <div key={key} className="relative border-s border-gray-100 dark:border-gray-800">
                 {hours.map((h) => (
@@ -127,6 +132,36 @@ export default function AgendaGrid({ days, appointments, unavailabilities, confl
                     >
                       Indisponible — {userName(db, u.userId)} ({u.reason})
                     </div>
+                  );
+                })}
+                {dayEvents.map(({ ev, access }, i) => {
+                  const s = ev.start.slice(0, 10) < key ? START_H * 60 : minutes(ev.start);
+                  const e = ev.end.slice(0, 10) > key ? END_H * 60 : minutes(ev.end);
+                  const busy = access === "occupe";
+                  return (
+                    <button
+                      key={ev.id}
+                      onClick={() => onOpenEvent?.(ev)}
+                      data-event={busy ? "occupe" : "complet"}
+                      className={cn(
+                        "absolute end-0.5 z-1 overflow-hidden rounded-md border px-1.5 py-1 text-start text-[10px] leading-tight shadow-theme-xs transition hover:z-9",
+                        busy ? "border-gray-300 bg-[repeating-linear-gradient(135deg,var(--color-gray-100)_0_6px,var(--color-gray-200)_6px_12px)] text-gray-600 dark:border-gray-700 dark:bg-[repeating-linear-gradient(135deg,rgba(255,255,255,.04)_0_6px,rgba(255,255,255,.08)_6px_12px)] dark:text-gray-400" : EVENT_COLORS[ev.kind],
+                      )}
+                      style={{ top: ((s - START_H * 60) / 60) * HOUR_PX + 1, height: Math.max(18, ((e - s) / 60) * HOUR_PX - 2), width: "46%", insetInlineStart: `${52 - (i % 2) * 4}%` }}
+                      title={busy ? `Occupé — ${userName(db, ev.ownerId)}` : `${formatTime(ev.start)} ${ev.title} · ${EVENT_KIND_LABEL[ev.kind]}`}
+                    >
+                      {busy ? (
+                        <>
+                          <span className="block truncate font-semibold">Occupé</span>
+                          <span className="block truncate opacity-80">{userName(db, ev.ownerId)}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="block truncate font-semibold">{ev.visibility !== "equipe" && <span aria-label="Visibilité restreinte">🔒 </span>}{formatTime(ev.start)} {ev.title}</span>
+                          <span className="block truncate opacity-75">{EVENT_KIND_LABEL[ev.kind]} · {userName(db, ev.ownerId)}</span>
+                        </>
+                      )}
+                    </button>
                   );
                 })}
                 {dayAppts.map((a, i) => {

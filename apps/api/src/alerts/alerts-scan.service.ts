@@ -15,6 +15,7 @@ import {
 } from "@cliva/core";
 import { PrismaService } from "../prisma/prisma.service";
 import { ClinicStateCache } from "../state/clinic-state-cache.service";
+import { SchemaMigrationService } from "../state/schema-migration.service";
 
 /** Même format que nowIso() du front : « AAAA-MM-JJTHH:mm:ss » en heure locale. */
 const serverNowIso = (): string => {
@@ -34,6 +35,7 @@ export class AlertsScanService implements OnModuleInit, OnModuleDestroy {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(ClinicStateCache) private readonly cache: ClinicStateCache,
+    @Inject(SchemaMigrationService) private readonly migration: SchemaMigrationService,
   ) {}
 
   onModuleInit(): void {
@@ -79,6 +81,9 @@ export class AlertsScanService implements OnModuleInit, OnModuleDestroy {
   private async scanClinic(clinicId: string): Promise<void> {
     const def = OPERATIONS[SCAN_OP];
     if (!def) return;
+    // Le scan écrit l'état : la montée de schéma doit avoir eu lieu AVANT,
+    // sinon l'ancien état serait réécrit estampillé du nouveau schéma.
+    await this.migration.ensureCurrent(clinicId);
     await this.prisma.$transaction(async (tx) => {
       const { version, data } = await this.cache.forUpdate(tx, clinicId);
       // Acteur système : le premier DG actif de la clinique (auteur des notifications).
@@ -103,7 +108,7 @@ export class AlertsScanService implements OnModuleInit, OnModuleDestroy {
       const v2 = version + 1;
       await tx.clinicState.update({
         where: { clinicId },
-        data: { version: v2, schemaVersion: SCHEMA_VERSION, data: newData as object },
+        data: { version: v2, schemaVersion: newData.schemaVersion ?? SCHEMA_VERSION, data: newData as object },
       });
       await tx.operation.create({
         data: {

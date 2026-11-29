@@ -1,5 +1,7 @@
 "use client";
 
+import PhotoInput from "@/components/common/PhotoInput";
+import { speciesEmoji } from "@/components/common/SpeciesIcon";
 import AppModal from "@/components/common/AppModal";
 import { apiMode } from "@/lib/api";
 import { CheckField, FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
@@ -66,6 +68,7 @@ export default function PatientFormModal({ isOpen, onClose, patient, defaultOwne
       }
     >
       <div className="space-y-4">
+        <PhotoInput label="Photo de l'animal" value={v.avatar} onChange={(x) => setV((s) => ({ ...s, avatar: x }))} alt={v.name || "Animal"} fallback={<span className="text-3xl">{speciesEmoji(v.species)}</span>} />
         <FormGrid cols={3}>
           <TextField label="Nom de l'animal" required value={v.name} onChange={(x) => set("name", x)} error={errors.name} />
           <SelectField label="Espèce" required value={v.species} onChange={(x) => set("species", x)} options={SPECIES.map((s) => ({ value: s, label: s }))} />

@@ -128,7 +128,7 @@ export class OpsService {
         const version = lockedVersion + 1;
         await tx.clinicState.update({
           where: { clinicId: auth.clinicId },
-          data: { version, schemaVersion: SCHEMA_VERSION, data: newData as object },
+          data: { version, schemaVersion: newData.schemaVersion ?? SCHEMA_VERSION, data: newData as object },
         });
         await tx.operation.create({
           data: { ...opBase, status: "ok", resultVersion: version },

@@ -2,25 +2,7 @@
  * Génération du jeu de données initial (100 % fictif) relatif à la date du jour,
  * afin que l'agenda, les échéances et les péremptions restent cohérents.
  */
-import { migrateToV6 } from "../followup";
-import { migrateToV7 } from "../rural";
-import { migrateToV8 } from "../pharma/state";
-import { migrateToV9 } from "../clientActivity";
-import { migrateToV10 } from "../announcements";
-import { migrateToV11 } from "../migrateV11";
-import { migrateToV12 } from "../migrateV12";
-import { migrateToV13 } from "../migrateV13";
-import { migrateToV14 } from "../migrateV14";
-import { migrateToV15 } from "../migrateV15";
-import { migrateToV16 } from "../migrateV16";
-import { migrateToV17 } from "../migrateV17";
-import { migrateToV18 } from "../migrateV18";
-import { migrateToV19 } from "../migrateV19";
-import { migrateToV20 } from "../migrateV20";
-import { migrateToV21 } from "../migrateV21";
-import { migrateToV22 } from "../migrateV22";
-import { migrateToV23 } from "../migrateV23";
-import { migrateToV24 } from "../migrateV24";
+import { migrateDb } from "../migrations";
 import { docTotal } from "../calc";
 import { addDays, isoDay, isoLocal } from "../format";
 import type {
@@ -52,7 +34,7 @@ import type {
 } from "../types";
 import { ACCOUNTS, ESTABLISHMENTS, PRODUCTS, ROLE_DEMO_USERS, SETTINGS, SUPPLIERS, TEMPLATES, TRAININGS, USERS } from "./base";
 
-export const SCHEMA_VERSION = 24;
+export const SCHEMA_VERSION = 30;
 
 function rng(seed: number) {
   let a = seed;
@@ -996,7 +978,8 @@ export function createSeed(now: Date = new Date()): DemoDB {
   ];
 
   const base = {
-    schemaVersion: SCHEMA_VERSION,
+    // Point de départ de la chaîne migrateDb (v6 → v30 en mode démo ci-dessous).
+    schemaVersion: 5,
     seededAt: isoLocal(now),
     users: [...USERS, ...ROLE_DEMO_USERS].map((x) => ({ ...x })),
     establishments: ESTABLISHMENTS.map((x) => ({ ...x })),
@@ -1167,5 +1150,8 @@ export function createSeed(now: Date = new Date()): DemoDB {
     },
   } as unknown as DemoDB;
   // Suivi client : parcours de relance et prospects construits à partir des données ci-dessus.
-  return migrateToV24(migrateToV23(migrateToV22(migrateToV21(migrateToV20(migrateToV19(migrateToV18(migrateToV17(migrateToV16(migrateToV15(migrateToV14(migrateToV13(migrateToV12(migrateToV11(migrateToV10(migrateToV9(migrateToV8(migrateToV7(migrateToV6(base, today), isoLocal(now))), today), today), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)))));
+  // Chaîne complète v6 → v30 en mode démo : tout le contenu fictif des
+  // migrations du client (comparateur, organigramme, agendas, reconditionnement,
+  // caisse de dépenses, injectables) + les rôles (v30).
+  return migrateDb(base, now, true);
 }

@@ -69,6 +69,21 @@ export function maintenanceState(c: PlatformClinic, today: string, graceDays: nu
   return { state: "en_retard", days: left };
 }
 
+export const PAY_PROVIDERS: Record<string, { label: string; hint: string }> = {
+  simule: { label: "Simulé (démonstration)", hint: "Aucun argent réel : pour essayer le parcours." },
+  cinetpay: { label: "CinetPay", hint: "Orange, MTN, Moov, Wave et cartes ; nombreux pays." },
+  paydunya: { label: "PayDunya", hint: "Mobile Money et cartes, Afrique de l'Ouest." },
+  paystack: { label: "Paystack", hint: "Mobile Money et cartes ; abonnements par carte." },
+  wave: { label: "Wave (direct)", hint: "Frais les plus bas, Wave uniquement." },
+};
+export const PAY_METHOD_LABEL: Record<string, string> = { especes: "Espèces", virement: "Virement", cheque: "Chèque", mobile_money: "Mobile Money", en_ligne: "En ligne" };
+
+/** Montant d'un lien : reste de la licence, ou maintenance × périodes. */
+export function linkAmount(c: PlatformClinic, kind: "licence" | "maintenance", periods: number) {
+  return kind === "licence" ? Math.max(0, c.licencePrice - licencePaid(c)) : c.maintenanceAmount * Math.max(1, periods);
+}
+export const pendingLinks = (c: PlatformClinic) => (c.links ?? []).filter((l) => l.status === "en_attente");
+
 export const licencePaid = (c: PlatformClinic) => c.payments.filter((p) => p.kind === "licence").reduce((s, p) => s + p.amount, 0);
 
 /** Prochaine date de couverture après un paiement de maintenance. */
@@ -112,7 +127,7 @@ export function campaignTotals(c: AdCampaign) {
 /** Synthèse financière de la plateforme. */
 export function platformMoney(db: DemoDB, today: string) {
   const p = db.platform;
-  if (!p) return { licences: 0, maintenance: 0, yearMaintenance: 0, receivable: 0, due30: 0, monthlyRecurring: 0, ads: 0 };
+  if (!p) return { licences: 0, maintenance: 0, yearMaintenance: 0, receivable: 0, due30: 0, monthlyRecurring: 0, ads: 0, fees: 0, online: 0, pending: 0, pendingCount: 0 };
   const y = today.slice(0, 4);
   const pays = p.clinics.flatMap((c) => c.payments);
   const active = p.clinics.filter((c) => c.status === "actif");
@@ -126,5 +141,10 @@ export function platformMoney(db: DemoDB, today: string) {
     due30: active.filter((c) => c.paidUntil && c.paidUntil <= addDays(today, 30)).reduce((s, c) => s + c.maintenanceAmount, 0),
     monthlyRecurring: Math.round(active.reduce((s, c) => s + (c.maintenancePeriod === "annuel" ? c.maintenanceAmount / 12 : c.maintenanceAmount), 0)),
     ads: p.campaigns.reduce((s, c) => s + (c.price ?? 0), 0),
+    /** Frais des intégrateurs (dépense). */
+    fees: pays.reduce((s, x) => s + (x.fee ?? 0), 0),
+    online: pays.filter((x) => x.method === "en_ligne").reduce((s, x) => s + x.amount, 0),
+    pending: p.clinics.flatMap(pendingLinks).reduce((s, l) => s + l.amount, 0),
+    pendingCount: p.clinics.flatMap(pendingLinks).length,
   };
 }

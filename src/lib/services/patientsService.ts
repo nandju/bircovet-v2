@@ -5,7 +5,7 @@ import { queueIfOffline } from "./syncService";
 
 export type PatientInput = Pick<
   Patient,
-  "name" | "species" | "breed" | "sex" | "birthDate" | "birthDateEstimated" | "chip" | "passport" | "insurance" | "color" | "ownerId" | "allergies" | "alerts"
+  "name" | "species" | "breed" | "sex" | "birthDate" | "birthDateEstimated" | "chip" | "passport" | "insurance" | "color" | "ownerId" | "allergies" | "alerts" | "avatar"
 > & { initialWeight?: number };
 
 function validate(p: Pick<Patient, "name" | "species" | "ownerId" | "birthDate">) {
@@ -152,6 +152,17 @@ export const removePatientPhoto: Service<{ patientId: string; photoId: string }>
     p.photos = p.photos.filter((x) => x.id !== photoId);
     audit(d, ctx, { module: "Patients", action: "Suppression de photo", target: `${p.code} — ${p.name}` });
     return { message: "Photo retirée du dossier." };
+  });
+
+/** Photo de profil de l'animal (miniature dans les listes, la fiche client, la consultation). */
+export const setPatientAvatar: Service<{ patientId: string; dataUrl?: string }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    const p = must(d.patients.find((x) => x.id === input.patientId));
+    if (input.dataUrl && !input.dataUrl.startsWith("data:image/")) fail("Image requise (photo, JPG, PNG).");
+    if (input.dataUrl) p.avatar = input.dataUrl;
+    else delete p.avatar;
+    audit(d, ctx, { module: "Patients", action: input.dataUrl ? "Photo de profil" : "Photo de profil retirée", target: `${p.code} — ${p.name}` });
+    return { message: input.dataUrl ? `Photo de ${p.name} enregistrée.` : "Photo de profil retirée." };
   });
 
 /** Examen complémentaire consigné au dossier (radiographie, biologie…). */

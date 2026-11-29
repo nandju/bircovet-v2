@@ -14,9 +14,11 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     "_template-archive/**",
     "scripts/tmp/**",
-    // Projet séparé avec son propre outillage (API NestJS + code partagé).
+    // Projets séparés avec leur propre outillage (API NestJS + code partagé,
+    // serveur du client v29 conservé pour référence).
     "apps/**",
     "packages/**",
+    "server/**",
   ]),
   {
     rules: {

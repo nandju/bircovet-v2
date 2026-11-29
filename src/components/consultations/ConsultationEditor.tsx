@@ -1,6 +1,7 @@
 "use client";
 
 import { vitalAlerts } from "@/lib/vitals";
+import AdministeredEditor from "./AdministeredEditor";
 import ComponentCard from "@/components/common/ComponentCard";
 import DemoNotice from "@/components/common/DemoNotice";
 import { FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
@@ -136,6 +137,7 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
           ))}
           <p className="text-end text-sm font-semibold text-gray-800 dark:text-white/90">Total : {formatXOF(v.acts.reduce((s, a) => s + (a.qty || 0) * (a.unitPrice || 0), 0))}</p>
         </ComponentCard>
+        <AdministeredEditor value={v} onChange={onChange} locked={actsLocked} />
         <ComponentCard title="Aperçu du compte rendu" actions={<Button size="xs" variant="ghost" onClick={() => setPreview((p) => !p)}>{preview ? "Masquer" : "Afficher"}</Button>}>
           {preview ? (
             <div className="space-y-2 text-sm text-gray-700 dark:text-gray-300">

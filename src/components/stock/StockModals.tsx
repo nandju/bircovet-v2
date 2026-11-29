@@ -7,26 +7,44 @@ import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useOptions } from "@/hooks/useOptions";
 import { productName } from "@/lib/calc";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatXOF } from "@/lib/format";
 import { optionsOf } from "@/lib/labels";
 import { createProduct, proposeCorrection, setLotStatus, updateProduct, type ProductInput } from "@/lib/services/inventoryService";
+import { directStockEntry, ENTRY_REASON_LABEL, ENTRY_ROLES, type EntryReason } from "@/lib/services/stockEntryService";
+import { ImageSpecHint } from "@/components/common/ImageSpecs";
+import PhotoInput from "@/components/common/PhotoInput";
+import { PillIcon } from "@/icons";
+import { uid } from "@/lib/format";
+import NutritionEditor from "./NutritionEditor";
+import ClinicUseEditor from "./ClinicUseEditor";
+import LotLinesEditor, { newLine, toEntry, type DraftLine } from "./LotLinesEditor";
 import type { LotStatus, Product, StockCorrection, StockLot } from "@/lib/types";
 import { useEffect, useState } from "react";
 
 const EMPTY: ProductInput = { name: "", category: "medicament", description: "", purchaseUnit: "Boîte", stockUnit: "Unité", saleUnit: "Unité", conversion: 1, alertThreshold: 5, purchasePrice: 0, salePrice: 0, supplierId: "", status: "actif", form: "" };
 
 export function ProductFormModal({ isOpen, onClose, product, onCreated }: { isOpen: boolean; onClose: () => void; product?: Product; onCreated?: (id: string) => void }) {
-  const { run, db } = useDemo();
+  const { run, db, user } = useDemo();
   const opts = useOptions();
   const [v, setV] = useState<ProductInput>(EMPTY);
+  const [withStock, setWithStock] = useState(true);
+  const [lines, setLines] = useState<DraftLine[]>([]);
+  const canEnter = !!user && (ENTRY_ROLES as readonly string[]).includes(user.roleId);
   useEffect(() => {
-    if (isOpen) setV(product ? { ...product } : EMPTY);
+    if (isOpen) {
+      setV(product ? { ...product } : EMPTY);
+      setLines([newLine()]);
+      setWithStock(true);
+    }
   }, [isOpen, product]);
   const set = <K extends keyof ProductInput>(k: K, x: ProductInput[K]) => setV((s) => ({ ...s, [k]: x }));
   const save = () => {
     if (product) return run(updateProduct, { id: product.id, patch: v }).ok && onClose();
+    const stock = !product && canEnter && withStock ? lines.filter((l) => l.qty > 0) : [];
     const r = run(createProduct, v);
     if (r.ok) {
+      // Le stock déjà présent entre aussitôt, sans commande ni réception.
+      if (r.data && stock.length) run(directStockEntry, { lines: stock.map((l) => toEntry({ ...l, productId: r.data!, unitCost: l.unitCost === "" ? v.purchasePrice : l.unitCost })), reason: "reprise", opKey: uid("se") });
       onClose();
       if (r.data) onCreated?.(r.data);
     }
@@ -48,6 +66,10 @@ export function ProductFormModal({ isOpen, onClose, product, onCreated }: { isOp
         </>
       }
     >
+      <div className="mb-4">
+        <PhotoInput label="Photo du produit" value={v.photo} onChange={(x) => set("photo", x)} alt={v.name || "Produit"} fallback={<PillIcon className="size-7" />} />
+        <ImageSpecHint spec="produit" />
+      </div>
       <FormGrid cols={3}>
         <TextField label="Nom" required value={v.name} onChange={(x) => set("name", x)} className="sm:col-span-2" />
         <SelectField label="Catégorie" value={v.category} onChange={(x) => setV((s) => ({ ...s, category: x as ProductInput["category"], subCategory: undefined }))} options={optionsOf("category")} />
@@ -55,17 +77,28 @@ export function ProductFormModal({ isOpen, onClose, product, onCreated }: { isOp
         <TextField label="Forme" value={v.form} onChange={(x) => set("form", x)} />
         <SelectField label="Fournisseur" required value={v.supplierId} onChange={(x) => set("supplierId", x)} options={opts.suppliers} />
         <SelectField label="Statut" value={v.status} onChange={(x) => set("status", x as ProductInput["status"])} options={optionsOf("product")} />
-        <TextField label="Unité d'achat" value={v.purchaseUnit} onChange={(x) => set("purchaseUnit", x)} />
-        <TextField label="Unité de stockage" value={v.stockUnit} onChange={(x) => set("stockUnit", x)} />
-        <TextField label="Unité de vente" value={v.saleUnit} onChange={(x) => set("saleUnit", x)} />
-        <NumberField label="Conversion (unités de stock / unité d'achat)" value={v.conversion} onChange={(x) => set("conversion", x)} min={1} />
-        <NumberField label="Seuil d'alerte" value={v.alertThreshold} onChange={(x) => set("alertThreshold", x)} min={0} />
-        <div />
-        <NumberField label="Prix d'achat (unité d'achat)" suffix="FCFA" value={v.purchasePrice} onChange={(x) => set("purchasePrice", x)} min={0} step={50} />
-        <NumberField label="Prix de vente (unité de vente)" suffix="FCFA" value={v.salePrice} onChange={(x) => set("salePrice", x)} min={0} step={50} />
+        <TextField label="Unité d'achat" value={v.purchaseUnit} onChange={(x) => set("purchaseUnit", x)} hint="Ce que livre le fournisseur : carton, boîte, sac…" />
+        <TextField label="Unité de stock et de vente" value={v.stockUnit} onChange={(x) => setV((s) => ({ ...s, stockUnit: x, saleUnit: x }))} hint="Ce que vous comptez en rayon et vendez : flacon, plaquette, sac…" />
+        <NumberField label="Quantité par unité d'achat" value={v.conversion} onChange={(x) => set("conversion", x)} min={1} hint={`1 ${(v.purchaseUnit || "unité d'achat").toLowerCase()} = ${v.conversion} × ${(v.stockUnit || "unité").toLowerCase()}${v.conversion === 1 ? " (vous vendez ce que vous achetez)" : ""}`} />
+        <NumberField label={`Coût d'achat par ${(v.stockUnit || "unité").toLowerCase()}`} suffix="FCFA" value={v.purchasePrice} onChange={(x) => set("purchasePrice", x)} min={0} step={50} hint={v.conversion > 1 && v.purchasePrice > 0 ? `soit ${formatXOF(v.purchasePrice * v.conversion)} par ${v.purchaseUnit.toLowerCase()}` : "Prix fournisseur ÷ nombre d'unités"} />
+        <NumberField label={`Prix de vente par ${(v.stockUnit || "unité").toLowerCase()}`} suffix="FCFA" value={v.salePrice} onChange={(x) => set("salePrice", x)} min={0} step={50} />
+        <NumberField label="Seuil d'alerte" suffix={v.stockUnit || undefined} value={v.alertThreshold} onChange={(x) => set("alertThreshold", x)} min={0} />
         <div />
         <TextAreaField label="Description" value={v.description} onChange={(x) => set("description", x)} rows={2} className="sm:col-span-3" />
       </FormGrid>
+      {!product && canEnter && (
+        <section className="mt-5 rounded-2xl bg-brand-50/50 p-3 dark:bg-brand-500/5">
+          <CheckField label="Ce produit est déjà en pharmacie : le faire entrer en stock maintenant" checked={withStock} onChange={setWithStock} />
+          {withStock && (
+            <div className="mt-3">
+              <p className="mb-2 text-theme-xs text-gray-600 dark:text-gray-400">Un lot par numéro et date de péremption figurant sur la boîte. Sans commande ni réception : l&apos;entrée est tracée « Entrée directe ».</p>
+              <LotLinesEditor lines={lines} onChange={setLines} category={v.category} unit={v.stockUnit} product={{ ...EMPTY, ...v, id: "", code: "" } as Product} />
+            </div>
+          )}
+        </section>
+      )}
+      <ClinicUseEditor key={`cu-${isOpen}-${product?.id ?? "new"}`} value={v.clinicUse} onChange={(x) => set("clinicUse", x)} stockUnit={v.stockUnit || "Flacon"} />
+      <NutritionEditor key={`${isOpen}-${product?.id ?? "new"}`} value={v.nutrition} onChange={(x) => set("nutrition", x)} defaultOpen={v.category === "aliment"} />
       <p className="mt-4 mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">Notice et informations de sécurité</p>
       <FormGrid cols={3}>
         <TextField label="Principe actif / DCI" value={v.activeIngredient ?? ""} onChange={(x) => set("activeIngredient", x)} />
@@ -164,6 +197,48 @@ export function LotStatusModal({ lot, onClose }: { lot: StockLot | null; onClose
         <SelectField label="Nouveau statut" value={status} onChange={(x) => setStatus(x as LotStatus)} options={optionsOf("lot")} />
         <TextAreaField label="Motif" required value={reason} onChange={setReason} rows={2} />
       </div>
+    </AppModal>
+  );
+}
+
+/** Faire entrer du stock déjà présent (ou reçu hors commande) pour un article du catalogue. */
+export function StockEntryModal({ product, onClose }: { product: Product | null; onClose: () => void }) {
+  const { run } = useDemo();
+  const [seen, setSeen] = useState<Product | null>(null);
+  const [lines, setLines] = useState<DraftLine[]>([]);
+  const [reason, setReason] = useState<EntryReason>("reprise");
+  const [note, setNote] = useState("");
+  if (product !== seen) {
+    setSeen(product);
+    if (product) {
+      setLines([newLine(product)]);
+      setReason("reprise");
+      setNote("");
+    }
+  }
+  if (!product) return null;
+  const save = () => {
+    if (run(directStockEntry, { lines: lines.map(toEntry), reason, note, opKey: uid("se") }).ok) onClose();
+  };
+  return (
+    <AppModal
+      isOpen
+      onClose={onClose}
+      size="xl"
+      title={`Entrer du stock — ${product.name}`}
+      description="Stock déjà présent, don ou échantillon : sans commande ni réception fournisseur."
+      footer={
+        <>
+          <Button size="sm" variant="outline" onClick={onClose}>Annuler</Button>
+          <Button size="sm" onClick={save} disabled={!lines.length}>Faire entrer en stock</Button>
+        </>
+      }
+    >
+      <LotLinesEditor lines={lines} onChange={setLines} product={product} />
+      <FormGrid>
+        <SelectField label="Motif" value={reason} onChange={(x) => setReason(x as EntryReason)} options={(Object.keys(ENTRY_REASON_LABEL) as EntryReason[]).map((k) => ({ value: k, label: ENTRY_REASON_LABEL[k] }))} />
+        <TextField label="Précision (facultatif)" value={note} onChange={setNote} placeholder="Ex. inventaire de départ" />
+      </FormGrid>
     </AppModal>
   );
 }

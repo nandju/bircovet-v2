@@ -1,5 +1,6 @@
 "use client";
 
+import ImageSpecs, { ImageSpecHint } from "@/components/common/ImageSpecs";
 import AppModal from "@/components/common/AppModal";
 import { apiMode } from "@/lib/api";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -13,7 +14,7 @@ import { formatDate } from "@/lib/format";
 import { deleteAnnouncement, moveAnnouncement, saveAnnouncement, type AnnouncementInput } from "@/lib/services/adminService";
 import type { Announcement } from "@/lib/types";
 import { cn } from "@/utils";
-import { compressImage } from "@/utils/image";
+import { fitImage } from "@/utils/image";
 import { useEffect, useState } from "react";
 
 const MAX_GIF = 1_500_000;
@@ -42,7 +43,7 @@ function Editor({ value, onClose }: { value: AnnouncementInput | null; onClose: 
       return;
     }
     try {
-      const url = await compressImage(f, 1200, 0.8);
+      const url = await fitImage(f, 1200, 675, 0.8);
       setV((s) => ({ ...s, imageDataUrl: url }));
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Image illisible.");
@@ -68,7 +69,7 @@ function Editor({ value, onClose }: { value: AnnouncementInput | null; onClose: 
           <div>
             <div className="flex aspect-[16/9] items-center justify-center overflow-hidden rounded-xl border border-dashed border-gray-300 bg-gray-50 dark:border-gray-700 dark:bg-white/5">
               {/* eslint-disable-next-line @next/next/no-img-element -- aperçu local */}
-              {v.imageDataUrl ? <img src={v.imageDataUrl} alt="Aperçu" className="h-full w-full object-cover" /> : <span className="px-3 text-center text-theme-xs text-gray-500">Image ou GIF animé (16:9 conseillé)</span>}
+              {v.imageDataUrl ? <img src={v.imageDataUrl} alt="Aperçu" className="h-full w-full object-cover" /> : <span className="px-3 text-center text-theme-xs text-gray-500">Image 1200 × 675 px (16:9) ou GIF animé</span>}
             </div>
             <div className="mt-2 flex flex-wrap gap-2">
               <label className="cliva-press inline-flex h-8 cursor-pointer items-center rounded-lg border border-gray-300 px-3 text-theme-xs font-medium text-gray-700 dark:border-gray-700 dark:text-gray-300">
@@ -77,7 +78,7 @@ function Editor({ value, onClose }: { value: AnnouncementInput | null; onClose: 
               </label>
               {v.imageDataUrl && <Button size="xs" variant="ghost" onClick={() => setV({ ...v, imageDataUrl: undefined })}>Retirer</Button>}
             </div>
-            {err && <p className="mt-1 text-theme-xs text-error-600">{err}</p>}
+            {err ? <p className="mt-1 text-theme-xs text-error-600">{err}</p> : <ImageSpecHint spec="pub" />}
           </div>
           <FormGrid cols={1}>
             <SelectField label="Type" value={v.kind} onChange={(x) => setV({ ...v, kind: x as Announcement["kind"] })} options={[{ value: "pub", label: "Publicité partenaire" }, { value: "actualite", label: "Actualité de la clinique" }]} />
@@ -122,6 +123,7 @@ export default function AnnouncementsPage() {
         trail={[{ label: "Administration", href: "/administration/parametres" }]}
         actions={isDG && <Button size="sm" startIcon={<PlusIcon />} onClick={() => setEdit({ ...EMPTY })}>Nouvelle annonce</Button>}
       />
+      <ImageSpecs />
       {!isDG && <p className="text-sm text-gray-500">Consultation seule : la gestion des annonces est réservée au DG.</p>}
       {cliva.length > 0 && (
         <section className="rounded-3xl border border-brand-200 bg-brand-25 p-4 dark:border-brand-500/30 dark:bg-brand-500/5">

@@ -1,0 +1,10 @@
+# HTTPS automatique (Let's Encrypt). Remplacer le domaine par le vôtre.
+api.cliva.example {
+	encode gzip
+	reverse_proxy api:4000 {
+		lb_policy round_robin
+		health_uri /health/ready
+		health_interval 10s
+		fail_duration 30s
+	}
+}

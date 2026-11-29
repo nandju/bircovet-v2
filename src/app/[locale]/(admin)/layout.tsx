@@ -1,6 +1,8 @@
 "use client";
 
 import AccessDenied from "@/components/common/AccessDenied";
+import ErrorBoundary from "@/components/common/ErrorBoundary";
+import { ALWAYS_ON, disabledModule, setModuleDisabled } from "@/lib/services/healthService";
 import AlertCenter from "@/components/common/AlertCenter";
 import MiniMarc from "@/components/mini-marc/MiniMarc";
 import Watermark from "@/components/print/Watermark";
@@ -19,7 +21,7 @@ import React, { Suspense, useEffect } from "react";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { isExpanded, isHovered, isMobileOpen } = useSidebar();
-  const { user, can } = useDemo();
+  const { user, can, db, run } = useDemo();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -35,20 +37,75 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const mod = moduleForPath(pathname);
   const alt = altModuleForPath(pathname);
   const allowed = !mod || can(mod) || (!!alt && can(alt));
+  const off = disabledModule(db, mod);
+  const scope = mod ? MODULE_LABELS[mod] : "Page";
 
   return (
     <div className="min-h-screen xl:flex">
-      <AppSidebar />
+      <ErrorBoundary scope="Menu" variant="silent" role={user.roleId}>
+        <AppSidebar />
+      </ErrorBoundary>
       <Backdrop />
       <div className={cn("min-w-0 flex-1 transition-all duration-300 ease-in-out print:ms-0", isMobileOpen ? "ms-0" : isExpanded || isHovered ? "xl:ms-72.5" : "xl:ms-22.5")}>
-        <AppHeader />
-        <main className="mx-auto max-w-(--breakpoint-2xl) p-3 sm:p-4 md:p-6 print:p-0">{allowed ? <Suspense fallback={null}>{children}</Suspense> : <AccessDenied what={mod ? MODULE_LABELS[mod] : undefined} />}</main>
+        <ErrorBoundary scope="En-tête" variant="silent" role={user.roleId}>
+          <AppHeader />
+        </ErrorBoundary>
+        <main className="mx-auto max-w-(--breakpoint-2xl) p-3 sm:p-4 md:p-6 print:p-0">
+          {!allowed ? (
+            <AccessDenied what={mod ? MODULE_LABELS[mod] : undefined} />
+          ) : off && user.roleId !== "dg" ? (
+            <ModuleOff label={scope} reason={off.reason} />
+          ) : (
+            <>
+              {off && <ModuleOff label={scope} reason={off.reason} compact onEnable={() => run(setModuleDisabled, { module: mod!, disabled: false })} />}
+              <ErrorBoundary scope={scope} resetKey={pathname} role={user.roleId} onDisable={user.roleId === "dg" && mod && !ALWAYS_ON.includes(mod) ? () => run(setModuleDisabled, { module: mod, disabled: true, reason: "Écran en erreur, coupé depuis le message d'incident" }) : undefined}>
+                <CrashProbe mod={mod} />
+                <Suspense fallback={null}>{children}</Suspense>
+              </ErrorBoundary>
+            </>
+          )}
+        </main>
       </div>
-      {allowed && user.roleId !== "editeur" && <MiniMarc />}
-      {user.roleId !== "editeur" && <AlertCenter />}
-      <Watermark />
-      {user.roleId !== "editeur" && <WelcomeTour />}
-      {user.roleId === "dg" && <LicenceBanner />}
+      <ErrorBoundary scope="Assistant" variant="silent" role={user.roleId}>{allowed && user.roleId !== "editeur" && <MiniMarc />}</ErrorBoundary>
+      <ErrorBoundary scope="Centre d'alertes" variant="silent" role={user.roleId}>{user.roleId !== "editeur" && <AlertCenter />}</ErrorBoundary>
+      <ErrorBoundary scope="Filigrane" variant="silent">
+        <Watermark />
+      </ErrorBoundary>
+      <ErrorBoundary scope="Visite guidée" variant="silent">{user.roleId !== "editeur" && <WelcomeTour />}</ErrorBoundary>
+      <ErrorBoundary scope="Licence" variant="silent">{user.roleId === "dg" && <LicenceBanner />}</ErrorBoundary>
     </div>
   );
+}
+
+/** Module coupé par la direction : message à la place de l'écran (ou bandeau pour le DG, qui garde l'accès). */
+function ModuleOff({ label, reason, compact, onEnable }: { label: string; reason: string; compact?: boolean; onEnable?: () => void }) {
+  if (compact)
+    return (
+      <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-warning-200 bg-warning-50 px-4 py-2.5 text-theme-sm text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300">
+        <span className="min-w-0 flex-1">« {label} » est coupé pour l&apos;équipe ({reason}). Vous seul y avez accès pour vérifier.</span>
+        {onEnable && <button type="button" onClick={onEnable} className="font-medium underline">Rétablir le module</button>}
+      </div>
+    );
+  return (
+    <div role="status" className="mx-auto max-w-xl rounded-3xl border border-gray-200 bg-white p-6 text-center shadow-cliva dark:border-gray-800 dark:bg-white/3">
+      <p className="text-3xl" aria-hidden>⏸️</p>
+      <h2 className="mt-2 text-lg font-semibold text-gray-900 dark:text-white">« {label} » est temporairement indisponible</h2>
+      <p className="mt-1 text-theme-sm text-gray-600 dark:text-gray-400">{reason}. Les autres modules fonctionnent normalement ; la direction rétablira celui-ci après correction.</p>
+    </div>
+  );
+}
+
+/** Test de la cloison (Santé de l'application → « Simuler une panne ») : fait planter une fois l'écran du module visé. */
+function CrashProbe({ mod }: { mod: string | null }) {
+  let target: string | null = null;
+  try {
+    target = sessionStorage.getItem("cliva.crashtest");
+  } catch {
+    /* rien */
+  }
+  // Le drapeau est retiré par la cloison qui attrape l'erreur (React retente un rendu avant d'afficher le message).
+  if (mod && target === mod) {
+    throw new Error(`Panne simulée du module « ${mod} » (test de la cloison)`);
+  }
+  return null;
 }

@@ -1,5 +1,7 @@
 import {
   BedIcon,
+  LayersIcon,
+  ListIcon,
   BoxIcon,
   TaskIcon,
   CalenderIcon,
@@ -27,6 +29,8 @@ export interface NavSubItem {
   key: string;
   path: string;
   module?: ModuleId;
+  /** Entrée réservée au mode démo : masquée en mode API (ex. suivi des licences éditeur). */
+  demoOnly?: boolean;
 }
 
 export interface NavItem {
@@ -51,6 +55,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { key: "editorOverview", icon: <GridIcon />, module: "plateforme", path: "/editeur" },
       { key: "editorClinics", icon: <UsersIcon />, module: "plateforme", path: "/editeur/cliniques" },
+      { key: "editorLicences", icon: <WalletIcon />, module: "plateforme", path: "/editeur/licences" },
       { key: "editorCampaigns", icon: <DocsIcon />, module: "plateforme", path: "/editeur/campagnes" },
       { key: "editorOffer", icon: <WalletIcon />, module: "plateforme", path: "/editeur/offre" },
     ],
@@ -74,6 +79,7 @@ export const NAV_GROUPS: NavGroup[] = [
           { key: "agendaCalendar", path: "/agenda" },
           { key: "agendaQueue", path: "/agenda/file-attente" },
           { key: "agendaRequests", path: "/agenda/demandes" },
+          { key: "agendaGoogle", path: "/agenda/google" },
         ],
       },
     ],
@@ -156,6 +162,11 @@ export const NAV_GROUPS: NavGroup[] = [
           { key: "stockSale", path: "/stock/vente" },
           { key: "stockOverview", path: "/stock" },
           { key: "stockCatalog", path: "/stock/catalogue" },
+          { key: "stockEntry", path: "/stock/reprise" },
+          { key: "stockClinic", path: "/stock/usage-clinique" },
+          { key: "stockCompare", path: "/stock/comparateur" },
+          { key: "stockNutrition", path: "/stock/composition" },
+          { key: "stockRepack", path: "/stock/reconditionnement" },
           { key: "stockLots", path: "/stock/lots" },
           { key: "stockMovements", path: "/stock/mouvements" },
           { key: "stockInventories", path: "/stock/inventaires" },
@@ -204,6 +215,9 @@ export const NAV_GROUPS: NavGroup[] = [
           { key: "financeRevenue", path: "/finances/recettes" },
           { key: "cashBoxes", path: "/finances/caisses" },
           { key: "accounts", path: "/finances/comptes" },
+          { key: "bank", path: "/finances/banque" },
+          { key: "pettyCash", path: "/finances/caisses-depenses" },
+          { key: "fundings", path: "/finances/apports" },
           { key: "credits", path: "/finances/credits" },
           { key: "receivables", path: "/finances/creances" },
         ],
@@ -220,6 +234,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { key: "equipe", icon: <UsersIcon />, module: "dashboard", path: "/equipe" },
       { key: "teamTasks", icon: <TaskIcon />, module: "dashboard", path: "/equipe/taches" },
       { key: "staffMgmt", icon: <ContactIcon />, module: "dashboard", path: "/personnel" },
+      { key: "organisation", icon: <LayersIcon />, module: "dashboard", path: "/organisation" },
+      { key: "processes", icon: <ListIcon />, module: "dashboard", path: "/processus" },
       { key: "protocols", icon: <DocsIcon />, module: "dashboard", path: "/protocoles" },
       { key: "documents", icon: <DocsIcon />, module: "documents", path: "/documents" },
       {
@@ -251,8 +267,9 @@ export const NAV_GROUPS: NavGroup[] = [
           { key: "settings", path: "/administration/parametres" },
           { key: "announcements", path: "/administration/annonces" },
           { key: "alertSettings", path: "/administration/alertes" },
-          { key: "licences", path: "/administration/licences" },
+          { key: "licences", path: "/administration/licences", demoOnly: true },
           { key: "audit", path: "/administration/journal" },
+          { key: "health", path: "/administration/sante" },
           { key: "demo", path: "/administration/demo" },
         ],
       },

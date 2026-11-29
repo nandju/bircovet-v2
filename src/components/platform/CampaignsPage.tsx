@@ -1,5 +1,6 @@
 "use client";
 
+import ImageSpecs, { ImageSpecHint } from "@/components/common/ImageSpecs";
 import AppModal from "@/components/common/AppModal";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import { FormGrid, NumberField, TextAreaField, TextField } from "@/components/form/Field";
@@ -12,7 +13,7 @@ import { campaignLive, campaignTotals, CLIENTELE_LABEL, LANG_LABEL, targets } fr
 import { deleteCampaign, saveCampaign, type CampaignInput } from "@/lib/services/platformService";
 import type { AdCampaign } from "@/lib/types";
 import { cn } from "@/utils";
-import { compressImage } from "@/utils/image";
+import { fitImage } from "@/utils/image";
 import { useEffect, useState } from "react";
 
 const EMPTY: CampaignInput = { title: "", sponsor: "", text: "", imageDataUrl: undefined, link: "", placements: ["dashboard"], from: undefined, to: undefined, active: true, target: { countries: [], languages: [], clienteles: [], clinicIds: [] }, price: undefined };
@@ -47,7 +48,7 @@ function Editor({ value, onClose }: { value: CampaignInput | null; onClose: () =
       return;
     }
     try {
-      const url = await compressImage(f, 1200, 0.8);
+      const url = await fitImage(f, 1200, 675, 0.8);
       setV((s) => ({ ...s, imageDataUrl: url }));
     } catch {
       setErr("Image illisible.");
@@ -60,10 +61,10 @@ function Editor({ value, onClose }: { value: CampaignInput | null; onClose: () =
           <div>
             <div className="flex aspect-[16/9] items-center justify-center overflow-hidden rounded-xl border border-dashed border-gray-300 bg-gray-50 dark:border-gray-700 dark:bg-white/5">
               {/* eslint-disable-next-line @next/next/no-img-element -- aperçu local */}
-              {v.imageDataUrl ? <img src={v.imageDataUrl} alt="Aperçu" className="h-full w-full object-cover" /> : <span className="px-3 text-center text-theme-xs text-gray-500">Image ou GIF (16:9)</span>}
+              {v.imageDataUrl ? <img src={v.imageDataUrl} alt="Aperçu" className="h-full w-full object-cover" /> : <span className="px-3 text-center text-theme-xs text-gray-500">Visuel 1200 × 675 px (16:9) ou GIF</span>}
             </div>
             <label className="mt-2 inline-flex h-8 cursor-pointer items-center rounded-lg border border-gray-300 px-3 text-theme-xs font-medium text-gray-700 dark:border-gray-700 dark:text-gray-300">Choisir un visuel<input type="file" accept="image/*" className="sr-only" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ""; }} /></label>
-            {err && <p className="mt-1 text-theme-xs text-error-600">{err}</p>}
+            {err ? <p className="mt-1 text-theme-xs text-error-600">{err}</p> : <ImageSpecHint spec="pub" />}
           </div>
           <FormGrid>
             <TextField label="Annonceur" value={v.sponsor} onChange={(x) => setV({ ...v, sponsor: x })} placeholder="Ex. : Laboratoire X" />
@@ -104,6 +105,7 @@ export default function CampaignsPage() {
   return (
     <div className="space-y-4 md:space-y-6">
       <PageBreadcrumb pageTitle="Campagnes publicitaires" subtitle="Publicités de partenaires poussées dans l'interface des cliniques clientes" trail={[{ label: "Console éditeur", href: "/editeur" }]} actions={<Button size="sm" startIcon={<PlusIcon />} onClick={() => setEdit(structuredClone(EMPTY))}>Nouvelle campagne</Button>} />
+      <ImageSpecs />
       <ul className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {p.campaigns.map((c) => {
           const t = campaignTotals(c);

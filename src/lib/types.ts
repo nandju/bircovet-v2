@@ -41,6 +41,7 @@ export interface EntityRef {
     | "inventaire"
     | "correction"
     | "transfert"
+    | "reconditionnement"
     | "autre";
   id: ID;
 }
@@ -193,6 +194,8 @@ export interface Patient {
   id: ID;
   code: string;
   name: string;
+  /** Photo de profil (carré réduit, data URL) affichée en miniature partout. */
+  avatar?: string;
   species: string;
   breed: string;
   sex: "male" | "femelle" | "male_castre" | "femelle_sterilisee" | "inconnu";
@@ -619,6 +622,39 @@ export interface HomeVisit {
   arrivedAt?: ISODate;
 }
 
+/** Qui voit un événement d'agenda personnel. */
+export type AgendaVisibility = "prive" | "equipe" | "roles" | "personnes";
+export type AgendaEventKind = "perso" | "reunion" | "formation" | "tache" | "rappel" | "deplacement";
+
+/**
+ * Événement d'agenda créé par un membre de l'équipe (en plus des rendez-vous clients).
+ * Le propriétaire et les participants voient tout ; les autres voient selon `visibility`,
+ * et ceux qui n'y ont pas accès voient au plus un créneau « Occupé » (`othersSee`).
+ */
+export interface AgendaEvent {
+  id: ID;
+  ownerId: ID;
+  kind: AgendaEventKind;
+  title: string;
+  start: ISODate;
+  end: ISODate;
+  location?: string;
+  notes?: string;
+  /** Collègues invités : ils voient l'événement en entier, quelle que soit la visibilité. */
+  participantIds: ID[];
+  visibility: AgendaVisibility;
+  /** Rôles autorisés (visibilité « roles »). */
+  roles?: RoleId[];
+  /** Personnes autorisées (visibilité « personnes »). */
+  userIds?: ID[];
+  /** Ce que voient les autres : un créneau « Occupé » sans détail, ou rien du tout. */
+  othersSee: "occupe" | "rien";
+  /** Compte comme indisponibilité pour la prise de rendez-vous. */
+  blocksAppointments: boolean;
+  createdAt: ISODate;
+  updatedAt?: ISODate;
+}
+
 export interface Unavailability {
   id: ID;
   userId: ID;
@@ -693,6 +729,8 @@ export interface Consultation {
     date: ISODate;
   };
   acts: BillableAct[];
+  /** Soins administrés au cabinet (injections…) : sortis des flacons entamés, facturés, absents de l'ordonnance. */
+  administered?: AdministeredItem[];
   invoiceId?: ID;
   euthanasiaRecorded?: boolean;
   syncStatus?: SyncStatus;
@@ -875,10 +913,80 @@ export interface EmergencyCall {
 /** Code de catégorie de produit : catégories d'origine (medicament, vaccin…) ou créées par le DG. */
 export type ProductCategory = string;
 
+export type NutrientKey =
+  | "proteines" | "matieres_grasses" | "cellulose" | "cendres" | "humidite" | "energie"
+  | "calcium" | "phosphore" | "sodium" | "lysine" | "methionine"
+  | "vit_a" | "vit_d3" | "vit_e" | "vit_k3" | "vit_b1" | "vit_b2" | "vit_b6" | "vit_b12" | "vit_c";
+
+/** Composition analytique (étiquette du fabricant), pour 1 kg ou 1 L de produit. */
+export interface ProductNutrition {
+  per: "kg" | "L";
+  values: Partial<Record<NutrientKey, number>>;
+  /** Contenu d'une unité de vente, en kg ou en L (sac de 15 kg → 15) : sert au prix au kilo. */
+  packSize?: number;
+}
+
+/** Usage en clinique (injections) : contenance d'un flacon et tarif de l'injection selon l'espèce. */
+export interface ClinicUse {
+  /** Unité d'utilisation : « ml », « dose », « comprimé »… */
+  unit: string;
+  /** Nombre d'unités d'utilisation dans une unité de stock (flacon de 100 ml → 100). */
+  perStockUnit: number;
+  /** Tarif : prix fixe par injection, ou prix par unité utilisée (par ml). */
+  pricing: "injection" | "unite";
+  defaultPrice: number;
+  /** Tarifs par espèce (Chien 5 000, Volaille 2 000…). */
+  speciesPrices: { species: string; price: number }[];
+  /** Quantité habituelle par injection (pré-remplie). */
+  defaultQty?: number;
+  /** Jours d'utilisation après ouverture du flacon (facultatif). */
+  inUseDays?: number;
+  /** Prévenir quand il reste moins de … jours de consommation. */
+  alertDays?: number;
+}
+
+/** Flacon entamé pour l'usage en clinique : ce qu'il reste dedans. */
+export interface OpenContainer {
+  id: ID;
+  productId: ID;
+  lotId: ID;
+  lotRef: string;
+  establishmentId: ID;
+  openedAt: ISODate;
+  openedById: ID;
+  capacity: number;
+  remaining: number;
+  /** Fin d'utilisation après ouverture. */
+  useBy?: ISODate;
+  closedAt?: ISODate;
+  /** Quantité jetée à la fermeture (fin de flacon, péremption après ouverture). */
+  wasted?: number;
+  closeReason?: string;
+}
+
+/** Produit administré au cabinet pendant une consultation : facturé comme acte, jamais sur l'ordonnance. */
+export interface AdministeredItem {
+  id: ID;
+  productId: ID;
+  /** Quantité en unité d'utilisation (ml…). */
+  qty: number;
+  route: string;
+  /** Prix facturé (lié à la ligne d'acte du même id). */
+  price: number;
+  /** Prélèvements effectués sur les flacons entamés (une fois l'enregistrement fait). */
+  draws?: { containerId: ID; qty: number; lotRef: string }[];
+}
+
 export interface Product {
   id: ID;
   code: string;
   name: string;
+  /** Photo du produit (carré réduit, data URL) affichée en miniature. */
+  photo?: string;
+  /** Composition analytique : aliments, prémix, vitamines, minéraux. */
+  nutrition?: ProductNutrition;
+  /** Usage en clinique (injections) et tarif par espèce. */
+  clinicUse?: ClinicUse;
   category: ProductCategory;
   description: string;
   purchaseUnit: string;
@@ -923,6 +1031,32 @@ export interface Product {
   withdrawalMilkDays?: number;
   /** Rayon de la vue générale (vaccins par espèce, antiparasitaires canins…). */
   shelf?: string;
+  /**
+   * Article vendu au détail, tiré d'un conditionnement d'origine (ex. flacon de 100 ml → 10 × 10 ml).
+   * Sur les factures, il porte le nom du produit d'origine et sa contenance, sans mention « reconditionné ».
+   */
+  repack?: { parentId: ID; perParent: number; sizeLabel: string; /** Durée d'utilisation après ouverture, en jours. */ inUseDays?: number };
+}
+
+/** Opération de reconditionnement : un ou plusieurs conditionnements d'origine ouverts et répartis au détail. */
+export interface Repackaging {
+  id: ID;
+  code: string;
+  date: ISODate;
+  establishmentId: ID;
+  parentProductId: ID;
+  parentLotId: ID;
+  parentQty: number;
+  childProductId: ID;
+  childLotId: ID;
+  units: number;
+  /** Instantanés au moment de l'ouverture : coût d'achat et prix de vente du conditionnement entier. */
+  parentUnitCost: number;
+  parentSalePrice: number;
+  childSalePrice: number;
+  expiryDate: ISODate;
+  userId: ID;
+  note?: string;
 }
 
 /* ---------------- Index des molécules ---------------- */
@@ -1016,7 +1150,10 @@ export type MovementType =
   | "perte"
   | "retour_fournisseur"
   | "correction"
-  | "inventaire";
+  | "inventaire"
+  | "reconditionnement_sortie"
+  | "reconditionnement_entree"
+  | "stock_initial";
 
 export interface StockMovement {
   id: ID;
@@ -1246,14 +1383,27 @@ export interface Invoice {
 
 export type PaymentMethod = "especes" | "mobile_money" | "carte" | "virement" | "cheque";
 
+export type AccountType = "caisse" | "banque" | "mobile_money" | "avance";
+
 export interface Account {
   id: ID;
   name: string;
-  type: "caisse" | "banque" | "mobile_money";
+  /** « avance » : caisse de dépenses confiée à un employé (jamais utilisée pour encaisser les ventes). */
+  type: AccountType;
   establishmentId: ID;
   openingBalance: number;
   openingDate: ISODate;
   provider: string;
+  /** Caisse de dépenses : employé qui la tient, objet, plafond d'approvisionnement et seuil d'alerte. */
+  holderId?: ID;
+  purpose?: string;
+  ceiling?: number;
+  alertAt?: number;
+  /** Date jusqu'à laquelle la caisse sert (événement), et clôture. */
+  endsOn?: ISODate;
+  closedAt?: ISODate;
+  /** Dernière alerte de seuil envoyée (évite de répéter la même alerte). */
+  alertedAt?: ISODate;
 }
 
 /** Caisse de suivi : regroupe des encaissements, des prestations ou des entrées pour suivre une activité. */
@@ -1327,6 +1477,11 @@ export interface Expense {
   proofLinks?: ProofLink[];
   /** Photos de factures / reçus prises avec le téléphone. */
   photos?: ProofPhoto[];
+  /** Mode de paiement (chèque, virement…) et n° de chèque. */
+  method?: PaymentMethod;
+  reference?: string;
+  /** Chèque ou virement passé sur le relevé bancaire. */
+  cleared?: boolean;
 }
 
 export interface ProofLink {
@@ -1365,6 +1520,8 @@ export interface Project {
   createdAt: ISODate;
 }
 
+export type TransferKind = "virement" | "versement" | "retrait" | "approvisionnement" | "restitution";
+
 export interface AccountTransfer {
   id: ID;
   code: string;
@@ -1375,6 +1532,48 @@ export interface AccountTransfer {
   fees: number;
   userId: ID;
   note: string;
+  /** Nature : versement d'espèces en banque, retrait, approvisionnement d'une caisse de dépenses… */
+  kind?: TransferKind;
+  /** N° de bordereau de versement, de chèque ou de reçu. */
+  reference?: string;
+  photos?: ProofPhoto[];
+}
+
+/** Nature d'un financement : compte courant d'associé (remboursable), apport au capital (non remboursable), prêt. */
+export type FundingKind = "compte_courant" | "capital" | "pret";
+
+export interface FundingRepayment {
+  id: ID;
+  date: ISODate;
+  amount: number;
+  accountId: ID;
+  reference?: string;
+  byId: ID;
+}
+
+/** Apport d'un associé ou prêt : augmente la trésorerie sans être une recette (hors chiffre d'affaires et résultat). */
+export interface Funding {
+  id: ID;
+  code: string;
+  kind: FundingKind;
+  /** Associé ou organisme prêteur. */
+  lender: string;
+  date: ISODate;
+  amount: number;
+  /** Compte qui reçoit l'argent. */
+  accountId: ID;
+  reference?: string;
+  note?: string;
+  /** Date de remboursement prévue (compte courant, prêt). */
+  dueDate?: ISODate;
+  /** Taux d'intérêt annuel convenu, en % (0 si aucun). */
+  interestRate?: number;
+  photos?: ProofPhoto[];
+  repayments: FundingRepayment[];
+  status: "en_cours" | "rembourse" | "annule";
+  cancelReason?: string;
+  createdById: ID;
+  createdAt: ISODate;
 }
 
 export interface CashClosing {
@@ -1759,7 +1958,30 @@ export interface LicencePayment {
   note?: string;
   /** Pour la maintenance : nouvelle date de fin de couverture. */
   coversUntil?: ISODate;
+  /** Mode d'encaissement (en ligne = via l'intégrateur de paiement). */
+  method?: "especes" | "virement" | "cheque" | "mobile_money" | "en_ligne";
+  /** Frais retenus par l'intégrateur (à passer en dépense). */
+  fee?: number;
+  reference?: string;
 }
+
+/** Lien de paiement en ligne envoyé à un cabinet (licence ou maintenance). */
+export interface LicencePaymentLink {
+  id: ID;
+  kind: "licence" | "maintenance";
+  periods: number;
+  amount: number;
+  reference: string;
+  url: string;
+  status: "en_attente" | "paye" | "annule";
+  createdAt: ISODate;
+  /** Créé par l'éditeur, ou demandé par le DG du cabinet. */
+  createdBy: "editeur" | "clinique";
+  paidAt?: ISODate;
+  fee?: number;
+}
+
+export type PayProvider = "simule" | "cinetpay" | "paydunya" | "paystack" | "wave";
 
 /** Clinique cliente de la plateforme. */
 export interface PlatformClinic {
@@ -1781,6 +2003,8 @@ export interface PlatformClinic {
   maintenancePeriod: "mensuel" | "annuel";
   paidUntil?: ISODate;
   payments: LicencePayment[];
+  /** Liens de paiement en ligne. */
+  links?: LicencePaymentLink[];
   users: number;
   sites: number;
   version: string;
@@ -1820,6 +2044,8 @@ export interface PlatformOffer {
   /** Jours de tolérance après l'échéance de maintenance. */
   graceDays: number;
   notes: string;
+  /** Paiement en ligne des licences et de la maintenance (compte marchand de l'éditeur). */
+  online?: { enabled: boolean; provider: PayProvider; feeRate: number };
 }
 
 export interface PlatformState {
@@ -1952,6 +2178,8 @@ export interface Watermark {
 }
 
 export interface Settings {
+  /** Modules coupés temporairement par la direction (bug en attente de correction). */
+  disabledModules?: { module: string; reason: string; at: ISODate; byId: ID }[];
   /** Filigrane des documents imprimables. */
   watermark?: Watermark;
   /** RDV soumis à l'accord du praticien. */
@@ -2030,6 +2258,10 @@ export interface DemoDB {
   accounts: Account[];
   expenses: Expense[];
   accountTransfers: AccountTransfer[];
+  /** Flacons entamés pour l'usage en clinique. */
+  openContainers?: OpenContainer[];
+  /** Apports des associés et prêts (financement de la trésorerie). */
+  fundings?: Funding[];
   closings: CashClosing[];
   credits: CreditRequest[];
   openingReceivables: OpeningReceivable[];
@@ -2054,6 +2286,16 @@ export interface DemoDB {
   treatments?: TreatmentCourse[];
   /** Congés, permissions et absences du personnel. */
   leaves?: LeaveRequest[];
+  /** Liaison Google Agenda par utilisateur et événements envoyés (simulés dans la démo). */
+  gcal?: GcalState;
+  /** Reconditionnements (conditionnement d'origine réparti en unités de détail). */
+  repackagings?: Repackaging[];
+  /** Événements d'agenda personnels ou partagés (réunions, tâches, rappels…), avec leur visibilité. */
+  agendaEvents?: AgendaEvent[];
+  /** Organigramme : postes, fiches de poste et interactions. */
+  orgPositions?: OrgPosition[];
+  /** Fiches de process internes et externes (procédures de travail). */
+  processes?: ProcessSheet[];
   /** Objectifs individuels du personnel. */
   objectives?: StaffObjective[];
   /** Évaluations (notes) du personnel. */
@@ -2194,6 +2436,131 @@ export interface LeaveRequest {
   unavailabilityId?: ID;
 }
 
+/* ---------------- Google Agenda ---------------- */
+
+export interface GcalReminder {
+  amount: number;
+  unit: "minutes" | "heures" | "jours" | "semaines";
+  /** popup = notification sur le téléphone ou l'ordinateur ; email = e-mail de Google. */
+  method: "popup" | "email";
+}
+
+export interface GcalRecurrence {
+  freq: "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
+  interval: number;
+  /** Nombre total d'occurrences. */
+  count: number;
+}
+
+export interface GcalSettings {
+  connected: boolean;
+  account?: string;
+  calendar: string;
+  /** Rappels proposés par défaut pour chaque événement envoyé. */
+  defaults: GcalReminder[];
+  syncAppointments: boolean;
+  syncProphylaxis: boolean;
+  syncVaccines: boolean;
+  /** minimal : ni nom de client, ni note clinique dans Google. */
+  privacy: "minimal" | "detaille";
+  connectedAt?: ISODate;
+}
+
+export interface GcalSentEvent {
+  id: ID;
+  /** Élément de Cliva : rdv:<id>, prophylaxie:<plan>:<étape>, vaccin:<patient>:<vaccin>. */
+  ref: string;
+  userId: ID;
+  title: string;
+  start: string;
+  end: string;
+  reminders: GcalReminder[];
+  recurrence?: GcalRecurrence;
+  /** Identifiant que Google renverrait (simulé dans la démo). */
+  googleId: string;
+  sentAt: ISODate;
+  updatedAt?: ISODate;
+}
+
+export interface GcalState {
+  settings: Record<ID, GcalSettings>;
+  sent: GcalSentEvent[];
+}
+
+/* ---------------- Organisation : organigramme et fiches de process ---------------- */
+
+export type TaskFrequency = "quotidien" | "hebdomadaire" | "mensuel" | "ponctuel";
+
+export interface OrgInteraction {
+  id: ID;
+  kind: "interne" | "externe";
+  /** Poste avec qui ce poste travaille (interne). */
+  withPositionId?: ID;
+  /** Partenaire extérieur (externe) : clients, fournisseurs, laboratoires, services vétérinaires… */
+  partner?: string;
+  subject: string;
+  frequency?: string;
+}
+
+/** Un poste de l'organigramme, avec sa fiche de poste. */
+export interface OrgPosition {
+  id: ID;
+  title: string;
+  department: string;
+  /** Poste supérieur (rattachement hiérarchique) ; absent pour la direction. */
+  parentId?: ID;
+  /** Membres de l'équipe qui occupent ce poste. */
+  holderIds: ID[];
+  /** Poste qui assure le remplacement pendant les congés. */
+  backupId?: ID;
+  mission: string;
+  tasks: { id: ID; text: string; frequency: TaskFrequency }[];
+  responsibilities: string[];
+  skills: string[];
+  interactions: OrgInteraction[];
+  /** Règle de congés du poste (ex. « jamais en même temps que l'autre assistant »). */
+  leaveRule?: string;
+  order: number;
+  updatedAt: ISODate;
+}
+
+export type ProcessScope = "interne" | "externe";
+
+export interface ProcessStep {
+  id: ID;
+  text: string;
+  /** Poste qui réalise l'étape. */
+  positionId?: ID;
+  /** Délai ou moment (« le jour même », « sous 48 h »). */
+  delay?: string;
+  /** Écran de Cliva ou outil utilisé. */
+  tool?: string;
+}
+
+/** Fiche de process : qui fait quoi, dans quel ordre, avec quels documents. */
+export interface ProcessSheet {
+  id: ID;
+  code: string;
+  title: string;
+  scope: ProcessScope;
+  domain: string;
+  objective: string;
+  /** Ce qui déclenche le process. */
+  trigger: string;
+  ownerPositionId?: ID;
+  steps: ProcessStep[];
+  documents: string[];
+  indicators: string[];
+  /** Questions fréquentes : l'assistant s'en sert pour répondre aux utilisateurs. */
+  faq: { q: string; a: string }[];
+  keywords: string[];
+  status: "brouillon" | "valide" | "archive";
+  version: number;
+  authorId: ID;
+  validatedById?: ID;
+  updatedAt: ISODate;
+}
+
 export interface StaffObjective {
   id: ID;
   userId: ID;
@@ -2285,6 +2652,8 @@ export interface SupplierBillPayment {
   method: PaymentMethod;
   reference: string;
   byId: ID;
+  /** Chèque ou virement passé sur le relevé bancaire. */
+  cleared?: boolean;
 }
 
 export interface SupplierBill {

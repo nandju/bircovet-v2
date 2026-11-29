@@ -37,7 +37,8 @@ export default function ExpensesPage() {
   const isDG = user?.roleId === "dg";
   const [f, setF] = useState<Record<string, string>>({});
   const projectParam = useQueryParam("projet") ?? "";
-  const [v, setV] = useState({ accountId: "", category: "Fournitures", detail: "", budgetLineId: "", projectId: "", label: "", amount: NaN, date: today });
+  const [v, setV] = useState({ accountId: "", category: "Fournitures", detail: "", budgetLineId: "", projectId: "", label: "", amount: NaN, date: today, method: "" as "" | "cheque" | "virement" | "carte", reference: "" });
+  const isBank = db.accounts.find((a) => a.id === v.accountId)?.type === "banque";
   const [links, setLinks] = useState<DraftLink[]>([]);
   const [photos, setPhotos] = useState<DraftPhoto[]>([]);
   const proof = useProofInputs((ph) => setPhotos((s) => (s.length >= 6 ? s : [...s, ph])));
@@ -71,7 +72,7 @@ export default function ExpensesPage() {
   );
   const noProof = db.expenses.filter((e) => (isDG || !e.confidential) && e.status !== "rejetee" && proofCount(e) === 0).length;
   const reset = () => {
-    setV({ accountId: opts.accounts[0]?.value ?? "", category: "Fournitures", detail: "", budgetLineId: "", projectId: pf && pf !== "aucun" ? pf : "", label: "", amount: NaN, date: today });
+    setV({ accountId: opts.accounts[0]?.value ?? "", category: "Fournitures", detail: "", budgetLineId: "", projectId: pf && pf !== "aucun" ? pf : "", label: "", amount: NaN, date: today, method: "", reference: "" });
     setLinks([]);
     setPhotos([]);
     setAttachment(null);
@@ -153,7 +154,7 @@ export default function ExpensesPage() {
         footer={
           <>
             <Button size="sm" variant="outline" onClick={create.closeModal}>Annuler</Button>
-            <Button size="sm" disabled={!v.label.trim() || !(v.amount > 0) || !v.accountId} onClick={() => { if (run(createExpense, { ...v, projectId: v.projectId || undefined, attachmentName: attachment?.name, attachmentDataUrl: attachment?.dataUrl, proofLinks: links, photos }).ok) { create.closeModal(); reset(); } }}>Enregistrer</Button>
+            <Button size="sm" disabled={!v.label.trim() || !(v.amount > 0) || !v.accountId} onClick={() => { if (run(createExpense, { ...v, method: isBank && v.method ? v.method : undefined, reference: isBank ? v.reference : undefined, projectId: v.projectId || undefined, attachmentName: attachment?.name, attachmentDataUrl: attachment?.dataUrl, proofLinks: links, photos }).ok) { create.closeModal(); reset(); } }}>Enregistrer</Button>
           </>
         }
       >
@@ -164,6 +165,8 @@ export default function ExpensesPage() {
           <SelectField label="Ligne de budget" value={v.budgetLineId} onChange={(budgetLineId) => setV({ ...v, budgetLineId })} options={activeLines(db, v.date || today).map((x) => ({ value: x.line.id, label: `${x.line.label} — reste ${formatXOF(x.left)}` }))} allowEmpty placeholder="Hors budget (validation DG)" />
           <NumberField label="Montant" required suffix="FCFA" value={v.amount} onChange={(amount) => setV({ ...v, amount })} min={0} step={500} hint={v.amount > db.settings.expenseDelegationAmount ? "Hors délégation : validation DG requise" : undefined} />
           <SelectField label="Compte" required value={v.accountId} onChange={(accountId) => setV({ ...v, accountId })} options={opts.accounts} />
+          {isBank && <SelectField label="Payé par" value={v.method} onChange={(x) => setV({ ...v, method: x as typeof v.method })} options={[{ value: "cheque", label: "Chèque" }, { value: "virement", label: "Virement" }, { value: "carte", label: "Carte bancaire" }]} allowEmpty placeholder="—" />}
+          {isBank && (v.method === "cheque" || v.method === "virement") && <TextField label={v.method === "cheque" ? "N° de chèque" : "Référence du virement"} required={v.method === "cheque"} value={v.reference} onChange={(reference) => setV({ ...v, reference })} hint="Déduit tout de suite du solde ; pointez-le sur la page Banque quand il passe sur le relevé." />}
           <TextField label="Date" type="date" value={v.date} onChange={(date) => setV({ ...v, date })} />
           <div className="sm:col-span-2">
             <SelectField label="Projet (facultatif)" value={v.projectId} onChange={(projectId) => setV({ ...v, projectId })} options={openProjects.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))} allowEmpty placeholder="Aucun projet" />

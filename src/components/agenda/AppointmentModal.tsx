@@ -26,6 +26,9 @@ import {
   type AppointmentInput,
 } from "@/lib/services/appointmentsService";
 import type { Appointment } from "@/lib/types";
+import GcalModal, { type GcalTarget } from "@/components/gcal/GcalModal";
+import { eventFromAppointment } from "@/lib/gcal";
+import { gcalSettingsOf, sentFor } from "@/lib/services/gcalService";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 interface Props {
@@ -43,6 +46,7 @@ export default function AppointmentModal({ isOpen, onClose, appointment, default
   const [force, setForce] = useState(false);
   const [moveReason, setMoveReason] = useState("");
   const [note, setNote] = useState("");
+  const [gcal, setGcal] = useState<GcalTarget | null>(null);
 
   // establishment/settings via ref : un rechargement d'état en arrière-plan
   // (objets recréés) ne doit pas réinitialiser le RDV en cours de saisie.
@@ -110,6 +114,11 @@ export default function AppointmentModal({ isOpen, onClose, appointment, default
                   Simuler le rappel
                 </Button>}
               </>
+            )}
+            {appointment && appointment.status !== "annule" && (
+              <Button size="sm" variant="outline" onClick={() => setGcal({ ref: `rdv:${appointment.id}`, event: eventFromAppointment(db, appointment, gcalSettingsOf(db, user?.id).privacy) })}>
+                {sentFor(db, `rdv:${appointment.id}`, user?.id) ? "Google Agenda ✓" : "Google Agenda"}
+              </Button>
             )}
             <Button size="sm" variant="outline" onClick={onClose}>
               Fermer
@@ -221,6 +230,7 @@ export default function AppointmentModal({ isOpen, onClose, appointment, default
           }}
         />
       )}
+      <GcalModal target={gcal} onClose={() => setGcal(null)} />
     </>
   );
 }

@@ -64,8 +64,10 @@ import {
   createAppointment, decideAppointmentRequest, updateAppointment, cancelAppointment, confirmAppointment,
   setQueueStatus, markHomeVisit, addUnavailability, removeUnavailability, saveApptApproval,
 } from "./appointmentsService";
+import { deleteAgendaEvent, leaveAgendaEvent, saveAgendaEvent } from "./agendaEventService";
 import { saveCashBox, assignToCashBox, addCashBoxEntry, removeCashBoxEntry } from "./cashBoxService";
 import { openCareCase, logCareFollowUp, closeCareCase, registerFarmAnimal } from "./careService";
+import { closeContainer } from "./clinicUseService";
 import { createClient, updateClient, setClientArchived, addClientNote, mergeClients } from "./clientsService";
 import {
   createConsultation, updateConsultation, submitConsultation, validateConsultation, returnToDraft,
@@ -82,6 +84,11 @@ import {
   createExpense, decideExpense, createAccountTransfer, closeCash, requestCredit, decideCredit,
   createOpeningReceivable, setOpeningBalance, createAccount,
 } from "./financesService";
+import { cancelFunding, recordFunding, repayFunding } from "./fundingService";
+import {
+  connectGcal, disconnectGcal, removeFromGcal, saveGcalSettings, sendManyToGcal, sendToGcal,
+} from "./gcalService";
+import { setModuleDisabled } from "./healthService";
 import {
   createProduct, updateProduct, setLotStatus, proposeCorrection, decideCorrection, transferStock,
   receiveTransfer, startInventory, setInventoryCount, proposeInventory, validateInventory,
@@ -93,9 +100,10 @@ import {
 } from "./invoicesService";
 import {
   createPatient, updatePatient, addVital, addVaccination, addPatientNote, transferOwnership, declareDeath,
-  setPatientAlerts, addPatientPhoto, removePatientPhoto, addPatientExam,
+  setPatientAlerts, addPatientPhoto, removePatientPhoto, addPatientExam, setPatientAvatar,
 } from "./patientsService";
 import { markNotificationsRead } from "./notificationsService";
+import { deletePosition, deleteProcess, savePosition, saveProcess, setProcessStatus } from "./organisationService";
 import { recordPayment, allocatePayment } from "./paymentsService";
 import { logCalculation, saveDraftMolecule, setMoleculeStatus } from "./pharmaService";
 import { trackCampaign } from "./platformService";
@@ -108,11 +116,16 @@ import {
   editProphyStep, addProphyStep, cancelProphyStep, closeProphyPlan, planToProgram,
 } from "./prophylaxisService";
 import { quickRegister } from "./quickRegisterService";
+import { createRepackItem, repackLot } from "./repackService";
+import { directStockEntry, importStockSheet } from "./stockEntryService";
 import {
   createSupplier, updateSupplier, createPurchaseOrder, updatePurchaseOrder, setPOStatus,
   saveOrderReview, createReception, validateReception, checkReceptionLine, rejectReception,
 } from "./suppliersService";
 import { createTreatment, logDose, logDay, addEvolution, stopTreatment } from "./treatmentsService";
+import {
+  bankDeposit, bankWithdrawal, closePettyCash, replenishPettyCash, savePettyCash, setCleared,
+} from "./treasuryService";
 
 /** N'importe quel service (contravariance : accepte tout Service<I, T>). */
 export type AnyService = Service<never, unknown>;
@@ -154,6 +167,17 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "accueil.enregistrementRapide": op(quickRegister, "clients", "create"),
   "agenda.validationRdv": op(saveApptApproval, "admin", "admin"),
   "notifications.lire": op(markNotificationsRead, "dashboard", "read"),
+  /* Agendas individuels : événements personnels/partagés (propriétaire vérifié dans le service). */
+  "agenda.evenement.enregistrer": op(saveAgendaEvent, "agenda", "update"),
+  "agenda.evenement.supprimer": op(deleteAgendaEvent, "agenda", "update"),
+  "agenda.evenement.quitter": op(leaveAgendaEvent, "agenda", "update"),
+  /* Google Agenda (envoi simulé pour l'instant) : réglages par utilisateur. */
+  "gcal.connecter": op(connectGcal, "agenda", "update"),
+  "gcal.deconnecter": op(disconnectGcal, "agenda", "update"),
+  "gcal.parametres": op(saveGcalSettings, "agenda", "update"),
+  "gcal.envoyer": op(sendToGcal, "agenda", "update"),
+  "gcal.envoyerPlusieurs": op(sendManyToGcal, "agenda", "update"),
+  "gcal.retirer": op(removeFromGcal, "agenda", "update"),
 
   /* ---- Clients ---- */
   "clients.creer": op(createClient, "clients", "create"),
@@ -174,6 +198,7 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "patients.photo.ajouter": op(addPatientPhoto, "patients", "update"),
   "patients.photo.retirer": op(removePatientPhoto, "patients", "update"),
   "patients.examen": op(addPatientExam, "patients", "update"),
+  "patients.avatar": op(setPatientAvatar, "patients", "update"),
 
   /* ---- Consultations ---- */
   "consultations.creer": op(createConsultation, "consultations", "create"),
@@ -278,6 +303,11 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "index.molecule.brouillon": op(saveDraftMolecule, "stock", "update"),
   "index.molecule.statut": op(setMoleculeStatus, "stock", "update"),
   "calculateur.journal": op(logCalculation, "stock", "create"),
+  "stock.usageClinique.clore": op(closeContainer, "stock", "update"),
+  "stock.reconditionnement.article": op(createRepackItem, "stock", "update"),
+  "stock.reconditionnement.lot": op(repackLot, "stock", "update"),
+  "stock.reprise.directe": op(directStockEntry, "stock", "create"),
+  "stock.reprise.import": op(importStockSheet, "stock", "create"),
   "alertes.scanner": op(runAlertScan, "stock", "read"),
   "alertes.regles": op(saveAlertRules, "stock", "update"),
   "alertes.notificationTest": op(sendTestNotification, "admin", "admin"),
@@ -331,6 +361,16 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "caisses.affecter": op(assignToCashBox, "finances", "update"),
   "caisses.entree": op(addCashBoxEntry, "finances", "update"),
   "caisses.retirerEntree": op(removeCashBoxEntry, "finances", "update"),
+  /* Banque, caisses de dépenses, apports (rôles fins dans les services). */
+  "finances.banque.depot": op(bankDeposit, "finances", "update"),
+  "finances.banque.retrait": op(bankWithdrawal, "finances", "update"),
+  "finances.banque.pointe": op(setCleared, "finances", "update"),
+  "finances.petiteCaisse.enregistrer": op(savePettyCash, "finances", "update"),
+  "finances.petiteCaisse.approvisionner": op(replenishPettyCash, "finances", "update"),
+  "finances.petiteCaisse.cloturer": op(closePettyCash, "finances", "update"),
+  "finances.apport.enregistrer": op(recordFunding, "finances", "create"),
+  "finances.apport.rembourser": op(repayFunding, "finances", "update"),
+  "finances.apport.annuler": op(cancelFunding, "finances", "update"),
   "projets.enregistrer": op(saveProject, "finances", "create"),
   "depenses.projet": op(setExpenseProject, "finances", "create"),
   "depenses.preuve.ajouter": op(addExpenseProof, "finances", "create"),
@@ -435,6 +475,14 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "annonces.deplacer": op(moveAnnouncement, "admin", "admin"),
   "annonces.supprimer": op(deleteAnnouncement, "admin", "admin"),
   "annonces.suivi": op(trackAnnouncement, "dashboard", "read"),
+  /* Organisation et processus (contrôles DG / auteur dans le service). */
+  "organisation.poste.enregistrer": op(savePosition, "dashboard", "read"),
+  "organisation.poste.supprimer": op(deletePosition, "dashboard", "read"),
+  "organisation.process.enregistrer": op(saveProcess, "dashboard", "read"),
+  "organisation.process.supprimer": op(deleteProcess, "dashboard", "read"),
+  "organisation.process.statut": op(setProcessStatus, "dashboard", "read"),
+  /* Santé du logiciel : activation / coupure d'un module (DG). */
+  "admin.sante.module": op(setModuleDisabled, "admin", "admin"),
 
   /* ---- Annonces (seule opération platformService autorisée) ---- */
   "annonces.comptage": op(trackCampaign, "dashboard", "read"),

@@ -13,6 +13,9 @@ import { addProphyStep, cancelProphyStep, closeProphyPlan, editProphyStep, markP
 import type { ProphylaxisPlan, ProphyKind, ProphyPlanStep } from "@/lib/types";
 import { cn } from "@/utils";
 import { useState } from "react";
+import GcalModal, { type GcalTarget } from "@/components/gcal/GcalModal";
+import { eventFromProphyStep } from "@/lib/gcal";
+import { gcalSettingsOf, sendManyToGcal, sentFor } from "@/lib/services/gcalService";
 
 type Panel = null | { mode: "done" | "edit"; step: ProphyPlanStep } | { mode: "add" } | { mode: "stop" } | { mode: "model" };
 
@@ -63,8 +66,11 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
   const [panel, setPanel] = useState<Panel>(null);
   const [form, setForm] = useState<Record<string, string | boolean>>({});
   const [print, setPrint] = useState(false);
+  const [gcal, setGcal] = useState<GcalTarget | null>(null);
   const p = id ? (db.prophylaxisPlans ?? []).find((x) => x.id === id) : undefined;
   if (!p) return null;
+  const gst = gcalSettingsOf(db, user?.id);
+  const toGoogle = p.steps.filter((x) => x.status === "a_faire" && x.dueDate >= today);
   const prog = planProgress(p);
   const canFix = user?.roleId === "dg" || user?.roleId === "vet";
   const s = (k: string) => String(form[k] ?? "");
@@ -100,6 +106,7 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
             {p.status === "en_cours" && canFix && <Button variant="ghost" onClick={() => open({ mode: "stop" })}>Arrêter le programme</Button>}
             {p.status === "arrete" && canFix && <Button variant="ghost" onClick={() => run(closeProphyPlan, { planId: p.id, reopen: true })}>Reprendre le programme</Button>}
             {canFix && <Button variant="outline" onClick={() => open({ mode: "model" })}>Enregistrer comme modèle</Button>}
+            {toGoogle.length > 0 && <Button variant="outline" onClick={() => run(sendManyToGcal, { items: toGoogle.map((x) => ({ ref: `prophylaxie:${p.id}:${x.id}`, event: eventFromProphyStep(db, p, x, gst.privacy), reminders: sentFor(db, `prophylaxie:${p.id}:${x.id}`, user?.id)?.reminders ?? gst.defaults })) })}>Envoyer à Google Agenda ({toGoogle.length})</Button>}
             <Button variant="outline" startIcon={<PrinterIcon />} onClick={() => setPrint(true)}>Imprimer</Button>
             {p.status !== "arrete" && <Button startIcon={<PlusIcon />} onClick={() => open({ mode: "add" })}>Ajouter une action</Button>}
           </>
@@ -177,6 +184,7 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
                         <Button size="xs" onClick={() => open({ mode: "done", step: x })}>Fait</Button>
                         <Button size="xs" variant="outline" onClick={() => open({ mode: "edit", step: x })}>Modifier / reporter</Button>
                         <Button size="xs" variant="ghost" onClick={() => run(cancelProphyStep, { planId: p.id, stepId: x.id })}>Retirer</Button>
+                        <Button size="xs" variant="ghost" onClick={() => setGcal({ ref: `prophylaxie:${p.id}:${x.id}`, event: eventFromProphyStep(db, p, x, gst.privacy) })}>{sentFor(db, `prophylaxie:${p.id}:${x.id}`, user?.id) ? "Google ✓" : "Google Agenda"}</Button>
                       </>
                     )}
                     {x.status === "fait" && canFix && <Button size="xs" variant="ghost" onClick={() => run(undoProphyStep, { planId: p.id, stepId: x.id })}>Annuler la saisie</Button>}
@@ -189,6 +197,7 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
           <p className="text-theme-xs text-gray-500">Une action notée « faite » rejoint l&apos;historique : interventions de l&apos;exploitation, ou carnet de vaccination de l&apos;animal.</p>
         </div>
       </AppModal>
+      <GcalModal target={gcal} onClose={() => setGcal(null)} />
       <PrintFrame open={print} onClose={() => setPrint(false)} title={`Prophylaxie ${p.code}`}>
         <ProphySheet p={p} />
       </PrintFrame>

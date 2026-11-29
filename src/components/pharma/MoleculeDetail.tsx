@@ -155,6 +155,9 @@ export default function MoleculeDetail({ id }: { id: string }) {
                 ))}
               </ul>
             )}
+            {products.length > 1 && (
+              <Link href={`/stock/comparateur?q=${encodeURIComponent(m.name)}`} className="mt-3 inline-block text-theme-sm font-medium text-brand-600 hover:underline dark:text-brand-400">Comparer les prix et les marges</Link>
+            )}
           </section>
           {state && state.history.length > 0 && (
             <section className="rounded-3xl border border-gray-200/70 bg-white shadow-cliva p-4 sm:p-5 dark:border-gray-800 dark:bg-white/3">

@@ -1,7 +1,7 @@
-// État INITIAL de production : la structure complète du schéma v24, mais
+// État INITIAL de production : la structure complète du schéma v30, mais
 // VIDE de toute donnée de démonstration. Utilisé par le seed de production
 // (apps/api/prisma/seed-prod.ts) — jamais par createSeed() ni par le mode
-// démo localStorage.
+// démo navigateur.
 //
 // Règle : AUCUNE valeur ne doit contenir « DEMO », « fictif » ou
 // « démonstration » — un test le vérifie (scripts/test-business-rules.ts).
@@ -64,7 +64,7 @@ export function prodSettings(input: EmptyClinicInput): Settings {
 }
 
 /**
- * État de clinique VIDE et complet (v24) : un seul établissement, le DG +
+ * État de clinique VIDE et complet (v30) : un seul établissement, le DG +
  * son équipe, réglages et droits par défaut, compteurs à 0, contenus
  * produit utiles (modèles de prophylaxie, tutoriels). Aucun client, patient,
  * produit, facture, rendez-vous… ni donnée de démonstration.
@@ -113,7 +113,7 @@ export function createEmptyState(input: EmptyClinicInput): DemoDB {
   ];
   const prophylaxisPrograms = defaultPrograms(input.today);
   const counters: Record<string, number> = {};
-  for (const key of ["client", "patient", "farm", "appointment", "consultation", "prescription", "hospitalization", "mission", "invoice", "creditNote", "quote", "payment", "expense", "transfer", "credit", "po", "reception", "inventory", "stockTransfer", "session", "receivable", "product", "supplier", "lot", "care", "box", "prophyPlan"])
+  for (const key of ["client", "patient", "farm", "appointment", "consultation", "prescription", "hospitalization", "mission", "invoice", "creditNote", "quote", "payment", "expense", "transfer", "credit", "po", "reception", "inventory", "stockTransfer", "session", "receivable", "product", "supplier", "lot", "care", "box", "prophyPlan", "prc"])
     counters[key] = 0;
   counters.prophyProgram = prophylaxisPrograms.length;
 
@@ -198,6 +198,14 @@ export function createEmptyState(input: EmptyClinicInput): DemoDB {
     syncQueue: [],
     aiConversations: [],
     consignments: [],
+    // Collections du schéma v25–v29 : présentes et vides (structure sans
+    // contenu fictif, comme les migrations en mode structure).
+    orgPositions: [],
+    processes: [],
+    agendaEvents: [],
+    repackagings: [],
+    fundings: [],
+    gcal: { settings: {}, sent: [] },
     staffPosts: [],
     meetings: [],
     licences: [],

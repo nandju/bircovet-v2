@@ -1,21 +1,5 @@
-import { migrateToV6 } from "../followup";
-import { migrateToV7 } from "../rural";
-import { migrateToV8 } from "../pharma/state";
-import { migrateToV9 } from "../clientActivity";
-import { migrateToV10 } from "../announcements";
-import { migrateToV11 } from "../migrateV11";
-import { migrateToV12 } from "../migrateV12";
-import { migrateToV13 } from "../migrateV13";
-import { migrateToV14 } from "../migrateV14";
-import { migrateToV15 } from "../migrateV15";
-import { migrateToV16 } from "../migrateV16";
-import { migrateToV17 } from "../migrateV17";
-import { migrateToV18 } from "../migrateV18";
-import { migrateToV19 } from "../migrateV19";
-import { migrateToV20 } from "../migrateV20";
-import { migrateToV21 } from "../migrateV21";
-import { migrateToV22 } from "../migrateV22";
-import { migrateToV23 } from "../migrateV23";
+import { migrateDb } from "../migrations";
+import { SCHEMA_VERSION } from "../seed";
 import { uid } from "../format";
 import { DEMO_PASSWORD } from "../seed/base";
 import type { Announcement, DemoDB, Establishment, RoleId, Settings, User } from "../types";
@@ -97,27 +81,12 @@ export const restoreBackup: Service<{ json: string }> = (db, ctx, { json }) => {
   } catch {
     return { ok: false, error: "Fichier de sauvegarde illisible (JSON invalide)." };
   }
-  if ((parsed.schemaVersion !== db.schemaVersion && parsed.schemaVersion !== 5 && parsed.schemaVersion !== 6 && parsed.schemaVersion !== 7 && parsed.schemaVersion !== 8 && parsed.schemaVersion !== 9 && parsed.schemaVersion !== 10 && parsed.schemaVersion !== 11 && parsed.schemaVersion !== 12 && parsed.schemaVersion !== 13 && parsed.schemaVersion !== 14 && parsed.schemaVersion !== 15 && parsed.schemaVersion !== 16 && parsed.schemaVersion !== 17 && parsed.schemaVersion !== 18 && parsed.schemaVersion !== 19 && parsed.schemaVersion !== 20 && parsed.schemaVersion !== 21 && parsed.schemaVersion !== 22) || !Array.isArray(parsed.clients) || !Array.isArray(parsed.invoices)) {
+  if (typeof parsed.schemaVersion !== "number" || parsed.schemaVersion < 5 || parsed.schemaVersion > SCHEMA_VERSION || !Array.isArray(parsed.clients) || !Array.isArray(parsed.invoices)) {
     return { ok: false, error: "Sauvegarde invalide ou créée avec une autre version de la démonstration." };
   }
-  if (parsed.schemaVersion === 5) parsed = migrateToV6(parsed, ctx.now.slice(0, 10));
-  if (parsed.schemaVersion === 6) parsed = migrateToV7(parsed, ctx.now);
-  if (parsed.schemaVersion === 7) parsed = migrateToV8(parsed);
-  if (parsed.schemaVersion === 8) parsed = migrateToV9(parsed, ctx.now.slice(0, 10));
-  if (parsed.schemaVersion === 9) parsed = migrateToV10(parsed, ctx.now.slice(0, 10));
-  if (parsed.schemaVersion === 10) parsed = migrateToV11(parsed, ctx.now.slice(0, 16));
-  if (parsed.schemaVersion === 11) parsed = migrateToV12(parsed, ctx.now.slice(0, 16));
-  if (parsed.schemaVersion === 12) parsed = migrateToV13(parsed, ctx.now.slice(0, 16));
-  if (parsed.schemaVersion === 13) parsed = migrateToV14(parsed, ctx.now.slice(0, 16));
-  if (parsed.schemaVersion === 14) parsed = migrateToV15(parsed, ctx.now.slice(0, 16));
-  if (parsed.schemaVersion === 15) parsed = migrateToV16(parsed, ctx.now.slice(0, 16));
-  if (parsed.schemaVersion === 16) parsed = migrateToV17(parsed, ctx.now.slice(0, 16));
-  if (parsed.schemaVersion === 17) parsed = migrateToV18(parsed, ctx.now.slice(0, 16));
-  if (parsed.schemaVersion === 18) parsed = migrateToV19(parsed, ctx.now.slice(0, 16));
-  if (parsed.schemaVersion === 19) parsed = migrateToV20(parsed, ctx.now.slice(0, 16));
-  if (parsed.schemaVersion === 20) parsed = migrateToV21(parsed, ctx.now.slice(0, 16));
-  if (parsed.schemaVersion === 21) parsed = migrateToV22(parsed);
-  if (parsed.schemaVersion === 22) parsed = migrateToV23(parsed);
+  // Même chaîne partagée que le chargement local et le serveur, en mode démo
+  // (le contenu fictif des migrations est attendu dans une sauvegarde de démo).
+  parsed = migrateDb(parsed, new Date(ctx.now), true);
   parsed.audit.unshift({ id: uid("aud"), date: ctx.now, userId: ctx.user.id, module: "Démonstration", action: "Restauration d'une sauvegarde", target: "Environnement complet" });
   return { ok: true, db: parsed, message: "Sauvegarde de démonstration restaurée." };
 };

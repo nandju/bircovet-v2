@@ -12,13 +12,13 @@ import { useModal } from "@/hooks/useModal";
 import { PlusIcon, TrashBinIcon } from "@/icons";
 import { formatDate } from "@/lib/format";
 import { optionsOf } from "@/lib/labels";
-import { addPatientExam, addPatientPhoto, removePatientPhoto } from "@/lib/services/patientsService";
+import { addPatientExam, addPatientPhoto, removePatientPhoto, setPatientAvatar } from "@/lib/services/patientsService";
+import { compressImage } from "@/utils/image";
 import { userName } from "@/lib/calc";
 import type { ExamType, Patient } from "@/lib/types";
-import { compressImage } from "@/utils/image";
 import { useState } from "react";
 
-const MAX_PHOTO_SIZE = 8 * 1024 * 1024; // 8 Mo en entrée — compressée (max 1024 px, JPEG) avant stockage local
+const MAX_PHOTO_SIZE = 700 * 1024; // 700 Ko — photos persistées en data URL (démo locale)
 
 /** Photos et examens complémentaires du dossier patient. */
 export default function PatientMedia({ patient, readOnly }: { patient: Patient; readOnly: boolean }) {
@@ -36,10 +36,10 @@ export default function PatientMedia({ patient, readOnly }: { patient: Patient; 
     setFile(null);
     if (!f) return;
     if (!f.type.startsWith("image/")) return setFileError("Image requise (PNG, JPG, WebP).");
-    if (f.size > MAX_PHOTO_SIZE) return setFileError("Image trop volumineuse : 8 Mo maximum.");
-    compressImage(f, 1024, 0.7)
-      .then((dataUrl) => setFile({ dataUrl, name: f.name }))
-      .catch(() => setFileError("Image illisible : réessayez avec un autre fichier."));
+    // Photo du téléphone : réduite à 1280 px avant d'être gardée dans le dossier.
+    compressImage(f, 1280, 0.72)
+      .then((dataUrl) => (dataUrl.length > MAX_PHOTO_SIZE * 1.4 ? setFileError("Image trop lourde même réduite.") : setFile({ dataUrl, name: f.name })))
+      .catch(() => setFileError("Image illisible."));
   };
 
   return (
@@ -64,6 +64,11 @@ export default function PatientMedia({ patient, readOnly }: { patient: Patient; 
                 <img src={ph.dataUrl} alt={ph.caption || patient.name} className="aspect-square w-full object-cover" />
                 <figcaption className="flex items-center justify-between gap-1 px-2 py-1.5">
                   <span className="truncate text-theme-xs text-gray-500">{ph.caption || "Photo"} · {formatDate(ph.date)}</span>
+                  {canEdit && patient.avatar !== ph.dataUrl && (
+                    <button type="button" onClick={() => run(setPatientAvatar, { patientId: patient.id, dataUrl: ph.dataUrl })} className="shrink-0 rounded px-1 text-[10px] font-medium text-brand-600 hover:underline" title="Afficher cette photo en miniature partout">
+                      Photo de profil
+                    </button>
+                  )}
                   {canEdit && (
                     <button type="button" onClick={() => run(removePatientPhoto, { patientId: patient.id, photoId: ph.id })} className="rounded p-0.5 text-gray-400 opacity-0 transition group-hover:opacity-100 hover:text-error-500" aria-label="Supprimer">
                       <TrashBinIcon className="size-3.5" />

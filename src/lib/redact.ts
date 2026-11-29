@@ -20,12 +20,21 @@
  *    sont transmises, sans motif ni note de décision ;
  *  - notifications : uniquement celles destinées à l'utilisateur (personne,
  *    rôle ou diffusion générale) ;
+ *  - apports des associés et prêts (v29) : confidentiels — uniquement la
+ *    direction, les associés (lecture) et la comptabilité ;
+ *  - agendas individuels (v29) : visibilité de chaque événement respectée
+ *    (propriétaire, participants, rôles/personnes autorisés ; « Occupé »
+ *    masqué ou retiré pour les autres) ;
+ *  - liaison Google Agenda (v29) : réglages et envois personnels — chacun ne
+ *    reçoit que les siens (compte, calendrier, événements envoyés) ;
+ *  - organigramme, processus et comptes bancaires (v29) : internes —
+ *    jamais envoyés à un confrère ;
  *  - un confrère référent ne reçoit que les dossiers explicitement partagés
  *    (sharedPatientIds).
  */
 import { visibleTo } from "./notifications";
 import { canWith } from "./permissions";
-import type { DemoDB, Expense, User } from "./types";
+import type { AgendaEvent, DemoDB, Expense, RoleId, User } from "./types";
 
 /** Supprime récursivement toutes les clés `demoPassword` d'une valeur JSON. */
 export function stripDemoPasswords<T>(value: T): T {
@@ -86,6 +95,22 @@ export function redactForRole(db: DemoDB, user: User): DemoDB {
     };
   }
 
+  // Apports et prêts (v29) : direction, associés et comptabilité seulement.
+  if (!canSeeFundings(db, user)) {
+    const c: Partial<DemoDB> = { ...out };
+    delete c.fundings;
+    out = c as DemoDB;
+  }
+
+  // Agendas individuels : visibilité déclarée sur chaque événement.
+  if (out.agendaEvents) out = { ...out, agendaEvents: out.agendaEvents.flatMap((e) => redactAgendaEvent(e, user)) };
+
+  // Liaison Google Agenda : réglages et envois personnels.
+  if (out.gcal) {
+    const mine = out.gcal.settings?.[user.id];
+    out = { ...out, gcal: { settings: mine ? { [user.id]: mine } : {}, sent: out.gcal.sent.filter((s) => s.userId === user.id) } };
+  }
+
   // Notifications : uniquement celles adressées à cet utilisateur.
   out = { ...out, notifications: out.notifications.filter((n) => visibleTo(n, user)) };
 
@@ -94,11 +119,41 @@ export function redactForRole(db: DemoDB, user: User): DemoDB {
   delete clone.platform;
   out = clone as DemoDB;
 
-  // Confrère référent : uniquement les dossiers partagés avec lui.
+  // Confrère référent : uniquement les dossiers partagés, et rien d'interne
+  // (trésorerie, organigramme, processus, agendas, liaison Google).
   if (user.roleId === "confrere") {
     const shared = new Set(user.sharedPatientIds ?? []);
-    out = { ...out, patients: out.patients.filter((p) => shared.has(p.id)) };
+    const c: Partial<DemoDB> = {
+      ...out,
+      patients: out.patients.filter((p) => shared.has(p.id)),
+      accounts: [],
+      accountTransfers: [],
+      closings: [],
+    };
+    for (const k of ["fundings", "agendaEvents", "gcal", "orgPositions", "processes"] as const) delete c[k];
+    out = c as DemoDB;
   }
 
   return out;
+}
+
+/** Apports des associés et prêts : direction, associés (lecture) et comptabilité. */
+const FUNDING_ROLES: readonly RoleId[] = ["dg", "gerant", "associe", "comptable", "comptabilite", "assistant_comptable"];
+const canSeeFundings = (db: DemoDB, user: User) =>
+  FUNDING_ROLES.includes(user.roleId) && canWith(db.settings?.permissions, user.roleId, "finances", "read");
+
+/** Visibilité d'un événement d'agenda : [] = retiré, [masqué] = « Occupé » sans détail, [entier] = visible. */
+function redactAgendaEvent(e: AgendaEvent, user: User): AgendaEvent[] {
+  if (e.ownerId === user.id || e.participantIds.includes(user.id)) return [e];
+  const role = user.roleId;
+  const full =
+    e.visibility === "equipe" ||
+    (e.visibility === "roles" && !!role && (e.roles ?? []).includes(role)) ||
+    (e.visibility === "personnes" && (e.userIds ?? []).includes(user.id));
+  if (full) return [e];
+  if (e.othersSee === "occupe") {
+    const masked: AgendaEvent = { id: e.id, ownerId: e.ownerId, kind: e.kind, title: "Occupé", start: e.start, end: e.end, participantIds: [], visibility: "prive", othersSee: "rien", blocksAppointments: e.blocksAppointments, createdAt: e.createdAt };
+    return [masked];
+  }
+  return [];
 }

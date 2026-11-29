@@ -1,5 +1,7 @@
 "use client";
 
+import Thumb from "@/components/common/Thumb";
+import { PillIcon } from "@/icons";
 import SpeciesIcon, { speciesEmoji } from "@/components/common/SpeciesIcon";
 import AnnouncementCarousel from "@/components/common/AnnouncementCarousel";
 import { CounterSalesToday, StockOutCard } from "@/components/dashboard/DailyFigures";
@@ -265,9 +267,12 @@ export default function CounterSalePage() {
                   return (
                     <li key={p.id}>
                       <button disabled={st <= 0} onClick={() => add(p.id)} className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-start hover:bg-gray-50 disabled:opacity-50 dark:hover:bg-white/5">
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-medium text-gray-800 dark:text-white/90">{p.brandName ?? p.name}</span>
-                          <span className="text-[11px] text-gray-500">{shelfLabel(p.shelf)} · {st} en stock</span>
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <Thumb src={p.photo} alt={p.name} size="md" fallback={<PillIcon className="size-5" />} />
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-medium text-gray-800 dark:text-white/90">{p.brandName ?? p.name}</span>
+                            <span className="text-[11px] text-gray-500">{shelfLabel(p.shelf)} · {st > 0 ? `${st} en stock` : "aucun stock (Pharmacie → Reprise du stock)"}</span>
+                          </span>
                         </span>
                         <span className="shrink-0 text-sm font-semibold tabular-nums">{formatXOF(p.salePrice)}</span>
                       </button>
@@ -288,7 +293,8 @@ export default function CounterSalePage() {
                 const set = (patch: Partial<Line>) => setLines(lines.map((x, j) => (j === i ? { ...x, ...patch } : x)));
                 return (
                   <li key={l.productId} className="cliva-rise flex flex-wrap items-center gap-3 py-2.5">
-                    <span className="min-w-0 flex-1 basis-48">
+                    <Thumb src={p.photo} alt={p.name} size="sm" fallback={<PillIcon className="size-4" />} />
+                    <span className="min-w-0 flex-1 basis-40">
                       <span className="block truncate text-sm font-medium text-gray-800 dark:text-white/90">{p.brandName ?? p.name}</span>
                       <span className={cn("text-[11px]", l.qty > st ? "text-error-600" : "text-gray-500")}>{st} en stock{p.humanUse ? " · usage humain" : ""}</span>
                     </span>

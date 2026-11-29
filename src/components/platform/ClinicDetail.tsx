@@ -4,8 +4,8 @@ import AppModal from "@/components/common/AppModal";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { formatDate, formatXOF } from "@/lib/format";
-import { CLIENTELE_LABEL, LANG_LABEL, licencePaid, maintenanceState, MAINT_LABEL, months, targets, usageOf, USAGE_MODULES } from "@/lib/platform";
-import { recordPlatformPayment, setClinicStatus } from "@/lib/services/platformService";
+import { CLIENTELE_LABEL, LANG_LABEL, licencePaid, linkAmount, maintenanceState, MAINT_LABEL, months, PAY_METHOD_LABEL, targets, usageOf, USAGE_MODULES } from "@/lib/platform";
+import { cancelLicenceLink, createLicenceLink, recordPlatformPayment, setClinicStatus, simulateLinkPaid } from "@/lib/services/platformService";
 import type { PlatformClinic } from "@/lib/types";
 import { cn } from "@/utils";
 import { useState } from "react";
@@ -21,6 +21,10 @@ export default function ClinicDetail({ c, onClose, onEdit }: { c: PlatformClinic
   const [periods, setPeriods] = useState(1);
   const [date, setDate] = useState(today);
   const [note, setNote] = useState("");
+  const [method, setMethod] = useState<"virement" | "especes" | "cheque" | "mobile_money">("virement");
+  const [copied, setCopied] = useState("");
+  const online = p.offer.online?.enabled;
+  const links = [...(c.links ?? [])].reverse();
   const [reason, setReason] = useState("");
   const paid = licencePaid(c);
   const m = maintenanceState(c, today, p.offer.graceDays);
@@ -47,7 +51,7 @@ export default function ClinicDetail({ c, onClose, onEdit }: { c: PlatformClinic
               <p className="text-gray-500">Reste à encaisser</p><p className={cn("text-end font-semibold tabular-nums", c.licencePrice - paid > 0 ? "text-warning-600" : "text-success-600")}>{formatXOF(Math.max(0, c.licencePrice - paid))}</p>
               <p className="text-gray-500">Maintenance</p><p className="text-end tabular-nums">{formatXOF(c.maintenanceAmount)} / {c.maintenancePeriod === "annuel" ? "an" : "mois"}</p>
             </div>
-            <form className="space-y-2 border-t border-gray-200 pt-3 dark:border-gray-700" onSubmit={(e) => { e.preventDefault(); if (run(recordPlatformPayment, { clinicId: c.id, kind, amount, date, periods, note }).ok) setNote(""); }}>
+            <form className="space-y-2 border-t border-gray-200 pt-3 dark:border-gray-700" onSubmit={(e) => { e.preventDefault(); if (run(recordPlatformPayment, { clinicId: c.id, kind, amount, date, periods, note, method }).ok) setNote(""); }}>
               <p className="text-theme-xs font-semibold tracking-wide text-gray-500 uppercase">Enregistrer un paiement</p>
               <div className="flex flex-wrap gap-2">
                 <select value={kind} onChange={(e) => { const k = e.target.value as "licence" | "maintenance"; setKind(k); setAmount(k === "licence" ? Math.max(0, c.licencePrice - paid) : c.maintenanceAmount); }} className={cn(inp, "dark:bg-gray-900")} aria-label="Type de paiement">
@@ -61,16 +65,59 @@ export default function ClinicDetail({ c, onClose, onEdit }: { c: PlatformClinic
                   </select>
                 )}
                 <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inp} aria-label="Date" />
+                <select value={method} onChange={(e) => setMethod(e.target.value as typeof method)} className={cn(inp, "dark:bg-gray-900")} aria-label="Mode de paiement">
+                  {(["virement", "especes", "cheque", "mobile_money"] as const).map((x) => <option key={x} value={x}>{PAY_METHOD_LABEL[x]}</option>)}
+                </select>
               </div>
               <div className="flex gap-2">
                 <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (référence du virement…)" className={cn(inp, "min-w-0 flex-1")} aria-label="Note" />
                 <Button size="sm" type="submit" disabled={!(amount > 0)}>Enregistrer</Button>
               </div>
             </form>
+            <div className="space-y-2 border-t border-gray-200 pt-3 dark:border-gray-700">
+              <p className="text-theme-xs font-semibold tracking-wide text-gray-500 uppercase">Lien de paiement en ligne</p>
+              {online ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button size="sm" variant="outline" disabled={linkAmount(c, kind, periods) <= 0} onClick={() => run(createLicenceLink, { clinicId: c.id, kind, periods })}>
+                    Créer un lien · {kind === "licence" ? "licence" : `${periods} ${c.maintenancePeriod === "annuel" ? "an(s)" : "mois"}`} · {formatXOF(linkAmount(c, kind, periods))}
+                  </Button>
+                  <span className="text-theme-xs text-gray-500">Le cabinet paie par Mobile Money ou carte ; la couverture se prolonge seule.</span>
+                </div>
+              ) : (
+                <p className="text-theme-xs text-gray-500">Désactivé. Activez-le dans Console éditeur → Offre.</p>
+              )}
+              {links.length > 0 && (
+                <ul className="space-y-1.5 text-theme-sm">
+                  {links.map((l) => (
+                    <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 dark:bg-white/5">
+                      <span className="min-w-0">
+                        <span className="font-medium tabular-nums">{formatXOF(l.amount)}</span>
+                        <span className="text-gray-500"> · {l.kind === "licence" ? "Licence" : `Maintenance ${l.periods} ${c.maintenancePeriod === "annuel" ? "an(s)" : "mois"}`} · {formatDate(l.createdAt)}{l.createdBy === "clinique" ? " · demandé par le cabinet" : ""}</span>
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", l.status === "paye" ? "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300" : l.status === "annule" ? "bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-400" : "bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-300")}>
+                          {l.status === "paye" ? `Payé le ${formatDate(l.paidAt)}` : l.status === "annule" ? "Annulé" : "En attente"}
+                        </span>
+                        {l.status === "en_attente" && (
+                          <>
+                            <Button size="xs" variant="ghost" onClick={() => { void navigator.clipboard?.writeText(l.url); setCopied(l.id); }}>{copied === l.id ? "Copié" : "Copier le lien"}</Button>
+                            <Button size="xs" variant="ghost" onClick={() => run(simulateLinkPaid, { clinicId: c.id, linkId: l.id })}>Simuler le paiement</Button>
+                            <Button size="xs" variant="ghost" className="text-error-600" onClick={() => run(cancelLicenceLink, { clinicId: c.id, linkId: l.id })}>Annuler</Button>
+                          </>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
             {c.payments.length > 0 && (
-              <ul className="max-h-36 space-y-1 overflow-y-auto text-theme-sm">
+              <ul className="max-h-36 space-y-1 overflow-y-auto border-t border-gray-200 pt-3 text-theme-sm dark:border-gray-700">
                 {[...c.payments].reverse().map((x) => (
-                  <li key={x.id} className="flex justify-between gap-2"><span className="text-gray-600 dark:text-gray-400">{formatDate(x.date)} · {x.kind === "licence" ? "Licence" : `Maintenance${x.coversUntil ? ` → ${formatDate(x.coversUntil)}` : ""}`}</span><span className="tabular-nums">{formatXOF(x.amount)}</span></li>
+                  <li key={x.id} className="flex justify-between gap-2">
+                    <span className="text-gray-600 dark:text-gray-400">{formatDate(x.date)} · {x.kind === "licence" ? "Licence" : `Maintenance${x.coversUntil ? ` → ${formatDate(x.coversUntil)}` : ""}`}{x.method && ` · ${PAY_METHOD_LABEL[x.method]}`}</span>
+                    <span className="text-end tabular-nums">{formatXOF(x.amount)}{!!x.fee && <span className="block text-[11px] text-gray-500">frais {formatXOF(x.fee)}</span>}</span>
+                  </li>
                 ))}
               </ul>
             )}

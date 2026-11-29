@@ -14,7 +14,7 @@ export default function PromoBanner() {
     <div className="flex items-center gap-4 rounded-2xl bg-linear-to-r from-brand-600 to-tertiary-600 px-4 py-3 text-white shadow-theme-sm print:hidden">
       {p.imageDataUrl && (
         // eslint-disable-next-line @next/next/no-img-element -- image d'annonce configurable (data URL local)
-        <img src={p.imageDataUrl} alt="" className="h-10 w-14 rounded-lg bg-white/10 object-cover" />
+        <img src={p.imageDataUrl} alt="" className="aspect-[7/5] w-14 rounded-lg bg-white/10 object-cover" />
       )}
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold">{p.title}</p>

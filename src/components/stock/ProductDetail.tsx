@@ -12,16 +12,25 @@ import { PencilIcon } from "@/icons";
 import { isLowStock, productStock, supplierName } from "@/lib/calc";
 import { formatXOF } from "@/lib/format";
 import ProductPharmaCard from "@/components/pharma/ProductPharmaCard";
+import { economics } from "@/lib/productCompare";
 import LotsTable from "./LotsTable";
+import ProductAlternatives from "./ProductAlternatives";
 import MovementsTable from "./MovementsTable";
-import { ProductFormModal } from "./StockModals";
+import { ProductFormModal, StockEntryModal } from "./StockModals";
+import Thumb from "@/components/common/Thumb";
+import { NutritionTable } from "./NutritionEditor";
+import { PillIcon } from "@/icons";
+import { ENTRY_ROLES } from "@/lib/services/stockEntryService";
+import { useState } from "react";
 
 export default function ProductDetail({ id }: { id: string }) {
-  const { db, today, establishment } = useDemo();
+  const { db, today, establishment, user } = useDemo();
   const edit = useModal();
+  const [entry, setEntry] = useState(false);
   const p = db.products.find((x) => x.id === id);
   if (!p) return <p className="text-sm text-gray-500">Article introuvable.</p>;
   const lots = db.lots.filter((l) => l.productId === p.id);
+  const eco = economics(p);
   return (
     <div className="space-y-4 md:space-y-6">
       <PageBreadcrumb
@@ -29,15 +38,26 @@ export default function ProductDetail({ id }: { id: string }) {
         subtitle={`${p.code} · ${p.form}`}
         trail={[{ label: "Stock", href: "/stock" }, { label: "Catalogue", href: "/stock/catalogue" }]}
         actions={
-          <Can module="stock" action="update">
-            <Button size="sm" variant="outline" startIcon={<PencilIcon />} onClick={edit.openModal}>
-              Modifier
-            </Button>
-          </Can>
+          <>
+            {user && (ENTRY_ROLES as readonly string[]).includes(user.roleId) && (
+              <Button size="sm" onClick={() => setEntry(true)}>
+                Entrer du stock
+              </Button>
+            )}
+            <Can module="stock" action="update">
+              <Button size="sm" variant="outline" startIcon={<PencilIcon />} onClick={edit.openModal}>
+                Modifier
+              </Button>
+            </Can>
+          </>
         }
       />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-6">
         <ComponentCard title="Fiche article" className="lg:col-span-2">
+          <div className="flex items-center gap-3">
+            <Thumb src={p.photo} alt={p.name} size="xl" fallback={<PillIcon className="size-10" />} />
+            {!p.photo && <p className="text-theme-xs text-gray-500">Pas encore de photo : « Modifier » pour en prendre une.</p>}
+          </div>
           <InfoGrid
             cols={3}
             items={[
@@ -45,11 +65,13 @@ export default function ProductDetail({ id }: { id: string }) {
               { label: "Catégorie", value: <StatusBadge kind="category" value={p.category} /> },
               { label: "Statut", value: <StatusBadge kind="product" value={p.status} /> },
               { label: "Unité d'achat", value: p.purchaseUnit },
-              { label: "Unité de stockage", value: p.stockUnit },
-              { label: "Unité de vente", value: p.saleUnit },
+              { label: "Unité de stock et de vente", value: p.stockUnit },
               { label: "Conversion", value: `1 ${p.purchaseUnit} = ${p.conversion} ${p.stockUnit}` },
-              { label: "Prix d'achat", value: formatXOF(p.purchasePrice) },
+              { label: `Coût d'achat (par ${p.stockUnit.toLowerCase()})`, value: `${formatXOF(p.purchasePrice)}${p.conversion > 1 ? ` · ${formatXOF(p.purchasePrice * p.conversion)} par ${p.purchaseUnit.toLowerCase()}` : ""}` },
               { label: "Prix de vente", value: p.salePrice ? formatXOF(p.salePrice) : "Non vendu" },
+              { label: "Marge par unité vendue", value: eco.margin == null ? undefined : `${formatXOF(eco.margin)} (${Math.round((eco.marginPct ?? 0) * 100)} %, coef. ${eco.coef ? eco.coef.toFixed(2).replace(".", ",") : "—"})` },
+              { label: "Laboratoire", value: p.laboratory },
+              { label: "Indications", value: p.indications, wide: true },
               { label: "Seuil d'alerte", value: p.alertThreshold },
               { label: "Fournisseur", value: supplierName(db, p.supplierId) },
               { label: "Principe actif / DCI", value: p.activeIngredient },
@@ -69,6 +91,11 @@ export default function ProductDetail({ id }: { id: string }) {
             </p>
           )}
         </ComponentCard>
+        {p.nutrition && Object.keys(p.nutrition.values).length > 0 && (
+          <ComponentCard title="Composition analytique" desc={`Pour 1 ${p.nutrition.per === "L" ? "litre" : "kg"} de produit${p.nutrition.packSize ? ` · ${p.nutrition.packSize} ${p.nutrition.per} par ${p.saleUnit.toLowerCase()}` : ""}`} className="lg:col-span-2">
+            <NutritionTable n={p.nutrition} />
+          </ComponentCard>
+        )}
         <ComponentCard title="Stock utilisable par établissement">
           {db.establishments.map((e) => (
             <div key={e.id} className="flex items-center justify-between text-sm">
@@ -81,6 +108,7 @@ export default function ProductDetail({ id }: { id: string }) {
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-6">
         <ProductPharmaCard product={p} />
+        <ProductAlternatives product={p} />
       </div>
       <ComponentCard title="Lots">
         <LotsTable rows={lots} showProduct={false} />
@@ -89,6 +117,7 @@ export default function ProductDetail({ id }: { id: string }) {
         <MovementsTable rows={db.movements.filter((m) => m.productId === p.id)} showProduct={false} pageSize={8} />
       </ComponentCard>
       <ProductFormModal isOpen={edit.isOpen} onClose={edit.closeModal} product={p} />
+      <StockEntryModal product={entry ? p : null} onClose={() => setEntry(false)} />
     </div>
   );
 }

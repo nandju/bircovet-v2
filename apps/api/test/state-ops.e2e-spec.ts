@@ -149,7 +149,7 @@ describe("State & Ops (e2e)", () => {
     });
 
     // Clinique 3 : état v23 en base (schéma plus ancien) — la première
-    // lecture via l'API doit déclencher la migration serveur vers v24.
+    // lecture via l'API doit déclencher la migration serveur vers v30.
     const v23 = stripDemoPasswords(createSeed(new Date())) as DemoDB;
     const v23Data: DemoDB = { ...v23, schemaVersion: 23 };
     delete v23Data.settings.permissions?.stagiaire; // la matrice v23 ne connaît pas les nouveaux rôles
@@ -453,9 +453,9 @@ describe("State & Ops (e2e)", () => {
     expect(loginRes.body.mustChangePassword).toBe(true);
   });
 
-  /* ---------- Migration serveur v23 → v24 ---------- */
+  /* ---------- Migration serveur v23 → v30 ---------- */
 
-  it("État v23 migré automatiquement en v24 : mêmes comptes de données, snapshot + Operation", async () => {
+  it("État v23 migré automatiquement en v30 : mêmes comptes de données, snapshot + Operation", async () => {
     // La première lecture déclenche ensureCurrent → migration transactionnelle.
     const res = await authed(tokenClinic3).get("/api/state");
     expect(res.status).toBe(200);

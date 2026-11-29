@@ -1,5 +1,7 @@
 "use client";
 
+import PhotoInput from "@/components/common/PhotoInput";
+import { speciesEmoji } from "@/components/common/SpeciesIcon";
 import AppModal from "@/components/common/AppModal";
 import { FormGrid, NumberField, SelectField, TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
@@ -11,7 +13,7 @@ import type { Patient } from "@/lib/types";
 import { cn } from "@/utils";
 import { useMemo, useState } from "react";
 
-type Form = { mode: "nouveau" | "existant"; clientId: string; name: string; phone: string; city: string; pet: string; species: string; sex: Patient["sex"]; age: number; breed: string };
+type Form = { mode: "nouveau" | "existant"; clientId: string; name: string; phone: string; city: string; pet: string; species: string; sex: Patient["sex"]; age: number; breed: string; avatar?: string };
 const EMPTY: Form = { mode: "nouveau", clientId: "", name: "", phone: "", city: "", pet: "", species: "Chien", sex: "inconnu", age: 0, breed: "" };
 
 /**
@@ -31,7 +33,7 @@ export default function QuickRegisterModal({ isOpen, onClose, onDone, submitLabe
     const input: QuickInput = {
       clientId: v.mode === "existant" ? v.clientId : undefined,
       client: v.mode === "nouveau" ? { name: v.name, phone: v.phone, city: v.city || undefined } : undefined,
-      patient: { name: v.pet, species: v.species, sex: v.sex, ageYears: v.age || undefined, breed: v.breed || undefined },
+      patient: { name: v.pet, species: v.species, sex: v.sex, ageYears: v.age || undefined, breed: v.breed || undefined, avatar: v.avatar },
     };
     const r = run(quickRegister, input);
     if (r.ok && r.data) {
@@ -77,6 +79,7 @@ export default function QuickRegisterModal({ isOpen, onClose, onDone, submitLabe
           </div>
         )}
         <p className="text-theme-xs font-semibold uppercase tracking-wide text-gray-500">Animal</p>
+        <PhotoInput label="Photo de l'animal (facultatif)" value={v.avatar} onChange={(x) => setV({ ...v, avatar: x })} alt={v.pet || "Animal"} fallback={<span className="text-3xl">{speciesEmoji(v.species)}</span>} />
         <FormGrid cols={3}>
           <TextField label="Nom" value={v.pet} onChange={(x) => setV({ ...v, pet: x })} />
           <SelectField label="Espèce" value={v.species} onChange={(x) => setV({ ...v, species: x })} options={SPECIES.map((s) => ({ value: s, label: s }))} />

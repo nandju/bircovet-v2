@@ -56,7 +56,7 @@ export function migrateToV19(db: DemoDB, nowLocal: string): DemoDB {
       editor,
       clinics,
       campaigns,
-      offer: { licencePrice: 3_500_000, maintenanceAmount: 25_000, maintenancePeriod: "mensuel", graceDays: 15, notes: "Mises à jour de l'application, assistance par téléphone et WhatsApp, sauvegardes, nouveaux tutoriels." },
+      offer: { licencePrice: 3_500_000, maintenanceAmount: 25_000, maintenancePeriod: "mensuel", online: { enabled: true, provider: "simule", feeRate: 2 }, graceDays: 15, notes: "Mises à jour de l'application, assistance par téléphone et WhatsApp, sauvegardes, nouveaux tutoriels." },
     },
   };
 }

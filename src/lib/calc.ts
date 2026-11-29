@@ -1,5 +1,5 @@
 /** Calculs métier purs (aucun effet de bord). */
-import type { DemoDB, Invoice, InvoiceLine, InvoiceStatus, LotAllocation, StockLot } from "./types";
+import type { DemoDB, Invoice, Patient, InvoiceLine, InvoiceStatus, LotAllocation, StockLot } from "./types";
 
 export const lineTotal = (l: Pick<InvoiceLine, "qty" | "unitPrice" | "discountPct">) =>
   Math.round(l.qty * l.unitPrice * (1 - (l.discountPct || 0) / 100));
@@ -79,6 +79,12 @@ export function accountBalance(db: DemoDB, accountId: string): number {
     if (t.fromAccountId === accountId) s -= t.amount + t.fees;
     if (t.toAccountId === accountId) s += t.amount;
   }
+  // Apports et prêts : de l'argent qui entre (et ses remboursements qui sortent), sans être une recette.
+  for (const f of db.fundings ?? []) {
+    if (f.status === "annule") continue;
+    if (f.accountId === accountId) s += f.amount;
+    for (const r of f.repayments) if (r.accountId === accountId) s -= r.amount;
+  }
   return s;
 }
 
@@ -148,6 +154,9 @@ export const byId = <T extends { id: string }>(list: T[], id: string | undefined
 
 export const userName = (db: DemoDB, id?: string) => byId(db.users, id)?.name ?? "—";
 export const clientName = (db: DemoDB, id?: string) => byId(db.clients, id)?.name ?? "—";
+/** Miniature d'un animal : sa photo de profil, sinon la dernière photo du dossier. */
+export const patientThumb = (p?: Pick<Patient, "avatar" | "photos"> | null) => p?.avatar ?? p?.photos?.[0]?.dataUrl;
+
 export const patientName = (db: DemoDB, id?: string) => byId(db.patients, id)?.name ?? "—";
 export const productName = (db: DemoDB, id?: string) => byId(db.products, id)?.name ?? "—";
 export const establishmentName = (db: DemoDB, id?: string) => byId(db.establishments, id)?.name ?? "—";

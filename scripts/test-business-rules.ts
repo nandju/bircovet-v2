@@ -15,7 +15,25 @@ import { checkReceptionLine, createReception, validateReception, setPOStatus } f
 import { receiveTransfer, transferStock } from "../src/lib/services/inventoryService";
 import { completeTouch } from "../src/lib/services/followUpService";
 import { allMolecules } from "../src/lib/pharma/state";
+import { apiPayload, buildIcs, googleTemplateUrl, minutesOf, occurrences, reminderTimes, rruleOf, validateGcal, eventFromAppointment } from "../src/lib/gcal";
+import { connectGcal, sendToGcal, sendManyToGcal } from "../src/lib/services/gcalService";
+import { eventAccess, visibleEvents } from "../src/lib/agendaEvents";
+import { deleteAgendaEvent, saveAgendaEvent } from "../src/lib/services/agendaEventService";
+import { createRepackItem, repackLot } from "../src/lib/services/repackService";
+import { directStockEntry, importStockSheet, parseExpiry, parseStockSheet } from "../src/lib/services/stockEntryService";
+import { setPatientAvatar } from "../src/lib/services/patientsService";
+import { bankDeposit, bankView, closePettyCash, pettyState, replenishPettyCash, savePettyCash, setCleared } from "../src/lib/services/treasuryService";
+import { searchByNutrition } from "../src/lib/nutrition";
+import { clinicStock, injectionPrice } from "../src/lib/clinicUse";
+import { closeContainer } from "../src/lib/services/clinicUseService";
+import { cancelFunding, fundingTotals, recordFunding, repayFunding } from "../src/lib/services/fundingService";
+import { periodSummary } from "../src/lib/services/reportsService";
+import { allRepackStats, repackProjection, repackStats } from "../src/lib/repack";
 import { counterSale } from "../src/lib/services/counterSaleService";
+import { leaveConflicts, searchProcesses, chainOf } from "../src/lib/organisation";
+import { deletePosition, savePosition, saveProcess, setProcessStatus } from "../src/lib/services/organisationService";
+import { generateAIResponse, processAnswer } from "../src/lib/services/aiService";
+import { activeMgPerUnit, alternativesOf, economics, groupByMolecule, pricePerGram, searchProducts } from "../src/lib/productCompare";
 import { convertQuote, validateInvoice, createCreditNote, createGroupedInvoice, updateInvoiceDraft } from "../src/lib/services/invoicesService";
 import { recordPayment } from "../src/lib/services/paymentsService";
 import { requestCredit, decideCredit, createAccountTransfer, decideExpense } from "../src/lib/services/financesService";
@@ -68,7 +86,7 @@ import { decideAppointmentRequest } from "../src/lib/services/appointmentsServic
 import { saveCategories as saveCats, saveRevenueFamilies } from "../src/lib/services/adminService";
 import { DEFAULT_FAMILIES, insights, revenueByFamily, sourceOf, UNCLASSIFIED } from "../src/lib/revenue";
 import { markTutorialSeen, setTutorialVideo } from "../src/lib/services/tutorialsService";
-import { recordPlatformPayment, saveCampaign, setClinicStatus } from "../src/lib/services/platformService";
+import { cancelLicenceLink, createLicenceLink, recordPlatformPayment, remindDueClinics, saveCampaign, saveOffer, setClinicStatus, simulateLinkPaid } from "../src/lib/services/platformService";
 import { liveAnnouncements } from "../src/lib/announcements";
 import { maintenanceState, selfClinic, targets } from "../src/lib/platform";
 import { can as canRole2 } from "../src/lib/permissions";
@@ -89,7 +107,7 @@ import { assignTeamTask, completeTeamTask, reviewTeamTask } from "../src/lib/ser
 import { addCashBoxEntry, assignToCashBox, boxTotal, saveCashBox } from "../src/lib/services/cashBoxService";
 import { vitalAlerts } from "../src/lib/vitals";
 import { redactForRole } from "../src/lib/redact";
-import { migrateToV24 } from "../src/lib/migrateV24";
+import { migrateDb } from "../src/lib/migrations";
 import type { ActionCtx, DemoDB, RoleId, ServiceResult } from "../src/lib/types";
 
 let db: DemoDB = createSeed(new Date());
@@ -739,6 +757,35 @@ test("Plateforme : cloison éditeur / clinique, licence + maintenance, pubs cibl
   check(maintenanceState(late, today, db.platform!.offer.graceDays).state === "en_retard", "maintenance en retard détectée");
 });
 
+test("Paiement en ligne des licences : lien, paiement confirmé, frais à part, le cabinet paie sa maintenance", () => {
+  const ED = "u-editeur";
+  const offer = db.platform!.offer;
+  ok(saveOffer(db, ctx(ED), { ...offer, online: { enabled: false, provider: "simule", feeRate: 2 } }), "désactivé");
+  const c = db.platform!.clinics.find((x) => !x.isSelf && x.status === "actif" && x.maintenanceAmount > 0)!;
+  ko(createLicenceLink(db, ctx(ED), { clinicId: c.id, kind: "maintenance", periods: 2 }), "désactivé", "pas activé");
+  ok(saveOffer(db, ctx(ED), { ...offer, online: { enabled: true, provider: "simule", feeRate: 2 } }), "activé");
+  const linkId = ok(createLicenceLink(db, ctx(ED), { clinicId: c.id, kind: "maintenance", periods: 2 }), "lien 2 mois")!;
+  ko(createLicenceLink(db, ctx(ED), { clinicId: c.id, kind: "maintenance", periods: 1 }), "un seul lien en attente", "déjà en attente");
+  ko(simulateLinkPaid(db, ctx(DG), { clinicId: c.id, linkId }), "le DG d'une autre clinique ne touche pas ce lien", "Réservé");
+  const before = db.platform!.clinics.find((x) => x.id === c.id)!.paidUntil ?? today;
+  ok(simulateLinkPaid(db, ctx(ED), { clinicId: c.id, linkId }), "payé");
+  const c2 = db.platform!.clinics.find((x) => x.id === c.id)!;
+  const pay = c2.payments[c2.payments.length - 1]!;
+  check(pay.method === "en_ligne" && pay.amount === c.maintenanceAmount * 2 && pay.fee === Math.round(c.maintenanceAmount * 2 * 0.02), "encaissé en entier, frais notés à part");
+  check(c2.paidUntil! > before, "couverture prolongée");
+  ko(simulateLinkPaid(db, ctx(ED), { clinicId: c.id, linkId }), "pas deux fois", "plus en attente");
+  const me = selfClinic(db)!;
+  ko(createLicenceLink(db, ctx(DG), { clinicId: me.id, kind: "licence" }), "le cabinet ne paie en ligne que sa maintenance", "maintenance");
+  const mine = ok(createLicenceLink(db, ctx(DG), { clinicId: me.id, kind: "maintenance" }), "le DG demande son lien")!;
+  check(selfClinic(db)!.links!.find((l) => l.id === mine)!.createdBy === "clinique", "demandé par le cabinet");
+  ok(cancelLicenceLink(db, ctx(DG), { clinicId: me.id, linkId: mine }), "annulé");
+  ko(remindDueClinics(db, ctx(DG), { days: 15 }), "relances : éditeur seulement", "éditeur");
+  const n = ok(remindDueClinics(db, ctx(ED), { days: 15 }), "relances")!;
+  check(n > 0, "au moins une échéance relancée (cabinet en retard de la démo)");
+  check(ok(remindDueClinics(db, ctx(ED), { days: 15 }), "relance rejouée") === 0, "pas de second lien pour le même cabinet");
+  ko(simulateLinkPaid(db, ctx(DG), { clinicId: me.id, linkId: mine }), "lien annulé non payable", "plus en attente");
+});
+
 test("Rente : animal identifié pris en charge, étendu au cheptel, nouvelles et rapport de visite", () => {
   const f = db.farms.find((x) => x.status === "actif" && x.lots.some((l) => l.status === "actif"))!;
   const lot = f.lots.find((l) => l.status === "actif")!;
@@ -1027,7 +1074,7 @@ test("État de production (createEmptyState) : aucune donnée de démonstration"
     team: [{ name: "Vet Test", email: "vet@test.ci", roleId: "vet" }],
     today: "2026-11-23",
   });
-  check(db.schemaVersion === 24, `schéma attendu v24, obtenu v${db.schemaVersion}`);
+  check(db.schemaVersion === 30, `schéma attendu v30, obtenu v${db.schemaVersion}`);
   check(!("platform" in db), "platform doit être absent");
   // Aucune VALEUR ne doit contenir une trace de démonstration (les noms de
   // champs comme « demoPassword » ne comptent pas — ils font partie du schéma).
@@ -1132,22 +1179,372 @@ test("ROLE_BASE : délégations de la version commerciale", () => {
   check(roleAllows("stagiaire", ["stagiaire"], "facturation"), "rôle présent directement dans la liste");
 });
 
-test("Migration v24 : complète la matrice sans toucher aux données ni créer de profils démo", () => {
+test("Migration v30 : état réel v23 → v30 en mode STRUCTURE — données inchangées, aucun contenu de démo, rôles ajoutés", () => {
   const dgPerms = db.settings.permissions?.dg ?? {};
-  const v23: DemoDB = { ...db, schemaVersion: 23, settings: { ...db.settings, permissions: { dg: dgPerms } } };
-  const migrated = migrateToV24(v23);
-  check(migrated.schemaVersion === 24, `schéma attendu v24, obtenu v${migrated.schemaVersion}`);
-  check(migrated.users.length === db.users.length, "aucun utilisateur ajouté ni retiré (pas de profils démo)");
-  check(migrated.clients.length === db.clients.length && migrated.patients.length === db.patients.length, "clients et patients inchangés");
-  check(migrated.invoices.length === db.invoices.length && migrated.payments.length === db.payments.length, "factures et paiements inchangés");
-  check(migrated.products.length === db.products.length && migrated.lots.length === db.lots.length, "produits et lots inchangés");
+  // État « réel » : v23 avec quelques données métier et les droits du DG seulement.
+  const real: DemoDB = {
+    ...db, schemaVersion: 23,
+    users: db.users.slice(0, 4), clients: db.clients.slice(0, 2), patients: db.patients.slice(0, 2),
+    products: db.products.slice(0, 3), lots: db.lots.slice(0, 2), invoices: db.invoices.slice(0, 2), payments: db.payments.slice(0, 1),
+    accounts: db.accounts.filter((a) => a.type !== "avance"),
+    orgPositions: undefined, processes: undefined, agendaEvents: undefined, repackagings: undefined, fundings: undefined,
+    settings: { ...db.settings, permissions: { dg: dgPerms } },
+  };
+  const migrated = migrateDb(real, new Date(), false);
+  check(migrated.schemaVersion === 30, `schéma attendu v30, obtenu v${migrated.schemaVersion}`);
+  check(migrated.users.length === real.users.length, "aucun utilisateur ajouté ni retiré (pas de profils démo)");
+  check(migrated.clients.length === real.clients.length && migrated.patients.length === real.patients.length, "clients et patients inchangés");
+  check(migrated.invoices.length === real.invoices.length && migrated.payments.length === real.payments.length, "factures et paiements inchangés");
+  check(migrated.products.length === real.products.length && migrated.lots.length === real.lots.length, "produits et lots inchangés");
   check(migrated.settings.permissions?.dg === dgPerms, "les droits enregistrés du DG sont conservés à l'identique");
   for (const r of ["associe", "gerant", "vet_consultant", "comptabilite", "assistant_comptable", "consultant_tech", "stagiaire"] as RoleId[]) {
     check(!!migrated.settings.permissions?.[r], `matrice complétée pour ${r}`);
   }
-  // Idempotence : une seconde migration ne change rien.
-  const again = migrateToV24(migrated);
-  check(again.schemaVersion === 24 && again.users.length === db.users.length, "seconde migration sans effet");
+  // STRUCTURE seule : nouvelles collections présentes mais VIDES, aucun contenu fictif.
+  check((migrated.orgPositions ?? []).length === 0 && (migrated.processes ?? []).length === 0, "pas d'organigramme ni de process d'exemple");
+  check((migrated.agendaEvents ?? []).length === 0 && (migrated.repackagings ?? []).length === 0, "pas d'événement ni de reconditionnement d'exemple");
+  check(!migrated.products.some((p) => /^prd-(2[5-9]|3[0-9])$/.test(p.id)), "aucun produit du comparateur (prd-25…32) ajouté");
+  check((migrated.accounts ?? []).every((a) => a.type !== "avance"), "aucune caisse de dépenses d'exemple");
+  // Idempotence : relancer la chaîne ne change rien.
+  const again = migrateDb(migrated, new Date(), false);
+  check(again.schemaVersion === 30 && again.users.length === real.users.length && again.products.length === real.products.length, "seconde migration sans effet");
+});
+
+test("État « v24 rôles » (ancienne numérotation) : détecté comme un v23, migré v23 → v30 sans perte ni démo", () => {
+  // La production contient des états marqués 24 qui sont en réalité « v23 + nos
+  // rôles » : présence des nouveaux rôles dans la matrice enregistrée.
+  const pseudo24: DemoDB = {
+    ...db, schemaVersion: 24,
+    users: db.users.slice(0, 4), products: db.products.slice(0, 3), lots: db.lots.slice(0, 2),
+    clients: db.clients.slice(0, 2), patients: db.patients.slice(0, 2), invoices: db.invoices.slice(0, 2), payments: db.payments.slice(0, 1),
+    orgPositions: undefined, processes: undefined, agendaEvents: undefined, repackagings: undefined, fundings: undefined,
+    settings: { ...db.settings, permissions: { stagiaire: { dashboard: "r" } } },
+  };
+  const migrated = migrateDb(pseudo24, new Date(), false);
+  check(migrated.schemaVersion === 30, `schéma attendu v30, obtenu v${migrated.schemaVersion}`);
+  check(migrated.users.length === pseudo24.users.length && migrated.products.length === pseudo24.products.length, "utilisateurs et produits inchangés");
+  check(migrated.clients.length === pseudo24.clients.length && migrated.invoices.length === pseudo24.invoices.length, "clients et factures inchangés");
+  check(!migrated.products.some((p) => p.id === "prd-25"), "aucun produit du comparateur ajouté");
+  check((migrated.orgPositions ?? []).length === 0 && (migrated.agendaEvents ?? []).length === 0, "pas de contenu d'exemple");
+  check(!!migrated.settings.permissions?.stagiaire, "les rôles restent présents");
+});
+
+test("Comparateur : recherche par molécule ou indication, marges, prix au gramme, alternatives", () => {
+  const e = economics({ purchasePrice: 3000, salePrice: 5500 });
+  check(e.margin === 2500 && Math.abs(e.marginPct! - 2500 / 5500) < 1e-9 && Math.abs(e.coef! - 5500 / 3000) < 1e-9, "marge, taux et coefficient");
+  check(economics({ purchasePrice: 9500, salePrice: 0 }).margin === null, "produit non vendu : pas de marge");
+  const amox = searchProducts(db, "amoxicilline", {}, today);
+  check(amox.filter((r) => r.molecules.some((m) => m.id === "amoxicilline")).length >= 3, "au moins 3 produits d'amoxicilline");
+  const { groups } = groupByMolecule(amox);
+  const g = groups.find((x) => x.molecule.id === "amoxicilline")!;
+  check(!!g.bestMargin && !!g.cheapestPurchase && g.saleSpread > 0, "meilleure marge, moins cher et écart de prix calculés");
+  check(g.basis === "unite" && g.rows.find((r) => r.p.id === g.cheapestPurchase)!.eco.purchase === Math.min(...g.rows.map((r) => r.eco.purchase)), "sans prix au gramme pour tous : comparaison à l'unité vendue");
+  const iv = groupByMolecule(searchProducts(db, "ivermectine", {}, today)).groups.find((x) => x.molecule.id === "ivermectine")!;
+  check(iv.basis === "gramme", "ivermectine : tous les flacons ont une contenance, comparaison au gramme");
+  const best = g.rows.find((r) => r.p.id === g.bestMargin)!;
+  check(g.rows.every((r) => r.eco.margin == null || r.eco.margin <= best.eco.margin!), "la meilleure marge est bien la plus haute");
+  check(searchProducts(db, "piétin", {}, today).some((r) => r.p.id === "prd-30"), "recherche par indication, sans accent");
+  check(searchProducts(db, "ivermectine", { availability: "rupture" }, today).every((r) => r.stock <= 0), "filtre rupture");
+  check(searchProducts(db, "", { species: "volailles" }, today).every((r) => /volaille/i.test(r.p.targetSpecies ?? "")), "filtre espèce");
+  const p25 = db.products.find((p) => p.id === "prd-25")!;
+  check(activeMgPerUnit(p25, "amoxicilline") === null, "plaquette de comprimés : nombre de comprimés inconnu, pas de prix au gramme");
+  const cp = { ...p25, saleUnit: "Comprimé", purchasePrice: 300 };
+  check(activeMgPerUnit(cp, "amoxicilline") === 500 && Math.round(pricePerGram(cp, "amoxicilline").purchase!) === 600, "vendu au comprimé de 500 mg : 600 FCFA le gramme");
+  const p28 = db.products.find((p) => p.id === "prd-28")!;
+  check(activeMgPerUnit(p28, "ivermectine") === 1000, "flacon 100 ml à 10 mg/mL = 1 000 mg");
+  check(alternativesOf(db, p25).some((p) => p.id === "prd-01") && !alternativesOf(db, p25).some((p) => p.id === "prd-25"), "alternatives : même molécule, sans le produit lui-même");
+});
+
+test("Organisation : organigramme, remplaçants, conflits de congés, process et assistant", () => {
+  check((db.orgPositions ?? []).length === 7 && (db.processes ?? []).length === 6, "organigramme et fiches de démonstration");
+  check(chainOf(db, "pos-asst").map((p) => p.id).join(">") === "pos-asst>pos-vet>pos-dg", "chaîne hiérarchique");
+  const lv1 = db.leaves!.find((l) => l.id === "lv-1")!;
+  const conf = leaveConflicts(db, lv1.start, lv1.end);
+  check(conf.some((c) => c.positionId === "pos-asst" && c.kind === "remplacant_absent"), "assistant et remplaçant absents en même temps : conflit signalé");
+  const pos = db.orgPositions!.find((p) => p.id === "pos-dg")!;
+  ko(savePosition(db, ctx(VET), { ...pos, title: "X" }), "seul le DG modifie l'organigramme");
+  ko(savePosition(db, ctx(DG), { ...pos, parentId: "pos-asst" }), "boucle refusée", "boucle");
+  const nid = ok(savePosition(db, ctx(DG), { title: "Stagiaire", department: "Clinique", parentId: "pos-asst", holderIds: [], mission: "Apprendre", tasks: [{ id: "t1", text: "Observer", frequency: "quotidien" }, { id: "t2", text: " ", frequency: "quotidien" }], responsibilities: [], skills: [], interactions: [{ id: "i1", kind: "interne", withPositionId: "pos-asst", subject: "Tutorat" }, { id: "i2", kind: "externe", subject: "sans partenaire" }] }), "nouveau poste")!;
+  const np = db.orgPositions!.find((p) => p.id === nid)!;
+  check(np.tasks.length === 1 && np.interactions.length === 1, "tâches et interactions vides retirées");
+  ok(deletePosition(db, ctx(DG), { id: "pos-asst" }), "suppression d'un poste");
+  check(db.orgPositions!.find((p) => p.id === nid)!.parentId === "pos-vet" && !db.orgPositions!.some((p) => p.backupId === "pos-asst"), "rattachés remontent, remplaçant effacé");
+  const hits = searchProcesses(db, "Comment prendre des congés ?");
+  check(hits[0]?.sheet.id === "prc-001", "la question sur les congés trouve la bonne fiche");
+  const a = processAnswer(db, "Comment demander un congé ?", "u-asst1")!;
+  check(!!a && a.scenario === "process" && /jour\(s\) de congé restant/.test(a.content) && /Étapes/.test(a.content), "réponse avec étapes et solde de l'utilisateur");
+  check(generateAIResponse(db, "Que faire en cas d'écart de caisse ?").scenario === "process", "assistant : question de caisse");
+  check(generateAIResponse(db, "quelle dose de méloxicam ?").scenario === "refus", "les refus passent avant les process");
+  const pid = ok(saveProcess(db, ctx(ASST), { title: "Ranger la pharmacie", scope: "interne", domain: "Pharmacie et stock", objective: "", trigger: "", steps: [{ id: "s1", text: "Ranger par date de péremption" }], documents: [], indicators: [], faq: [], keywords: [] }), "un assistant propose une fiche")!;
+  check(db.processes!.find((p) => p.id === pid)!.status === "brouillon", "en brouillon");
+  ko(setProcessStatus(db, ctx(ASST), { id: pid, status: "valide" }), "seul le DG valide");
+  const v = db.processes!.find((p) => p.id === "prc-003")!;
+  ok(saveProcess(db, ctx(ACC), { ...v, title: v.title }), "modification d'une fiche validée par l'accueil");
+  check(db.processes!.find((p) => p.id === "prc-003")!.status === "brouillon", "repasse en brouillon");
+  ok(setProcessStatus(db, ctx(DG), { id: "prc-001", status: "archive" }), "archivage");
+  check(!searchProcesses(db, "Comment demander un congé ?").some((h) => h.sheet.id === "prc-001"), "une fiche archivée n'est plus proposée");
+});
+
+test("Google Agenda : rappels, répétition, formats et envoi (simulé)", () => {
+  const r = [{ amount: 1, unit: "jours" as const, method: "popup" as const }, { amount: 2, unit: "heures" as const, method: "email" as const }];
+  check(minutesOf(r[0]) === 1440 && minutesOf(r[1]) === 120, "conversion en minutes");
+  check(validateGcal(r).length === 0, "rappels valides");
+  check(validateGcal([...r, ...r, ...r]).some((e) => /5 rappels/.test(e)), "au plus 5 rappels");
+  check(validateGcal([{ amount: 5, unit: "semaines", method: "popup" }]).some((e) => /4 semaines/.test(e)), "pas plus de 4 semaines avant");
+  check(validateGcal([r[0], r[0]]).some((e) => /identiques/.test(e)), "doublon refusé");
+  const rec = { freq: "WEEKLY" as const, interval: 2, count: 4 };
+  check(rruleOf(rec) === "RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=4", "règle de répétition");
+  check(occurrences("2026-12-01T08:00", rec).join(",") === "2026-12-01T08:00,2026-12-15T08:00,2026-12-29T08:00,2027-01-12T08:00", "occurrences toutes les 2 semaines");
+  check(reminderTimes("2026-12-02T10:00", r)[0].at === "2026-12-01T10:00", "heure du premier rappel");
+  const e = { title: "Test", start: "2026-12-02T10:00", end: "2026-12-02T10:30" };
+  const ics = buildIcs(e, r, rec, "t1", "2026-11-26T12:00");
+  check(ics.includes("TRIGGER:-PT1440M") && ics.includes("ACTION:EMAIL") && ics.includes("RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=4") && (ics.match(/BEGIN:VALARM/g) ?? []).length === 2, "fichier .ics avec 2 rappels et la répétition");
+  const body = apiPayload(e, r, rec);
+  check(body.reminders.useDefault === false && body.reminders.overrides[1].minutes === 120 && body.reminders.overrides[1].method === "email" && !!body.recurrence?.[0].startsWith("RRULE"), "corps de l'API Google");
+  check(googleTemplateUrl(e, rec).includes("dates=20261202T100000%2F20261202T103000") && googleTemplateUrl(e, rec).includes("recur=RRULE"), "lien Google");
+  const a = db.appointments.find((x) => x.status !== "annule" && x.patientId)!;
+  const ev = eventFromAppointment(db, a, "minimal");
+  const cname = db.clients.find((c) => c.id === a.clientId)!.name;
+  check(!ev.title.includes(cname) && !(ev.description ?? "").includes(cname), "mode minimal : pas de nom de client");
+  ko(sendToGcal(db, ctx(VET), { ref: "rdv:x", event: e, reminders: r }), "compte non relié", "reliez");
+  ko(connectGcal(db, ctx(VET), { account: "pas-un-email" }), "adresse invalide");
+  ok(connectGcal(db, ctx(VET), { account: "vet@gmail.com", calendar: "Clinique" }), "liaison simulée");
+  ko(sendToGcal(db, ctx(VET), { ref: "rdv:x", event: e, reminders: [{ amount: 6, unit: "semaines", method: "popup" }] }), "rappel trop éloigné refusé");
+  ok(sendToGcal(db, ctx(VET), { ref: "rdv:x", event: e, reminders: r, recurrence: rec }), "envoi");
+  ok(sendToGcal(db, ctx(VET), { ref: "rdv:x", event: e, reminders: [r[0]] }), "nouvel envoi = mise à jour");
+  const sent = db.gcal!.sent.filter((x) => x.ref === "rdv:x");
+  check(sent.length === 1 && sent[0].reminders.length === 1 && !sent[0].recurrence, "un seul événement, mis à jour");
+  const n = ok(sendManyToGcal(db, ctx(VET), { items: [{ ref: "a", event: e, reminders: r }, { ref: "b", event: e, reminders: r }] }), "envoi groupé");
+  check(n === 2, "deux événements envoyés");
+});
+
+test("Agenda : événements privés, par rôle, par personne ; « Occupé » sans détail", () => {
+  const u = (id: string) => db.users.find((x) => x.id === id)!;
+  const ev = (id: string) => db.agendaEvents!.find((x) => x.id === id)!;
+  check(db.agendaEvents!.length >= 6, "événements de démonstration");
+  check(eventAccess(ev("evt-1"), u(DG)) === "complet" && eventAccess(ev("evt-1"), u(VET)) === "occupe" && eventAccess(ev("evt-1"), u(ACC)) === "occupe", "privé du DG : les autres voient « Occupé »");
+  check(eventAccess(ev("evt-2"), u("u-cpt")) === "complet" && eventAccess(ev("evt-2"), u(VET)) === "occupe", "visible par le rôle comptable seulement");
+  check(eventAccess(ev("evt-4"), u(ASST)) === "complet" && eventAccess(ev("evt-4"), u(DG)) === "aucun", "visible par une personne ; même le DG ne voit rien");
+  check(eventAccess(ev("evt-3"), u(ACC)) === "complet" && eventAccess(ev("evt-3"), u("u-conf")) === "aucun", "réunion d'équipe : pas pour le confrère externe");
+  check(eventAccess(ev("evt-5"), u(DG)) === "occupe", "privé d'un assistant : le DG voit seulement « Occupé »");
+  const mine = visibleEvents(db, u(ASST), "moi").map((x) => x.ev.id);
+  check(mine.includes("evt-5") && mine.includes("evt-3") && mine.includes("evt-6") && !mine.includes("evt-4") && !mine.includes("evt-1"), "« Mon agenda » : les miens et ceux où je suis invité");
+  const team = visibleEvents(db, u(VET), "equipe");
+  check(team.find((x) => x.ev.id === "evt-1")?.access === "occupe" && !team.some((x) => x.ev.id === "evt-4" && x.access !== "complet"), "agenda d'équipe du vétérinaire");
+  const base = { kind: "perso" as const, title: "Test", start: "2026-12-10T10:00", end: "2026-12-10T11:00", participantIds: [], othersSee: "occupe" as const, blocksAppointments: true };
+  ko(saveAgendaEvent(db, ctx(VET), { ...base, visibility: "roles", roles: [] }), "rôles vides refusés", "rôle");
+  ko(saveAgendaEvent(db, ctx(VET), { ...base, visibility: "prive", end: "2026-12-10T09:00" }), "fin avant début refusée");
+  ko(saveAgendaEvent(db, ctx("u-conf"), { ...base, visibility: "prive" }), "confrère externe refusé");
+  const id = ok(saveAgendaEvent(db, ctx(VET), { ...base, visibility: "prive" }), "création privée")!;
+  const created = db.agendaEvents!.find((x) => x.id === id)!;
+  check(!db.audit.slice(0, 3).some((a) => a.target === "Test"), "le journal ne reprend pas le titre d'un événement privé");
+  ko(saveAgendaEvent(db, ctx(DG), { ...base, id, visibility: "equipe" }), "le DG ne modifie pas l'événement d'un autre", "auteur");
+  ko(deleteAgendaEvent(db, ctx(DG), { id }), "le DG ne supprime pas l'événement d'un autre");
+  const conf = findConflicts(db, { practitionerId: VET, start: "2026-12-10T10:30", durationMin: 30, resource: "", establishmentId: "est-abj" });
+  check(conf.some((c) => c.label.startsWith("Occupé dans son agenda")) && !conf.some((c) => c.label.includes("Test")), "RDV sur un créneau bloqué : averti sans voir le titre");
+  check(created.othersSee === "occupe", "valeur par défaut");
+  ok(deleteAgendaEvent(db, ctx(VET), { id }), "suppression par l'auteur");
+});
+
+test("Reconditionnement : 100 ml → 10 × 10 ml, coût réparti, passerelle jusqu'au prix entier", () => {
+  const demo = allRepackStats(db);
+  check(demo.length === 2 && demo.some((x) => !!x.reachedAt) && demo.some((x) => !x.reachedAt), "exemples de démonstration : un seuil atteint, un en cours");
+  const parent = db.products.find((p) => p.id === "prd-30")!;
+  const lot = db.lots.find((l) => l.productId === parent.id && l.establishmentId === "est-abj" && l.qtyAvailable >= 2 && l.status === "disponible")!;
+  check(!!lot, "lot d'oxytétracycline disponible");
+  ko(createRepackItem(db, ctx(ACC), { parentId: parent.id, perParent: 1, sizeLabel: "10 ml", salePrice: 700 }), "1 unité par flacon refusée");
+  ko(createRepackItem(db, ctx("u-cpt"), { parentId: parent.id, perParent: 10, sizeLabel: "10 ml", salePrice: 700 }), "comptable non autorisé");
+  const childId = ok(createRepackItem(db, ctx(ACC), { parentId: parent.id, perParent: 10, sizeLabel: "10 ml", salePrice: 700, inUseDays: 28 }), "article au détail")!;
+  const child = db.products.find((p) => p.id === childId)!;
+  check(child.name.startsWith(parent.name) && !/recondition/i.test(child.name) && child.purchasePrice === Math.round(parent.purchasePrice / 10), "nom du produit d'origine, coût réparti");
+  ko(createRepackItem(db, ctx(ACC), { parentId: parent.id, perParent: 10, sizeLabel: "10 ML", salePrice: 700 }), "doublon refusé", "existe");
+  ko(createRepackItem(db, ctx(ACC), { parentId: childId, perParent: 2, sizeLabel: "5 ml", salePrice: 400 }), "on ne reconditionne pas un article au détail");
+  const pj = repackProjection(parent, 10, 700);
+  check(pj.detail === 7000 && pj.gain === 2000 && pj.unitsToTarget === Math.ceil(5000 / 700), "projection");
+  const before = lot.qtyAvailable;
+  ko(repackLot(db, ctx(ACC), { childProductId: childId, parentLotId: lot.id, parentQty: before + 1, opKey: "t-r0" }), "plus que le stock refusé");
+  const opId = ok(repackLot(db, ctx(ACC), { childProductId: childId, parentLotId: lot.id, parentQty: 1, opKey: "t-r1" }), "reconditionnement")!;
+  ok(repackLot(db, ctx(ACC), { childProductId: childId, parentLotId: lot.id, parentQty: 1, opKey: "t-r1" }), "rejouer ne double pas");
+  check(db.lots.find((l) => l.id === lot.id)!.qtyAvailable === before - 1, "un seul flacon sorti");
+  const op = db.repackagings!.find((r) => r.id === opId)!;
+  const clot = db.lots.find((l) => l.id === op.childLotId)!;
+  check(clot.qtyAvailable === 10 && clot.ref === lot.ref && clot.expiryDate <= lot.expiryDate && Math.abs(clot.unitCost * 10 - lot.unitCost) < 0.01, "10 unités, même lot, péremption ≤ origine, coût réparti");
+  const acct = "acc-caisse-abj";
+  ok(counterSale(db, ctx(ACC), { lines: [{ productId: childId, qty: 7, unitPrice: 700, discountPct: 0 }], payment: { method: "especes", accountId: acct, amount: 4900 }, opKey: "t-s1" }), "vente de 7 unités");
+  let st = repackStats(db, db.repackagings!.find((r) => r.id === opId)!);
+  check(st.soldUnits === 7 && st.revenue === 4900 && !st.reachedAt && st.remaining === 3, "pas encore le prix du flacon (5 000)");
+  ok(counterSale(db, ctx(ACC), { lines: [{ productId: childId, qty: 1, unitPrice: 700, discountPct: 0 }], payment: { method: "especes", accountId: acct, amount: 700 }, opKey: "t-s2" }), "8e unité");
+  st = repackStats(db, db.repackagings!.find((r) => r.id === opId)!);
+  check(!!st.reachedAt && st.gainVsWhole === 600 && st.potentialGain === 2000 && st.margin === 5600 - st.cost, "prix entier atteint : gain et marge");
+  const inv = db.invoices.find((i) => i.notes.includes("[t-s2]"))!;
+  check(inv.lines[0].label.startsWith(parent.brandName ?? parent.name) && !/recondition/i.test(inv.lines[0].label), "facture : nom du produit, sans mention « reconditionné »");
+});
+
+test("Entrée directe en stock : lots, péremption, import de tableau, sans commande", () => {
+  const p = db.products.find((x) => x.category === "medicament" && x.status === "actif" && !x.repack)!;
+  const mat = db.products.find((x) => x.category === "materiel" || x.category === "consommable")!;
+  const day = ctx(ACC).now.slice(0, 10);
+  const stockOf = (id: string) => db.lots.filter((l) => l.productId === id).reduce((t, l) => t + l.qtyAvailable, 0);
+  const before = stockOf(p.id);
+  ko(directStockEntry(db, ctx(VET), { lines: [{ productId: p.id, lotRef: "X", expiryDate: "2030-01-31", qty: 2 }], reason: "reprise", opKey: "t-e0" }), "vétérinaire sans droit d'entrée", "");
+  ko(directStockEntry(db, ctx(ACC), { lines: [{ productId: p.id, lotRef: "X", expiryDate: "", qty: 2 }], reason: "reprise", opKey: "t-e1" }), "médicament sans péremption refusé", "péremption");
+  ko(directStockEntry(db, ctx(ACC), { lines: [{ productId: p.id, lotRef: "X", expiryDate: "2020-01-01", qty: 2 }], reason: "reprise", opKey: "t-e2" }), "lot périmé refusé", "périmé");
+  ko(directStockEntry(db, ctx(ACC), { lines: [{ productId: p.id, lotRef: "X", expiryDate: "2030-01-31", qty: 1.5 }], reason: "reprise", opKey: "t-e3" }), "quantité décimale refusée");
+  const notifs = db.notifications.length;
+  ok(directStockEntry(db, ctx(ACC), { lines: [{ productId: p.id, lotRef: "REP-1", expiryDate: "2030-01-31", qty: 6, unitCost: 900 }, { productId: mat.id, lotRef: "", expiryDate: "", qty: 3 }], reason: "reprise", opKey: "t-e4" }), "entrée de 2 lignes");
+  ok(directStockEntry(db, ctx(ACC), { lines: [{ productId: p.id, lotRef: "REP-1", expiryDate: "2030-01-31", qty: 6 }], reason: "reprise", opKey: "t-e4" }), "rejouer ne double pas");
+  check(stockOf(p.id) === before + 6, "stock augmenté une seule fois");
+  const lot = db.lots.find((l) => l.productId === p.id && l.ref === "REP-1")!;
+  check(lot.expiryDate === "2030-01-31" && lot.unitCost === 900 && lot.qtyReceived === 6 && !lot.receptionId, "lot créé avec péremption et coût, sans réception");
+  check(db.movements.some((m) => m.lotId === lot.id && m.type === "stock_initial" && m.qty === 6), "mouvement « entrée directe »");
+  check(db.notifications.length > notifs && db.notifications[0].toRoles?.includes("dg") === true, "la direction est prévenue");
+  ok(directStockEntry(db, ctx(DG), { lines: [{ productId: p.id, lotRef: "rep-1", expiryDate: "2030-01-31", qty: 2 }], reason: "don", opKey: "t-e5" }), "même lot complété");
+  const same = db.lots.filter((l) => l.productId === p.id && l.ref.toLowerCase() === "rep-1");
+  check(same.length === 1 && same[0].qtyAvailable === 8, "pas de doublon de lot");
+  check(parseExpiry("31/12/2027") === "2027-12-31" && parseExpiry("02/2028") === "2028-02-29" && parseExpiry("2027-5-3") === "2027-05-03" && parseExpiry("abc") === null && parseExpiry("") === "", "dates de péremption lues");
+  const csv = `code;nom;categorie;lot;peremption;quantite;prix_achat;prix_vente;unite;emplacement\n${p.code};;;L9;12/2031;4;;;;\n;Nouveau collyre test;medicament;C1;31/01/2031;5;1200;2000;Flacon;Vitrine\n;Produit sans prix;medicament;Z;31/01/2031;1;;;;\n;Collyre périmé;medicament;C0;01/01/2020;1;10;20;;`;
+  const rows = parseStockSheet(db, csv, day);
+  check(rows.length === 4 && !rows[0].error && rows[0].productId === p.id && rows[1].create?.salePrice === 2000 && !!rows[2].error && !!rows[3].error, "analyse du tableau");
+  ko(importStockSheet(db, ctx(ACC), { rows, supplierId: "", reason: "reprise", opKey: "t-i0" }), "fournisseur requis pour créer un article", "fournisseur");
+  const nProd = db.products.length;
+  ok(importStockSheet(db, ctx(ACC), { rows, supplierId: db.suppliers[0].id, reason: "reprise", opKey: "t-i1" }), "import");
+  const created = db.products.find((x) => x.name === "Nouveau collyre test")!;
+  check(db.products.length === nProd + 1 && !!created && created.salePrice === 2000 && stockOf(created.id) === 5, "article créé avec son stock");
+  check(db.lots.some((l) => l.productId === created.id && l.location === "Vitrine"), "emplacement repris");
+});
+
+test("Photo de profil d'un animal", () => {
+  const pt = db.patients.find((x) => x.vitalStatus === "vivant")!;
+  ko(setPatientAvatar(db, ctx(VET), { patientId: pt.id, dataUrl: "http://exemple.org/x.png" }), "URL externe refusée");
+  ok(setPatientAvatar(db, ctx(VET), { patientId: pt.id, dataUrl: "data:image/jpeg;base64,AAAA" }), "photo enregistrée");
+  check(db.patients.find((x) => x.id === pt.id)!.avatar === "data:image/jpeg;base64,AAAA", "avatar");
+  ok(setPatientAvatar(db, ctx(VET), { patientId: pt.id }), "photo retirée");
+  check(!db.patients.find((x) => x.id === pt.id)!.avatar, "avatar retiré");
+});
+
+test("Caisse de dépenses : plafond, alerte de seuil, réapprovisionnement, clôture", () => {
+  const demoPetty = db.accounts.find((a) => a.type === "avance")!;
+  check(!!demoPetty && pettyState(db, demoPetty).low && pettyState(db, demoPetty).balance === 37500, "démo : caisse proche du seuil (37 500 F)");
+  check(db.notifications.some((n) => n.title.includes("à réapprovisionner")), "démo : alerte envoyée");
+  ko(savePettyCash(db, ctx(ACC), { name: "X", holderId: ASST, ceiling: 100000, alertAt: 20000 }), "seul le DG crée une caisse");
+  ko(savePettyCash(db, ctx(DG), { name: "X", holderId: ASST, ceiling: 100000, alertAt: 100000 }), "seuil ≥ plafond refusé", "seuil");
+  const id = ok(savePettyCash(db, ctx(DG), { name: "Campagne rage test", holderId: ASST, purpose: "Événement", ceiling: 100000, alertAt: 30000 }), "création")!;
+  const cash = "acc-caisse-yam";
+  ko(replenishPettyCash(db, ctx(DG), { accountId: id, fromAccountId: cash, amount: 120000 }), "au-delà du plafond refusé", "Plafond");
+  ok(replenishPettyCash(db, ctx(DG), { accountId: id, fromAccountId: cash, amount: 100000 }), "approvisionnement");
+  ko(createExpense(db, ctx(ACC), { accountId: id, category: "Divers", label: "Pas à moi", amount: 1000, date: "" }), "un autre employé ne dépense pas sur cette caisse", "Seul");
+  ok(createExpense(db, ctx(ASST), { accountId: id, category: "Divers", label: "Affiches", amount: 50000, date: "" }), "le titulaire (assistant) dépense");
+  const alerts = db.notifications.filter((n) => n.title.includes("Campagne rage test")).length;
+  ok(createExpense(db, ctx(ASST), { accountId: id, category: "Divers", label: "Boissons", amount: 25000, date: "" }), "dépense sous le seuil");
+  check(db.notifications.filter((n) => n.title.includes("Campagne rage test")).length === alerts + 1, "alerte au passage du seuil");
+  ok(createExpense(db, ctx(ASST), { accountId: id, category: "Divers", label: "Eau", amount: 5000, date: "" }), "autre dépense");
+  check(db.notifications.filter((n) => n.title.includes("Campagne rage test")).length === alerts + 1, "pas d'alerte en double");
+  const st = pettyState(db, db.accounts.find((a) => a.id === id)!);
+  check(st.balance === 20000 && st.topUp === 80000 && st.low, "solde, montant à reverser");
+  ko(createExpense(db, ctx(ASST), { accountId: id, category: "Divers", label: "Trop", amount: 30000, date: "" }), "pas de dépense au-delà du solde", "insuffisant");
+  ok(replenishPettyCash(db, ctx(DG), { accountId: id, fromAccountId: cash, amount: st.topUp }), "réapprovisionnement au plafond");
+  check(accountBalance(db, id) === 100000 && !db.accounts.find((a) => a.id === id)!.alertedAt, "revenue au plafond, alerte réarmée");
+  const before = accountBalance(db, cash);
+  ok(closePettyCash(db, ctx(DG), { accountId: id, toAccountId: cash }), "clôture");
+  check(accountBalance(db, cash) === before + 100000 && !!db.accounts.find((a) => a.id === id)!.closedAt, "reste restitué");
+  ko(createExpense(db, ctx(ASST), { accountId: id, category: "Divers", label: "Après", amount: 100, date: "" }), "caisse clôturée", "clôturée");
+});
+
+test("Banque : versement avec bordereau, chèque déduit puis pointé", () => {
+  const bank = "acc-banque";
+  const cash = "acc-caisse-yam";
+  const v0 = bankView(db, bank);
+  check(v0.pending.some((r) => r.detail?.includes("CHQ-DEMO-0042")), "démo : chèque fournisseur en attente de débit");
+  ko(bankDeposit(db, ctx(ACC), { fromAccountId: cash, toAccountId: bank, amount: 10000, reference: "" }), "bordereau obligatoire", "bordereau");
+  ko(bankDeposit(db, ctx(VET), { fromAccountId: cash, toAccountId: bank, amount: 10000, reference: "B1" }), "vétérinaire non autorisé");
+  ko(bankDeposit(db, ctx(ACC), { fromAccountId: cash, toAccountId: bank, amount: 10000, reference: "BV-DEMO-2211" }), "bordereau déjà enregistré", "déjà");
+  const b0 = accountBalance(db, bank);
+  const c0 = accountBalance(db, cash);
+  ok(bankDeposit(db, ctx(ACC), { fromAccountId: cash, toAccountId: bank, amount: 40000, reference: "BV-7781", photos: [{ name: "bordereau", dataUrl: "data:image/jpeg;base64,AA" }] }), "versement");
+  check(accountBalance(db, bank) === b0 + 40000 && accountBalance(db, cash) === c0 - 40000, "caisse → banque");
+  check(db.notifications[0].toRoles?.includes("dg") === true, "direction prévenue");
+  ko(createExpense(db, ctx(DG), { accountId: bank, category: "Loyer", label: "Loyer", amount: 100000, date: "", method: "cheque" }), "n° de chèque requis", "chèque");
+  ok(createExpense(db, ctx(DG), { accountId: bank, category: "Loyer", label: "Loyer décembre", amount: 100000, date: "", method: "cheque", reference: "CHQ-1001" }), "dépense par chèque");
+  const v1 = bankView(db, bank);
+  const row = v1.pending.find((r) => r.detail?.includes("CHQ-1001"))!;
+  check(!!row && v1.book === b0 + 40000 - 100000 && v1.statement === v1.book + v1.pendingTotal, "déduit du solde réaliste, en attente sur le relevé");
+  ok(setCleared(db, ctx(DG), { kind: row.pending!.kind, id: row.pending!.id, cleared: true }), "pointé");
+  check(!bankView(db, bank).pending.some((r) => r.detail?.includes("CHQ-1001")), "plus en attente");
+  check(bankView(db, bank).ledger[0].balance === accountBalance(db, bank), "relevé : dernier solde = solde du compte");
+});
+
+test("Recherche d'aliments par composition, avec tolérance", () => {
+  const exact = searchByNutrition(db, [{ key: "proteines", mode: "environ", value: 22 }], { tolerance: 0.15 });
+  check(exact[0]?.p.name.includes("démarrage") && exact[0].match === "exact", "≈ 22 % PB : aliment démarrage en tête");
+  check(exact.some((h) => h.p.name.includes("croissance") && h.match === "proche") && !exact.some((h) => h.p.name.includes("pondeuse")), "20 % proche, 16,5 % exclu à 15 %");
+  const lay = searchByNutrition(db, [{ key: "proteines", mode: "environ", value: 16.5 }, { key: "calcium", mode: "min", value: 3.5 }], { tolerance: 0.1 });
+  check(lay.length === 1 && lay[0].p.name.includes("pondeuse"), "pondeuse : PB et calcium");
+  const vitA = searchByNutrition(db, [{ key: "vit_a", mode: "min", value: 1000000 }], { tolerance: 0 });
+  check(vitA.length === 2 && vitA.every((h) => h.match === "exact"), "vitamine A ≥ 1 000 000 UI : prémix et AD3E");
+  const dog = searchByNutrition(db, [{ key: "proteines", mode: "environ", value: 25 }], { tolerance: 0.1, species: "chien" });
+  check(dog.length >= 1 && dog.every((h) => /chien|chiot/i.test(h.p.name)), "filtre espèce");
+  const h = exact[0];
+  check(h.pricePerKg === 21000 / 50 && Math.round(h.proteinCost!) === Math.round(420 / 0.22), "prix au kilo et coût du kilo de protéines");
+});
+
+test("Apport d'associé : trésorerie renforcée sans recette, remboursements", () => {
+  const bank = "acc-banque";
+  const day = ctx(DG).now.slice(0, 10);
+  const b0 = accountBalance(db, bank);
+  const s0 = periodSummary(db, { from: day.slice(0, 7) + "-01", to: day }, true);
+  ko(recordFunding(db, ctx(ACC), { kind: "compte_courant", lender: "Associé A", amount: 1000000, accountId: bank }), "seul le DG enregistre un apport");
+  ko(recordFunding(db, ctx(DG), { kind: "capital", lender: "Associé A", amount: 1000000, accountId: bank, dueDate: "2030-01-01" }), "capital sans échéance", "capital");
+  const id = ok(recordFunding(db, ctx(DG), { kind: "compte_courant", lender: "Associé A", amount: 1000000, accountId: bank, reference: "VIR-001", dueDate: "2027-06-30", interestRate: 0 }), "apport en compte courant")!;
+  check(accountBalance(db, bank) === b0 + 1000000, "banque augmentée");
+  const s1 = periodSummary(db, { from: day.slice(0, 7) + "-01", to: day }, true);
+  check(s1.collected === s0.collected && s1.result === s0.result, "ni encaissement client ni résultat modifiés");
+  check(bankView(db, bank).ledger.some((r) => r.label.startsWith("Apport d'associé") && r.amount === 1000000), "visible dans le relevé");
+  ko(repayFunding(db, ctx(DG), { id, amount: 1200000, accountId: bank }), "pas plus que le reste dû", "reste");
+  ok(repayFunding(db, ctx(DG), { id, amount: 400000, accountId: bank }), "remboursement partiel");
+  check(fundingTotals(db, day).owed === 600000 && accountBalance(db, bank) === b0 + 600000, "reste dû 600 000");
+  ko(cancelFunding(db, ctx(DG), { id, reason: "erreur" }), "annulation impossible après remboursement", "remboursements");
+  ok(repayFunding(db, ctx(DG), { id, amount: 600000, accountId: bank }), "solde");
+  check(db.fundings!.find((f) => f.id === id)!.status === "rembourse" && fundingTotals(db, day).owed === 0, "entièrement remboursé");
+  const cap = ok(recordFunding(db, ctx(DG), { kind: "capital", lender: "Associé B", amount: 500000, accountId: bank }), "apport au capital")!;
+  ko(repayFunding(db, ctx(DG), { id: cap, amount: 1000, accountId: bank }), "le capital ne se rembourse pas", "capital");
+  check(fundingTotals(db, day).inTreasury === 500000, "trésorerie : dont capital apporté");
+  ko(cancelFunding(db, ctx(DG), { id: cap, reason: "" }), "motif requis", "Motif");
+  ok(cancelFunding(db, ctx(DG), { id: cap, reason: "saisi en double" }), "annulation d'une erreur");
+  check(accountBalance(db, bank) === b0 && fundingTotals(db, day).inTreasury === 0, "retour au solde initial");
+});
+
+test("Injections au cabinet : flacon entamé, tarif par espèce, facture sans ordonnance", () => {
+  const vit = db.products.find((p) => p.id === "prd-05")!;
+  check(!!vit.clinicUse && injectionPrice(vit.clinicUse, "Chien", 1) === 5000 && injectionPrice(vit.clinicUse, "Volaille", 1) === 2000 && injectionPrice(vit.clinicUse, "Lapin", 1) === 3000, "tarif par espèce, sinon par défaut");
+  const oxy = db.products.find((p) => p.id === "prd-04")!;
+  check(injectionPrice(oxy.clinicUse!, "Chien", 5) === 3000, "tarif au ml : 5 ml × 600");
+  const est = "est-abj";
+  const day = ctx(VET).now.slice(0, 10);
+  const s0 = clinicStock(db, vit, est, day);
+  check(s0.open.length === 1 && s0.usedLast30 === 5 && s0.injections30 === 4, "démo : un flacon entamé, 5 ml en 30 jours");
+  const dog = db.patients.find((p) => p.species === "Chien" && p.vitalStatus === "vivant")!;
+  const base = { clientId: dog.ownerId, patientId: dog.id, date: ctx(VET).now, reason: "Test injection", anamnesis: "", exam: "", hypotheses: "", diagnosis: "", complementaryExams: "", carePlan: "", observations: "", vetId: VET, financialStatus: "non_regle" as const };
+  const full0 = s0.fullUnits;
+  const inOpen0 = s0.inOpen;
+  const cid = ok(createConsultation(db, ctx(VET), { ...base, acts: [{ id: "a1", label: "Consultation", qty: 1, unitPrice: 15000 }], administered: [{ id: "i1", productId: vit.id, qty: 2, route: "IM", price: 5000 }] }), "consultation avec injection")!;
+  const c1 = db.consultations.find((c) => c.id === cid)!;
+  check(c1.administered![0].draws!.reduce((t, x) => t + x.qty, 0) === 2 && c1.acts.some((a) => a.id === "i1" && a.unitPrice === 5000), "2 ml prélevés, ligne d'acte à 5 000");
+  check(clinicStock(db, vit, est, day).inOpen === inOpen0 - 2 && clinicStock(db, vit, est, day).fullUnits === full0, "pris dans le flacon entamé, pas de flacon plein sorti");
+  check(!db.prescriptions.some((p) => p.consultationId === cid), "rien sur l'ordonnance");
+  ok(updateConsultation(db, ctx(VET), { id: cid, patch: { administered: [{ id: "i1", productId: vit.id, qty: 2, route: "IM", price: 5000 }], acts: c1.acts } }), "réenregistrer sans changement");
+  check(clinicStock(db, vit, est, day).inOpen === inOpen0 - 2, "pas de double prélèvement");
+  ok(updateConsultation(db, ctx(VET), { id: cid, patch: { administered: [], acts: [{ id: "a1", label: "Consultation", qty: 1, unitPrice: 15000 }] } }), "injection retirée");
+  check(clinicStock(db, vit, est, day).inOpen === inOpen0, "quantité remise dans le flacon");
+  // Vider le flacon entamé : le suivant est entamé automatiquement et sort du stock.
+  const big = inOpen0 + 3;
+  ok(updateConsultation(db, ctx(VET), { id: cid, patch: { administered: [{ id: "i2", productId: vit.id, qty: big, route: "IV", price: 5000 }], acts: [] } }), "grosse injection");
+  const s2 = clinicStock(db, vit, est, day);
+  check(s2.fullUnits === full0 - 1 && s2.inOpen === 97 && s2.open.length === 1, "nouveau flacon entamé, 97 ml restants");
+  check(db.movements.some((m) => m.productId === vit.id && m.type === "administration" && m.ref?.id === cid), "sortie de stock tracée sur la consultation");
+  ko(updateConsultation(db, ctx(VET), { id: cid, patch: { administered: [{ id: "i3", productId: vit.id, qty: 100000, route: "IM", price: 1 }] } }), "stock insuffisant refusé", "stock");
+  ko(closeContainer(db, ctx(VET), { id: s2.open[0].id, reason: "" }), "motif requis pour jeter un reste", "pourquoi");
+  ok(closeContainer(db, ctx(VET), { id: s2.open[0].id, reason: "Contaminé" }), "flacon fermé");
+  check(clinicStock(db, vit, est, day).inOpen === 0, "plus de flacon entamé");
 });
 
 console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);

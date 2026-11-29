@@ -1,0 +1,57 @@
+# Déploiement sur un VPS (OVHcloud VPS-3 en production, VPS-1 pour la recette).
+# Démarrage : docker compose --env-file .env up -d
+# Chaque service redémarre seul s'il tombe ; la base a son propre volume et une sauvegarde chaque nuit.
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: cliva
+      POSTGRES_USER: cliva
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?mot de passe requis}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cliva -d cliva"]
+      interval: 10s
+      retries: 5
+
+  api:
+    build: ..
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://cliva:${DB_PASSWORD}@db:5432/cliva
+      CLIVA_SECRET: ${CLIVA_SECRET:?secret requis}
+      PORT: 4000
+      OUTBOX_INTERVAL_MS: 5000
+    # Deux copies du serveur : si l'une plante ou redémarre, l'autre répond (le travailleur d'envois
+    # utilise FOR UPDATE SKIP LOCKED, deux copies ne traitent jamais le même envoi).
+    deploy:
+      replicas: 2
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on: [api]
+
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on: [db]
+    environment:
+      PGPASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ./backups:/backups
+    # Sauvegarde chaque nuit à 2 h, 14 jours gardés ; à copier aussi hors du serveur (stockage objet OVH).
+    entrypoint: ["/bin/sh", "-c", "while true; do sleep $$(( (26 - $$(date +%H)) % 24 * 3600 )); pg_dump -h db -U cliva -Fc cliva > /backups/cliva-$$(date +%F).dump && find /backups -name '*.dump' -mtime +14 -delete; sleep 3600; done"]
+
+volumes:
+  pgdata:
+  caddy:

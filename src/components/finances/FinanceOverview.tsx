@@ -1,5 +1,6 @@
 "use client";
 
+import { fundingTotals } from "@/lib/services/fundingService";
 import RevenueFamiliesCard from "@/components/revenue/RevenueFamiliesCard";
 import { apiMode } from "@/lib/api";
 import { AreaChart, DonutChart } from "@/components/charts/AppCharts";
@@ -28,6 +29,7 @@ export default function FinanceOverview() {
   const pendingExpenses = db.expenses.filter((e) => e.status === "en_attente");
   const pendingCredits = db.credits.filter((c) => c.status === "en_attente");
   const treasury = db.accounts.reduce((t, a) => t + accountBalance(db, a.id), 0);
+  const funds = fundingTotals(db, today);
 
   return (
     <div className="space-y-4 md:space-y-6">
@@ -35,7 +37,7 @@ export default function FinanceOverview() {
       <RevenueFamiliesCard />
       {!isDG && <DemoNotice>Les salaires et le résultat confidentiel sont réservés au profil DG. Les totaux affichés excluent les dépenses confidentielles.</DemoNotice>}
       <div className="grid grid-cols-1 gap-3 2xsm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label={apiMode ? "Trésorerie totale" : "Trésorerie totale (simulée)"} value={formatXOF(treasury)} icon={<WalletIcon />} href="/finances/comptes" />
+        <StatCard label={apiMode ? "Trésorerie totale" : "Trésorerie totale (simulée)"} value={formatXOF(treasury)} icon={<WalletIcon />} href="/finances/comptes" hint={funds.inTreasury > 0 ? `dont ${formatXOF(funds.inTreasury)} d'apports (associés, prêts)` : undefined} />
         <StatCard label="Encaissé ce mois" value={formatXOF(s.collected)} icon={<DollarLineIcon />} tone="tertiary" href="/finances/encaissements" />
         <StatCard label="Impayés clients" value={formatXOF(s.unpaid)} icon={<ReceiptIcon />} tone="error" href="/finances/creances" />
         {isDG ? <StatCard label="Résultat du mois (confidentiel)" value={formatXOF(s.result)} icon={<LockIcon />} tone={s.result >= 0 ? "brand" : "error"} hint="CA net − dépenses approuvées" /> : <StatCard label="Dépenses du mois (hors salaires)" value={formatXOF(s.expenses)} icon={<LockIcon />} tone="warning" />}

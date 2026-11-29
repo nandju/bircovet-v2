@@ -19,6 +19,10 @@ export const NOT_IN_API: Record<string, string> = {
   "platformService.saveCampaign": "console éditeur",
   "platformService.deleteCampaign": "console éditeur",
   "platformService.recordPlatformPayment": "console éditeur",
+  "platformService.createLicenceLink": "console éditeur",
+  "platformService.cancelLicenceLink": "console éditeur",
+  "platformService.simulateLinkPaid": "console éditeur",
+  "platformService.remindDueClinics": "console éditeur",
   // Synchronisation simulée de la démo hors ligne.
   "syncService.synchronize": "synchronisation simulée",
   "syncService.simulateRemoteConflict": "synchronisation simulée",

@@ -31,7 +31,7 @@ export default function PlatformOverview() {
       <PageBreadcrumb pageTitle="Console éditeur Cliva" subtitle="Vos cliniques clientes, vos licences, l'usage de la plateforme et vos campagnes" />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi accent label="Cliniques actives" value={`${active.length}`} sub={`${p.clinics.filter((c) => c.status === "prospect").length} prospect(s) · ${countries.length} pays`} />
-        <Kpi label="Licences encaissées" value={formatXOF(money.licences)} sub={`reste à encaisser ${formatXOF(money.receivable)}`} />
+        <Kpi label="Licences encaissées" value={formatXOF(money.licences)} sub={`reste à encaisser ${formatXOF(money.receivable)}${money.pendingCount ? ` · ${money.pendingCount} lien(s) en attente (${formatXOF(money.pending)})` : ""}${money.fees ? ` · frais intégrateur ${formatXOF(money.fees)}` : ""}`} />
         <Kpi label="Maintenance récurrente" value={`${formatXOF(money.monthlyRecurring)} / mois`} sub={`${formatXOF(money.yearMaintenance)} encaissés cette année`} />
         <Kpi label="Pubs diffusées" value={`${camps.length} campagne(s)`} sub={`${ads.views} vues · ${ads.clicks} clics`} />
       </div>

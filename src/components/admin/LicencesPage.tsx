@@ -1,5 +1,6 @@
 "use client";
 
+import AccessDenied from "@/components/common/AccessDenied";
 import ComponentCard from "@/components/common/ComponentCard";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import DemoNotice from "@/components/common/DemoNotice";
@@ -14,9 +15,12 @@ import { useState } from "react";
 
 /** Suivi des licences par cabinet — statuts, échéances, historique. Aucun paiement réel. */
 export default function LicencesPage() {
-  const { db, run, user, today } = useDemo();
+  const { db, run, user, today, apiMode } = useDemo();
   const [confirm, setConfirm] = useState<string | null>(null);
   const isDG = user?.roleId === "dg";
+
+  // Suivi des licences éditeur : partie commerciale, inactive en mode API (clinique).
+  if (apiMode) return <AccessDenied what="Suivi des licences" />;
 
   return (
     <div className="space-y-4">

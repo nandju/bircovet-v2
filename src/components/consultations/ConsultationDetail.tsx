@@ -1,5 +1,6 @@
 "use client";
 
+import { PatientThumb } from "@/components/patients/PatientAvatar";
 import { vitalsText } from "@/lib/vitals";
 import AccessDenied from "@/components/common/AccessDenied";
 import ComponentCard from "@/components/common/ComponentCard";
@@ -111,7 +112,7 @@ export default function ConsultationDetail({ id }: { id: string }) {
               <InfoGrid
                 items={[
                   { label: "Client", value: clientName(db, c.clientId) },
-                  { label: "Patient", value: <Link className="text-brand-600 hover:underline" href={`/patients/${c.patientId}`}>{patientName(db, c.patientId)}</Link> },
+                  { label: "Patient", value: <Link className="inline-flex items-center gap-2 text-brand-600 hover:underline" href={`/patients/${c.patientId}`}><PatientThumb patient={db.patients.find((x) => x.id === c.patientId)} size="md" />{patientName(db, c.patientId)}</Link> },
                   { label: "Vétérinaire responsable", value: userName(db, c.vetId) },
                   { label: "Auteur de la saisie", value: userName(db, c.authorId) },
                   { label: "Constantes", value: vitalsText(c) || "—", wide: true },
@@ -125,6 +126,17 @@ export default function ConsultationDetail({ id }: { id: string }) {
                   { label: "Observations", value: c.observations, wide: true },
                 ]}
               />
+              {(c.administered?.length ?? 0) > 0 && (
+                <div className="mt-3 rounded-xl border border-gray-200 p-3 dark:border-gray-700">
+                  <p className="text-theme-xs font-semibold uppercase tracking-wide text-gray-500">Soins administrés au cabinet</p>
+                  <ul className="mt-1 space-y-0.5 text-sm text-gray-700 dark:text-gray-300">
+                    {c.administered!.map((x) => {
+                      const p = db.products.find((y) => y.id === x.productId);
+                      return <li key={x.id}>{p?.brandName ?? p?.name} — {x.qty.toLocaleString("fr-FR")} {p?.clinicUse?.unit ?? ""} {x.route}{x.draws?.length ? ` · lot ${[...new Set(x.draws.map((d) => d.lotRef))].join(", ")}` : ""}</li>;
+                    })}
+                  </ul>
+                </div>
+              )}
               {c.euthanasiaRecorded && <DemoNotice tone="warning">Un acte d&apos;euthanasie a été saisi. Conformément aux règles de la démonstration, le statut vital du patient n&apos;est pas modifié automatiquement.</DemoNotice>}
               <p className="hidden text-theme-xs text-gray-500 print:block">{db.settings.documentFooter}</p>
             </ComponentCard>
