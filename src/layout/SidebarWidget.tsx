@@ -26,7 +26,7 @@ export default function SidebarWidget() {
       <h3 className="text-sm font-semibold text-brand-800 dark:text-brand-300">{t("title")}</h3>
       <p className="mt-1 text-theme-xs text-gray-600 dark:text-gray-400">{t("text")}</p>
       {user && <p className="mt-2 text-theme-xs font-medium text-tertiary-700 dark:text-tertiary-300">Profil : {ROLE_LABELS[user.roleId]}</p>}
-      <Link href="/administration/demo" className="mt-3 flex items-center justify-center rounded-lg bg-brand-500 p-2.5 text-theme-sm font-medium text-white hover:bg-brand-600">
+      <Link href="/administration/preferences" className="mt-3 flex items-center justify-center rounded-lg bg-brand-500 p-2.5 text-theme-sm font-medium text-white hover:bg-brand-600">
         {t("cta")}
       </Link>
     </div>

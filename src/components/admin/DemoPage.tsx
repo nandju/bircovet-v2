@@ -1,7 +1,7 @@
 "use client";
 
 import ComponentCard from "@/components/common/ComponentCard";
-import { apiDownloadBackup } from "@/lib/api";
+import { backupFileName, canDownloadBackup } from "@/lib/backup";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import DemoNotice from "@/components/common/DemoNotice";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -11,7 +11,7 @@ import DataTable from "@/components/tables/DataTable";
 import Button from "@/components/ui/button/Button";
 import Tabs from "@/components/ui/tabs/Tabs";
 import { useDemo } from "@/context/DemoStoreContext";
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { CheckLineIcon, DownloadIcon, TrashBinIcon, UploadIcon } from "@/icons";
 import { formatDateTime } from "@/lib/format";
 import { ROLE_LABELS } from "@/lib/permissions";
@@ -53,7 +53,7 @@ export default function DemoPage() {
     } else if (confirm === "reset") {
       resetDemo();
     } else if (confirm === "backup") {
-      downloadText(`cliva-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(db), "application/json");
+      downloadText(backupFileName(), JSON.stringify(db), "application/json");
     } else if (confirm === "restore") {
       if (restoreText.trim()) run(restoreBackup, { json: restoreText });
     } else if (confirm === "clear") {
@@ -110,8 +110,14 @@ export default function DemoPage() {
             <p className="text-theme-xs text-gray-500">Version du schéma : {db.schemaVersion} · jeu créé le {formatDateTime(db.seededAt)} · session : {user?.name}.</p>
           </ComponentCard>
           {apiMode && (
-            <ComponentCard title="Sauvegarde" desc="Export complet de l'état de la clinique, utile au DG">
-              <Button size="sm" variant="outline" startIcon={<DownloadIcon />} onClick={() => void apiDownloadBackup()}>Exporter la sauvegarde (JSON)</Button>
+            <ComponentCard title="Sauvegarde" desc="Copies de la clinique sur vos appareils, restauration, historique">
+              {canDownloadBackup(user?.roleId, db.settings.permissions) ? (
+                <Link href="/administration/sauvegardes" className="inline-flex items-center gap-2 text-sm font-medium text-brand-600 hover:underline dark:text-brand-400">
+                  <DownloadIcon className="size-4" /> Ouvrir Administration → Sauvegardes
+                </Link>
+              ) : (
+                <p className="text-theme-sm text-gray-500 dark:text-gray-400">Réservé à la direction.</p>
+              )}
               <p className="mt-2 text-theme-xs text-gray-500">Le serveur conserve aussi une copie quotidienne automatique.</p>
             </ComponentCard>
           )}

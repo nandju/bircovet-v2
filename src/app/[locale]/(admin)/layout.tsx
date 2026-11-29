@@ -4,6 +4,7 @@ import AccessDenied from "@/components/common/AccessDenied";
 import ErrorBoundary from "@/components/common/ErrorBoundary";
 import { ALWAYS_ON, disabledModule, setModuleDisabled } from "@/lib/services/healthService";
 import AlertCenter from "@/components/common/AlertCenter";
+import BackupBanner from "@/components/backup/BackupBanner";
 import MiniMarc from "@/components/mini-marc/MiniMarc";
 import Watermark from "@/components/print/Watermark";
 import WelcomeTour from "@/components/help/WelcomeTour";
@@ -51,6 +52,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <AppHeader />
         </ErrorBoundary>
         <main className="mx-auto max-w-(--breakpoint-2xl) p-3 sm:p-4 md:p-6 print:p-0">
+          {user.roleId !== "editeur" && <ErrorBoundary scope="Sauvegarde du jour" variant="silent" role={user.roleId}><BackupBanner /></ErrorBoundary>}
           {!allowed ? (
             <AccessDenied what={mod ? MODULE_LABELS[mod] : undefined} />
           ) : off && user.roleId !== "dg" ? (

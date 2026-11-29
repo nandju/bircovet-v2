@@ -492,6 +492,62 @@ describe("State & Ops (e2e)", () => {
     expect(res.status).toBe(401);
   });
 
+  /* ---------- Sauvegardes : export, restauration, historique ---------- */
+
+  it("sauvegardes : un assistant reçoit 403 sur l'export, la restauration et l'historique ; l'associé sans droit aussi", async () => {
+    expect((await authed(tokenAssistant).get("/api/backup/export")).status).toBe(403);
+    const restore = await authed(tokenAssistant).post("/api/backup/restore").send({ backup: { format: "cliva-backup" }, confirmClinicName: MARKER });
+    expect(restore.status).toBe(403);
+    expect((await authed(tokenAssistant).get("/api/backup/history")).status).toBe(403);
+    // Associé : la matrice par défaut ne lui donne pas la lecture d'Administration.
+    expect((await authed(tokenAssocie).get("/api/backup/export")).status).toBe(403);
+  });
+
+  it("sauvegardes : export puis restauration par le DG — données identiques, copie « avant restauration », journal", async () => {
+    const exp = await authed(tokenDg).get("/api/backup/export?kind=telechargement&device=Chrome%20%C2%B7%20Windows&encrypted=1");
+    expect(exp.status).toBe(200);
+    expect(String(exp.headers["content-disposition"])).toMatch(/filename="cliva-\d{4}-\d{2}-\d{2}-\d{4}\.json"/);
+    const backup = JSON.parse(exp.text);
+    expect(backup).toMatchObject({ format: "cliva-backup", clinicId: CLINIC1, clinicName: MARKER, schemaVersion: SCHEMA_VERSION });
+    expect(backup.redacted).toBeUndefined();
+
+    // L'état change après l'export…
+    const after = await authed(tokenDg).post("/api/ops").send(opBody("clients.creer", { ...clientInput, name: "Client après export" }));
+    expect(after.body.ok).toBe(true);
+    const v0 = (await authed(tokenDg).get("/api/state/version")).body.version as number;
+
+    // Contrôles : confirmation fausse, autre clinique → 400.
+    expect((await authed(tokenDg).post("/api/backup/restore").send({ backup, confirmClinicName: "Pas le bon nom" })).status).toBe(400);
+    expect((await authed(tokenDg).post("/api/backup/restore").send({ backup: { ...backup, clinicId: CLINIC2 }, confirmClinicName: MARKER })).status).toBe(400);
+
+    // … puis la sauvegarde est restaurée.
+    const res = await authed(tokenDg).post("/api/backup/restore").send({ backup, confirmClinicName: MARKER.toLowerCase(), device: "Chrome · Windows" });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ ok: true, version: v0 + 1, fromSchema: SCHEMA_VERSION });
+
+    // Données identiques à l'export (comparaison profonde, ordre des clés ignoré).
+    const row = await prisma.clinicState.findUnique({ where: { clinicId: CLINIC1 }, select: { version: true, data: true } });
+    expect(row?.version).toBe(v0 + 1);
+    expect(row?.data).toEqual(backup.data);
+    const state = await authed(tokenDg).get("/api/state");
+    expect(state.body.version).toBe(v0 + 1);
+    expect(state.body.data.clients.some((c: { name: string }) => c.name === "Client après export")).toBe(false);
+
+    // Copie de l'état d'avant (qui contenait le client créé après l'export).
+    const snap = await prisma.clinicSnapshot.findFirst({ where: { clinicId: CLINIC1, reason: "avant restauration" }, orderBy: { createdAt: "desc" } });
+    expect(snap?.version).toBe(v0);
+    expect(JSON.stringify(snap?.data)).toContain("Client après export");
+    const op = await prisma.operation.findFirst({ where: { clinicId: CLINIC1, name: "systeme.restauration" }, orderBy: { serverAt: "desc" } });
+    expect(op?.resultVersion).toBe(v0 + 1);
+
+    // Historique (DG) : téléchargement chiffré + restauration, avec appareil et auteur.
+    const hist = await authed(tokenDg).get("/api/backup/history");
+    expect(hist.status).toBe(200);
+    expect(hist.body[0]).toMatchObject({ kind: "restauration", device: "Chrome · Windows", version: v0 + 1 });
+    expect(hist.body.some((h: { kind: string; encrypted: boolean; device: string }) => h.kind === "telechargement" && h.encrypted && h.device === "Chrome · Windows")).toBe(true);
+    expect(typeof hist.body[0].userName).toBe("string");
+  });
+
   it("POST /api/assistant : « not_configured » (503) quand l'API n'a pas de clé Gemini", async () => {
     const saved = process.env.GEMINI_API_KEY;
     delete process.env.GEMINI_API_KEY;

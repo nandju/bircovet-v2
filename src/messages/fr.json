@@ -134,7 +134,8 @@
       "licences": "Licences",
       "audit": "Journal d'activité",
       "health": "Santé de l'application",
-      "demo": "Préférences et démo"
+      "backups": "Sauvegardes",
+      "preferences": "Préférences"
     },
     "demoWidget": {
       "title": "Environnement de démonstration",

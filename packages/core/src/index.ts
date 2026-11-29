@@ -57,3 +57,14 @@ export {
   pushRecipients,
 } from "../../../src/lib/notificationPrefs";
 export type { NotifCategory, NotificationPrefs } from "../../../src/lib/notificationPrefs";
+
+// Sauvegardes : format du fichier, droits, contrôles avant restauration.
+export {
+  BACKUP_FORMAT,
+  backupFileName,
+  canDownloadBackup,
+  canRestoreBackup,
+  checkBackupForRestore,
+  makeEnvelope,
+} from "../../../src/lib/backup";
+export type { BackupEnvelope } from "../../../src/lib/backup";

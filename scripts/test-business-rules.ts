@@ -4,7 +4,7 @@
  */
 import { accountBalance, docTotal, invoiceBalance, lineTotal, productStock } from "../src/lib/calc";
 import { isoLocal } from "../src/lib/format";
-import { createSeed } from "../src/lib/seed";
+import { createSeed, SCHEMA_VERSION } from "../src/lib/seed";
 import { createEmptyState } from "../src/lib/emptyState";
 import { createClient, findDuplicates, mergeClients } from "../src/lib/services/clientsService";
 import { createPatient, transferOwnership, declareDeath, addPatientNote } from "../src/lib/services/patientsService";
@@ -56,6 +56,7 @@ import { decideApproval, requestApproval } from "../src/lib/services/approvalsSe
 import { saveFarmScaleSettings, setFarmScale, updateFarm } from "../src/lib/services/farmsService";
 import { addExternalLink, saveProtocol, setProtocolStatus } from "../src/lib/services/protocolsService";
 import { evaluateAlerts, rulesOf } from "../src/lib/alerts";
+import { BACKUP_FILE_RE, backupFileName, canDownloadBackup, canRestoreBackup, checkBackupForRestore, decryptBackup, encryptBackup, makeEnvelope, parseBackupFile } from "../src/lib/backup";
 import { newNotifications, normalizePrefs, notificationCategory, pushRecipients } from "../src/lib/notificationPrefs";
 import { visibleTo } from "../src/lib/notifications";
 import { scaleSettings } from "../src/lib/farmProfile";
@@ -1660,5 +1661,70 @@ test("Notifications : catégories, destinataires push selon les droits du rôle,
   check(alerts.every((a) => notificationCategory(a.notif) === "prophylaxie"), "alerte classée « prophylaxie » (envoyée en push)");
 });
 
-console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);
-if (failed) process.exit(1);
+async function asyncTest(name: string, fn: () => Promise<void>) {
+  try {
+    await fn();
+    passed++;
+    console.log(`  ✔ ${name}`);
+  } catch (e) {
+    failed++;
+    console.log(`  ✘ ${name}\n      ${(e as Error).message}`);
+  }
+}
+
+void (async () => {
+  await asyncTest("Sauvegardes : droits, nom du fichier, chiffrement AES-GCM, contrôles avant restauration", async () => {
+    const fresh = createSeed(new Date());
+    const perms = fresh.settings.permissions;
+    check(canDownloadBackup("dg", perms) && !canDownloadBackup("assistant", perms) && !canDownloadBackup("comptable", perms), "téléchargement : DG oui, assistant/comptable non");
+    check(!canDownloadBackup("associe", perms), "Associé : non par défaut (pas de lecture d'Administration dans la matrice)");
+    const withAdmin = { ...perms, associe: { ...(perms?.associe ?? {}), admin: "r" } } as typeof perms;
+    check(canDownloadBackup("associe", withAdmin), "Associé : oui si la matrice lui donne la lecture d'Administration");
+    check(canRestoreBackup("dg") && !canRestoreBackup("associe") && !canRestoreBackup("assistant"), "restauration : DG uniquement");
+    check(backupFileName(new Date(2026, 10, 5, 9, 7)) === "cliva-2026-11-05-0907.json" && BACKUP_FILE_RE.test("cliva-2026-11-05-0907.json"), "nom cliva-AAAA-MM-JJ-HHmm.json");
+
+    // Chiffrement : aller-retour, mauvais mot de passe, fichier modifié, mot de passe trop court.
+    const small = { ...fresh, clients: fresh.clients.slice(0, 2) } as DemoDB;
+    const env = makeEnvelope(small, { clinicId: "clinic-a", version: 7 });
+    const enc = await encryptBackup(env, "motdepasse-solide");
+    const text = JSON.stringify(enc);
+    check(!text.includes(small.clients[0].name) && enc.format === "cliva-backup-encrypted", "fichier chiffré : aucune donnée lisible");
+    const parsed = parseBackupFile(text);
+    check(!("error" in parsed) && parsed.kind === "encrypted", "fichier chiffré reconnu");
+    const back = await decryptBackup(enc, "motdepasse-solide");
+    check(JSON.stringify(back) === JSON.stringify(env), "déchiffrement : contenu identique");
+    let wrong = "";
+    await decryptBackup(enc, "mauvais-mot-de-passe").catch((e: Error) => (wrong = e.message));
+    check(/incorrect/.test(wrong), "mauvais mot de passe refusé");
+    let tampered = "";
+    const flipped = enc.ciphertext.startsWith("A") ? `B${enc.ciphertext.slice(1)}` : `A${enc.ciphertext.slice(1)}`;
+    await decryptBackup({ ...enc, ciphertext: flipped }, "motdepasse-solide").catch((e: Error) => (tampered = e.message));
+    check(!!tampered, "fichier modifié détecté (AES-GCM authentifié)");
+    let short = "";
+    await encryptBackup(env, "court").catch((e: Error) => (short = e.message));
+    check(/8 caractères/.test(short), "mot de passe de moins de 8 caractères refusé");
+
+    // Contrôles de restauration (exécutés par l'API).
+    const name = fresh.settings.clinicName ?? "";
+    const base = { clinicId: "clinic-a", userId: "u-dg", confirmName: ` ${name.toUpperCase()} `, currentClinicName: name };
+    const full = makeEnvelope(fresh, { clinicId: "clinic-a", version: 3 });
+    const okr = checkBackupForRestore(full, base);
+    check(okr.ok && okr.data.clients.length === fresh.clients.length, "même clinique + nom confirmé (casse/espaces ignorés) : accepté, données identiques");
+    const err = (r: ReturnType<typeof checkBackupForRestore>) => (r.ok ? "" : r.error);
+    check(/autre clinique/.test(err(checkBackupForRestore(full, { ...base, clinicId: "clinic-b" }))), "autre clinique refusée");
+    check(/Confirmation/.test(err(checkBackupForRestore(full, { ...base, confirmName: "Autre nom" }))), "nom de clinique mal tapé refusé");
+    check(/partielle/.test(err(checkBackupForRestore({ ...full, redacted: true }, base))), "export filtré (Associé) jamais restaurable");
+    check(/identifiant de clinique/.test(err(checkBackupForRestore({ ...full, clinicId: null }, base))), "ancien export sans clinique refusé");
+    check(/plus récente/.test(err(checkBackupForRestore({ ...full, data: { ...fresh, schemaVersion: SCHEMA_VERSION + 1 } }, base))), "schéma plus récent refusé");
+    check(/directeur/.test(err(checkBackupForRestore(full, { ...base, userId: "u-asst1" }))), "compte DG absent de la sauvegarde : refusé (pas d'auto-exclusion)");
+    const old = { ...fresh, schemaVersion: 29, settings: { ...fresh.settings, permissions: Object.fromEntries(Object.entries(fresh.settings.permissions ?? {}).filter(([r]) => r !== "stagiaire")) } } as DemoDB;
+    const migrated = checkBackupForRestore(makeEnvelope(old, { clinicId: "clinic-a", version: 2 }), base);
+    check(migrated.ok && migrated.fromSchema === 29 && migrated.data.schemaVersion === SCHEMA_VERSION && migrated.data.invoices.length === fresh.invoices.length, "schéma plus ancien : migré vers le schéma actuel, sans perte");
+    const legacy = parseBackupFile(JSON.stringify({ exportedAt: "2026-11-01T10:00:00Z", version: 4, data: small }));
+    check(!("error" in legacy) && legacy.kind === "plain" && legacy.backup.clinicId === null && legacy.backup.version === 4, "ancien format d'export lisible (mais non restaurable)");
+    check("error" in parseBackupFile("pas du json") && "error" in parseBackupFile("{\"a\":1}"), "fichier étranger refusé");
+  });
+
+  console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);
+  if (failed) process.exit(1);
+})();

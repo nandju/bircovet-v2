@@ -12,7 +12,8 @@ import { cn } from "@/utils";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSidebar } from "../context/SidebarContext";
-import { NAV_GROUPS, type NavItem } from "./navigation";
+import { canDownloadBackup } from "@/lib/backup";
+import { NAV_GROUPS, type NavItem, type NavSubItem } from "./navigation";
 import SidebarWidget from "./SidebarWidget";
 
 const matches = (pathname: string, path: string) => (path === "/" ? pathname === "/" : pathname === path || pathname.startsWith(`${path}/`));
@@ -29,18 +30,19 @@ const AppSidebar: React.FC = () => {
   const [openKey, setOpenKey] = useState<string | null>(null);
   const showText = isExpanded || isHovered || isMobileOpen;
 
-  const groups = useMemo(
-    () =>
-      NAV_GROUPS.map((g) => ({
-        ...g,
-        items: g.items
-          .filter((it) => can(it.module) || (it.orModule && can(it.orModule)) || it.subItems?.some((s) => s.module && can(s.module)))
-          .filter((it) => user?.roleId === "dg" || !disabledModule(db, it.module))
-          .filter((it) => !simple || SIMPLE_MENU.has(it.key))
-          .map((it) => ({ ...it, subItems: it.subItems?.filter((s) => (!apiMode || !s.demoOnly) && can(s.module ?? it.module) && (!simple || SIMPLE_MENU.has(s.key))) })),
-      })).filter((g) => g.items.length),
-    [can, simple, db, user, apiMode],
-  );
+  const groups = useMemo(() => {
+    // Sous-entrée avec règle propre (Préférences : tous ; Sauvegardes : DG / Associé autorisé).
+    const subAllowed = (s: NavSubItem, it: NavItem) =>
+      s.access === "all" ? true : s.access === "backups" ? canDownloadBackup(user?.roleId, db.settings.permissions) : can(s.module ?? it.module);
+    return NAV_GROUPS.map((g) => ({
+      ...g,
+      items: g.items
+        .filter((it) => can(it.module) || (it.orModule && can(it.orModule)) || it.subItems?.some((s) => (s.module && can(s.module)) || (s.access && subAllowed(s, it))))
+        .filter((it) => user?.roleId === "dg" || !disabledModule(db, it.module) || it.subItems?.some((s) => s.access === "all"))
+        .filter((it) => !simple || SIMPLE_MENU.has(it.key))
+        .map((it) => ({ ...it, subItems: it.subItems?.filter((s) => (!apiMode || !s.demoOnly) && subAllowed(s, it) && (!simple || SIMPLE_MENU.has(s.key))) })),
+    })).filter((g) => g.items.length);
+  }, [can, simple, db, user, apiMode]);
 
   /** Sous-élément actif = préfixe le plus long correspondant à l'URL. */
   const activeSub = useMemo(() => {

@@ -14,6 +14,14 @@ const nextConfig: NextConfig = {
     if (!origin) return []; // mode démonstration : aucune API configurée
     return [{ source: "/api/:path*", destination: `${origin}/api/:path*` }];
   },
+  // Anciennes adresses (favoris, liens déjà partagés) : Préférences, et le
+  // pro forma qui est le même document que le devis (menu Facturation → Devis).
+  async redirects() {
+    return [
+      { source: "/administration/demo", destination: "/administration/preferences", permanent: true },
+      { source: "/facturation/proforma", destination: "/facturation/devis", permanent: true },
+    ];
+  },
   // Service worker : toujours revalidé (une nouvelle version est prise dès
   // la visite suivante) et limité à cette origine.
   async headers() {

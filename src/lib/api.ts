@@ -6,6 +6,7 @@
  * - Sur une réponse 401 : renouvellement via /auth/refresh puis UNE SEULE
  *   nouvelle tentative.
  */
+import type { BackupEnvelope } from "./backup";
 import type { NotificationPrefs } from "./notificationPrefs";
 import type { DemoDB, User } from "./types";
 
@@ -191,8 +192,29 @@ export interface OpResponse {
 export const apiPostOp = (op: PendingOp) =>
   apiFetch<OpResponse>("/ops", { method: "POST", body: JSON.stringify(op) });
 
-export const apiGetBackup = () =>
-  apiFetch<{ exportedAt: string; version: number; data: unknown }>("/backup/export");
+/* ---------- Sauvegardes ---------- */
+
+export interface BackupHistoryEntry {
+  id: string;
+  createdAt: string;
+  kind: "telechargement" | "automatique" | "restauration";
+  userName: string;
+  device: string | null;
+  encrypted: boolean;
+  version: number | null;
+}
+
+/** Enveloppe complète de la clinique (DG) ou filtrée (Associé autorisé) ; journalisée côté serveur. */
+export const apiGetBackup = (opts: { kind?: "telechargement" | "automatique"; device?: string; encrypted?: boolean } = {}) => {
+  const q = new URLSearchParams({ kind: opts.kind ?? "telechargement", encrypted: opts.encrypted ? "1" : "0", ...(opts.device ? { device: opts.device } : {}) });
+  return apiFetch<BackupEnvelope>(`/backup/export?${q}`);
+};
+export const apiRestoreBackup = (backup: BackupEnvelope, confirmClinicName: string, device?: string) =>
+  apiFetch<{ ok: true; version: number; fromSchema: number; restoredFrom: string }>("/backup/restore", {
+    method: "POST",
+    body: JSON.stringify({ backup, confirmClinicName, device }),
+  });
+export const apiBackupHistory = () => apiFetch<BackupHistoryEntry[]>("/backup/history");
 
 /* ---------- Mini Marc (assistant IA) ---------- */
 
@@ -233,15 +255,4 @@ export const apiGetNotificationPrefs = () => apiFetch<NotificationPrefs>("/notif
 export const apiSetNotificationPrefs = (prefs: NotificationPrefs) =>
   apiFetch<NotificationPrefs>("/notifications/prefs", { method: "PUT", body: JSON.stringify(prefs) });
 
-/** Télécharge l'état complet de la clinique en JSON (endpoint DG /backup/export). */
-export async function apiDownloadBackup(): Promise<void> {
-  const data = await apiGetBackup();
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `cliva-sauvegarde-${data.exportedAt.slice(0, 10)}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
-}
 

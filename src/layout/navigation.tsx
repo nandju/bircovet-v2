@@ -31,6 +31,12 @@ export interface NavSubItem {
   module?: ModuleId;
   /** Entrée réservée au mode démo : masquée en mode API (ex. suivi des licences éditeur). */
   demoOnly?: boolean;
+  /**
+   * Règle d'accès propre, à la place du module :
+   * - "all" : toute personne connectée (ex. Préférences) ;
+   * - "backups" : DG, et Associé si la matrice lui donne la lecture d'Administration.
+   */
+  access?: "all" | "backups";
 }
 
 export interface NavItem {
@@ -270,7 +276,8 @@ export const NAV_GROUPS: NavGroup[] = [
           { key: "licences", path: "/administration/licences", demoOnly: true },
           { key: "audit", path: "/administration/journal" },
           { key: "health", path: "/administration/sante" },
-          { key: "demo", path: "/administration/demo" },
+          { key: "backups", path: "/administration/sauvegardes", access: "backups" },
+          { key: "preferences", path: "/administration/preferences", access: "all" },
         ],
       },
     ],
@@ -289,7 +296,8 @@ export function altModuleForPath(pathname: string): ModuleId | null {
 export function moduleForPath(pathname: string): ModuleId | null {
   if (pathname === "/" || pathname === "") return "dashboard";
   if (pathname.startsWith("/profil")) return null;
-  if (pathname.startsWith("/administration/demo")) return null; // environnement de démo accessible à tous
+  if (pathname.startsWith("/administration/preferences")) return null; // préférences (et démo) accessibles à tous
+  if (pathname.startsWith("/administration/sauvegardes")) return null; // règle propre : canDownloadBackup (page)
   if (pathname.startsWith("/prescriptions")) return "prescriptions";
   for (const g of NAV_GROUPS)
     for (const it of g.items) {

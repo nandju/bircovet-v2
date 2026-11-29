@@ -35,6 +35,7 @@ model Clinic {
   state         ClinicState?
   operations    Operation[]
   snapshots     ClinicSnapshot[]
+  backupLogs    BackupLog[]
 
   @@map("clinics")
 }
@@ -118,6 +119,27 @@ model ClinicSnapshot {
 
   @@index([clinicId])
   @@map("clinic_snapshots")
+}
+
+// Historique des sauvegardes (visible par le DG) : téléchargements manuels,
+// sauvegardes automatiques dans un dossier du PC, restaurations. Aucune
+// donnée de l'état ici — seulement qui, quand, depuis quel appareil.
+model BackupLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  clinicId  String   @map("clinic_id") @db.Uuid
+  userId    String   @map("user_id")
+  userName  String   @map("user_name")
+  // telechargement | automatique | restauration
+  kind      String
+  device    String?
+  encrypted Boolean  @default(false)
+  version   Int?     // version de l'état exportée ou restaurée
+  createdAt DateTime @default(now()) @map("created_at")
+
+  clinic    Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@index([clinicId, createdAt])
+  @@map("backup_logs")
 }
 
 // Jeton de rafraîchissement (authentification) : on ne stocke que le haché.

@@ -55,7 +55,7 @@ export default function ProfilePage() {
           {user.roleId === "confrere" && (
             <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">{apiMode ? "Accès temporaire à " : "Accès temporaire simulé à "} {user.sharedPatientIds?.length ?? 0} dossier(s) partagé(s).</p>
           )}
-          {!apiMode && <Link href="/administration/demo" className="mt-4 inline-block text-sm font-medium text-brand-600 hover:underline">Changer de profil de démonstration</Link>}
+          {!apiMode && <Link href="/administration/preferences" className="mt-4 inline-block text-sm font-medium text-brand-600 hover:underline">Changer de profil de démonstration</Link>}
         </ComponentCard>
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
