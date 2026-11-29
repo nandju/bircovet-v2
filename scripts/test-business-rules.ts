@@ -108,6 +108,7 @@ import { addCashBoxEntry, assignToCashBox, boxTotal, saveCashBox } from "../src/
 import { vitalAlerts } from "../src/lib/vitals";
 import { redactForRole } from "../src/lib/redact";
 import { migrateDb } from "../src/lib/migrations";
+import { migrateToV30, V30_NEW_ROLES } from "../src/lib/migrateV30";
 import type { ActionCtx, DemoDB, RoleId, ServiceResult } from "../src/lib/types";
 
 let db: DemoDB = createSeed(new Date());
@@ -1227,6 +1228,49 @@ test("État « v24 rôles » (ancienne numérotation) : détecté comme un v23, 
   check(!migrated.products.some((p) => p.id === "prd-25"), "aucun produit du comparateur ajouté");
   check((migrated.orgPositions ?? []).length === 0 && (migrated.agendaEvents ?? []).length === 0, "pas de contenu d'exemple");
   check(!!migrated.settings.permissions?.stagiaire, "les rôles restent présents");
+});
+
+test("Production : v23 rempli + ANCIENNE migration des rôles (estampillée 24) → v30 sans perte ni démo, rôles conservés", () => {
+  const dgPerms = db.settings.permissions?.dg ?? {};
+  // État « réel » v23 rempli, matrice sans les nouveaux rôles (avant S3).
+  const real23: DemoDB = {
+    ...db, schemaVersion: 23,
+    users: db.users.slice(0, 4), clients: db.clients.slice(0, 2), patients: db.patients.slice(0, 2),
+    products: db.products.slice(0, 3), lots: db.lots.slice(0, 2), invoices: db.invoices.slice(0, 2), payments: db.payments.slice(0, 1),
+    accounts: db.accounts.filter((a) => a.type !== "avance"), accountTransfers: [],
+    orgPositions: undefined, processes: undefined, agendaEvents: undefined, repackagings: undefined, fundings: undefined,
+    // Compteur « prc » inconnu en v23 (introduit par la migration client v25).
+    counters: Object.fromEntries(Object.entries(db.counters).filter(([k]) => k !== "prc")),
+    settings: { ...db.settings, permissions: { dg: dgPerms } },
+  };
+  // L'ancienne migration des rôles (S3) faisait exactement ce que fait
+  // migrateToV30 aujourd'hui, mais elle estampillait l'état « 24 » : c'est
+  // l'état qui est en production.
+  const prod24: DemoDB = { ...migrateToV30(real23), schemaVersion: 24 };
+  check(prod24.schemaVersion === 24 && !!prod24.settings.permissions?.stagiaire, "état de départ : « v24 rôles » comme en production");
+  // Une personnalisation du DG sur un nouveau rôle doit survivre à la remontée.
+  prod24.settings.permissions!.gerant!.finances = "r";
+
+  const migrated = migrateDb(prod24, new Date(), false);
+  check(migrated.schemaVersion === 30, `schéma attendu v30, obtenu v${migrated.schemaVersion}`);
+  // Aucun élément perdu ni ajouté (comparaison par identifiants).
+  const ids = (xs: { id: string }[]) => new Set(xs.map((x) => x.id));
+  for (const key of ["users", "clients", "patients", "invoices", "payments", "products", "lots", "accounts", "consultations"] as const) {
+    const before = ids(prod24[key] ?? []), after = ids(migrated[key] ?? []);
+    check(before.size === after.size && [...before].every((id) => after.has(id)), `${key} : mêmes éléments avant/après`);
+  }
+  // Rôles CONSERVÉS tels qu'écrits par l'ancienne migration (v30 ne réécrit pas).
+  for (const r of V30_NEW_ROLES) {
+    check(JSON.stringify(migrated.settings.permissions?.[r]) === JSON.stringify(prod24.settings.permissions?.[r]), `droits du rôle ${r} conservés à l'identique`);
+  }
+  check(migrated.settings.permissions?.gerant?.finances === "r", "personnalisation du DG préservée");
+  check(migrated.settings.permissions?.dg === dgPerms, "droits enregistrés du DG conservés");
+  // Migrations client v24→v29 en mode STRUCTURE : collections présentes, vides.
+  check(Array.isArray(migrated.orgPositions) && Array.isArray(migrated.processes) && Array.isArray(migrated.agendaEvents) && Array.isArray(migrated.repackagings), "collections v25-v27 initialisées");
+  check((migrated.orgPositions ?? []).length + (migrated.processes ?? []).length + (migrated.agendaEvents ?? []).length + (migrated.repackagings ?? []).length + (migrated.fundings ?? []).length === 0, "aucun exemple organigramme/process/agenda/reconditionnement/apport");
+  check(migrated.counters.prc === 0, "compteur des process initialisé");
+  check((migrated.accounts ?? []).every((a) => a.type !== "avance"), "aucune caisse de dépenses d'exemple");
+  check(!migrated.accountTransfers.some((t) => /démonstration/i.test(`${t.reference ?? ""} ${t.note}`)), "aucun versement en banque d'exemple");
 });
 
 test("Comparateur : recherche par molécule ou indication, marges, prix au gramme, alternatives", () => {
