@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@cliva/core": "workspace:*",
+    "@google/genai": "^2.30.0",
     "@nestjs/common": "^11.1.9",
     "@nestjs/core": "^11.1.9",
     "@nestjs/jwt": "^11.0.2",

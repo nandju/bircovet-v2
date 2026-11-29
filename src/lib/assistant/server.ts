@@ -83,12 +83,13 @@ const LIMITS: Record<string, { max: number; windowMs: number }> = {
   transcribe: { max: 8, windowMs: 60_000 },
 };
 
-export function rateLimit(kind: "chat" | "transcribe", key: string): void {
-  const { max, windowMs } = LIMITS[kind];
+export function rateLimit(kind: "chat" | "transcribe", key: string, max?: number): void {
+  const limit = max ?? LIMITS[kind].max;
+  const { windowMs } = LIMITS[kind];
   const now = Date.now();
   const b = buckets.get(`${kind}:${key}`);
   if (b && now < b.resetAt) {
-    if (b.count >= max) throw new AssistantError("rate_limited");
+    if (b.count >= limit) throw new AssistantError("rate_limited");
     b.count += 1;
   } else {
     buckets.set(`${kind}:${key}`, { count: 1, resetAt: now + windowMs });
@@ -121,17 +122,27 @@ const MAX_MESSAGES = 12;
 const MAX_MESSAGE_CHARS = 4_000;
 const MAX_TOTAL_CHARS = 20_000;
 
-function systemPrompt(roleId: RoleId | undefined): string {
-  const catalog = catalogForModel(roleId)
+export interface AssistantChatOptions {
+  /** Catalogue complet (écrans + fiches) déjà filtré par les droits du rôle. */
+  catalog?: { key: string; label: string; hint: string }[];
+  /** true = le catalogue contient les fiches réelles de la clinique (index filtré par les droits). */
+  clinicIndex?: boolean;
+}
+
+function systemPrompt(roleId: RoleId | undefined, opts?: AssistantChatOptions): string {
+  const catalog = (opts?.catalog ?? catalogForModel(roleId))
     .map((a) => `- ${a.key} : ${a.label} — ${a.hint}`)
     .join("\n");
+  const dataRule = opts?.clinicIndex
+    ? "Le catalogue ci-dessous contient aussi les FICHES réelles de la clinique auxquelles l'utilisateur a accès — utilise-les pour répondre à « ouvre la fiche de… » ; ne devine jamais un élément absent de l'index et n'invente aucun chiffre."
+    : "Tu n'as PAS accès aux données de la clinique : n'affirme jamais connaître un patient, un stock ou un chiffre.";
   return `Tu es Mini Marc, l'assistant intelligent de Cliva, une plateforme de gestion de clinique vétérinaire.
 RÈGLES :
 - Réponds en français, de façon concise et pratique (quelques phrases sauf demande contraire).
 - Tu peux : répondre aux questions sur l'utilisation de Cliva, reformuler, corriger l'orthographe, résumer, structurer des notes, préparer des brouillons (anamnèse, compte rendu, rapport de visite, plan d'actions).
 - Contenu vétérinaire : tu structures les informations fournies par l'utilisateur, sans jamais inventer diagnostic, symptômes, posologie ou prescription. Rappelle que toute décision clinique est validée par un professionnel habilité.
 - Si la demande est ambiguë, pose UNE question de précision au lieu d'inventer.
-- Tu n'as PAS accès aux données de la clinique : n'affirme jamais connaître un patient, un stock ou un chiffre.
+- ${dataRule}
 - NAVIGATION : si l'utilisateur veut ouvrir une page ou effectuer une action de navigation, renvoie la clé correspondante du catalogue ci-dessous dans "actionKey" (sinon null). Ne mets jamais d'URL dans le texte.
 - Les brouillons sont modifiables : présente-les clairement.
 
@@ -164,7 +175,7 @@ export interface ChatInputMessage {
   text: string;
 }
 
-export async function assistantChat(messages: ChatInputMessage[], roleId: RoleId | undefined): Promise<ChatReply> {
+export async function assistantChat(messages: ChatInputMessage[], roleId: RoleId | undefined, opts?: AssistantChatOptions): Promise<ChatReply> {
   if (!isConfigured()) throw new AssistantError("not_configured");
   const clean = messages
     .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.text === "string" && m.text.trim())
@@ -177,7 +188,7 @@ export async function assistantChat(messages: ChatInputMessage[], roleId: RoleId
       model: CHAT_MODEL,
       contents: clean.map((m) => ({ role: m.role === "user" ? ("user" as const) : ("model" as const), parts: [{ text: m.text }] })),
       config: {
-        systemInstruction: systemPrompt(roleId),
+        systemInstruction: systemPrompt(roleId, opts),
         responseMimeType: "application/json",
         responseSchema: RESPONSE_SCHEMA,
         temperature: 0.4,
@@ -215,13 +226,13 @@ function extractTranscript(res: { candidates?: { content?: { parts?: { text?: st
     .trim();
 }
 
-export async function transcribeAudio(bytes: ArrayBuffer, mimeType: string): Promise<string> {
+export async function transcribeAudio(bytes: ArrayBuffer | Uint8Array, mimeType: string): Promise<string> {
   if (!isConfigured()) throw new AssistantError("not_configured");
   if (!bytes.byteLength) throw new AssistantError("bad_input");
   if (bytes.byteLength > AUDIO_MAX_BYTES) throw new AssistantError("audio_too_large");
   if (!AUDIO_MIME_TYPES.includes(mimeType)) throw new AssistantError("unsupported_format");
 
-  const data = Buffer.from(bytes).toString("base64");
+  const data = Buffer.from(bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : bytes).toString("base64");
   // Modèle STT dédié : generateContent avec le contenu audio seul + config de
   // transcription (format documenté). Détection de langue automatique.
   const tryTranscribeModel = async () =>

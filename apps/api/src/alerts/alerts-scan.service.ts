@@ -124,6 +124,6 @@ export class AlertsScanService implements OnModuleInit, OnModuleDestroy {
       });
       this.cache.set(clinicId, v2, newData);
       this.log.log(`scan alertes ${clinicId.slice(0, 8)}… : ${sent} nouvelle(s) alerte(s) — état v${v2}`);
-    });
+    }, { timeout: 15_000 });
   }
 }

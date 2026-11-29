@@ -59,7 +59,8 @@ import { rulesOf } from "../src/lib/alerts";
 import { visibleTo } from "../src/lib/notifications";
 import { scaleSettings } from "../src/lib/farmProfile";
 import { receiptsOn, stockOut } from "../src/lib/daily";
-import { applyRoleSettings, can as canDo, MODULE_LABELS, ACTION_LETTER, ROLE_LABELS, roleAllows, type ModuleId } from "../src/lib/permissions";
+import { applyRoleSettings, can as canDo, canWith, MODULE_LABELS, ACTION_LETTER, ROLE_LABELS, roleAllows, type ModuleId } from "../src/lib/permissions";
+import { buildAssistantCatalog, resolveAssistantAction } from "../src/lib/assistant/context";
 import { canRunOperation, OPERATIONS } from "../src/lib/services/registry";
 import { LOCAL_ONLY_API_OPS } from "../src/lib/localOnlyOps";
 import { automaticRuns, NOT_IN_API, screenOpsCoverage } from "./opsCoverage";
@@ -1271,6 +1272,33 @@ test("Production : v23 rempli + ANCIENNE migration des rôles (estampillée 24) 
   check(migrated.counters.prc === 0, "compteur des process initialisé");
   check((migrated.accounts ?? []).every((a) => a.type !== "avance"), "aucune caisse de dépenses d'exemple");
   check(!migrated.accountTransfers.some((t) => /démonstration/i.test(`${t.reference ?? ""} ${t.note}`)), "aucun versement en banque d'exemple");
+});
+
+test("Mini Marc (mode API) : contexte construit sur l'état redigé — aucun salaire pour un rôle sans droit, fiches filtrées par les permissions", () => {
+  const asst = db.users.find((u) => u.roleId === "assistant")!;
+  const dgUser = db.users.find((u) => u.roleId === "dg")!;
+  const perms = db.settings.permissions;
+  const redacted = redactForRole(db, asst);
+  check((redacted.salaries ?? []).length === 0, "salaires retirés de l'état redigé");
+  const catalog = buildAssistantCatalog(perms, "assistant", redacted);
+  // Chaque entrée (écran ou fiche) respecte la matrice enregistrée du rôle,
+  // et les fiches factures ne sont présentes QUE si la facturation est lisible.
+  check(catalog.every((a) => canWith(perms, "assistant", a.module, "read")), "toutes les entrées respectent les droits de l'assistant");
+  check(!catalog.some((a) => a.module === "salaires" || a.module === "admin"), "aucun élément salarial ou d'administration dans le contexte de l'assistant");
+  check(!/salar|rémun|paie\b/i.test(JSON.stringify(catalog)), "aucun terme de salaire dans le contexte envoyé à l'IA");
+  // Fiches ouvrables : patients/clients/produits lisibles ; factures seulement si facturation lisible.
+  check(catalog.some((a) => a.key.startsWith("patient.") && a.path.startsWith("/patients/")), "fiches patients ouvrables par l'assistant");
+  check(canWith(perms, "assistant", "facturation", "read") === catalog.some((a) => a.key.startsWith("invoice.")), "fiches factures présentes si et seulement si la facturation est lisible");
+  // Le DG (tous droits) peut ouvrir une facture impayée.
+  const dgCat = buildAssistantCatalog(perms, "dg", redactForRole(db, dgUser));
+  check(dgCat.some((a) => a.key.startsWith("invoice.")), "le DG peut ouvrir les fiches de factures impayées");
+  // Résolution stricte : clé connue + droit ; sinon refus.
+  const first = catalog.find((a) => a.key.startsWith("patient."))!;
+  check(resolveAssistantAction(first.key, catalog, perms, "assistant")?.path === first.path, "clé de fiche valide résolue");
+  check(resolveAssistantAction("patient.inexistant", catalog, perms, "assistant") === null, "clé inconnue rejetée");
+  const blocked = dgCat.find((a) => !canWith(perms, "assistant", a.module, "read"))!;
+  check(!!blocked, "au moins un écran n'est pas lisible par l'assistant");
+  check(resolveAssistantAction(blocked.key, catalog, perms, "assistant") === null, "clé d'un module non lisible refusée à l'assistant");
 });
 
 test("Comparateur : recherche par molécule ou indication, marges, prix au gramme, alternatives", () => {

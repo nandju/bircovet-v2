@@ -17,7 +17,15 @@ const REQUIRED = [
 type TestOnlyName = "DATABASE_URL_TEST" | "SEED_PASSWORD";
 
 // Variables optionnelles reconnues (documentées dans .env.example).
-type OptionalName = "CORS_ORIGIN" | "API_PUBLIC_ORIGIN" | "PORT" | "ALERT_SCAN_DISABLED" | "BACKUP_DISABLED";
+type OptionalName =
+  | "CORS_ORIGIN"
+  | "API_PUBLIC_ORIGIN"
+  | "PORT"
+  | "ALERT_SCAN_DISABLED"
+  | "BACKUP_DISABLED"
+  | "GEMINI_API_KEY"
+  | "GEMINI_MODEL"
+  | "GEMINI_TRANSCRIBE_MODEL";
 
 export type EnvName = (typeof REQUIRED)[number] | TestOnlyName | OptionalName;
 

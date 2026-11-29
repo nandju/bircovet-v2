@@ -43,11 +43,15 @@ export function apiRefresh(): Promise<boolean> {
 export class ApiNetworkError extends Error {}
 /** Réponse HTTP non-2xx (refus, validation, droits…). */
 export class ApiHttpError extends Error {
+  /** Corps JSON de la réponse, si lisible (ex. {error:{code,message}} de l'assistant). */
+  readonly body?: { error?: { code?: string; message?: string }; message?: string | string[] } | null;
   constructor(
     readonly status: number,
     message: string,
+    body?: ApiHttpError["body"],
   ) {
     super(message);
+    this.body = body ?? null;
   }
 }
 
@@ -63,7 +67,8 @@ export async function apiFetch<T>(path: string, init?: RequestInit, retry = true
       ...init,
       credentials: "include",
       headers: {
-        ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        // FormData : le navigateur pose lui-même le Content-Type multipart (boundary).
+        ...(init?.body && !(init.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         ...init?.headers,
       },
@@ -77,13 +82,15 @@ export async function apiFetch<T>(path: string, init?: RequestInit, retry = true
   }
   if (!res.ok) {
     let message = `Erreur ${res.status}`;
+    let body: ApiHttpError["body"] = null;
     try {
-      const body = (await res.json()) as { message?: string | string[] };
-      message = Array.isArray(body.message) ? body.message.join(" · ") : (body.message ?? message);
+      body = (await res.json()) as ApiHttpError["body"];
+      const m = body?.error?.message ?? body?.message;
+      message = Array.isArray(m) ? m.join(" · ") : (m ?? message);
     } catch {
       /* corps non JSON : message par défaut */
     }
-    throw new ApiHttpError(res.status, message);
+    throw new ApiHttpError(res.status, message, body);
   }
   return (await res.json()) as T;
 }
@@ -185,6 +192,24 @@ export const apiPostOp = (op: PendingOp) =>
 
 export const apiGetBackup = () =>
   apiFetch<{ exportedAt: string; version: number; data: unknown }>("/backup/export");
+
+/* ---------- Mini Marc (assistant IA) ---------- */
+
+export interface AssistantChatResponse {
+  reply: { type: string; text: string };
+  action: { key: string; label: string; path: string } | null;
+}
+
+/** Chat + rédaction — le contexte clinique est construit côté serveur (droits du rôle). */
+export const apiAssistantChat = (messages: { role: "user" | "assistant"; text: string }[]) =>
+  apiFetch<AssistantChatResponse>("/assistant", { method: "POST", body: JSON.stringify({ messages }) });
+
+/** Transcription audio — fichier envoyé en multipart, traité en mémoire côté API. */
+export const apiAssistantTranscribe = (blob: Blob, filename: string) => {
+  const form = new FormData();
+  form.append("audio", blob, filename);
+  return apiFetch<{ text: string }>("/assistant/transcribe", { method: "POST", body: form });
+};
 
 /** Télécharge l'état complet de la clinique en JSON (endpoint DG /backup/export). */
 export async function apiDownloadBackup(): Promise<void> {

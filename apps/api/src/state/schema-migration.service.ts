@@ -80,6 +80,6 @@ export class SchemaMigrationService {
       });
       // L'état migré devient la référence du cache.
       this.cache.set(clinicId, version, migrated);
-    });
+    }, { timeout: 15_000 });
   }
 }

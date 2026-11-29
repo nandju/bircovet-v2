@@ -132,7 +132,9 @@ export class AccountsService {
       });
       this.cache.set(auth.clinicId, version, newData);
       return { ok: true, userId: newUserId, version };
-    });
+    // Base distante : plusieurs requêtes séquentielles par transaction —
+    // 5 s (défaut Prisma) est trop juste pour Neon.
+    }, { timeout: 15_000 });
   }
 
   /**

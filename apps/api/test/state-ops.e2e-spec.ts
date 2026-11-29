@@ -279,7 +279,7 @@ describe("State & Ops (e2e)", () => {
       .filter((c) => (c.persisted ? !c.persisted(state) : !json.includes(markerOf(c) ?? "\u0000")))
       .map((c) => `${c.module} (${c.name})`);
     expect(notPersisted).toEqual([]);
-  });
+  }, 180_000); // boucle d'opérations séquentielles sur base distante
 
   it("GET /api/state : la clinique 2 ne voit JAMAIS les données de BIRCOVET", async () => {
     const res = await authed(tokenClinic2).get("/api/state");
@@ -478,5 +478,29 @@ describe("State & Ops (e2e)", () => {
     const op = await prisma.operation.findFirst({ where: { clinicId: CLINIC3, name: "systeme.migration" } });
     expect(op).not.toBeNull();
     expect(op?.resultVersion).toBe(res.body.version);
+  });
+
+  /* ---------- Mini Marc (assistant IA) ---------- */
+
+  it("POST /api/assistant : 401 sans jeton", async () => {
+    const res = await agent().post("/api/assistant").send({ messages: [{ role: "user", text: "Bonjour" }] });
+    expect(res.status).toBe(401);
+  });
+
+  it("POST /api/assistant/transcribe : 401 sans jeton", async () => {
+    const res = await agent().post("/api/assistant/transcribe").send({});
+    expect(res.status).toBe(401);
+  });
+
+  it("POST /api/assistant : « not_configured » (503) quand l'API n'a pas de clé Gemini", async () => {
+    const saved = process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    try {
+      const res = await authed(tokenAssistant).post("/api/assistant").send({ messages: [{ role: "user", text: "Bonjour" }] });
+      expect(res.status).toBe(503);
+      expect(res.body.error?.code).toBe("not_configured");
+    } finally {
+      if (saved !== undefined) process.env.GEMINI_API_KEY = saved;
+    }
   });
 });

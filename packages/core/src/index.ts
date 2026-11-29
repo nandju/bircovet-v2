@@ -24,3 +24,22 @@ export type { OperationDef, AnyService } from "../../../src/lib/services/registr
 // (même chaîne que upgrade() du navigateur : migrateDb).
 export { migrateDb } from "../../../src/lib/migrations";
 export { migrateToV30, V30_NEW_ROLES } from "../../../src/lib/migrateV30";
+
+// Mini Marc : accès Gemini (clé côté serveur) + catalogue d'actions/contexte
+// filtrés par les droits du rôle (état déjà passé par redactForRole).
+export {
+  assistantChat,
+  transcribeAudio,
+  rateLimit,
+  AssistantError,
+  isConfigured,
+} from "../../../src/lib/assistant/server";
+export type {
+  AssistantErrorCode,
+  ChatInputMessage,
+  ChatReply,
+  AssistantChatOptions,
+} from "../../../src/lib/assistant/server";
+export { buildAssistantCatalog, resolveAssistantAction } from "../../../src/lib/assistant/context";
+export type { AssistantCatalogEntry } from "../../../src/lib/assistant/context";
+export { ASSISTANT_MESSAGES, ASSISTANT_STATUS } from "../../../src/lib/assistant/errors";

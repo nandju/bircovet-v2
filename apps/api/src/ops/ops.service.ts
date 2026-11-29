@@ -148,7 +148,9 @@ export class OpsService {
         data: { ...opBase, status: "refused", error: result.error, resultVersion: lockedVersion },
       });
       return { ok: false, version: lockedVersion, error: result.error };
-    });
+    // Base distante : plusieurs requêtes séquentielles par transaction —
+    // 5 s (défaut Prisma) est trop juste pour Neon.
+    }, { timeout: 15_000 });
   }
 
   /** Répercute l'activation/désactivation métier sur l'accès (login + sessions). */

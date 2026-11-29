@@ -2,6 +2,7 @@
 
 import Button from "@/components/ui/button/Button";
 import { CloseLineIcon, CopyIcon, MicrophoneIcon, RefreshIcon } from "@/icons";
+import { apiAssistantTranscribe, ApiHttpError, apiMode } from "@/lib/api";
 import { describeTarget, getTargetField, insertIntoTarget, type InsertionResult } from "@/lib/miniMarc";
 import { useEffect, useRef, useState } from "react";
 
@@ -182,24 +183,40 @@ export default function DictationPanel() {
     setRecorded(null);
   };
 
-  /** Envoie l'audio au service de transcription sécurisé. */
+  /** Envoie l'audio au service de transcription sécurisé (API Nest en mode connecté, route Next en démo). */
   const transcribe = async (blob: Blob, filename: string) => {
     setError("");
     setNotice("");
     if (blob.size > MAX_AUDIO_BYTES) return setError("Le fichier audio dépasse 15 Mo. Enregistrez plus court ou choisissez un fichier plus léger.");
     setTranscribing(true);
     try {
-      const form = new FormData();
-      form.append("audio", blob, filename);
-      const res = await fetch("/api/assistant/transcribe", { method: "POST", body: form });
-      const data = (await res.json().catch(() => null)) as { text?: string; error?: { code?: string; message?: string } } | null;
-      if (!res.ok || typeof data?.text !== "string") {
-        const code = data?.error?.code;
-        if (code === "not_configured" || code === "model_unavailable") setServerUnavailable(true);
-        setError(data?.error?.message ?? "La transcription a échoué. Réessayez.");
-        return;
+      let text: string;
+      if (apiMode) {
+        try {
+          text = (await apiAssistantTranscribe(blob, filename)).text;
+        } catch (e) {
+          if (e instanceof ApiHttpError) {
+            const code = e.body?.error?.code;
+            if (code === "not_configured" || code === "model_unavailable") setServerUnavailable(true);
+            setError(e.body?.error?.message ?? e.message);
+            return;
+          }
+          throw e;
+        }
+      } else {
+        const form = new FormData();
+        form.append("audio", blob, filename);
+        const res = await fetch("/api/assistant/transcribe", { method: "POST", body: form });
+        const data = (await res.json().catch(() => null)) as { text?: string; error?: { code?: string; message?: string } } | null;
+        if (!res.ok || typeof data?.text !== "string") {
+          const code = data?.error?.code;
+          if (code === "not_configured" || code === "model_unavailable") setServerUnavailable(true);
+          setError(data?.error?.message ?? "La transcription a échoué. Réessayez.");
+          return;
+        }
+        text = data.text;
       }
-      setText(data.text);
+      setText(text);
       setNotice("Transcription terminée — relisez et corrigez le texte avant insertion.");
       discardRecorded();
     } catch {
@@ -229,7 +246,7 @@ export default function DictationPanel() {
   const busy = transcribing || recording || listening;
 
   return (
-    <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
+    <div className="custom-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4">
       <p className="text-theme-xs text-gray-500 dark:text-gray-400">
         Deux modes : <strong>enregistrer un fichier audio</strong> (réécoutable, transcrit par Gemini — plus précis, accepte aussi un fichier importé) ou <strong>dicter en direct</strong> (reconnaissance du navigateur, instantanée). Relisez puis insérez dans un champ : cliquez d&apos;abord dans le champ du formulaire (anamnèse, examen clinique, plan de soins, rapport de visite…), puis « Ajouter » ou « Remplacer ». La transcription n&apos;est pas une validation médicale.
       </p>

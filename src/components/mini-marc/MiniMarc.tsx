@@ -4,6 +4,7 @@ import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { ChevronDownIcon, CloseIcon, CopyIcon, MicrophoneIcon, PaperPlaneIcon, RefreshIcon, SparklesIcon } from "@/icons";
+import { apiAssistantChat, ApiHttpError, apiMode } from "@/lib/api";
 import { DEFAULT_BRANDING } from "@/lib/branding";
 import { getRecentPages, installFieldTracker, matchIntents, SUGGESTIONS, trackPageVisit, type IntentAction } from "@/lib/miniMarc";
 import dynamic from "next/dynamic";
@@ -81,6 +82,39 @@ export default function MiniMarc() {
     return { role: "assistant", text: intents.map((i) => i.response).join(" "), actions };
   };
 
+  /**
+   * Appel au service IA : l'API NestJS en mode connecté (contexte construit
+   * côté serveur selon les droits du rôle, clé Gemini jamais dans le
+   * navigateur), la route Next du déploiement Vercel en mode démonstration.
+   */
+  const askServer = async (history: { role: "user" | "assistant"; text: string }[]): Promise<{
+    reply?: { type: string; text: string };
+    action?: { key: string; label: string; path: string } | null;
+    error?: { code: string; message: string };
+  }> => {
+    if (apiMode) {
+      try {
+        return await apiAssistantChat(history);
+      } catch (e) {
+        if (e instanceof ApiHttpError) {
+          return { error: { code: e.body?.error?.code ?? `http_${e.status}`, message: e.body?.error?.message ?? e.message } };
+        }
+        throw e;
+      }
+    }
+    const res = await fetch("/api/assistant/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: history.map((m) => ({ role: m.role, text: m.text })), roleId: user?.roleId }),
+    });
+    const data = (await res.json().catch(() => null)) as {
+      reply?: { type: string; text: string };
+      action?: { key: string; label: string; path: string } | null;
+      error?: { code: string; message: string };
+    } | null;
+    return res.ok && data?.reply ? data : { error: data?.error ?? { code: "upstream", message: "Le service IA est indisponible. Réessayez." } };
+  };
+
   const send = async (query: string) => {
     const q = query.trim();
     if (!q || loading) return;
@@ -90,19 +124,10 @@ export default function MiniMarc() {
     setLoading(true);
     try {
       const history = [...messages.slice(-10), { role: "user" as const, text: q }];
-      const res = await fetch("/api/assistant/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: history.map((m) => ({ role: m.role, text: m.text })), roleId: user?.roleId }),
-      });
-      const data = (await res.json().catch(() => null)) as {
-        reply?: { type: string; text: string };
-        action?: { key: string; label: string; path: string } | null;
-        error?: { code: string; message: string };
-      } | null;
-      if (!res.ok || !data?.reply) {
-        const code = data?.error?.code;
-        const message = data?.error?.message ?? "Le service IA est indisponible. Réessayez.";
+      const data = await askServer(history.map((m) => ({ role: m.role, text: m.text })));
+      if (data.error || !data.reply) {
+        const code = data.error?.code;
+        const message = data.error?.message ?? "Le service IA est indisponible. Réessayez.";
         if (code === "not_configured" || code === "model_unavailable") {
           setLocalMode(true);
           setMessages((m) => [...m, { role: "assistant", text: message, error: true }, localAnswer(q)]);
@@ -128,15 +153,18 @@ export default function MiniMarc() {
   return (
     <>
       {/* Fenêtre de discussion */}
+      {/* Téléphone (< 640 px) : plein écran. Au-delà : fenêtre ancrée en bas à droite, toujours
+          contenue dans la zone visible (100dvh / 100vw moins une marge), recalculée au redimensionnement. */}
       <div
-        className={`fixed bottom-24 end-3 z-999 flex w-[calc(100vw-1.5rem)] max-w-sm origin-bottom-right flex-col overflow-hidden rounded-3xl border border-gray-200/70 bg-white shadow-cliva shadow-theme-xl transition-all duration-200 sm:end-5 dark:border-gray-700 dark:bg-gray-900 print:hidden ${
-          open ? "pointer-events-auto scale-100 opacity-100" : "pointer-events-none scale-95 opacity-0"
+        className={`fixed inset-0 z-99999 flex h-dvh w-full flex-col overflow-hidden bg-white transition-all duration-200 sm:inset-auto sm:end-5 sm:bottom-24 sm:z-999 sm:h-[min(35rem,calc(100dvh-7.5rem))] sm:w-[calc(100vw-2.5rem)] sm:max-w-sm sm:origin-bottom-right sm:rounded-3xl sm:border sm:border-gray-200/70 sm:shadow-cliva sm:shadow-theme-xl dark:bg-gray-900 sm:dark:border-gray-700 print:hidden ${
+          open ? "pointer-events-auto visible scale-100 opacity-100" : "pointer-events-none invisible scale-95 opacity-0"
         }`}
         role="dialog"
+        aria-modal={open}
+        aria-hidden={!open}
         aria-label="Mini Marc — assistant"
-        style={{ height: "min(560px, calc(100vh - 8rem))" }}
       >
-        <div className="flex items-center gap-2.5 border-b border-gray-200 bg-brand-500 px-4 py-3 dark:border-gray-700">
+        <div className="flex shrink-0 items-center gap-2.5 border-b border-gray-200 bg-brand-500 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:pt-3 dark:border-gray-700">
           <span className="flex size-9 items-center justify-center rounded-full bg-white/15 text-white">
             <SparklesIcon className="size-5" />
           </span>
@@ -144,15 +172,19 @@ export default function MiniMarc() {
             <p className="truncate text-sm font-semibold text-white">Mini Marc</p>
             <p className="truncate text-[11px] text-white/75">Assistant {platform}{localMode ? " — mode local (IA non configurée)" : " — chat, dictée, navigation"}</p>
           </div>
-          <button type="button" onClick={() => setOpen(false)} className="rounded-full p-1.5 text-white/80 hover:bg-white/15 hover:text-white" aria-label="Réduire">
+          <button type="button" onClick={() => setOpen(false)} className="hidden rounded-full p-1.5 text-white/80 hover:bg-white/15 hover:text-white sm:block" aria-label="Réduire">
             <ChevronDownIcon className="size-4" />
           </button>
-          <button type="button" onClick={() => { setOpen(false); setMessages([WELCOME]); }} className="rounded-full p-1.5 text-white/80 hover:bg-white/15 hover:text-white" aria-label="Fermer et effacer la conversation">
+          {/* Sur téléphone : « Fermer » bien visible (la conversation est conservée). */}
+          <button type="button" onClick={() => setOpen(false)} className="flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-2 text-sm font-semibold text-white hover:bg-white/30 sm:hidden" aria-label="Fermer Mini Marc">
+            <CloseIcon className="size-5" /> Fermer
+          </button>
+          <button type="button" onClick={() => { setOpen(false); setMessages([WELCOME]); }} className="hidden rounded-full p-1.5 text-white/80 hover:bg-white/15 hover:text-white sm:block" aria-label="Fermer et effacer la conversation">
             <CloseIcon className="size-4" />
           </button>
         </div>
 
-        <div className="flex border-b border-gray-200 dark:border-gray-700">
+        <div className="flex shrink-0 border-b border-gray-200 dark:border-gray-700">
           {(["chat", "dictation"] as const).map((k) => (
             <button
               key={k}
@@ -169,7 +201,7 @@ export default function MiniMarc() {
           <DictationPanel />
         ) : (
           <>
-            <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto p-4">
+            <div ref={listRef} className="custom-scrollbar min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
               {messages.map((m, i) => (
                 <div key={i} className={`group flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
                   <div className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm ${m.role === "user" ? "bg-brand-500 text-white" : m.error ? "bg-error-50 text-error-700 dark:bg-error-500/10 dark:text-error-400" : "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-100"}`}>
@@ -226,8 +258,8 @@ export default function MiniMarc() {
               )}
             </div>
 
-            <div className="border-t border-gray-200 p-3 dark:border-gray-700">
-              <div className="mb-2 flex flex-wrap gap-1.5">
+            <div className="shrink-0 border-t border-gray-200 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-3 dark:border-gray-700">
+              <div className="mb-2 flex max-h-16 flex-wrap gap-1.5 overflow-y-auto">
                 {input.trim()
                   ? TEXT_TOOLS.map((t) => (
                       <button key={t.label} type="button" onClick={() => applyTool(t.prefix)} disabled={loading} className="rounded-full bg-brand-50 px-2.5 py-1 text-theme-xs font-medium text-brand-600 hover:bg-brand-100 disabled:opacity-40 dark:bg-brand-500/10 dark:text-brand-400">
@@ -251,7 +283,7 @@ export default function MiniMarc() {
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   placeholder="Question, texte à retravailler, navigation…"
-                  className="h-10 flex-1 rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 outline-none focus:border-brand-300 dark:border-gray-700 dark:text-white/90"
+                  className="h-10 min-w-0 flex-1 rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 outline-none focus:border-brand-300 dark:border-gray-700 dark:text-white/90"
                 />
                 <Button size="sm" type="submit" disabled={!input.trim() || loading} className="shrink-0" startIcon={<PaperPlaneIcon />}>
                   Envoyer
@@ -266,7 +298,7 @@ export default function MiniMarc() {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="fixed bottom-5 end-5 z-999 flex size-13 items-center justify-center rounded-full bg-brand-500 text-white shadow-theme-xl transition hover:bg-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-500/30 sm:bottom-6 sm:end-6 print:hidden"
+        className={`fixed bottom-5 end-5 z-999 size-13 ${open ? "hidden sm:flex" : "flex"} items-center justify-center rounded-full bg-brand-500 text-white shadow-theme-xl transition hover:bg-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-500/30 sm:bottom-6 sm:end-6 print:hidden`}
         aria-label={open ? "Réduire Mini Marc" : "Ouvrir Mini Marc, l'assistant"}
         aria-expanded={open}
       >
