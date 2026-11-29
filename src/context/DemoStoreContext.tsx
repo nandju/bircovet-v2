@@ -19,6 +19,7 @@ import {
   clearAccessToken, isUnavailableError, type PendingOp,
 } from "@/lib/api";
 import { loadPendingOps, savePendingOps } from "@/lib/offlineQueue";
+import { detachPushDevice } from "@/lib/pwa";
 import { OPERATIONS } from "@/lib/services/registry";
 import { markNotificationsRead as markNotificationsReadSvc } from "@/lib/services/notificationsService";
 import { LOCAL_ONLY_API_OPS } from "@/lib/localOnlyOps";
@@ -633,8 +634,11 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       can: (m, a = "read") => canRole(user?.roleId, m, a),
       login,
       logout: () => {
-        if (apiMode) void apiLogout(); // révoque le cookie côté serveur
-        clearAccessToken();
+        // Mode connecté : l'appareil est d'abord détaché du compte (plus aucun
+        // push de cette personne sur ce poste), puis le cookie est révoqué côté
+        // serveur — apiLogout efface ensuite le jeton en mémoire.
+        if (apiMode) void detachPushDevice().finally(() => void apiLogout());
+        else clearAccessToken();
         // La copie IndexedDB reste sous l'ANCIEN compte (rejeu à sa prochaine
         // connexion) — le prochain utilisateur de ce navigateur n'hérite
         // jamais des envois en attente d'un autre.

@@ -55,7 +55,8 @@ import { runAlertScan, saveAlertRules } from "../src/lib/services/alertsService"
 import { decideApproval, requestApproval } from "../src/lib/services/approvalsService";
 import { saveFarmScaleSettings, setFarmScale, updateFarm } from "../src/lib/services/farmsService";
 import { addExternalLink, saveProtocol, setProtocolStatus } from "../src/lib/services/protocolsService";
-import { rulesOf } from "../src/lib/alerts";
+import { evaluateAlerts, rulesOf } from "../src/lib/alerts";
+import { newNotifications, normalizePrefs, notificationCategory, pushRecipients } from "../src/lib/notificationPrefs";
 import { visibleTo } from "../src/lib/notifications";
 import { scaleSettings } from "../src/lib/farmProfile";
 import { receiptsOn, stockOut } from "../src/lib/daily";
@@ -110,7 +111,7 @@ import { vitalAlerts } from "../src/lib/vitals";
 import { redactForRole } from "../src/lib/redact";
 import { migrateDb } from "../src/lib/migrations";
 import { migrateToV30, V30_NEW_ROLES } from "../src/lib/migrateV30";
-import type { ActionCtx, DemoDB, RoleId, ServiceResult } from "../src/lib/types";
+import type { ActionCtx, AppNotification, DemoDB, RoleId, ServiceResult } from "../src/lib/types";
 
 let db: DemoDB = createSeed(new Date());
 const now = isoLocal(new Date());
@@ -1617,6 +1618,46 @@ test("Injections au cabinet : flacon entamé, tarif par espèce, facture sans or
   ko(closeContainer(db, ctx(VET), { id: s2.open[0].id, reason: "" }), "motif requis pour jeter un reste", "pourquoi");
   ok(closeContainer(db, ctx(VET), { id: s2.open[0].id, reason: "Contaminé" }), "flacon fermé");
   check(clinicStock(db, vit, est, day).inOpen === 0, "plus de flacon entamé");
+});
+
+test("Notifications : catégories, destinataires push selon les droits du rôle, réglages bornés, prophylaxie du jour", () => {
+  const perms = db.settings.permissions;
+  const cat = (title: string, link: string, rule?: string) => notificationCategory({ title, link, rule });
+  check(cat("Demande de rendez-vous à valider", "/agenda/demandes") === "rdv" && cat("Demande de RDV acceptée", "/agenda") === "rdv", "demandes de RDV classées « rdv »");
+  check(cat("Aval demandé : achat", "/aval", "aval") === "aval" && cat("Approuvée : achat", "/finances/depenses", "aval") === "aval", "avals classés « aval » (même avec un lien métier)");
+  check(cat("Stock sous le seuil (2)", "/stock/alertes", "stock_bas") === "stock" && cat("Lots proches de la péremption (1)", "/stock/alertes", "peremption") === "stock", "stock et péremption classés « stock »");
+  check(cat("Prophylaxie du jour (1)", "/prophylaxie", "prophylaxie_jour") === "prophylaxie", "prophylaxie du jour classée « prophylaxie »");
+  check(cat("Nouvelle tâche", "/equipe/taches") === "taches" && cat("Budget à valider : X", "/budgets", "budget") === "autres", "tâches classées, le reste en « autres »");
+
+  // Destinataires : visibles ET rôle autorisé à lire le module ; « autres » jamais en push.
+  const roles = [...new Set(db.users.filter((u) => u.active).map((u) => u.roleId))] as RoleId[];
+  const stockAlert: AppNotification = { id: "ntf-push-1", date: now, title: "Stock sous le seuil (1)", body: "Amoxicilline", level: "alerte", read: false, rule: "stock_bas", link: "/stock/alertes", toRoles: roles };
+  const rec = pushRecipients(db, stockAlert);
+  check(rec.length > 0 && rec.every((r) => canWith(perms, r.user.roleId, "stock", "read")), "push de stock : uniquement les rôles qui lisent le stock");
+  const noStock = roles.filter((r) => !canWith(perms, r, "stock", "read"));
+  check(noStock.length > 0 && !rec.some((r) => noStock.includes(r.user.roleId)), `rôles sans accès au stock exclus (${noStock.join(", ")})`);
+  check(pushRecipients(db, { ...stockAlert, rule: "budget", title: "Budget à valider", link: "/budgets" }).length === 0, "« autres » : aucune notification push");
+  const task: AppNotification = { ...stockAlert, id: "ntf-push-2", rule: undefined, title: "Nouvelle tâche", link: "/equipe/taches", toRoles: undefined, toUserIds: [VET] };
+  check(pushRecipients(db, task).map((r) => r.user.id).join() === VET, "tâche assignée : seule la personne concernée");
+  const inactive = { ...db, users: db.users.map((u) => (u.id === VET ? { ...u, active: false } : u)) };
+  check(pushRecipients(inactive, task).length === 0, "utilisateur désactivé : aucun push");
+  check(newNotifications({ notifications: [stockAlert] }, { notifications: [task, stockAlert] }).map((n) => n.id).join() === task.id, "seules les notifications nouvelles sont envoyées");
+
+  // Réglages lus d'une source non fiable : valeurs bornées, clés inconnues ignorées.
+  const p = normalizePrefs({ sound: "oui", volume: 7, types: { stock: false, pirate: true } });
+  check(p.sound === true && p.volume === 1 && !p.types.stock && p.types.rdv && !("pirate" in p.types), "réglages normalisés (volume ≤ 1, types connus)");
+
+  // Règle « Prophylaxie du jour » : une étape prévue aujourd'hui produit une alerte, adressée au vétérinaire du plan.
+  const today = now.slice(0, 10);
+  // État neuf : les tests précédents ont modifié les réglages d'alertes de `db`.
+  const fresh = createSeed(new Date());
+  const plan = (fresh.prophylaxisPlans ?? []).find((x) => x.status === "en_cours" && x.steps.some((s) => s.status === "a_faire"))!;
+  check(!!plan, "un plan de prophylaxie en cours dans la démo");
+  const stepIdx = plan.steps.findIndex((s) => s.status === "a_faire");
+  const d2: DemoDB = { ...fresh, prophylaxisPlans: fresh.prophylaxisPlans!.map((x) => (x.id === plan.id ? { ...x, vetId: VET, steps: x.steps.map((s, i) => (i === stepIdx ? { ...s, dueDate: today } : s)) } : x)) };
+  const alerts = evaluateAlerts(d2, now).filter((a) => a.notif.rule === "prophylaxie_jour");
+  check(alerts.some((a) => a.notif.toRoles?.includes("dg")) && alerts.some((a) => a.notif.toUserIds?.includes(VET)), "alerte du jour au DG et au vétérinaire du plan");
+  check(alerts.every((a) => notificationCategory(a.notif) === "prophylaxie"), "alerte classée « prophylaxie » (envoyée en push)");
 });
 
 console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);

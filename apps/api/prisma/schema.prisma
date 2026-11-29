@@ -54,10 +54,14 @@ model Account {
   lockedUntil        DateTime?      @map("locked_until")
   mustChangePassword Boolean        @default(false) @map("must_change_password")
   totpSecret         String?        @map("totp_secret")
+  // Réglages de notification de la personne (son, volume, types reçus) —
+  // null = réglages par défaut. Suivent la personne sur tous ses appareils.
+  notificationPrefs  Json?          @map("notification_prefs")
   createdAt          DateTime       @default(now()) @map("created_at")
 
   clinic             Clinic         @relation(fields: [clinicId], references: [id], onDelete: Cascade)
   refreshTokens      RefreshToken[]
+  pushSubscriptions  PushSubscription[]
 
   // Un utilisateur donné n'a qu'un compte par clinique (utile pour le seed idempotent).
   @@unique([clinicId, userId])
@@ -127,4 +131,24 @@ model RefreshToken {
   account   Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
   @@map("refresh_tokens")
+}
+
+// Abonnement Web Push d'un appareil (plusieurs appareils par personne).
+// endpoint = adresse unique fournie par le service push du navigateur ;
+// p256dh/auth = clés publiques de chiffrement du navigateur (pas des secrets
+// serveur). Supprimé au désabonnement ou quand le service répond 404/410.
+model PushSubscription {
+  id         String    @id @default(uuid()) @db.Uuid
+  accountId  String    @map("account_id") @db.Uuid
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  device     String?   // ex. « Chrome · Android » (affiché dans le menu profil)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastUsedAt DateTime? @map("last_used_at")
+
+  account    Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@map("push_subscriptions")
 }

@@ -25,7 +25,10 @@ type OptionalName =
   | "BACKUP_DISABLED"
   | "GEMINI_API_KEY"
   | "GEMINI_MODEL"
-  | "GEMINI_TRANSCRIBE_MODEL";
+  | "GEMINI_TRANSCRIBE_MODEL"
+  | "VAPID_PUBLIC_KEY"
+  | "VAPID_PRIVATE_KEY"
+  | "VAPID_SUBJECT";
 
 export type EnvName = (typeof REQUIRED)[number] | TestOnlyName | OptionalName;
 

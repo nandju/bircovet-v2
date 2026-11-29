@@ -6,6 +6,7 @@
  * - Sur une réponse 401 : renouvellement via /auth/refresh puis UNE SEULE
  *   nouvelle tentative.
  */
+import type { NotificationPrefs } from "./notificationPrefs";
 import type { DemoDB, User } from "./types";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
@@ -210,6 +211,27 @@ export const apiAssistantTranscribe = (blob: Blob, filename: string) => {
   form.append("audio", blob, filename);
   return apiFetch<{ text: string }>("/assistant/transcribe", { method: "POST", body: form });
 };
+
+/* ---------- Notifications push et réglages ---------- */
+
+export interface PushDevice {
+  id: string;
+  device: string | null;
+  createdAt: string;
+  endpointHint: string;
+}
+
+export const apiPushPublicKey = () => apiFetch<{ publicKey: string | null }>("/push/public-key");
+export const apiPushSubscriptions = () => apiFetch<PushDevice[]>("/push/subscriptions");
+export const apiPushSubscribe = (sub: { endpoint: string; keys: { p256dh: string; auth: string }; device?: string }) =>
+  apiFetch<{ ok: true }>("/push/subscribe", { method: "POST", body: JSON.stringify(sub) });
+export const apiPushUnsubscribe = (endpoint: string) =>
+  apiFetch<{ ok: true; removed: number }>("/push/unsubscribe", { method: "POST", body: JSON.stringify({ endpoint }) });
+export const apiPushTest = () =>
+  apiFetch<{ sent: number; failed: number; removed: number; devices: number }>("/push/test", { method: "POST" });
+export const apiGetNotificationPrefs = () => apiFetch<NotificationPrefs>("/notifications/prefs");
+export const apiSetNotificationPrefs = (prefs: NotificationPrefs) =>
+  apiFetch<NotificationPrefs>("/notifications/prefs", { method: "PUT", body: JSON.stringify(prefs) });
 
 /** Télécharge l'état complet de la clinique en JSON (endpoint DG /backup/export). */
 export async function apiDownloadBackup(): Promise<void> {

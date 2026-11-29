@@ -6,7 +6,8 @@ import { ToastProvider } from "@/context/ToastContext";
 import { isRtl } from "@/i18n/languages";
 import { type Locale, routing } from "@/i18n/routing";
 import "flatpickr/dist/flatpickr.css";
-import type { Metadata } from "next";
+import PwaRegister from "@/components/pwa/PwaRegister";
+import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { setRequestLocale } from "next-intl/server";
 import { DM_Sans, Inter, Outfit } from "next/font/google";
@@ -30,6 +31,15 @@ export const metadata: Metadata = {
   description: process.env.NEXT_PUBLIC_API_URL
     ? "Cliva — plateforme de gestion de clinique vétérinaire."
     : "Cliva — plateforme de gestion de clinique vétérinaire. Environnement de démonstration frontend avec données fictives.",
+  // Application installable (PWA) : manifeste + icône et mode plein écran sur iPhone.
+  manifest: "/manifest.webmanifest",
+  applicationName: "Cliva",
+  appleWebApp: { capable: true, title: "Cliva", statusBarStyle: "default" },
+  icons: { apple: "/icons/apple-touch-icon.png" },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#04a154",
 };
 
 export function generateStaticParams() {
@@ -59,6 +69,7 @@ export default async function RootLayout({
             <ToastProvider>
               <DemoStoreProvider>
                 <BrandingApplier />
+                <PwaRegister />
                 <SidebarProvider>{children}</SidebarProvider>
               </DemoStoreProvider>
             </ToastProvider>

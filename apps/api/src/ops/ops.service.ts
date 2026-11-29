@@ -12,6 +12,7 @@ import {
 } from "@cliva/core";
 import type { Prisma } from "../generated/prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { PushService } from "../push/push.service";
 import { ClinicStateCache } from "../state/clinic-state-cache.service";
 import { SchemaMigrationService } from "../state/schema-migration.service";
 import type { AuthUser } from "../auth/current-user.decorator";
@@ -39,6 +40,7 @@ export class OpsService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(ClinicStateCache) private readonly cache: ClinicStateCache,
     @Inject(SchemaMigrationService) private readonly migration: SchemaMigrationService,
+    @Inject(PushService) private readonly push: PushService,
   ) {}
 
   async execute(auth: AuthUser, dto: OpDto): Promise<OpResponse> {
@@ -81,7 +83,10 @@ export class OpsService {
       throw new ForbiddenException("Action non autorisée pour votre rôle");
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    // États avant/après de l'écriture réussie : les notifications nouvelles
+    // partent en push APRÈS la validation de la transaction.
+    const written: { value?: { before: DemoDB; after: DemoDB } } = {};
+    const response = await this.prisma.$transaction(async (tx): Promise<OpResponse> => {
       // 4) VERROU de ligne : SELECT version ... FOR UPDATE sérialise les
       //    opérations de cette clinique (deux requêtes simultanées ne peuvent
       //    pas écrire deux états incompatibles). La version seule est lue ;
@@ -140,6 +145,7 @@ export class OpsService {
         // dans la MÊME transaction — un utilisateur désactivé ne peut plus
         // se connecter et ses sessions ouvertes sont révoquées.
         if (dto.name === "admin.utilisateur.actif") await this.syncAccountActive(tx, auth.clinicId, dto.input);
+        written.value = { before: lockedData, after: newData };
         return { ok: true, version, message: result.message, data: result.data };
       }
 
@@ -151,6 +157,9 @@ export class OpsService {
     // Base distante : plusieurs requêtes séquentielles par transaction —
     // 5 s (défaut Prisma) est trop juste pour Neon.
     }, { timeout: 15_000 });
+    // Sans attendre : la réponse ne dépend pas des services push.
+    if (written.value) void this.push.dispatch(auth.clinicId, written.value.before, written.value.after);
+    return response;
   }
 
   /** Répercute l'activation/désactivation métier sur l'accès (login + sessions). */

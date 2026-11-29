@@ -14,6 +14,20 @@ const nextConfig: NextConfig = {
     if (!origin) return []; // mode démonstration : aucune API configurée
     return [{ source: "/api/:path*", destination: `${origin}/api/:path*` }];
   },
+  // Service worker : toujours revalidé (une nouvelle version est prise dès
+  // la visite suivante) et limité à cette origine.
+  async headers() {
+    return [
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
+      },
+    ];
+  },
   webpack(config) {
     config.module.rules.push({
       test: /\.svg$/,

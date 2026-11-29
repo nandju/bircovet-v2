@@ -7,6 +7,7 @@ import DemoNotice from "@/components/common/DemoNotice";
 import EntityHistory from "@/components/common/EntityHistory";
 import InfoGrid from "@/components/common/InfoGrid";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
+import NotificationSettings from "@/components/pwa/NotificationSettings";
 import StatusBadge from "@/components/common/StatusBadge";
 import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
@@ -74,6 +75,7 @@ export default function ProfilePage() {
           <EntityHistory items={myActivity.map((a) => ({ date: a.date, label: `${a.module} — ${a.action}`, detail: a.target }))} />
         </ComponentCard>
       </div>
+      <NotificationSettings />
     </div>
   );
 }

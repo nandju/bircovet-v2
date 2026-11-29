@@ -7,6 +7,7 @@ import { DEFAULT_TUTORIALS } from "@/lib/tutorials";
 import type { Tutorial } from "@/lib/types";
 import { cn } from "@/utils";
 import { useState } from "react";
+import AppNotificationsHelp from "./AppNotificationsHelp";
 import TutorialPlayer from "./TutorialPlayer";
 
 export function useTutorials(): Tutorial[] {
@@ -72,6 +73,7 @@ export default function HelpCenter() {
         </section>
       ))}
       {!shown.length && <p className="text-center text-sm text-gray-500">Aucun tutoriel ne correspond.</p>}
+      <AppNotificationsHelp />
       <TutorialPlayer t={current} onClose={() => setOpen(null)} />
     </div>
   );

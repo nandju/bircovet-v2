@@ -32,6 +32,7 @@ export const ALERT_DEFS: AlertDef[] = [
   { key: "traitement_oubli", group: "Clinique", label: "Prise oubliée en hospitalisation", desc: "Prise échue non cochée par l'équipe.", level: "critique", link: "/traitements", defaults: R(["vet", "dg"], 0) },
   { key: "traitement_sans_nouvelles", group: "Clinique", label: "Traitement à domicile sans nouvelles", desc: "Aucune confirmation du propriétaire depuis N jours.", unit: "jour(s)", level: "alerte", link: "/traitements", defaults: R(["accueil"], 2) },
   { key: "traitement_aggravation", group: "Clinique", label: "Évolution défavorable", desc: "Aggravation signalée sous traitement.", level: "critique", link: "/traitements", defaults: R(["dg"], 0) },
+  { key: "prophylaxie_jour", group: "Rural", label: "Prophylaxie du jour", desc: "Étapes de prophylaxie (vaccins, déparasitages…) prévues aujourd'hui, ou dans les N prochains jours.", unit: "jour(s) avant", level: "info", link: "/prophylaxie", defaults: R(["dg"], 0) },
   { key: "rapport_manquant", group: "Rural", label: "Rapport de visite manquant", desc: "Visite ou mission passée depuis N jours sans rapport.", unit: "jour(s)", level: "alerte", link: "/missions/rapports", defaults: R(["dg"], 1) },
   { key: "stock_bas", group: "Pharmacie et finances", label: "Stock sous le seuil", desc: "Articles sous leur seuil d'alerte.", level: "alerte", link: "/stock/alertes", defaults: R(["dg", "accueil"], 0, false, false) },
   { key: "peremption", group: "Pharmacie et finances", label: "Lots proches de la péremption", desc: "Lots périmant dans les N prochains jours.", unit: "jour(s)", level: "info", link: "/stock/alertes", defaults: R(["dg"], 30, false, false) },
@@ -98,6 +99,8 @@ function collect(db: DemoDB, r: AlertRule, now: string): { label: string; owner?
       return activeCourses(db, today).filter((c) => c.setting === "domicile" && daysWithoutNews(c, today) >= n).map((c) => ({ label: `${db.patients.find((p) => p.id === c.patientId)?.name} — ${c.label}`, owner: c.responsibleId }));
     case "traitement_aggravation":
       return activeCourses(db, today).filter((c) => courseStats(c, now).trend?.trend === "aggravation").map((c) => ({ label: `${db.patients.find((p) => p.id === c.patientId)?.name} — ${c.label}`, owner: c.vetId }));
+    case "prophylaxie_jour":
+      return (db.prophylaxisPlans ?? []).filter((p) => p.status === "en_cours").flatMap((p) => p.steps.filter((s) => s.status === "a_faire" && s.dueDate >= today && s.dueDate <= addDays(today, n)).map((s) => ({ label: `${p.name} — ${s.label}${s.dueDate !== today ? ` (${s.dueDate.slice(8, 10)}/${s.dueDate.slice(5, 7)})` : ""}`, owner: p.vetId })));
     case "rapport_manquant":
       return db.missions.filter((m) => ["en_cours", "terminee"].includes(m.status) && !m.report.trim() && (m.endDate || m.date).slice(0, 10) <= addDays(today, -Math.max(1, n))).map((m) => ({ label: `${m.code} — ${m.objective}`, owner: m.leaderId }));
     case "stock_bas":

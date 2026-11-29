@@ -43,3 +43,17 @@ export type {
 export { buildAssistantCatalog, resolveAssistantAction } from "../../../src/lib/assistant/context";
 export type { AssistantCatalogEntry } from "../../../src/lib/assistant/context";
 export { ASSISTANT_MESSAGES, ASSISTANT_STATUS } from "../../../src/lib/assistant/errors";
+
+// Notifications : catégories, réglages par personne, destinataires des push
+// (mêmes droits que le front).
+export {
+  NOTIF_CATEGORIES,
+  PUSH_CATEGORIES,
+  DEFAULT_NOTIFICATION_PREFS,
+  notificationCategory,
+  normalizePrefs,
+  roleMayReceive,
+  newNotifications,
+  pushRecipients,
+} from "../../../src/lib/notificationPrefs";
+export type { NotifCategory, NotificationPrefs } from "../../../src/lib/notificationPrefs";
