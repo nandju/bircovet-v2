@@ -2,6 +2,7 @@
 // Ordre : 1) valider les variables d'environnement (refus de démarrer sinon),
 // 2) créer l'application, 3) appliquer la config commune (app.setup.ts),
 // 4) écouter sur le port 3001.
+import "./instrument"; // Sentry : DOIT être la première importation
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
 import { AppModule, CLIVA_SCHEMA_VERSION } from "./app.module";

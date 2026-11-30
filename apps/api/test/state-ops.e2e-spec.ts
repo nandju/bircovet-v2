@@ -548,6 +548,25 @@ describe("State & Ops (e2e)", () => {
     expect(typeof hist.body[0].userName).toBe("string");
   });
 
+  /* ---------- Santé du système (DG) ---------- */
+
+  it("GET /api/health/system : le DG reçoit le relevé (API, base, opérations, sauvegardes) ; les autres rôles 403", async () => {
+    expect((await authed(tokenAssistant).get("/api/health/system")).status).toBe(403);
+    expect((await authed(tokenAssocie).get("/api/health/system")).status).toBe(403);
+    expect((await agent().get("/api/health/system")).status).toBe(401);
+
+    const res = await authed(tokenDg).get("/api/health/system");
+    expect(res.status).toBe(200);
+    expect(res.body.api).toMatchObject({ status: "ok", schemaVersion: SCHEMA_VERSION });
+    expect(res.body.database.status).toBe("ok");
+    expect(typeof res.body.database.latencyMs).toBe("number");
+    expect(res.body.operationsToday).toBeGreaterThan(0); // ops déjà jouées par les tests
+    // Copie « avant restauration » créée par le test des sauvegardes.
+    expect(res.body.backups.lastServerCopy.reason).toBe("avant restauration");
+    // Jamais de données de l'état : seulement compteurs, dates, noms d'appareil.
+    expect(res.body).not.toHaveProperty("data");
+  });
+
   it("POST /api/assistant : « not_configured » (503) quand l'API n'a pas de clé Gemini", async () => {
     const saved = process.env.GEMINI_API_KEY;
     delete process.env.GEMINI_API_KEY;

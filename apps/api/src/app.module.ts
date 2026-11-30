@@ -3,6 +3,7 @@
 // importable depuis l'API : SCHEMA_VERSION vient du code métier partagé.
 import { Module } from "@nestjs/common";
 import { APP_INTERCEPTOR } from "@nestjs/core";
+import { SentryModule } from "@sentry/nestjs/setup";
 import { SCHEMA_VERSION } from "@cliva/core";
 import { PrismaModule } from "./prisma/prisma.module";
 import { DbResilienceInterceptor } from "./prisma/db-resilience";
@@ -21,7 +22,7 @@ import { PushModule } from "./push/push.module";
 export const CLIVA_SCHEMA_VERSION = SCHEMA_VERSION;
 
 @Module({
-  imports: [PrismaModule, HealthModule, AuthModule, StateModule, OpsModule, AccountsModule, AlertsModule, BackupModule, AssistantModule, PushModule],
+  imports: [SentryModule.forRoot(), PrismaModule, HealthModule, AuthModule, StateModule, OpsModule, AccountsModule, AlertsModule, BackupModule, AssistantModule, PushModule],
   providers: [
     // Coupure Neon : une nouvelle tentative par requête (connexion recréée),
     // puis 503 propre si la base reste injoignable.

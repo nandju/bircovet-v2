@@ -216,6 +216,23 @@ export const apiRestoreBackup = (backup: BackupEnvelope, confirmClinicName: stri
   });
 export const apiBackupHistory = () => apiFetch<BackupHistoryEntry[]>("/backup/history");
 
+/* ---------- Santé du système (DG) ---------- */
+
+export interface SystemHealth {
+  api: { status: "ok"; version: string; uptimeSec: number; schemaVersion: number };
+  database: { status: "ok" | "error"; latencyMs: number };
+  /** Nombre d'opérations du jour (UTC) ; null si la base est injoignable. */
+  operationsToday: number | null;
+  backups: {
+    /** Dernière sauvegarde quotidienne écrite dans le dossier d'un appareil. */
+    lastAutomatic: { createdAt: string; device: string | null; userName: string; version: number | null } | null;
+    /** Dernière copie serveur (clinic_snapshots : quotidienne, avant migration/restauration). */
+    lastServerCopy: { createdAt: string; version: number; reason: string | null } | null;
+  };
+}
+
+export const apiGetSystemHealth = () => apiFetch<SystemHealth>("/health/system");
+
 /* ---------- Mini Marc (assistant IA) ---------- */
 
 export interface AssistantChatResponse {

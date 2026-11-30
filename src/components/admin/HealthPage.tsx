@@ -5,6 +5,7 @@ import Panel from "@/components/common/Panel";
 import { TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
+import { apiGetSystemHealth, type SystemHealth } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { idbGet, idbKeys } from "@/lib/idb";
 import { APP_VERSION, clearIncidents, subscribeIncidents, type Incident } from "@/lib/incidents";
@@ -24,9 +25,19 @@ const crashingAction: Service<Record<string, never>> = function actionDeTest() {
   throw new TypeError("Bug simulé dans une action (test)");
 };
 
+/** Durée lisible : « 2 j 5 h », « 4 h 12 min », « 8 min ». */
+function fmtUptime(sec: number): string {
+  const j = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  if (j) return `${j} j ${h} h`;
+  if (h) return `${h} h ${m} min`;
+  return `${m} min`;
+}
+
 /** Santé de l'application : incidents, modules coupés, contrôle des données, copies de secours. */
 export default function HealthPage() {
-  const { db, run, user } = useDemo();
+  const { db, run, user, apiMode } = useDemo();
   const isDg = user?.roleId === "dg";
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [rescues, setRescues] = useState<string[]>([]);
@@ -44,6 +55,12 @@ export default function HealthPage() {
     return m;
   }, [last24]);
   const modules = (Object.keys(MODULE_LABELS) as ModuleId[]).filter((m) => !ALWAYS_ON.includes(m));
+  const [sys, setSys] = useState<SystemHealth | null>(null);
+  const [sysError, setSysError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!apiMode || !isDg) return;
+    apiGetSystemHealth().then(setSys).catch((e) => setSysError(e instanceof Error ? e.message : "Relevé indisponible"));
+  }, [apiMode, isDg]);
   const exportAll = () =>
     downloadText(
       `cliva-incidents-${new Date().toISOString().slice(0, 10)}.json`,
@@ -67,6 +84,32 @@ export default function HealthPage() {
           </div>
         ))}
       </div>
+
+      {apiMode && isDg && (
+        <Panel title="Système">
+          <div className="px-4">
+            {sysError && <p className="text-theme-sm text-error-600 dark:text-error-400">{sysError}</p>}
+            {!sys && !sysError && <p className="py-2 text-theme-sm text-gray-500">Relevé en cours…</p>}
+            {sys && (
+              <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+                {[
+                  { ok: true as const, label: "API", detail: `En ligne — v${sys.api.version} · schéma v${sys.api.schemaVersion} · en marche depuis ${fmtUptime(sys.api.uptimeSec)}` },
+                  { ok: sys.database.status === "ok", label: "Base de données", detail: sys.database.status === "ok" ? `Répond en ${sys.database.latencyMs} ms` : "Injoignable — vérifiez Neon" },
+                  ...(sys.operationsToday !== null ? [{ ok: true as const, label: "Opérations du jour", detail: String(sys.operationsToday) }] : []),
+                  { ok: !!sys.backups.lastAutomatic, label: "Dernière sauvegarde automatique", detail: sys.backups.lastAutomatic ? `${formatDateTime(sys.backups.lastAutomatic.createdAt)} · ${sys.backups.lastAutomatic.device ?? sys.backups.lastAutomatic.userName}` : "Jamais — choisissez un dossier dans Sauvegardes" },
+                  { ok: !!sys.backups.lastServerCopy, label: "Dernière copie serveur", detail: sys.backups.lastServerCopy ? `${formatDateTime(sys.backups.lastServerCopy.createdAt)} · version ${sys.backups.lastServerCopy.version}${sys.backups.lastServerCopy.reason ? ` (${sys.backups.lastServerCopy.reason})` : ""}` : "Aucune" },
+                ].map((r) => (
+                  <li key={r.label} className="flex items-center gap-x-3 py-2">
+                    <span className={cn("size-2.5 shrink-0 rounded-full", r.ok ? "bg-success-500" : "bg-error-500")} aria-hidden />
+                    <span className="min-w-40 text-sm text-gray-800 dark:text-white/90">{r.label}</span>
+                    <span className="min-w-0 flex-1 truncate text-theme-xs text-gray-500">{r.detail}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Panel>
+      )}
 
       <Panel title="Modules">
         <div className="px-4">

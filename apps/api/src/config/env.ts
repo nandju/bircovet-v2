@@ -28,7 +28,8 @@ type OptionalName =
   | "GEMINI_TRANSCRIBE_MODEL"
   | "VAPID_PUBLIC_KEY"
   | "VAPID_PRIVATE_KEY"
-  | "VAPID_SUBJECT";
+  | "VAPID_SUBJECT"
+  | "SENTRY_DSN";
 
 export type EnvName = (typeof REQUIRED)[number] | TestOnlyName | OptionalName;
 

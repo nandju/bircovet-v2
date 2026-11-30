@@ -31,8 +31,12 @@ Le front appelle l'API **via son propre domaine** (`/api/...`), réécrit par `n
 | `DATABASE_URL` | Neon pooler — cliva-prod |
 | `DIRECT_URL` | Neon direct — migrations |
 | `JWT_SECRET` | secret long aléatoire |
+| `JWT_REFRESH_SECRET` | second secret long aléatoire |
 | `API_PUBLIC_ORIGIN` | `https://<front>.vercel.app` — origine publique (CORS/documentation) |
 | `NODE_ENV` | `production` |
+| `GEMINI_API_KEY` | Mini Marc (facultatif — sinon « Assistant non configuré ») |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Web Push (facultatif). Générer une fois : `pnpm --filter api exec web-push generate-vapid-keys` ; `VAPID_SUBJECT=mailto:contact@…` |
+| `SENTRY_DSN` | Suivi des erreurs API (facultatif, offre gratuite) |
 
 `SEED_PASSWORD` et `DATABASE_URL_TEST` **ne sont pas requis** au démarrage de l'API (seed démo / tests uniquement).
 
@@ -42,12 +46,65 @@ Le front appelle l'API **via son propre domaine** (`/api/...`), réécrit par `n
 |---|---|
 | `NEXT_PUBLIC_API_URL` | `/api` (adresse relative — same-origin) |
 | `API_ORIGIN` | `https://<api>.onrender.com` (cible de la réécriture `/api/*`, serveur seul) |
+| `NEXT_PUBLIC_SENTRY_DSN` | Suivi des erreurs front (facultatif, offre gratuite) |
 
-Build : `pnpm install --frozen-lockfile && pnpm build` · Node ≥ 20.9. Laisser les deux vides pour le mode démo localStorage.
+Build : `pnpm install --frozen-lockfile && pnpm build` · Node ≥ 20.9. Laisser `NEXT_PUBLIC_API_URL` et `API_ORIGIN` vides pour le mode démo localStorage.
+
+## Suivi des erreurs (Sentry)
+
+Un projet gratuit [sentry.io](https://sentry.io) suffit (5 000 erreurs/mois). Créer un projet « Next.js » pour le front et un projet « Node.js » pour l'API — ou un seul projet partagé. Mettre `SENTRY_DSN` sur Render et `NEXT_PUBLIC_SENTRY_DSN` sur Vercel. **Confidentialité** : `sendDefaultPii: false` + nettoyage forcé — corps de requête, en-têtes, cookies et query strings ne partent jamais (les corps peuvent contenir l'état de la clinique). Sans DSN, tout fonctionne sans suivi.
+
+## Mises à jour : code et migrations
+
+Vercel et Render redéploient à chaque `git push` sur `main`. **Règle : si le push contient un nouveau dossier `apps/api/prisma/migrations/…`, lancer d'abord :**
+
+```bash
+pnpm --filter api migrate:deploy:prod   # lit apps/api/.env.prod (base de prod)
+```
+
+puis pousser. La migration doit être en place **avant** que la nouvelle version de l'API démarre, sinon elle plantera sur les tables/colonnes manquantes. En cas d'oubli : lancer la commande puis redémarrer le service Render (« Manual Deploy → Restart »).
+
+Vérifier après coup : `GET /api/health` → `{"status":"ok","database":"ok"}`, et la page Administration → Santé (section « Système ») côté DG.
 
 ## Sauvegardes
 
-Base gratuite ≈ 6 h d'historique → l'API maintient une table `clinic_snapshots` : copie chaque nuit à 2 h (UTC) **seulement si la version a changé**, 14 dernières copies conservées. Le DG peut aussi télécharger l'état complet : `GET /api/backup/export` (bouton « Exporter la sauvegarde » sur `/administration/demo`, accessible au DG connecté).
+Trois couches, visibles dans Administration → Sauvegardes et Santé :
+
+1. **Copies serveur** (`clinic_snapshots`) : chaque nuit à 2 h UTC si la version a changé, 14 dernières conservées ; plus une copie « avant migration » et « avant restauration » à chaque opération à risque. (La couche gratuite Neon ne garde que ~6 h d'historique : ces copies sont le filet de sécurité.)
+2. **Fichier local** : « Télécharger une sauvegarde maintenant » (fichier `cliva-AAAA-MM-JJ-HHmm.json`), chiffrement AES-GCM optionnel par mot de passe.
+3. **Dossier automatique** (PC Chrome/Edge) : le DG choisit un dossier, l'application y écrit une sauvegarde par jour à la première ouverture, les 30 dernières sont gardées.
+
+L'historique (qui, quand, quel appareil, chiffré ou non) est dans `backup_logs`, visible par le DG.
+
+## Restauration et retour arrière
+
+**Restaurer des données** (DG) : Administration → Sauvegardes → « Restaurer une sauvegarde » → choisir le fichier `cliva-*.json` et retaper le nom de la clinique. L'API copie d'abord l'état actuel dans `clinic_snapshots` (« avant restauration »), puis remplace l'état en une transaction ; les autres postes rechargent automatiquement.
+
+**Retour arrière sur le code** :
+
+```bash
+git revert <commit fautif>
+git push
+# si la version restaurée correspond à un schéma Prisma plus ancien et que la
+# nouvelle migration avait déjà été déployée : les migrations Prisma sont
+# additives — en général rien à faire côté base ; si le schéma devait
+# réellement reculer, contacter l'équipe technique (jamais de migrate reset en prod).
+```
+
+**Retour arrière sur les données** : restaurer le fichier `cliva-*.json` le plus récent (dossier automatique ou téléchargement). Si aucun fichier n'est disponible, les copies serveur `clinic_snapshots` (quotidiennes + « avant migration »/« avant restauration ») sont le dernier recours — récupération manuelle par l'équipe technique.
+
+## Passage aux offres payantes — réglages à faire
+
+| Offre | Réglage à revoir au moment du paiement |
+|---|---|
+| **Render** (Starter, ~7 $/mois) | Plus de mise en veille : le ping externe sur `/api/health/live` devient inutile ; activer « auto-deploy » et les notifications d'échec |
+| **Neon** (Launch) | Historique (PITR) jusqu'à 30 j : les snapshots applicatifs restent utiles mais la fenêtre de secours s'élargit ; autoscaling possible |
+| **Vercel** (Pro) | Rien à changer — le proxy `/api/*` et les variables restent identiques |
+| **Sentry** (Team) | Au-delà de 5 000 erreurs/mois : ajuster les quotas, activer les alertes vers e-mail/Slack |
+| **Gemini** (payant) | Si le quota gratuit de Mini Marc est atteint : facturation sur AI Studio ; `GEMINI_MODEL` peut passer à un modèle plus capable |
+| **UptimeRobot** (Pro) | Intervalle 30 s + alertes SMS si souhaité (le ping gratuit 5 min suffit à réveiller Render Starter, devenu inutile) |
+| **Domaine + DNS** | `API_ORIGIN` (Vercel) et `API_PUBLIC_ORIGIN`/CORS (Render) si l'API déménage sur un sous-domaine dédié |
+| **Sauvegarde externe** | Le dossier automatique du DG + une copie chiffrée hebdomadaire sur un second support restent recommandés quelle que soit l'offre |
 
 ## Remise à zéro de la production
 

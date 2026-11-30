@@ -6,6 +6,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import compression from "compression";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
+import { SentryGlobalFilter } from "@sentry/nestjs/setup";
 import { DbTransientFilter } from "./prisma/db-resilience";
 
 export function configureApp(app: INestApplication): void {
@@ -34,6 +35,9 @@ export function configureApp(app: INestApplication): void {
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
   );
+  // Sentry DOIT être enregistré en premier : il capture l'exception puis la
+  // relance aux filtres suivants. Sans DSN configurée, il est inerte.
+  app.useGlobalFilters(new SentryGlobalFilter(app.get(HttpAdapterHost).httpAdapter));
   // Coupure Neon : toute erreur transitoire non interceptée devient un 503
   // propre (« Serveur momentanément indisponible… »), jamais une pile d'erreurs.
   app.useGlobalFilters(new DbTransientFilter(app.get(HttpAdapterHost).httpAdapter));

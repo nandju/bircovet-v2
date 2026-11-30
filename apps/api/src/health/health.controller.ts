@@ -3,6 +3,7 @@
 // est exécutée ; si elle échoue on renvoie une erreur 503.
 // @Public() : la sonde doit rester accessible sans jeton (monitoring).
 import { Controller, ForbiddenException, Get, Inject, ServiceUnavailableException } from "@nestjs/common";
+import { SCHEMA_VERSION } from "@cliva/core";
 import { Public } from "../auth/public.decorator";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { PrismaService } from "../prisma/prisma.service";
@@ -42,5 +43,54 @@ export class HealthController {
   usage(@CurrentUser() auth: AuthUser) {
     if (auth.roleId !== "dg") throw new ForbiddenException("Réservé à la direction");
     return this.cache.usage();
+  }
+
+  // GET /api/health/system : tableau « Santé du système » de la page
+  // Administration → Santé. Réservé au DG (métriques internes). Ne renvoie
+  // que des compteurs et des dates — jamais de données de l'état.
+  @Get("system")
+  async system(@CurrentUser() auth: AuthUser) {
+    if (auth.roleId !== "dg") throw new ForbiddenException("Réservé à la direction");
+    const t0 = Date.now();
+    let database: { status: "ok" | "error"; latencyMs: number };
+    try {
+      await this.prisma.$queryRaw`SELECT 1`;
+      database = { status: "ok", latencyMs: Date.now() - t0 };
+    } catch {
+      database = { status: "error", latencyMs: Date.now() - t0 };
+    }
+    if (database.status === "error") {
+      return {
+        api: this.apiInfo(),
+        database,
+        operationsToday: null,
+        backups: { lastAutomatic: null, lastServerCopy: null },
+      };
+    }
+    const dayStart = new Date();
+    dayStart.setUTCHours(0, 0, 0, 0);
+    const [operationsToday, lastAutomatic, lastServerCopy] = await Promise.all([
+      this.prisma.operation.count({ where: { clinicId: auth.clinicId, serverAt: { gte: dayStart } } }),
+      this.prisma.backupLog.findFirst({
+        where: { clinicId: auth.clinicId, kind: "automatique" },
+        orderBy: { createdAt: "desc" },
+        select: { createdAt: true, device: true, userName: true, version: true },
+      }),
+      this.prisma.clinicSnapshot.findFirst({
+        where: { clinicId: auth.clinicId },
+        orderBy: { createdAt: "desc" },
+        select: { createdAt: true, version: true, reason: true },
+      }),
+    ]);
+    return { api: this.apiInfo(), database, operationsToday, backups: { lastAutomatic, lastServerCopy } };
+  }
+
+  private apiInfo() {
+    return {
+      status: "ok" as const,
+      version: process.env.npm_package_version ?? "dev",
+      uptimeSec: Math.round(process.uptime()),
+      schemaVersion: SCHEMA_VERSION,
+    };
   }
 }
