@@ -125,6 +125,18 @@ const copyKey = (accountId: string) => `off.copy.${accountId}`;
 /** Enregistre la copie du compte (chiffrée si un PIN a été saisi cette session). */
 export async function saveOfflineCopy(accountId: string, version: number, data: DemoDB): Promise<void> {
   try {
+    if (!(sessionKey && sessionSaltB64)) {
+      // Pas de clé cette session : ne JAMAIS remplacer une copie chiffrée
+      // existante par du texte en clair (elle reste ouvrable via le PIN,
+      // éventuellement un peu datée — 7 jours max de toute façon).
+      const prev = await idbGet<StoredCopy>(copyKey(accountId));
+      if (prev?.enc) {
+        // Rafraîchit seulement l'horodatage : les 7 jours courent depuis
+        // la dernière utilisation, pas depuis le dernier chiffrement.
+        await idbSet(copyKey(accountId), { ...prev, at: Date.now() });
+        return;
+      }
+    }
     const stored: StoredCopy = { v: 1, at: Date.now(), version, enc: false, payload: "" };
     const json = JSON.stringify(data);
     if (sessionKey && sessionSaltB64) {
