@@ -112,6 +112,7 @@ import { assignTeamTask, completeTeamTask, reviewTeamTask } from "../src/lib/ser
 import { addCashBoxEntry, assignToCashBox, boxTotal, saveCashBox } from "../src/lib/services/cashBoxService";
 import { vitalAlerts } from "../src/lib/vitals";
 import { redactForRole } from "../src/lib/redact";
+import { isProvisional, markProvisional } from "../src/lib/offlineProvisional";
 import { migrateDb } from "../src/lib/migrations";
 import { migrateToV30, V30_NEW_ROLES } from "../src/lib/migrateV30";
 import type { ActionCtx, AppNotification, DemoDB, RoleId, ServiceResult } from "../src/lib/types";
@@ -1774,6 +1775,22 @@ void (async () => {
     const legacy = parseBackupFile(JSON.stringify({ exportedAt: "2026-11-01T10:00:00Z", version: 4, data: small }));
     check(!("error" in legacy) && legacy.kind === "plain" && legacy.backup.clinicId === null && legacy.backup.version === 4, "ancien format d'export lisible (mais non restaurable)");
     check("error" in parseBackupFile("pas du json") && "error" in parseBackupFile("{\"a\":1}"), "fichier étranger refusé");
+  });
+
+  test("Hors ligne : numéros provisoires PROV- sur les fiches créées, existantes intactes", () => {
+    const before = db;
+    const r = createClient(before, ctx(ACC), { type: "particulier", name: "Client Hors Ligne", phoneCode: "+225", phone: "05 06 07 08 09", email: "", address: "", city: "Abidjan", contacts: [], commPrefs: { sms: true, whatsapp: false, email: false, call: false }, segment: "standard", payerName: "", payerTaxId: "" });
+    if (!r.ok) throw new Error(`createClient a échoué : ${r.error}`);
+    const marked = markProvisional(before, refreshDerived(r.db, today));
+    const created = marked.clients.find((c) => c.name === "Client Hors Ligne")!;
+    check(created.code.startsWith("PROV-"), `numéro provisoire attendu : ${created.code}`);
+    check(isProvisional(created), "isProvisional reconnaît la fiche créée");
+    const kept = marked.clients.find((c) => c.id === before.clients[0].id)!;
+    check(kept.code === before.clients[0].code && !isProvisional(kept), "les fiches existantes gardent leur numéro serveur");
+    check(before.clients.every((c) => !c.code.startsWith("PROV-")), "l'état d'origine n'est pas modifié (copie, pas de mutation)");
+    // Double marquage : idempotent.
+    const twiceMarked = markProvisional(before, marked);
+    check(twiceMarked.clients.find((c) => c.name === "Client Hors Ligne")!.code === created.code, "pas de double préfixe PROV-PROV-");
   });
 
   console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);

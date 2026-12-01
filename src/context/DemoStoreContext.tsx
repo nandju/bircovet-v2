@@ -19,6 +19,7 @@ import {
   clearAccessToken, isUnavailableError, type PendingOp,
 } from "@/lib/api";
 import { loadPendingOps, savePendingOps } from "@/lib/offlineQueue";
+import { markProvisional } from "@/lib/offlineProvisional";
 import {
   clearStaleOfflineData, readLastAccount, readOfflineCopy,
   saveLastAccount, saveOfflineCopy, setupPin, verifyPin, forgetPinKey, hasPinVerifier,
@@ -232,6 +233,14 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   } | null>(null);
   // Conflits de synchronisation en attente de décision (sous-étape 4).
   const [conflicts, setConflicts] = useState<ConflictItem[]>([]);
+  // Bandeau : « Synchronisation… » pendant l'envoi de la file, « À jour »
+  // quelques secondes juste après la confirmation du serveur.
+  const [sending, setSending] = useState(false);
+  const [syncFlash, setSyncFlash] = useState(false);
+  // Des ops exécutées hors ligne ont été envoyées : la copie (numéros
+  // « PROV- ») DOIT être remplacée par l'état du serveur, même si la
+  // version correspond à mes seuls envois.
+  const offlineSentRef = useRef(false);
 
   const markServerLost = () => setServerLost(true);
   const markServerOk = () => {
@@ -296,6 +305,8 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       applyServerState(st.data, st.version);
       // Copie locale à jour pour une éventuelle ouverture hors ligne.
       if (queueKeyRef.current) void saveOfflineCopy(queueKeyRef.current, st.version, st.data);
+      // L'état du serveur a remplacé la copie : le travail hors ligne est fini.
+      setSession((s) => (s.offline ? { ...s, offline: false } : s));
     } catch {
       markServerLost(); /* réessayé par l'interrogation périodique */
     }
@@ -311,6 +322,8 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   const pumpQueue = useCallback(async () => {
     if (sendingRef.current) return;
     sendingRef.current = true;
+    setSending(true);
+    setSyncFlash(false);
     try {
       // Version connue avant mes envois + nombre d'envois réussis : à la fin,
       // on ne recharge que si la version a avancé AU-DELÀ de mes propres ops
@@ -353,11 +366,19 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         }
       }
       if (okCount > 0) {
-        try {
+        if (offlineSentRef.current) {
+          // Des opérations hors ligne viennent d'être acceptées : l'état
+          // complet du serveur remplace la copie (numéros définitifs).
+          offlineSentRef.current = false;
+          await reloadState();
+        } else try {
           const { version } = await apiGetVersion();
           if (version === versionBefore + okCount) {
             // La nouvelle version correspond exactement à mes envois.
             serverVersionRef.current = version;
+            // « À jour » : quelques secondes de confirmation visible.
+            setSyncFlash(true);
+            setTimeout(() => setSyncFlash(false), 4_000);
           } else {
             await reloadState();
           }
@@ -367,6 +388,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       }
     } finally {
       sendingRef.current = false;
+      setSending(false);
     }
   }, [reloadState, toast, touchQueue]);
 
@@ -644,7 +666,10 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       }
       // opKey : clé unique de l'opération (idempotence + ids déterministes, cf. executeService).
       const opKey = newOpKey();
-      const ctx: ActionCtx = { user, establishmentId: establishment.id, offline: session.offline, now, opKey };
+      // Hors ligne = ouverture sur la copie locale OU serveur perdu en cours
+      // de route : requireOnline refuse les opérations réservées au serveur.
+      const offlineNow = session.offline || serverLost;
+      const ctx: ActionCtx = { user, establishmentId: establishment.id, offline: offlineNow, now, opKey };
       let r: ServiceResult<T>;
       try {
         r = executeService(svc, current, ctx, input);
@@ -656,7 +681,10 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: err };
       }
       if (r.ok) {
-        persist(safeRefresh(r.db, now.slice(0, 10)));
+        const fresh = safeRefresh(r.db, now.slice(0, 10));
+        // Créations hors ligne : les numéros tirés de la copie locale sont
+        // marqués « PROV- » (le serveur attribuera les définitifs au rejeu).
+        persist(apiMode && offlineNow ? markProvisional(current, fresh) : fresh);
         if (!opts?.silent && r.message) toast.show("success", r.message);
         if (apiMode) {
           // Mode connecté : envoi de l'opération au serveur (file ordonnée).
@@ -684,6 +712,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
             }
             if (allow) {
               queueRef.current.push({ opKey, name, input, clientNow: new Date().toISOString() });
+              if (offlineNow) offlineSentRef.current = true; // copie à remplacer après envoi
               touchQueue(); // bandeau + sauvegarde IndexedDB du compte
               void pumpQueue();
             }
@@ -692,7 +721,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       } else if (!opts?.silent) toast.show("error", r.error);
       return r;
     },
-    [user, establishment, session.offline, persist, toast, pumpQueue, touchQueue],
+    [user, establishment, session.offline, serverLost, persist, toast, pumpQueue, touchQueue],
   );
 
   /** Porte PIN : création (première utilisation hors ligne) ou déverrouillage. */
@@ -877,20 +906,18 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   // L'écran est rendu DANS le Provider : il utilise ClivaLogo → useDemo().
   return (
     <DemoStoreContext.Provider value={value}>
-      {apiMode && serverLost && (
+      {apiMode && (serverLost || pendingCount > 0 || sending || syncFlash) && (
         <div
           role="status"
-          className="fixed bottom-4 end-4 z-999999 rounded-full bg-error-500 px-4 py-2 text-theme-xs font-medium text-white shadow-theme-lg"
+          className={`fixed bottom-4 start-1/2 z-999999 -translate-x-1/2 rounded-full px-4 py-2 text-theme-xs font-medium text-white shadow-theme-lg rtl:translate-x-1/2 ${
+            serverLost ? "bg-error-500" : sending || pendingCount > 0 ? "bg-warning-500" : "bg-success-500"
+          }`}
         >
-          Connexion au serveur perdue — vos actions sont gardées et seront envoyées
-        </div>
-      )}
-      {apiMode && pendingCount > 0 && (
-        <div
-          role="status"
-          className="fixed bottom-4 start-1/2 z-999999 -translate-x-1/2 rounded-full bg-warning-500 px-4 py-2 text-theme-xs font-medium text-white shadow-theme-lg rtl:translate-x-1/2"
-        >
-          {pendingCount} action{pendingCount > 1 ? "s" : ""} en attente d&apos;envoi
+          {serverLost
+            ? `Hors ligne${pendingCount > 0 ? ` · ${pendingCount} action${pendingCount > 1 ? "s" : ""} en attente` : " · vos actions sont gardées"}`
+            : sending || pendingCount > 0
+              ? "Synchronisation…"
+              : "À jour"}
         </div>
       )}
       {apiMode && pinGate ? (

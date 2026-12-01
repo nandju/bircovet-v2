@@ -60,7 +60,7 @@ export function requireRole(ctx: ActionCtx, roles: readonly RoleId[], what: stri
 }
 
 export function requireOnline(ctx: ActionCtx, what: string) {
-  if (ctx.offline) fail(`${what} : indisponible en mode hors ligne (simulation). Rétablissez la connexion simulée.`);
+  if (ctx.offline) fail(`${what} : indisponible hors ligne (pas de connexion au serveur). Cette action sera possible au retour du réseau.`);
 }
 
 export function nextCode(draft: DemoDB, key: string, prefix: string, width = 4): string {
