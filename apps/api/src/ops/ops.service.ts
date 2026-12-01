@@ -33,6 +33,69 @@ export interface OpResponse {
   error?: string;
   /** true = l'opKey avait déjà été traitée : réponse rejouée, rien réexécuté. */
   replayed?: boolean;
+  /** Refus pour cause de donnée modifiée entre-temps (op hors ligne). */
+  conflict?: {
+    fields: { field: string; mine: unknown; server: unknown }[];
+    entity?: unknown;
+    collection?: string;
+  };
+}
+
+/* ---------- Contrôle « __base » des opérations hors ligne ---------- */
+
+/** Instantané joint par le client : la fiche telle que vue hors ligne. */
+interface BaseRef {
+  k: string;
+  id: string;
+  snap: Record<string, unknown>;
+}
+
+/** Champs de l'input candidats à la comparaison (hors métadonnées). */
+function changedFields(input: Record<string, unknown>): Record<string, unknown> {
+  const nested = input.input && typeof input.input === "object" && !Array.isArray(input.input) ? (input.input as Record<string, unknown>) : {};
+  const out: Record<string, unknown> = { ...input, ...nested };
+  for (const k of Object.keys(out)) {
+    if (k === "id" || k === "input" || k.startsWith("__") || k === "opKey") delete out[k];
+  }
+  return out;
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Donnée modifiée sur un autre poste ? Pour chaque fiche attachée (__base) :
+ * un champ est en conflit quand la valeur serveur diffère de celle que le
+ * client a VUE (__base) ET de celle qu'il veut ÉCRIRE (input).
+ */
+function checkOfflineBase(
+  data: DemoDB,
+  input: Record<string, unknown>,
+): { error: string; conflict: NonNullable<OpResponse["conflict"]> } | null {
+  const base = input.__base as Record<string, BaseRef> | undefined;
+  if (!base || typeof base !== "object") return null;
+  const changes = changedFields(input);
+  for (const b of Object.values(base)) {
+    if (!b || typeof b.id !== "string" || !b.snap || typeof b.snap !== "object") continue;
+    const coll = (data as unknown as Record<string, unknown>)[b.k];
+    if (!Array.isArray(coll)) continue;
+    const server = (coll as Record<string, unknown>[]).find((e) => e?.id === b.id);
+    if (!server) {
+      return {
+        error: "Cette fiche a été supprimée sur un autre poste entre-temps.",
+        conflict: { fields: [], collection: b.k },
+      };
+    }
+    const diffs = Object.keys(changes)
+      .filter((f) => f in b.snap && !same(server[f], b.snap[f]) && !same(server[f], changes[f]))
+      .map((f) => ({ field: f, mine: changes[f], server: server[f] }));
+    if (diffs.length) {
+      return {
+        error: `Fiche modifiée entre-temps sur un autre poste : ${diffs.map((d) => d.field).join(", ")}.`,
+        conflict: { fields: diffs, entity: server, collection: b.k },
+      };
+    }
+  }
+  return null;
 }
 
 @Injectable()
@@ -100,6 +163,46 @@ export class OpsService {
         throw new ForbiddenException("Action non autorisée pour votre rôle");
       }
 
+      // Métadonnées hors ligne (__offline, __base) : retirées de l'input
+      // passé au service métier — elles ne servent qu'au contrôle serveur.
+      const meta = dto.input && typeof dto.input === "object" && !Array.isArray(dto.input)
+        ? (dto.input as Record<string, unknown>)
+        : null;
+      const offline = meta?.__offline === true;
+      const serviceInput: unknown = meta
+        ? Object.fromEntries(Object.entries(meta).filter(([k]) => !k.startsWith("__")))
+        : dto.input;
+
+      const opBase = {
+        clinicId: auth.clinicId,
+        opKey: dto.opKey,
+        name: dto.name,
+        input: dto.input as object,
+        userId: lockedUser.id,
+        clientNow: new Date(dto.clientNow),
+      };
+
+      // Donnée modifiée sur un autre poste entre-temps ? Refus détaillé :
+      // l'utilisateur comparera sa valeur et celle du serveur, puis
+      // choisira (renvoyer avec une nouvelle opKey, ou abandonner).
+      if (meta?.__base) {
+        const conflict = checkOfflineBase(lockedData, meta);
+        if (conflict) {
+          await tx.operation.create({
+            data: { ...opBase, status: "refused", error: conflict.error, resultVersion: lockedVersion },
+          });
+          return { ok: false, version: lockedVersion, error: conflict.error, conflict: conflict.conflict };
+        }
+      }
+
+      // RDV pris hors ligne sur un créneau occupé entre-temps : accepté
+      // (le créneau ne fait jamais perdre un rendez-vous) MAIS signalé au
+      // praticien — voir createAppointment (offlineReplay).
+      if (offline && dto.name === "agenda.creerRdv" && serviceInput && typeof serviceInput === "object" && !Array.isArray(serviceInput)) {
+        (serviceInput as Record<string, unknown>).force = true;
+        (serviceInput as Record<string, unknown>).offlineReplay = true;
+      }
+
       // Même ctx qu'au navigateur : user, establishmentId, offline, now, opKey.
       const ctx: ActionCtx = {
         user: lockedUser,
@@ -116,17 +219,8 @@ export class OpsService {
         def.fn as (db: DemoDB, c: ActionCtx, input: unknown) => ServiceResult<unknown>,
         lockedData,
         ctx,
-        dto.input,
+        serviceInput,
       );
-
-      const opBase = {
-        clinicId: auth.clinicId,
-        opKey: dto.opKey,
-        name: dto.name,
-        input: dto.input as object,
-        userId: lockedUser.id,
-        clientNow: new Date(dto.clientNow),
-      };
 
       if (result.ok) {
         // 5a) Succès : état recalculé (refreshDerived comme le front), version+1.

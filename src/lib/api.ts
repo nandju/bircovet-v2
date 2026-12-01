@@ -187,6 +187,12 @@ export interface OpResponse {
   data?: unknown;
   error?: string;
   replayed?: boolean;
+  /** Refus pour cause de donnée modifiée entre-temps (op hors ligne). */
+  conflict?: {
+    fields: { field: string; mine: unknown; server: unknown }[];
+    entity?: unknown;
+    collection?: string;
+  };
 }
 
 export const apiPostOp = (op: PendingOp) =>

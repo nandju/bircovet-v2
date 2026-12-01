@@ -113,6 +113,7 @@ import { addCashBoxEntry, assignToCashBox, boxTotal, saveCashBox } from "../src/
 import { vitalAlerts } from "../src/lib/vitals";
 import { redactForRole } from "../src/lib/redact";
 import { isProvisional, markProvisional } from "../src/lib/offlineProvisional";
+import { withOfflineMarks } from "../src/lib/offlineBase";
 import { migrateDb } from "../src/lib/migrations";
 import { migrateToV30, V30_NEW_ROLES } from "../src/lib/migrateV30";
 import type { ActionCtx, AppNotification, DemoDB, RoleId, ServiceResult } from "../src/lib/types";
@@ -1791,6 +1792,17 @@ void (async () => {
     // Double marquage : idempotent.
     const twiceMarked = markProvisional(before, marked);
     check(twiceMarked.clients.find((c) => c.name === "Client Hors Ligne")!.code === created.code, "pas de double préfixe PROV-PROV-");
+  });
+
+  test("Hors ligne : __offline et __base joints à l'opération pour le contrôle serveur", () => {
+    const cli = db.clients[0];
+    const marked = withOfflineMarks(db, { id: cli.id, name: "Nouveau nom", phone: cli.phone }) as Record<string, unknown>;
+    check(marked.__offline === true, "marqueur __offline présent");
+    const base = marked.__base as Record<string, { k: string; id: string; snap: { name?: string } }>;
+    check(base?.id?.k === "clients" && base.id.id === cli.id && base.id.snap?.name === cli.name, "instantané de la fiche vue joint (clients)");
+    check(!("__base" in (withOfflineMarks(db, { name: "Création sans id" }) as object)), "création : pas de base (rien à comparer)");
+    const untouched = withOfflineMarks(db, { clientId: "inconnu-xyz" }) as Record<string, unknown>;
+    check(untouched.__offline === true && !("__base" in untouched), "id introuvable : __offline seul, pas de base");
   });
 
   console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);

@@ -62,7 +62,7 @@ export function needsApproval(db: DemoDB, practitionerId: string, byUserId: stri
   return byUserId !== practitionerId && byRole !== "dg";
 }
 
-export const createAppointment: Service<{ input: AppointmentInput; force?: boolean; note?: string }, string> = (db, ctx, { input, force, note }) =>
+export const createAppointment: Service<{ input: AppointmentInput; force?: boolean; note?: string; offlineReplay?: boolean }, string> = (db, ctx, { input, force, note, offlineReplay }) =>
   produce(db, (d) => {
     validate(input);
     const conflicts = findConflicts(d, input);
@@ -76,12 +76,17 @@ export const createAppointment: Service<{ input: AppointmentInput; force?: boole
       status: ask ? "demande" : "planifie",
       queueStatus: "attendu",
       request: ask ? { requestedById: ctx.user.id, requestedAt: ctx.now, note: note?.trim() || undefined } : undefined,
-      history: [{ date: ctx.now, userId: ctx.user.id, action: ask ? "Demande de rendez-vous (à valider)" : conflicts.length ? "Rendez-vous créé malgré un conflit signalé" : "Rendez-vous créé" }],
+      history: [{ date: ctx.now, userId: ctx.user.id, action: ask ? "Demande de rendez-vous (à valider)" : offlineReplay && conflicts.length ? "Rendez-vous enregistré hors ligne — créneau déjà occupé, signalé" : conflicts.length ? "Rendez-vous créé malgré un conflit signalé" : "Rendez-vous créé" }],
     });
     audit(d, ctx, { module: "Agenda", action: ask ? "Demande de rendez-vous" : "Création de rendez-vous", target: `${formatDateTime(input.start)} — ${input.reason}` });
     if (ask) {
       notify(d, ctx, { title: "Demande de rendez-vous à valider", body: `${ctx.user.name} propose ${formatDateTime(input.start)} — ${input.reason}${conflicts.length ? " (créneau déjà occupé)" : ""}.`, level: "alerte", link: "/agenda/demandes", toUserIds: [input.practitionerId], push: true });
       return { message: "Demande envoyée : le rendez-vous sera confirmé après l'accord du praticien.", data: id };
+    }
+    // Hors ligne + créneau pris entre-temps : le RDV est accepté (un
+    // rendez-vous ne se perd jamais) mais le praticien est averti.
+    if (offlineReplay && conflicts.length) {
+      notify(d, ctx, { title: "RDV hors ligne : créneau déjà occupé", body: `${ctx.user.name} a enregistré hors ligne un rendez-vous sur un créneau pris entre-temps : ${formatDateTime(input.start)} — ${input.reason} (${conflicts.map((c) => c.label).join(" ; ")}).`, level: "alerte", link: "/agenda", toUserIds: [input.practitionerId], push: true });
     }
     return { message: "Rendez-vous créé.", data: id };
   });

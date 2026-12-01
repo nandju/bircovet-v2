@@ -20,6 +20,7 @@ import {
 } from "@/lib/api";
 import { loadPendingOps, savePendingOps } from "@/lib/offlineQueue";
 import { markProvisional } from "@/lib/offlineProvisional";
+import { withOfflineMarks } from "@/lib/offlineBase";
 import {
   clearOfflineData, clearStaleOfflineData, forgetLastAccount, readLastAccount, readOfflineCopy,
   saveLastAccount, saveOfflineCopy, setupPin, verifyPin, forgetPinKey, hasPinVerifier,
@@ -246,6 +247,8 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   const lastSyncRef = useRef(0);
   // Demande de déconnexion avec des actions en attente d'envoi.
   const [logoutAsk, setLogoutAsk] = useState(false);
+  // Écran des conflits masqué (« plus tard ») — le badge le rouvre.
+  const [conflictsDismissed, setConflictsDismissed] = useState(false);
 
   const markServerLost = () => setServerLost(true);
   const markServerOk = () => {
@@ -357,6 +360,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       // (un autre poste a écrit) — sinon l'état local optimiste est déjà juste.
       const versionBefore = serverVersionRef.current;
       let okCount = 0;
+      let conflicted = false;
       while (queueRef.current.length > 0) {
         const op = queueRef.current[0];
         try {
@@ -366,7 +370,18 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
           touchQueue();
           offlineToastRef.current = false;
           if (res.ok) okCount += 1;
-          else {
+          else if (res.conflict) {
+            // Donnée modifiée sur un autre poste : la décision revient à
+            // l'utilisateur (file de conflits persistée — voir l'écran).
+            const item: ConflictItem = { op, error: res.error ?? "Donnée modifiée sur un autre poste.", serverEntity: res.conflict.entity, fields: res.conflict.fields, at: Date.now() };
+            conflicted = true;
+            setConflicts((c) => {
+              const next = [...c, item];
+              if (queueKeyRef.current) void saveConflicts(queueKeyRef.current, next);
+              return next;
+            });
+            toast.show("warning", "Action refusée : la fiche a changé sur un autre poste — comparez et tranchez.");
+          } else {
             // Refus métier : l'état local optimiste est faux → on resynchronise.
             toast.show("error", res.error ?? "Opération refusée par le serveur.");
             await reloadState();
@@ -398,8 +413,12 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
           await reloadState();
         }
       }
-      if (okCount > 0) {
-        if (offlineSentRef.current) {
+      if (okCount > 0 || conflicted) {
+        if (conflicted) {
+          // L'état local contient des optimisations refusées : resynchro.
+          offlineSentRef.current = false;
+          await reloadState();
+        } else if (offlineSentRef.current) {
           // Des opérations hors ligne viennent d'être acceptées : l'état
           // complet du serveur remplace la copie (numéros définitifs).
           offlineSentRef.current = false;
@@ -783,7 +802,11 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
               } else autoOpsRef.current.push(t);
             }
             if (allow) {
-              queueRef.current.push({ opKey, name, input, clientNow: new Date().toISOString() });
+              // Hors ligne : l'op porte __offline + __base (instantanés des
+              // fiches vues) — le serveur détecte les données changées
+              // entre-temps et renvoie un conflit à trancher.
+              const opInput = offlineNow ? withOfflineMarks(current, input) : input;
+              queueRef.current.push({ opKey, name, input: opInput, clientNow: new Date().toISOString() });
               if (offlineNow) offlineSentRef.current = true; // copie à remplacer après envoi
               touchQueue(); // bandeau + sauvegarde IndexedDB du compte
               void pumpQueue();
@@ -853,6 +876,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         // retiré : la personne choisit d'appliquer sa version malgré tout.
         const input = { ...((item.op.input ?? {}) as Record<string, unknown>) };
         delete input.__base;
+        offlineSentRef.current = true; // l'état du serveur remplacera l'affichage après envoi
         queueRef.current.push({ opKey: newOpKey(), name: item.op.name, input, clientNow: new Date().toISOString() });
         touchQueue();
         void pumpQueue();
@@ -1025,6 +1049,22 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
               : "À jour"}
         </div>
       )}
+      {apiMode && conflicts.length > 0 && conflictsDismissed && (
+        <button
+          type="button"
+          onClick={() => setConflictsDismissed(false)}
+          className="fixed bottom-4 end-4 z-999999 rounded-full bg-error-500 px-4 py-2 text-theme-xs font-medium text-white shadow-theme-lg"
+        >
+          {conflicts.length} action{conflicts.length > 1 ? "s" : ""} refusée{conflicts.length > 1 ? "s" : ""} — à trancher
+        </button>
+      )}
+      {apiMode && conflicts.length > 0 && !conflictsDismissed && session.userId && (
+        <ConflictsPanel
+          items={conflicts}
+          onResolve={(item, keepMine) => void resolveConflict(item, keepMine)}
+          onLater={() => setConflictsDismissed(true)}
+        />
+      )}
       {apiMode && logoutAsk && (
         <div className="fixed inset-0 z-999999 flex items-center justify-center bg-gray-900/40 p-4" role="alertdialog" aria-modal="true">
           <div className="w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xl dark:border-gray-800 dark:bg-gray-900">
@@ -1079,6 +1119,85 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         children
       )}
     </DemoStoreContext.Provider>
+  );
+}
+
+/** Écran des conflits : action refusée, valeur serveur vs valeur saisie, choix. */
+function ConflictsPanel({
+  items,
+  onResolve,
+  onLater,
+}: {
+  items: ConflictItem[];
+  onResolve: (item: ConflictItem, keepMine: boolean) => void;
+  onLater: () => void;
+}) {
+  const show = (v: unknown): string => {
+    if (v === undefined || v === null || v === "") return "—";
+    if (typeof v === "object") return JSON.stringify(v);
+    return String(v);
+  };
+  return (
+    <div className="fixed inset-0 z-999999 flex items-center justify-center bg-gray-900/40 p-4" role="alertdialog" aria-modal="true">
+      <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xl dark:border-gray-800 dark:bg-gray-900">
+        <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+          {items.length} action{items.length > 1 ? "s" : ""} refusée{items.length > 1 ? "s" : ""} par le serveur
+        </h2>
+        <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+          Ces fiches ont été modifiées sur un autre poste pendant votre travail hors ligne. Comparez puis choisissez : renvoyer votre version ou abandonner.
+        </p>
+        <ul className="mt-4 space-y-3">
+          {items.map((item) => (
+            <li key={item.op.opKey} className="rounded-xl border border-warning-200 bg-warning-25 p-3 dark:border-warning-800 dark:bg-warning-500/5">
+              <p className="text-sm font-medium text-gray-800 dark:text-white/90">{item.error}</p>
+              <p className="mt-0.5 text-theme-xs text-gray-500">Opération : {item.op.name}</p>
+              {item.fields && item.fields.length > 0 && (
+                <table className="mt-2 w-full text-theme-xs">
+                  <thead>
+                    <tr className="text-start text-gray-500">
+                      <th className="pb-1 text-start font-medium">Champ</th>
+                      <th className="pb-1 text-start font-medium">Serveur</th>
+                      <th className="pb-1 text-start font-medium">Votre valeur</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {item.fields.map((f) => (
+                      <tr key={f.field} className="border-t border-warning-100 dark:border-warning-900">
+                        <td className="py-1 pe-2 font-medium text-gray-700 dark:text-gray-300">{f.field}</td>
+                        <td className="py-1 pe-2 text-gray-600 dark:text-gray-400">{show(f.server)}</td>
+                        <td className="py-1 text-gray-900 dark:text-white">{show(f.mine)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              {(!item.fields || item.fields.length === 0) && item.serverEntity != null && (
+                <p className="mt-1 text-theme-xs text-gray-500">La fiche existe encore côté serveur.</p>
+              )}
+              <div className="mt-2.5 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => onResolve(item, true)}
+                  className="h-9 flex-1 rounded-lg bg-brand-500 text-sm font-medium text-white hover:bg-brand-600"
+                >
+                  Garder ma version (renvoyer)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onResolve(item, false)}
+                  className="h-9 flex-1 rounded-lg border border-gray-300 text-sm font-medium text-gray-700 dark:border-gray-700 dark:text-gray-300"
+                >
+                  Abandonner
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <button type="button" onClick={onLater} className="mt-4 w-full text-theme-xs text-gray-500 underline">
+          Trancher plus tard
+        </button>
+      </div>
+    </div>
   );
 }
 

@@ -208,6 +208,8 @@ export interface ConflictItem {
   error: string;
   /** Instantané de la fiche visée côté serveur, si identifiable (input.id). */
   serverEntity?: unknown;
+  /** Champs en conflit : valeur serveur vs valeur saisie. */
+  fields?: { field: string; mine: unknown; server: unknown }[];
   at: number;
 }
 
