@@ -18,7 +18,9 @@
     "lint": "eslint .",
     "seed:prod": "tsx prisma/seed-prod.ts",
     "reset:prod": "tsx prisma/reset-prod.ts",
-    "migrate:deploy:prod": "tsx prisma/migrate-deploy-prod.ts"
+    "migrate:deploy:prod": "tsx prisma/migrate-deploy-prod.ts",
+    "migrate:tables": "tsx prisma/migrate-tables.ts",
+    "migrate:tables:prod": "tsx prisma/migrate-tables-prod.ts"
   },
   "dependencies": {
     "@cliva/core": "workspace:*",
