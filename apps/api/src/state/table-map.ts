@@ -1,0 +1,144 @@
+// Fonctions pures de correspondance DemoDB ↔ lignes SQL.
+// Aucun accès base ici : produit et consomme des objets simples, ce qui
+// permet de tester la correspondance en entier sans base (test:rules).
+import { COLLECTIONS, type CollectionSpec, type ScalarKind } from "./table-spec";
+
+/** Champ pointé : "a.b.0.c" (index de tableau accepté). */
+function dig(obj: unknown, path: string): unknown {
+  let cur = obj;
+  for (const part of path.split(".")) {
+    if (cur == null || typeof cur !== "object") return undefined;
+    cur = (cur as Record<string, unknown>)[part];
+  }
+  return cur;
+}
+
+const toText = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
+const toNum = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const toBool = (v: unknown): boolean | null => (typeof v === "boolean" ? v : null);
+const toDate = (v: unknown): Date | null => {
+  if (typeof v !== "string" || !v) return null;
+  const t = Date.parse(v);
+  return Number.isNaN(t) ? null : new Date(t);
+};
+
+const scalarValue = (kind: ScalarKind, v: unknown): unknown => {
+  switch (kind) {
+    case "text": return toText(v);
+    case "int": { const n = toNum(v); return n === null ? null : Math.trunc(n); }
+    case "float": return toNum(v);
+    case "date": return toDate(v);
+    case "bool": return toBool(v);
+  }
+};
+
+/** snake_case SQL → camelCase du modèle Prisma (client_id → clientId). */
+export const snakeToCamel = (s: string): string => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
+
+/** Délégué Prisma d'un modèle : DataClient → dataClient. */
+export const delegateName = (model: string): string => model.charAt(0).toLowerCase() + model.slice(1);
+
+// Candidats « auteur de la création » par ordre de préférence — le métier
+// utilise des noms variés (authorId, requestedById, userId…).
+const CREATED_BY_CANDIDATES = [
+  "createdById", "authorId", "requestedById", "openedById", "preparedById",
+  "addedById", "byId", "assignedById", "userId", "ownerId", "leaderId", "vetId",
+];
+const pickText = (entity: Record<string, unknown>, names: string[]): string | null => {
+  for (const n of names) {
+    const v = toText(entity[n]);
+    if (v !== null) return v;
+  }
+  return null;
+};
+
+/** Ensembles d'identifiants des collections du NOUVEL état (résolution des FK). */
+export type RefSets = ReadonlyMap<string, ReadonlySet<string>>;
+
+export function buildRefSets(db: Record<string, unknown>): RefSets {
+  const sets = new Map<string, Set<string>>();
+  for (const spec of COLLECTIONS) {
+    const arr = db[spec.key];
+    sets.set(spec.table, new Set(Array.isArray(arr) ? arr.map((e) => String((e as { id: unknown }).id)) : []));
+  }
+  return sets;
+}
+
+/** Entité → ligne SQL (noms de champs = modèles Prisma, pas les colonnes SQL). */
+export function entityToRow(
+  spec: CollectionSpec,
+  clinicId: string,
+  entity: Record<string, unknown>,
+  position: number,
+  refSets: RefSets,
+): Record<string, unknown> {
+  const row: Record<string, unknown> = {
+    clinicId,
+    id: entity.id,
+    position,
+    createdAt: toDate(entity.createdAt),
+    createdBy: pickText(entity, CREATED_BY_CANDIDATES),
+    updatedAt: toDate(entity.updatedAt),
+    updatedBy: pickText(entity, ["updatedById"]),
+    // deletedAt : suppression logique quand le métier la prévoit (closedAt
+    // des comptes de trésorerie en fait office).
+    deletedAt: toDate(entity.deletedAt ?? entity.closedAt),
+    data: entity,
+  };
+  for (const s of spec.scalars) row[snakeToCamel(s.column)] = scalarValue(s.kind, dig(entity, s.field));
+  for (const f of spec.fks) {
+    const v = dig(entity, f.field);
+    row[snakeToCamel(f.column)] = typeof v === "string" && refSets.get(f.ref)?.has(v) ? v : null;
+  }
+  return row;
+}
+
+export interface CollectionDiff {
+  inserts: Record<string, unknown>[];
+  updates: Record<string, unknown>[];
+  deleteIds: string[];
+}
+
+type Entity = Record<string, unknown> & { id: string };
+
+const asEntities = (v: unknown): Entity[] =>
+  Array.isArray(v) ? (v as Entity[]) : [];
+
+/** Différence entre l'ancienne et la nouvelle collection (par id). */
+export function diffEntities(
+  spec: CollectionSpec,
+  clinicId: string,
+  oldArr: unknown,
+  newArr: unknown,
+  refSets: RefSets,
+): CollectionDiff {
+  const before = asEntities(oldArr);
+  const after = asEntities(newArr);
+  const oldById = new Map(before.map((e, i) => [e.id, { e, i }]));
+  const inserts: Record<string, unknown>[] = [];
+  const updates: Record<string, unknown>[] = [];
+  after.forEach((e, position) => {
+    const prev = oldById.get(e.id);
+    const changed = !prev || prev.i !== position || JSON.stringify(prev.e) !== JSON.stringify(e);
+    if (!prev) inserts.push(entityToRow(spec, clinicId, e, position, refSets));
+    else if (changed) updates.push(entityToRow(spec, clinicId, e, position, refSets));
+  });
+  const newIds = new Set(after.map((e) => e.id));
+  const deleteIds = before.filter((e) => !newIds.has(e.id)).map((e) => e.id);
+  return { inserts, updates, deleteIds };
+}
+
+/** Différence de TOUT l'état, collection par collection. */
+export function diffState(
+  clinicId: string,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+): Map<CollectionSpec, CollectionDiff> {
+  const refSets = buildRefSets(after);
+  const out = new Map<CollectionSpec, CollectionDiff>();
+  for (const spec of COLLECTIONS) {
+    const d = diffEntities(spec, clinicId, before[spec.key], after[spec.key], refSets);
+    if (d.inserts.length || d.updates.length || d.deleteIds.length) out.set(spec, d);
+  }
+  return out;
+}

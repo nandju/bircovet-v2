@@ -57,6 +57,8 @@ import { saveFarmScaleSettings, setFarmScale, updateFarm } from "../src/lib/serv
 import { addExternalLink, saveProtocol, setProtocolStatus } from "../src/lib/services/protocolsService";
 import { evaluateAlerts, rulesOf } from "../src/lib/alerts";
 import { BACKUP_FILE_RE, backupFileName, canDownloadBackup, canRestoreBackup, checkBackupForRestore, decryptBackup, encryptBackup, makeEnvelope, parseBackupFile } from "../src/lib/backup";
+import { countStateRows, loadStateFromTables, writeAllToTables, writeStateDiff } from "../apps/api/src/state/clinic-tables";
+import { fakeTables } from "./fake-state-tables";
 import { newNotifications, normalizePrefs, notificationCategory, pushRecipients } from "../src/lib/notificationPrefs";
 import { visibleTo } from "../src/lib/notifications";
 import { scaleSettings } from "../src/lib/farmProfile";
@@ -1673,6 +1675,55 @@ async function asyncTest(name: string, fn: () => Promise<void>) {
 }
 
 void (async () => {
+  await asyncTest("Tables d'état (S7) : aller-retour seed → tables → DemoDB identique ; écriture par différence", async () => {
+    const CID = "11111111-2222-3333-4444-555555555555";
+    const client = fakeTables();
+    const norm = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+    // Canonise : trie les clés des OBJETS (Records comme counters/alertLog,
+    // dont l'ordre n'est pas garanti en SQL) ; l'ordre des tableaux compte, lui.
+    const canon = (v: unknown): string => JSON.stringify(v, (_k, x) =>
+      x !== null && typeof x === "object" && !Array.isArray(x)
+        ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b)))
+        : x);
+    const before = norm(refreshDerived(createSeed(new Date()), today)) as DemoDB;
+    type AnyState = Record<string, unknown>;
+
+    // 1. Écriture complète puis reconstitution : identique au départ, champ par champ.
+    // (comparaison par clé : l'ordre des clés de l'objet racine n'a pas d'effet métier)
+    await writeAllToTables(client, CID, before as unknown as AnyState);
+    const rebuilt = await loadStateFromTables(client, CID);
+    const bKeys = before as unknown as AnyState;
+    const rKeys = rebuilt as unknown as AnyState;
+    const diffKeys = [...new Set([...Object.keys(bKeys), ...Object.keys(rKeys)])]
+      .filter((k) => canon(bKeys[k]) !== canon(rKeys[k]));
+    check(diffKeys.length === 0, `état reconstitué identique à l'original (différences : ${diffKeys.join(", ")})`);
+
+    // 2. Colonnes typées : un échantillon vérifie nom/FK/position.
+    const cliRow = await (client as { dataClient: { findUnique: (a: { where: { clinicId_id: { clinicId: string; id: string } } }) => Promise<{ name?: string; data: { name: string } } | null> } })
+      .dataClient.findUnique({ where: { clinicId_id: { clinicId: CID, id: before.clients[0].id } } });
+    check(!!cliRow && cliRow.name === before.clients[0].name && cliRow.data.name === before.clients[0].name, "colonne « name » dupliquée + data complète");
+    const pat = before.patients.find((p) => p.ownerId)!;
+    const patRow = await (client as { dataPatient: { findUnique: (a: { where: { clinicId_id: { clinicId: string; id: string } } }) => Promise<{ clientId?: string } | null> } })
+      .dataPatient.findUnique({ where: { clinicId_id: { clinicId: CID, id: pat.id } } });
+    check(patRow?.clientId === pat.ownerId, "FK patients.client_id renseignée quand le client existe");
+
+    // 3. Écriture par différence : createClient → clients +1, collections intactes.
+    const counts0 = await countStateRows(client, CID);
+    const r = createClient(before, ctx(ACC), { type: "particulier", name: "Client Diff", phoneCode: "+225", phone: "01 02 03 04 05", email: "", address: "", city: "Abidjan", contacts: [], commPrefs: { sms: true, whatsapp: false, email: false, call: false }, segment: "standard", payerName: "", payerTaxId: "" });
+    if (!r.ok) throw new Error(`createClient a échoué : ${r.error}`);
+    const after = norm(refreshDerived(r.db, today)) as DemoDB;
+    await writeStateDiff(client, CID, before as unknown as AnyState, after as unknown as AnyState);
+    const counts1 = await countStateRows(client, CID);
+    const deltas = Object.fromEntries(Object.keys(counts1.collections).filter((k) => counts1.collections[k] !== counts0.collections[k]).map((k) => [k, counts1.collections[k] - counts0.collections[k]]));
+    check(JSON.stringify(deltas) === JSON.stringify({ clients: 1, audit: 1 }), `seules les lignes attendues bougent : ${JSON.stringify(deltas)}`);
+    const rebuiltAfter = await loadStateFromTables(client, CID);
+    const aKeys = after as unknown as AnyState;
+    const raKeys = rebuiltAfter as unknown as AnyState;
+    const diffKeys2 = [...new Set([...Object.keys(aKeys), ...Object.keys(raKeys)])]
+      .filter((k) => canon(aKeys[k]) !== canon(raKeys[k]));
+    check(diffKeys2.length === 0, `état reconstitué identique après écriture par différence (${diffKeys2.join(", ")})`);
+  });
+
   await asyncTest("Sauvegardes : droits, nom du fichier, chiffrement AES-GCM, contrôles avant restauration", async () => {
     const fresh = createSeed(new Date());
     const perms = fresh.settings.permissions;
