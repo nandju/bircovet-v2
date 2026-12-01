@@ -16,14 +16,14 @@ import { LogoMark } from "@/icons";
 import ChangePasswordScreen from "@/components/auth/ChangePasswordScreen";
 import {
   API_URL, apiMode, apiLogin, apiLogout, apiMe, apiGetState, apiGetVersion, apiPostOp, apiRefresh,
-  clearAccessToken, isUnavailableError, type PendingOp,
+  ApiHttpError, clearAccessToken, isUnavailableError, type PendingOp,
 } from "@/lib/api";
 import { loadPendingOps, savePendingOps } from "@/lib/offlineQueue";
 import { markProvisional } from "@/lib/offlineProvisional";
 import {
-  clearStaleOfflineData, readLastAccount, readOfflineCopy,
+  clearOfflineData, clearStaleOfflineData, forgetLastAccount, readLastAccount, readOfflineCopy,
   saveLastAccount, saveOfflineCopy, setupPin, verifyPin, forgetPinKey, hasPinVerifier,
-  loadConflicts, saveConflicts, type ConflictItem,
+  loadConflicts, saveConflicts, OFFLINE_MAX_AGE_MS, type ConflictItem,
 } from "@/lib/offlineState";
 import { detachPushDevice } from "@/lib/pwa";
 import { OPERATIONS } from "@/lib/services/registry";
@@ -241,6 +241,11 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   // « PROV- ») DOIT être remplacée par l'état du serveur, même si la
   // version correspond à mes seuls envois.
   const offlineSentRef = useRef(false);
+  // Dernière synchronisation réussie avec le serveur (au-delà de 7 jours
+  // sans synchronisation : déconnexion forcée, copie locale effacée).
+  const lastSyncRef = useRef(0);
+  // Demande de déconnexion avec des actions en attente d'envoi.
+  const [logoutAsk, setLogoutAsk] = useState(false);
 
   const markServerLost = () => setServerLost(true);
   const markServerOk = () => {
@@ -297,11 +302,33 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     setDb(fresh);
   }, []);
 
+  /**
+   * Session expirée (401 définitif, refresh mort) : reconnexion demandée
+   * SANS perdre la file — les opérations restent en mémoire et dans
+   * IndexedDB, replayQueue les reprendra après la connexion.
+   */
+  const expireSession = useCallback(() => {
+    forgetPinKey();
+    // La file mémoire est vidée : elle reste persistée sous SON compte en
+    // IndexedDB et sera rechargée à la reconnexion de ce compte (jamais
+    // envoyée sous un compte différent).
+    queueRef.current = [];
+    queueKeyRef.current = null;
+    setPendingCount(0);
+    setConflicts([]);
+    dbRef.current = createSeed(new Date());
+    setDb(dbRef.current);
+    setSession(EMPTY_SESSION);
+    setServerLost(false);
+    setBootNotice("Session expirée — reconnectez-vous : vos actions en attente seront envoyées.");
+  }, []);
+
   /** Mode connecté : recharge l'état complet depuis le serveur. */
   const reloadState = useCallback(async () => {
     try {
       const st = await apiGetState();
       markServerOk();
+      lastSyncRef.current = Date.now();
       applyServerState(st.data, st.version);
       // Copie locale à jour pour une éventuelle ouverture hors ligne.
       if (queueKeyRef.current) void saveOfflineCopy(queueKeyRef.current, st.version, st.data);
@@ -358,6 +385,12 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
             retryDelayRef.current = Math.min(retryDelayRef.current * 2, 60_000);
             return;
           }
+          if (e instanceof ApiHttpError && e.status === 401) {
+            // Session morte (le renouvellement a déjà échoué en interne) :
+            // l'opération RESTE en tête de file — rien n'est perdu.
+            expireSession();
+            return;
+          }
           // Erreur HTTP (400/403…) : opération rejetée définitivement.
           queueRef.current.shift();
           touchQueue();
@@ -390,7 +423,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       sendingRef.current = false;
       setSending(false);
     }
-  }, [reloadState, toast, touchQueue]);
+  }, [reloadState, toast, touchQueue, expireSession]);
 
   /**
    * Mode connecté : restaure la file persistée de CE compte (IndexedDB) puis
@@ -403,7 +436,8 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       queueKeyRef.current = accountId;
       const ops = await loadPendingOps(accountId);
       if (ops.length === 0) return;
-      queueRef.current.push(...ops);
+      // Après une session expirée, la file mémoire contient déjà ces ops.
+      queueRef.current.push(...ops.filter((o) => !queueRef.current.some((q) => q.opKey === o.opKey)));
       touchQueue();
       await pumpQueue();
       if (queueRef.current.length === 0) await reloadState();
@@ -423,8 +457,9 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
 
   /** Ouvre l'application sur la copie locale du compte (après le passage du PIN). */
   const enterOffline = useCallback(
-    (accountId: string, userId: string, establishmentId: string | null, copy: { version: number; data: DemoDB }) => {
+    (accountId: string, userId: string, establishmentId: string | null, copy: { version: number; data: DemoDB; at?: number }) => {
       applyServerState(copy.data, copy.version);
+      lastSyncRef.current = copy.at ?? Date.now(); // dernière synchro connue
       queueKeyRef.current = accountId;
       setSession({ userId, establishmentId, offline: true });
       markServerLost();
@@ -497,12 +532,14 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       const me = await apiMe();
       const st = await apiGetState();
       applyServerState(st.data, st.version);
+      lastSyncRef.current = Date.now();
       const u = st.data.users.find((x) => x.id === me.userId);
       setMustChange(me.mustChangePassword);
       setSession({ userId: me.userId, establishmentId: u?.establishmentId ?? null, offline: false });
       // Copie locale + dernier compte : l'appareil pourra rouvrir hors ligne.
       void saveOfflineCopy(me.id, st.version, st.data);
       void saveLastAccount({ accountId: me.id, userId: me.userId, establishmentId: u?.establishmentId ?? null, at: Date.now() });
+      void loadConflicts(me.id).then(setConflicts); // conflits restés sans réponse
       await replayQueue(me.id); // rejoue les envois interrompus de ce compte
     } catch {
       // Réseau ou serveur injoignable : ouverture sur la copie locale si possible.
@@ -586,6 +623,25 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Déconnexion forcée : aucune synchronisation réussie depuis 7 jours. */
+  const forceOfflineLogout = useCallback(() => {
+    const accountId = queueKeyRef.current;
+    if (accountId) {
+      void clearOfflineData(accountId); // copie + PIN + conflits
+      void savePendingOps(accountId, []); // file persistée
+      void forgetLastAccount(accountId);
+    }
+    forgetPinKey();
+    queueRef.current = [];
+    queueKeyRef.current = null;
+    setPendingCount(0);
+    dbRef.current = createSeed(new Date());
+    setDb(dbRef.current);
+    setSession(EMPTY_SESSION);
+    setServerLost(false);
+    setBootNotice("Plus de 7 jours sans synchronisation : la copie locale a été effacée. Reconnectez-vous.");
+  }, []);
+
   // Mode connecté : périodiquement et au retour sur l'onglet, comparer la
   // version serveur ; recharger l'état si elle a changé et que la file est
   // vide. En cas de coupure, l'attente entre les sondes s'allonge (×2, 60 s
@@ -595,15 +651,31 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const check = async () => {
-      if (queueRef.current.length > 0 || sendingRef.current) return;
+      // Déconnexion forcée : plus de 7 jours sans synchronisation réussie.
+      if (lastSyncRef.current && Date.now() - lastSyncRef.current > OFFLINE_MAX_AGE_MS) {
+        forceOfflineLogout();
+        return;
+      }
+      // File non vide (travail hors ligne) : l'envoyer — la connexion est
+      // renouvelée automatiquement par apiFetch (refresh du jeton).
+      if (queueRef.current.length > 0) {
+        void pumpQueue();
+        return;
+      }
+      if (sendingRef.current) return;
       try {
         const { version } = await apiGetVersion();
         markServerOk();
+        lastSyncRef.current = Date.now();
         if (version !== serverVersionRef.current && queueRef.current.length === 0) {
           serverVersionRef.current = version;
           await reloadState();
         }
-      } catch {
+      } catch (e) {
+        if (e instanceof ApiHttpError && e.status === 401) {
+          expireSession(); // session morte : reconnexion, file conservée
+          return;
+        }
         markServerLost();
         pollDelayRef.current = Math.min(pollDelayRef.current * 2, 60_000);
       }
@@ -624,7 +696,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       if (timer) clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [session.userId, reloadState]);
+  }, [session.userId, reloadState, pumpQueue, expireSession, forceOfflineLogout]);
 
   // Mode connecté : avertir avant de fermer l'onglet si des envois attendent.
   useEffect(() => {
@@ -754,7 +826,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         setPinGate({ ...pinGate, error: "Impossible d'ouvrir la copie locale." });
         return;
       }
-      enterOffline(pinGate.accountId, pinGate.userId, pinGate.establishmentId, { version: found.copy.version, data: found.copy.data });
+      enterOffline(pinGate.accountId, pinGate.userId, pinGate.establishmentId, { version: found.copy.version, data: found.copy.data, at: found.copy.at });
       setPinGate(null);
     },
     [pinGate, enterOffline],
@@ -805,11 +877,13 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
             const me = await apiMe();
             const st = await apiGetState();
             applyServerState(st.data, st.version);
+            lastSyncRef.current = Date.now();
             const u = st.data.users.find((x) => x.id === me.userId);
             setMustChange(r.mustChangePassword);
             setSession({ userId: me.userId, establishmentId: u?.establishmentId ?? null, offline: false });
             void saveOfflineCopy(me.id, st.version, st.data);
             void saveLastAccount({ accountId: me.id, userId: me.userId, establishmentId: u?.establishmentId ?? null, at: Date.now() });
+            void loadConflicts(me.id).then(setConflicts);
             setBootNotice(null);
             await replayQueue(me.id); // rejoue les envois interrompus de ce compte
             return { ok: true };
@@ -828,6 +902,52 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     [saveSession, applyServerState, replayQueue, openOfflineCopy],
   );
 
+  /**
+   * Déconnexion (mode connecté) : la copie locale et la file de CE compte
+   * sont effacées de l'appareil. Si des actions attendent, la boîte de
+   * dialogue propose d'abord de les envoyer (sendFirst=true).
+   */
+  const doLogout = useCallback(
+    async (sendFirst: boolean) => {
+      setLogoutAsk(false);
+      if (apiMode) {
+        const accountId = queueKeyRef.current;
+        if (sendFirst && queueRef.current.length > 0) {
+          await pumpQueue();
+          if (queueRef.current.length > 0) {
+            // Envoi incomplet (réseau retombé, session expirée…) : on NE
+            // déconnecte PAS, la file serait perdue sinon.
+            toast.show("warning", "Envoi incomplet — vous restez connecté. Réessayez ou choisissez « Se déconnecter sans envoyer ».");
+            return;
+          }
+        }
+        // La copie IndexedDB de ce compte est effacée : l'appareil ne pourra
+        // plus rouvrir ses données sans connexion. Le jeton push et le cookie
+        // sont révoqués, puis le jeton mémoire effacé.
+        if (accountId) {
+          void clearOfflineData(accountId);
+          void savePendingOps(accountId, []);
+          void forgetLastAccount(accountId);
+        }
+        void detachPushDevice().finally(() => void apiLogout());
+      } else clearAccessToken();
+      forgetPinKey();
+      queueRef.current = [];
+      queueKeyRef.current = null;
+      setPendingCount(0);
+      setConflicts([]);
+      offlineSentRef.current = false;
+      saveSession(EMPTY_SESSION);
+    },
+    [pumpQueue, saveSession, toast],
+  );
+
+  const requestLogout = useCallback(() => {
+    // Des actions en attente ? La boîte propose de les envoyer d'abord.
+    if (apiMode && queueRef.current.length > 0) setLogoutAsk(true);
+    else void doLogout(false);
+  }, [doLogout]);
+
   // Réglages du DG (droits, libellés) appliqués avant tout rendu.
   applyRoleSettings(db?.settings.permissions, db?.settings.roleLabels);
   applyLabelOverrides({ category: db?.settings.categoryLabels ?? {} });
@@ -844,22 +964,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       run,
       can: (m, a = "read") => canRole(user?.roleId, m, a),
       login,
-      logout: () => {
-        // Mode connecté : l'appareil est d'abord détaché du compte (plus aucun
-        // push de cette personne sur ce poste), puis le cookie est révoqué côté
-        // serveur — apiLogout efface ensuite le jeton en mémoire.
-        if (apiMode) void detachPushDevice().finally(() => void apiLogout());
-        else clearAccessToken();
-        // La copie IndexedDB reste sous l'ANCIEN compte (rejeu à sa prochaine
-        // connexion) — le prochain utilisateur de ce navigateur n'hérite
-        // jamais des envois en attente d'un autre. La clé PIN dérivée en
-        // mémoire est oubliée (elle ne doit pas survivre à la session).
-        forgetPinKey();
-        queueRef.current = [];
-        queueKeyRef.current = null;
-        setPendingCount(0);
-        saveSession(EMPTY_SESSION);
-      },
+      logout: requestLogout,
       switchUser: (userId) => {
         if (apiMode) {
           toast.show("info", "Changement de profil indisponible en mode connecté : déconnectez-vous puis reconnectez-vous avec un autre compte.");
@@ -894,11 +999,11 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       },
       refresh: reloadState,
       bootNotice,
-      offline: serverLost,
+      offline: serverLost || session.offline,
       conflicts,
       resolveConflict,
     };
-  }, [db, session, user, establishment, run, login, saveSession, persist, toast, reloadState, bootNotice, serverLost, conflicts, resolveConflict]);
+  }, [db, session, user, establishment, run, login, saveSession, persist, toast, reloadState, bootNotice, serverLost, conflicts, resolveConflict, requestLogout]);
 
   if (rescue) return <RescueScreen reason={rescue.reason} raw={rescue.raw} onReplace={() => { setRescue(null); persist(safeRefresh(createSeed(new Date()), nowIso().slice(0, 10))); setSession(loadSession()); }} />;
   if (!value) return <SplashScreen />;
@@ -906,7 +1011,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   // L'écran est rendu DANS le Provider : il utilise ClivaLogo → useDemo().
   return (
     <DemoStoreContext.Provider value={value}>
-      {apiMode && (serverLost || pendingCount > 0 || sending || syncFlash) && (
+      {apiMode && session.userId && (serverLost || pendingCount > 0 || sending || syncFlash) && (
         <div
           role="status"
           className={`fixed bottom-4 start-1/2 z-999999 -translate-x-1/2 rounded-full px-4 py-2 text-theme-xs font-medium text-white shadow-theme-lg rtl:translate-x-1/2 ${
@@ -918,6 +1023,45 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
             : sending || pendingCount > 0
               ? "Synchronisation…"
               : "À jour"}
+        </div>
+      )}
+      {apiMode && logoutAsk && (
+        <div className="fixed inset-0 z-999999 flex items-center justify-center bg-gray-900/40 p-4" role="alertdialog" aria-modal="true">
+          <div className="w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xl dark:border-gray-800 dark:bg-gray-900">
+            <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+              {pendingCount} action{pendingCount > 1 ? "s" : ""} en attente d&apos;envoi
+            </h2>
+            <p className="mt-1.5 text-sm text-gray-600 dark:text-gray-300">
+              {serverLost
+                ? "Pas de connexion : l'envoi est impossible pour l'instant. Si vous vous déconnectez sans envoyer, ces actions seront perdues."
+                : "Envoyez-les avant de vous déconnecter : sinon elles seront perdues (la copie locale de ce compte est effacée à la déconnexion)."}
+            </p>
+            <div className="mt-4 space-y-2">
+              {!serverLost && (
+                <button
+                  type="button"
+                  onClick={() => void doLogout(true)}
+                  className="h-10 w-full rounded-lg bg-brand-500 text-sm font-medium text-white hover:bg-brand-600"
+                >
+                  Envoyer puis se déconnecter
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void doLogout(false)}
+                className="h-10 w-full rounded-lg border border-error-300 text-sm font-medium text-error-600 hover:bg-error-25 dark:border-error-800 dark:text-error-400"
+              >
+                Se déconnecter sans envoyer
+              </button>
+              <button
+                type="button"
+                onClick={() => setLogoutAsk(false)}
+                className="h-10 w-full rounded-lg border border-gray-300 text-sm font-medium text-gray-700 dark:border-gray-700 dark:text-gray-300"
+              >
+                Annuler
+              </button>
+            </div>
+          </div>
         </div>
       )}
       {apiMode && pinGate ? (

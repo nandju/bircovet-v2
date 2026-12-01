@@ -180,6 +180,12 @@ export async function readLastAccount(): Promise<LastAccount | null> {
   return meta;
 }
 
+/** Oublie le dernier compte si c'est celui-ci (déconnexion volontaire). */
+export async function forgetLastAccount(accountId: string): Promise<void> {
+  const meta = await idbGet<LastAccount>(LAST_KEY);
+  if (meta?.accountId === accountId) await idbDelete(LAST_KEY);
+}
+
 /* ---------- Effacement ---------- */
 
 /** Efface copie + PIN + conflits d'un compte (déconnexion volontaire ou forcée). */
