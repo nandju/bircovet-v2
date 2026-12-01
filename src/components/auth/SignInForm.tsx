@@ -15,7 +15,7 @@ import { useEffect, useState } from "react";
 
 export default function SignInForm() {
   const t = useTranslations("auth");
-  const { db, user, login, apiMode } = useDemo();
+  const { db, user, login, apiMode, bootNotice } = useDemo();
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
@@ -57,6 +57,7 @@ export default function SignInForm() {
           <p className="text-sm text-gray-500 dark:text-gray-400">{t("subtitle")}</p>
         </div>
         <form onSubmit={submit} noValidate className="space-y-5">
+          {apiMode && bootNotice && <div className="rounded-lg border border-warning-200 bg-warning-25 px-4 py-3 text-sm text-warning-700 dark:border-warning-800 dark:bg-warning-500/10 dark:text-warning-300" role="status">{bootNotice}</div>}
           {errors.form && <div className="rounded-lg border border-error-200 bg-error-25 px-4 py-3 text-sm text-error-700 dark:border-error-800 dark:bg-error-500/10 dark:text-error-300" role="alert">{errors.form}</div>}
           <div>
             <Label htmlFor="login-email">

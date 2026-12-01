@@ -15,10 +15,15 @@ import { useToast } from "@/context/ToastContext";
 import { LogoMark } from "@/icons";
 import ChangePasswordScreen from "@/components/auth/ChangePasswordScreen";
 import {
-  apiMode, apiLogin, apiLogout, apiMe, apiGetState, apiGetVersion, apiPostOp, apiRefresh,
+  API_URL, apiMode, apiLogin, apiLogout, apiMe, apiGetState, apiGetVersion, apiPostOp, apiRefresh,
   clearAccessToken, isUnavailableError, type PendingOp,
 } from "@/lib/api";
 import { loadPendingOps, savePendingOps } from "@/lib/offlineQueue";
+import {
+  clearStaleOfflineData, readLastAccount, readOfflineCopy,
+  saveLastAccount, saveOfflineCopy, setupPin, verifyPin, forgetPinKey, hasPinVerifier,
+  loadConflicts, saveConflicts, type ConflictItem,
+} from "@/lib/offlineState";
 import { detachPushDevice } from "@/lib/pwa";
 import { OPERATIONS } from "@/lib/services/registry";
 import { markNotificationsRead as markNotificationsReadSvc } from "@/lib/services/notificationsService";
@@ -71,6 +76,13 @@ interface DemoStore {
   markNotificationsRead: () => void;
   /** Mode connecté : recharge l'état depuis le serveur (après un appel REST hors /ops). */
   refresh: () => Promise<void>;
+  /** Message sur l'écran de connexion (démarrage sans réseau et sans copie locale). */
+  bootNotice: string | null;
+  /** true = l'application travaille sur la copie locale, serveur injoignable. */
+  offline: boolean;
+  /** Opérations refusées par le serveur en attente de décision (renvoyer / abandonner). */
+  conflicts: ConflictItem[];
+  resolveConflict: (item: ConflictItem, keepMine: boolean) => Promise<void>;
 }
 
 const DemoStoreContext = createContext<DemoStore | undefined>(undefined);
@@ -204,6 +216,22 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   const [serverLost, setServerLost] = useState(false);
   const retryDelayRef = useRef(5_000);
   const pollDelayRef = useRef(10_000);
+  // Hors ligne complet : message affiché sur l'écran de connexion quand ni
+  // le réseau ni une copie locale ne permettent d'ouvrir l'application.
+  const [bootNotice, setBootNotice] = useState<string | null>(null);
+  // Porte PIN : ouverture d'une copie locale (création du code à la première
+  // utilisation hors ligne, déverrouillage ensuite).
+  const [pinGate, setPinGate] = useState<{
+    mode: "setup" | "unlock";
+    accountId: string;
+    userId: string;
+    establishmentId: string | null;
+    /** Copie en clair déjà disponible (setup) ou null tant que le PIN n'est pas saisi (unlock). */
+    copy: { version: number; data: DemoDB } | null;
+    error?: string;
+  } | null>(null);
+  // Conflits de synchronisation en attente de décision (sous-étape 4).
+  const [conflicts, setConflicts] = useState<ConflictItem[]>([]);
 
   const markServerLost = () => setServerLost(true);
   const markServerOk = () => {
@@ -266,6 +294,8 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       const st = await apiGetState();
       markServerOk();
       applyServerState(st.data, st.version);
+      // Copie locale à jour pour une éventuelle ouverture hors ligne.
+      if (queueKeyRef.current) void saveOfflineCopy(queueKeyRef.current, st.version, st.data);
     } catch {
       markServerLost(); /* réessayé par l'interrogation périodique */
     }
@@ -359,14 +389,86 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     [touchQueue, pumpQueue, reloadState],
   );
 
+  /** L'API répond-elle ? (route publique, sans session — distingue « serveur injoignable » de « session morte »). */
+  const serverReachable = useCallback(async (): Promise<boolean> => {
+    try {
+      await fetch(`${API_URL}/health/live`, { credentials: "omit" });
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  /** Ouvre l'application sur la copie locale du compte (après le passage du PIN). */
+  const enterOffline = useCallback(
+    (accountId: string, userId: string, establishmentId: string | null, copy: { version: number; data: DemoDB }) => {
+      applyServerState(copy.data, copy.version);
+      queueKeyRef.current = accountId;
+      setSession({ userId, establishmentId, offline: true });
+      markServerLost();
+      setBootNotice(null);
+      // File persistée restaurée (pas d'envoi : le serveur est injoignable) ;
+      // conflits éventuels remis sous les yeux de l'utilisateur.
+      void loadPendingOps(accountId).then((ops) => {
+        queueRef.current.push(...ops);
+        touchQueue();
+      });
+      void loadConflicts(accountId).then(setConflicts);
+      return true;
+    },
+    [applyServerState, touchQueue],
+  );
+
+  /**
+   * Démarrage hors ligne : copie locale du dernier compte connecté sur cet
+   * appareil (connexion il y a moins de 7 jours). Renvoie true quand
+   * l'application peut s'ouvrir (directement ou via la porte PIN).
+   */
+  const openOfflineCopy = useCallback(
+    async (): Promise<boolean> => {
+      const meta = await readLastAccount();
+      if (!meta) return false; // jamais connecté ici, ou il y a plus de 7 jours
+      await clearStaleOfflineData(meta.accountId);
+      const found = await readOfflineCopy(meta.accountId);
+      if (found.status === "none") return false;
+      const common = { accountId: meta.accountId, userId: meta.userId, establishmentId: meta.establishmentId };
+      // Placeholder pour que le Provider rende la porte PIN (jamais persisté).
+      if (!dbRef.current) {
+        dbRef.current = createSeed(new Date());
+        setDb(dbRef.current);
+      }
+      if (found.status === "locked") {
+        // Copie chiffrée : le PIN sera demandé (porte ci-dessous).
+        setPinGate({ mode: "unlock", ...common, copy: null });
+        return true;
+      }
+      if (await hasPinVerifier(meta.accountId)) {
+        // Un PIN existe déjà : même copie non chiffrée → déverrouillage classique.
+        setPinGate({ mode: "unlock", ...common, copy: found.copy });
+        return true;
+      }
+      // Première utilisation hors ligne : la personne CHOISIT son code PIN,
+      // la copie sera chiffrée pour la prochaine fois.
+      setPinGate({ mode: "setup", ...common, copy: { version: found.copy.version, data: found.copy.data } });
+      return true;
+    },
+    [],
+  );
+
   /** Mode connecté : session issue du compte API + état serveur. */
   const bootstrapApi = useCallback(async () => {
     const ok = await apiRefresh();
     if (!ok) {
-      // Pas de session : écran de connexion (placeholder local, jamais persisté).
+      // apiRefresh échoue dans deux cas : serveur injoignable OU session morte.
+      // Hors ligne complet seulement si le serveur ne répond VRAIMENT pas.
+      const reachable = await serverReachable();
+      if (!reachable && (await openOfflineCopy())) return;
+      // Écran de connexion (placeholder local, jamais persisté). La file
+      // IndexedDB n'est PAS touchée : aucun envoi n'est perdu.
       dbRef.current = createSeed(new Date());
       setDb(dbRef.current);
       setSession(EMPTY_SESSION);
+      if (!reachable) setBootNotice("Connexion nécessaire pour la première ouverture de l'application sur cet appareil.");
       return;
     }
     try {
@@ -376,14 +478,20 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       const u = st.data.users.find((x) => x.id === me.userId);
       setMustChange(me.mustChangePassword);
       setSession({ userId: me.userId, establishmentId: u?.establishmentId ?? null, offline: false });
+      // Copie locale + dernier compte : l'appareil pourra rouvrir hors ligne.
+      void saveOfflineCopy(me.id, st.version, st.data);
+      void saveLastAccount({ accountId: me.id, userId: me.userId, establishmentId: u?.establishmentId ?? null, at: Date.now() });
       await replayQueue(me.id); // rejoue les envois interrompus de ce compte
     } catch {
-      dbRef.current = createSeed(new Date());
-      setDb(dbRef.current);
-      setSession(EMPTY_SESSION);
-      toast.show("error", "Impossible de charger les données depuis le serveur. Reconnectez-vous.");
+      // Réseau ou serveur injoignable : ouverture sur la copie locale si possible.
+      if (!(await openOfflineCopy())) {
+        dbRef.current = createSeed(new Date());
+        setDb(dbRef.current);
+        setSession(EMPTY_SESSION);
+        setBootNotice("Connexion nécessaire pour la première ouverture de l'application sur cet appareil.");
+      }
     }
-  }, [applyServerState, toast, replayQueue]);
+  }, [applyServerState, replayQueue, openOfflineCopy, serverReachable]);
 
   useEffect(() => {
     installGlobalHandlers();
@@ -587,13 +695,83 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     [user, establishment, session.offline, persist, toast, pumpQueue, touchQueue],
   );
 
+  /** Porte PIN : création (première utilisation hors ligne) ou déverrouillage. */
+  const submitPin = useCallback(
+    async (pin: string) => {
+      if (!pinGate) return;
+      if (pinGate.mode === "setup") {
+        if (pin.length < 4) {
+          setPinGate({ ...pinGate, error: "Choisissez au moins 4 chiffres." });
+          return;
+        }
+        if (!(await setupPin(pinGate.accountId, pin))) {
+          setPinGate({ ...pinGate, error: "Impossible d'enregistrer le code dans ce navigateur." });
+          return;
+        }
+        // Copie re-chiffrée tout de suite avec la clé dérivée du nouveau PIN.
+        if (pinGate.copy) {
+          await saveOfflineCopy(pinGate.accountId, pinGate.copy.version, pinGate.copy.data);
+          enterOffline(pinGate.accountId, pinGate.userId, pinGate.establishmentId, pinGate.copy);
+        }
+        setPinGate(null);
+        return;
+      }
+      if (!(await verifyPin(pinGate.accountId, pin))) {
+        setPinGate({ ...pinGate, error: "Code PIN incorrect." });
+        return;
+      }
+      const found = await readOfflineCopy(pinGate.accountId);
+      if (found.status !== "plain") {
+        setPinGate({ ...pinGate, error: "Impossible d'ouvrir la copie locale." });
+        return;
+      }
+      enterOffline(pinGate.accountId, pinGate.userId, pinGate.establishmentId, { version: found.copy.version, data: found.copy.data });
+      setPinGate(null);
+    },
+    [pinGate, enterOffline],
+  );
+
+  /** Porte PIN abandonnée : retour à l'écran de connexion (la copie reste en place). */
+  const cancelPinGate = useCallback(() => {
+    setPinGate(null);
+    dbRef.current = createSeed(new Date());
+    setDb(dbRef.current);
+    setSession(EMPTY_SESSION);
+    setBootNotice("Connexion nécessaire pour la première ouverture de l'application sur cet appareil.");
+  }, []);
+
+  /** Décision sur une opération refusée par le serveur (sous-étape 4). */
+  const resolveConflict = useCallback(
+    async (item: ConflictItem, keepMine: boolean) => {
+      const next = conflicts.filter((c) => c.op.opKey !== item.op.opKey);
+      setConflicts(next);
+      if (queueKeyRef.current) void saveConflicts(queueKeyRef.current, next);
+      if (keepMine) {
+        // Renvoyer : NOUVELLE opKey — l'ancienne est enregistrée « refusée »
+        // côté serveur, la répéter ne ferait que rejouer le refus. __base est
+        // retiré : la personne choisit d'appliquer sa version malgré tout.
+        const input = { ...((item.op.input ?? {}) as Record<string, unknown>) };
+        delete input.__base;
+        queueRef.current.push({ opKey: newOpKey(), name: item.op.name, input, clientNow: new Date().toISOString() });
+        touchQueue();
+        void pumpQueue();
+      }
+    },
+    [conflicts, touchQueue, pumpQueue],
+  );
+
   const login = useCallback(
     (email: string, password: string): { ok: boolean; error?: string } | Promise<{ ok: boolean; error?: string }> => {
       if (apiMode) {
         // Mode connecté : authentification réelle puis chargement de l'état serveur.
         return (async () => {
           const r = await apiLogin(email.trim(), password);
-          if (!r.ok) return r;
+          if (!r.ok) {
+            // Réseau coupé : la copie locale du dernier compte peut ouvrir
+            // l'application via le code PIN.
+            if (r.network && (await openOfflineCopy())) return { ok: true };
+            return r;
+          }
           try {
             const me = await apiMe();
             const st = await apiGetState();
@@ -601,9 +779,13 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
             const u = st.data.users.find((x) => x.id === me.userId);
             setMustChange(r.mustChangePassword);
             setSession({ userId: me.userId, establishmentId: u?.establishmentId ?? null, offline: false });
+            void saveOfflineCopy(me.id, st.version, st.data);
+            void saveLastAccount({ accountId: me.id, userId: me.userId, establishmentId: u?.establishmentId ?? null, at: Date.now() });
+            setBootNotice(null);
             await replayQueue(me.id); // rejoue les envois interrompus de ce compte
             return { ok: true };
           } catch {
+            if (await openOfflineCopy()) return { ok: true };
             return { ok: false, error: "Connexion réussie mais chargement des données impossible. Réessayez." };
           }
         })();
@@ -614,7 +796,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       saveSession({ userId: u.id, establishmentId: u.establishmentId, offline: false });
       return { ok: true };
     },
-    [saveSession, applyServerState, replayQueue],
+    [saveSession, applyServerState, replayQueue, openOfflineCopy],
   );
 
   // Réglages du DG (droits, libellés) appliqués avant tout rendu.
@@ -641,7 +823,9 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         else clearAccessToken();
         // La copie IndexedDB reste sous l'ANCIEN compte (rejeu à sa prochaine
         // connexion) — le prochain utilisateur de ce navigateur n'hérite
-        // jamais des envois en attente d'un autre.
+        // jamais des envois en attente d'un autre. La clé PIN dérivée en
+        // mémoire est oubliée (elle ne doit pas survivre à la session).
+        forgetPinKey();
         queueRef.current = [];
         queueKeyRef.current = null;
         setPendingCount(0);
@@ -680,8 +864,12 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         run(markNotificationsReadSvc, {}, { silent: true });
       },
       refresh: reloadState,
+      bootNotice,
+      offline: serverLost,
+      conflicts,
+      resolveConflict,
     };
-  }, [db, session, user, establishment, run, login, saveSession, persist, toast, reloadState]);
+  }, [db, session, user, establishment, run, login, saveSession, persist, toast, reloadState, bootNotice, serverLost, conflicts, resolveConflict]);
 
   if (rescue) return <RescueScreen reason={rescue.reason} raw={rescue.raw} onReplace={() => { setRescue(null); persist(safeRefresh(createSeed(new Date()), nowIso().slice(0, 10))); setSession(loadSession()); }} />;
   if (!value) return <SplashScreen />;
@@ -705,7 +893,9 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
           {pendingCount} action{pendingCount > 1 ? "s" : ""} en attente d&apos;envoi
         </div>
       )}
-      {apiMode && mustChange && user ? (
+      {apiMode && pinGate ? (
+        <PinScreen gate={pinGate} onSubmit={submitPin} onCancel={cancelPinGate} />
+      ) : apiMode && mustChange && user ? (
         <ChangePasswordScreen
           onDone={() => {
             // Recharge l'état serveur puis affiche l'application (sans reconnexion).
@@ -758,6 +948,87 @@ function RescueScreen({ reason, raw, onReplace }: { reason: string; raw: string;
               </div>
             </div>
           )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Porte PIN : création à la première utilisation hors ligne, déverrouillage ensuite. */
+function PinScreen({
+  gate,
+  onSubmit,
+  onCancel,
+}: {
+  gate: { mode: "setup" | "unlock"; error?: string };
+  onSubmit: (pin: string) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [pin, setPin] = useState("");
+  const [pin2, setPin2] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const submit = async () => {
+    if (gate.mode === "setup" && pin !== pin2) {
+      setLocalError("Les deux codes ne correspondent pas.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await onSubmit(pin);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const error = gate.error ?? localError;
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-gray-50 p-4 dark:bg-gray-900">
+      <div className="w-full max-w-sm rounded-3xl border border-gray-200 bg-white p-6 shadow-cliva dark:border-gray-800 dark:bg-white/3">
+        <LogoMark className="size-10" />
+        <h1 className="mt-3 text-lg font-semibold text-gray-900 dark:text-white">
+          {gate.mode === "setup" ? "Protégez votre travail hors ligne" : "Ouvrir sans connexion"}
+        </h1>
+        <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+          {gate.mode === "setup"
+            ? "Pas de réseau : une copie de vos données est sur cet appareil. Choisissez un code PIN qui la chiffrera et l'ouvrira la prochaine fois."
+            : "Pas de réseau : saisissez votre code PIN pour ouvrir la copie locale de vos données."}
+        </p>
+        <div className="mt-4 space-y-3">
+          <input
+            type="password"
+            inputMode="numeric"
+            autoComplete="off"
+            autoFocus
+            placeholder={gate.mode === "setup" ? "Code PIN (4 chiffres ou plus)" : "Code PIN"}
+            value={pin}
+            onChange={(e) => { setPin(e.target.value.replace(/\D/g, "")); setLocalError(null); }}
+            onKeyDown={(e) => { if (e.key === "Enter" && pin.length >= 4 && (gate.mode === "unlock" || pin2.length >= 4)) void submit(); }}
+            className="h-11 w-full rounded-lg border border-gray-300 px-3 text-center text-lg tracking-[0.3em] dark:border-gray-700 dark:bg-transparent dark:text-white"
+          />
+          {gate.mode === "setup" && (
+            <input
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="Confirmez le code PIN"
+              value={pin2}
+              onChange={(e) => { setPin2(e.target.value.replace(/\D/g, "")); setLocalError(null); }}
+              onKeyDown={(e) => { if (e.key === "Enter" && pin.length >= 4 && pin2.length >= 4) void submit(); }}
+              className="h-11 w-full rounded-lg border border-gray-300 px-3 text-center text-lg tracking-[0.3em] dark:border-gray-700 dark:bg-transparent dark:text-white"
+            />
+          )}
+          {error && <p role="alert" className="text-theme-sm text-error-500">{error}</p>}
+          <button
+            type="button"
+            disabled={busy || pin.length < 4 || (gate.mode === "setup" && pin2.length < 4)}
+            onClick={() => void submit()}
+            className="h-11 w-full rounded-lg bg-brand-500 text-sm font-medium text-white hover:bg-brand-600 disabled:opacity-50"
+          >
+            {busy ? "Ouverture…" : gate.mode === "setup" ? "Créer le code et ouvrir" : "Ouvrir"}
+          </button>
+          <button type="button" onClick={onCancel} className="w-full text-theme-xs text-gray-500 underline">
+            Retour à la connexion
+          </button>
         </div>
       </div>
     </div>

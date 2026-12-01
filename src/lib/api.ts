@@ -112,7 +112,7 @@ export interface ApiAccount {
 export async function apiLogin(
   email: string,
   password: string,
-): Promise<{ ok: true; mustChangePassword: boolean } | { ok: false; error: string }> {
+): Promise<{ ok: true; mustChangePassword: boolean } | { ok: false; error: string; network?: boolean }> {
   try {
     const body = await apiFetch<{ accessToken: string; mustChangePassword: boolean }>(
       "/auth/login",
@@ -122,7 +122,7 @@ export async function apiLogin(
     accessToken = body.accessToken;
     return { ok: true, mustChangePassword: body.mustChangePassword };
   } catch (e) {
-    if (e instanceof ApiNetworkError) return { ok: false, error: "Serveur injoignable. Vérifiez que l'API est démarrée." };
+    if (e instanceof ApiNetworkError) return { ok: false, error: "Serveur injoignable. Vérifiez que l'API est démarrée.", network: true };
     return { ok: false, error: e instanceof Error ? e.message : "Connexion impossible." };
   }
 }
