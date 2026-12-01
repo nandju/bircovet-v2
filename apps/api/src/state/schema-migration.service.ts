@@ -96,6 +96,6 @@ export class SchemaMigrationService {
       });
       // L'état migré devient la référence du cache.
       this.cache.set(clinicId, version, migrated);
-    }, { timeout: 15_000 });
+    }, { timeout: 60_000 }); // réécriture complète des tables sur Neon distant
   }
 }

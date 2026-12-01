@@ -15,6 +15,7 @@ import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { createSeed, isoLocal, stripDemoPasswords, SCHEMA_VERSION, type DemoDB } from "@cliva/core";
 import { markerOf, moduleOpCases } from "./module-ops.cases";
+import { countStateRows, loadStateFromTables, writeAllToTables } from "../src/state/clinic-tables";
 
 const TEST_DB_URL = process.env.DATABASE_URL_TEST;
 const PASSWORD = "MotDePasse-Test!1";
@@ -95,6 +96,9 @@ describe("State & Ops (e2e)", () => {
     const passwordHash = await hash(PASSWORD);
 
     // Clinique 1 : état de démonstration complet + comptes dg/assistant.
+    // BASCULÉE EN TABLES D'ÉTAT (S7) : toute la suite exerce le nouveau
+    // chemin (diff par collection) — les cliniques 2 et 3 restent sur
+    // l'ancien chemin (document data), les deux mondes sont couverts.
     const db1 = stripDemoPasswords(createSeed(new Date())) as DemoDB;
     // Marqueur unique : seule la clinique 1 doit le renvoyer dans /api/state.
     db1.settings = { ...db1.settings, clinicName: MARKER };
@@ -104,11 +108,14 @@ describe("State & Ops (e2e)", () => {
       update: {},
       create: { id: CLINIC1, name: "BIRCOVET (test)", country: "CI", licenseStatus: "trial" },
     });
-    await prisma.clinicState.upsert({
-      where: { clinicId: CLINIC1 },
-      update: { data: db1 as object, schemaVersion: SCHEMA_VERSION, version: { increment: 1 } },
-      create: { clinicId: CLINIC1, version: 1, schemaVersion: SCHEMA_VERSION, data: db1 as object },
-    });
+    await prisma.$transaction(async (tx) => {
+      await tx.clinicState.upsert({
+        where: { clinicId: CLINIC1 },
+        update: { data: db1 as object, schemaVersion: SCHEMA_VERSION, version: { increment: 1 }, tablesMigrated: true },
+        create: { clinicId: CLINIC1, version: 1, schemaVersion: SCHEMA_VERSION, data: db1 as object, tablesMigrated: true },
+      });
+      await writeAllToTables(tx, CLINIC1, db1 as unknown as Record<string, unknown>);
+    }, { timeout: 60_000 });
     for (const [userId, email, roleId] of [
       ["u-dg", "dg.e2e@cliva.demo", "dg"],
       ["u-asst1", "asst.e2e@cliva.demo", "assistant"],
@@ -214,6 +221,37 @@ describe("State & Ops (e2e)", () => {
     const state = await authed(tokenDg).get("/api/state");
     expect(state.body.version).toBe(v0 + 1);
     expect(state.body.data.clients.some((c: { name: string }) => c.name === "Client E2E Ops")).toBe(true);
+  });
+
+  // S7 : la clinique 1 vit dans les tables d'état — une opération n'écrit
+  // QUE les lignes modifiées (ici : 1 client + 1 entrée d'audit), plus la
+  // ligne Operation et version+1, dans la même transaction.
+  it("POST /api/ops : création de client en tables — 1 ligne clients, +Operation+audit, rien d'autre", async () => {
+    const before = await countStateRows(prisma, CLINIC1);
+    const ops0 = await prisma.operation.count({ where: { clinicId: CLINIC1 } });
+
+    const res = await authed(tokenDg).post("/api/ops").send(opBody("clients.creer", { ...clientInput, name: "Client Tables Diff" }));
+    expect(res.status).toBe(200);
+    expect(res.body.ok).toBe(true);
+
+    const after = await countStateRows(prisma, CLINIC1);
+    const deltas = Object.fromEntries(
+      Object.keys(after.collections)
+        .filter((k) => after.collections[k] !== before.collections[k])
+        .map((k) => [k, after.collections[k] - before.collections[k]]),
+    );
+    expect(deltas).toEqual({ clients: 1, audit: 1 });
+    // Tables clé/valeur : des valeurs peuvent changer, jamais le nombre.
+    expect(after.kv).toEqual(before.kv);
+    // La ligne Operation est écrite dans la même transaction.
+    expect(await prisma.operation.count({ where: { clinicId: CLINIC1 } })).toBe(ops0 + 1);
+    // La nouvelle ligne porte ses colonnes typées + l'entité complète en data.
+    const row = await prisma.dataClient.findFirst({
+      where: { clinicId: CLINIC1, name: "Client Tables Diff" },
+    });
+    expect(row).not.toBeNull();
+    expect(row!.code).toMatch(/^CLI-\d+$/);
+    expect(row!.data).toMatchObject({ name: "Client Tables Diff", type: "particulier" });
   });
 
   it("POST /api/ops : même opKey deux fois → rejouée, un seul client créé", async () => {
@@ -525,10 +563,12 @@ describe("State & Ops (e2e)", () => {
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ ok: true, version: v0 + 1, fromSchema: SCHEMA_VERSION });
 
-    // Données identiques à l'export (comparaison profonde, ordre des clés ignoré).
-    const row = await prisma.clinicState.findUnique({ where: { clinicId: CLINIC1 }, select: { version: true, data: true } });
+    // Données identiques à l'export (comparaison profonde, ordre des clés
+    // ignoré). CLINIC1 vit dans les tables d'état : la colonne data est
+    // inerte — on compare l'état RECONSTITUÉ.
+    const row = await prisma.clinicState.findUnique({ where: { clinicId: CLINIC1 }, select: { version: true } });
     expect(row?.version).toBe(v0 + 1);
-    expect(row?.data).toEqual(backup.data);
+    expect(await loadStateFromTables(prisma as never, CLINIC1)).toEqual(backup.data);
     const state = await authed(tokenDg).get("/api/state");
     expect(state.body.version).toBe(v0 + 1);
     expect(state.body.data.clients.some((c: { name: string }) => c.name === "Client après export")).toBe(false);

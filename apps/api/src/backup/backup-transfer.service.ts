@@ -110,7 +110,7 @@ export class BackupTransferService {
         data: { clinicId: auth.clinicId, userId: user.id, userName: user.name, kind: "restauration", device: device ?? null, encrypted: false, version: next },
       });
       return next;
-    }, { timeout: 20_000 });
+    }, { timeout: 120_000 }); // réécriture complète des tables sur Neon distant
     this.cache.set(auth.clinicId, version, check.data);
     return { ok: true, version, fromSchema: check.fromSchema, restoredFrom: backup.exportedAt };
   }

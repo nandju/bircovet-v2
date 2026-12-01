@@ -3,7 +3,7 @@
 // colonnes bigint sont préservées. Reproduit les formes d'appel utilisées :
 // findMany/findUnique/createMany/update/upsert/deleteMany/count.
 import { COLLECTIONS, KV_TABLES, SINGLETONS } from "../apps/api/src/state/table-spec";
-import { delegateName } from "../apps/api/src/state/table-map";
+import { delegateName, snakeToCamel } from "../apps/api/src/state/table-map";
 
 export function fakeTables() {
   const entityModels = new Set<string>(COLLECTIONS.map((c) => c.model));
@@ -66,5 +66,46 @@ export function fakeTables() {
   });
   const client: Record<string, unknown> = {};
   for (const m of [...entityModels, ...singleModels, ...kvModels]) client[delegateName(m)] = make(m);
+  // Simule la requête UNION ALL de loadStateFromTables : toutes les lignes
+  // étiquetées par collection, préfixes « sg: » (singletons) et « kv: ».
+  client.$queryRawUnsafe = async (_sql: string, clinicId: string) => {
+    const out: { k: string; position: number; data: unknown }[] = [];
+    for (const c of COLLECTIONS) {
+      for (const r of tbl(c.model).values()) {
+        if (r.clinicId === clinicId) out.push({ k: c.key, position: Number(r.position), data: j(r.data) });
+      }
+    }
+    for (const s of SINGLETONS) {
+      for (const r of tbl(s.model).values()) {
+        if (r.clinicId === clinicId) out.push({ k: `sg:${s.key}`, position: 0, data: j(r.data) });
+      }
+    }
+    for (const k of KV_TABLES) {
+      for (const r of tbl(k.model).values()) {
+        if (r.clinicId === clinicId) out.push({ k: `kv:${k.key}`, position: 0, data: { key: r.key, value: r.value } });
+      }
+    }
+    out.sort((a, b) => a.k.localeCompare(b.k) || a.position - b.position);
+    return out;
+  };
+  // Simule l'UPDATE ... FROM jsonb_to_recordset de batchUpdate : applique le
+  // lot de lignes (noms SQL snake_case → champs camelCase du délégué).
+  client.$executeRawUnsafe = async (sql: string, payload: string) => {
+    const m = /UPDATE "([a-z_]+)"/.exec(sql);
+    const spec = m ? COLLECTIONS.find((c) => c.table === m[1]) : undefined;
+    if (!spec) return 0;
+    for (const r of JSON.parse(payload) as Record<string, unknown>[]) {
+      const key = `${r.clinic_id}|${r.id}`;
+      const cur = tbl(spec.model).get(key);
+      if (!cur) continue;
+      const next = { ...cur };
+      for (const [k, v] of Object.entries(r)) {
+        if (k === "clinic_id" || k === "id") continue;
+        next[snakeToCamel(k)] = v;
+      }
+      tbl(spec.model).set(key, next);
+    }
+    return 0;
+  };
   return client as never;
 }

@@ -13,8 +13,8 @@
 // écrit — ainsi une collection optionnelle présente mais VIDE ([] ou {})
 // survit à l'aller-retour, alors qu'une clé absente reste absente.
 import type { DemoDB } from "../../../../src/lib/types";
-import { COLLECTIONS, KV_TABLES, SINGLETONS } from "./table-spec";
-import { buildRefSets, delegateName, diffEntities, entityToRow } from "./table-map";
+import { COLLECTIONS, KV_TABLES, SINGLETONS, type CollectionSpec, type ScalarKind } from "./table-spec";
+import { buildRefSets, delegateName, diffEntities, entityToRow, snakeToCamel } from "./table-map";
 
 // Type simple : tout objet exposant les délégués générés (PrismaService ou tx).
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -43,41 +43,50 @@ const envelopeOf = (db: Record<string, unknown>): Envelope => ({
   ].filter((k) => Object.prototype.hasOwnProperty.call(db, k)),
 });
 
-const CHUNK = 12;
-async function* batches<T>(arr: readonly T[]): AsyncGenerator<T[]> {
-  for (let i = 0; i < arr.length; i += CHUNK) yield arr.slice(i, i + CHUNK);
-}
+// UNE requête pour TOUT l'état : les tables sont listées depuis la spec
+// (identifiants fiables, jamais d'entrée utilisateur — seul clinicId est
+// paramétré). ~90 requêtes séquentielles sur Neon distant coûtaient ~10 s ;
+// l'UNION ALL ramène tout en un aller-retour.
+const LOAD_SQL = [
+  ...COLLECTIONS.map(
+    (c) => `SELECT '${c.key}' AS k, position, data FROM "${c.table}" WHERE clinic_id = $1`,
+  ),
+  // Singletons : position 0, préfixe « sg: » pour les distinguer des collections.
+  ...SINGLETONS.map((s) => `SELECT 'sg:${s.key}' AS k, 0 AS position, data FROM "${s.table}" WHERE clinic_id = $1`),
+  // KV : la paire (clé, valeur) est repliée en jsonb dans data.
+  ...KV_TABLES.map(
+    (k) => `SELECT 'kv:${k.key}' AS k, 0 AS position, jsonb_build_object('key', key, 'value', value) AS data FROM "${k.table}" WHERE clinic_id = $1`,
+  ),
+].join("\nUNION ALL\n") + "\nORDER BY k, position";
+
+const jparse = (v: unknown): unknown => (typeof v === "string" ? JSON.parse(v) : v);
 
 /** Reconstitue le DemoDB complet d'une clinique depuis les tables d'état. */
 export async function loadStateFromTables(client: Client, clinicId: string): Promise<DemoDB> {
-  // Collections (par lots pour limiter le parallélisme sur la connexion).
-  const rowsByKey = new Map<string, unknown[]>();
-  for await (const batch of batches(COLLECTIONS)) {
-    await Promise.all(
-      batch.map(async (spec) => {
-        const rows = await delegate(client, spec.model).findMany({
-          where: { clinicId },
-          orderBy: { position: "asc" },
-          select: { data: true },
-        });
-        rowsByKey.set(spec.key, (rows as { data: unknown }[]).map((r) => r.data));
-      }),
-    );
+  const rows = (await client.$queryRawUnsafe(LOAD_SQL, clinicId)) as {
+    k: string;
+    position: number;
+    data: unknown;
+  }[];
+  const byKey = new Map<string, unknown[]>();
+  const single = new Map<string, unknown>();
+  const kvEntries = new Map<string, [string, unknown][]>();
+  for (const r of rows) {
+    const k = r.k;
+    if (k.startsWith("sg:")) {
+      single.set(k.slice(3), jparse(r.data));
+    } else if (k.startsWith("kv:")) {
+      const d = jparse(r.data) as { key: string; value: unknown };
+      const list = kvEntries.get(k.slice(3)) ?? [];
+      list.push([d.key, d.value]);
+      kvEntries.set(k.slice(3), list);
+    } else {
+      const list = byKey.get(k) ?? [];
+      list.push(jparse(r.data));
+      byKey.set(k, list);
+    }
   }
-  // Singletons : clinic_settings (enveloppe) + états optionnels.
-  const [settingsRow, ...singleRows] = await Promise.all(
-    SINGLETONS.map((s) =>
-      delegate(client, s.model).findUnique({ where: { clinicId }, select: { data: true } }),
-    ),
-  );
-  // Tables clé/valeur.
-  const [counterRows, alertRows] = await Promise.all(
-    KV_TABLES.map((kv) =>
-      delegate(client, kv.model).findMany({ where: { clinicId }, select: { key: true, value: true } }),
-    ),
-  );
-
-  const env = (isRecord(settingsRow?.data) ? settingsRow.data : {}) as Envelope;
+  const env = (isRecord(single.get("settings")) ? single.get("settings") : {}) as Envelope;
   const present = new Set(env.presentKeys ?? []);
   const db: Record<string, unknown> = {
     schemaVersion: env.schemaVersion,
@@ -85,36 +94,42 @@ export async function loadStateFromTables(client: Client, clinicId: string): Pro
     settings: env.settings,
   };
   for (const spec of COLLECTIONS) {
-    const rows = rowsByKey.get(spec.key)!;
-    if (rows.length || present.has(spec.key)) db[spec.key] = rows;
+    const rows2 = byKey.get(spec.key) ?? [];
+    if (rows2.length || present.has(spec.key)) db[spec.key] = rows2;
   }
-  SINGLETONS.slice(1).forEach((s, i) => {
-    if (singleRows[i] != null) db[s.key] = singleRows[i].data;
-  });
-  const [counters, alerts] = [counterRows, alertRows] as { key: string; value: unknown }[][];
-  if (counters.length || present.has("counters")) {
-    db.counters = Object.fromEntries(counters.map((r) => [r.key, Number(r.value)]));
+  for (const s of SINGLETONS.slice(1)) {
+    if (single.has(s.key)) db[s.key] = single.get(s.key);
   }
-  if (alerts.length || present.has("alertLog")) {
-    db.alertLog = Object.fromEntries(alerts.map((r) => [r.key, r.value]));
+  for (const kv of KV_TABLES) {
+    const entries = kvEntries.get(kv.key) ?? [];
+    if (entries.length || present.has(kv.key)) {
+      db[kv.key] = Object.fromEntries(entries.map(([key, v]) => [key, kv.value === "int" ? Number(v) : v]));
+    }
   }
   return db as unknown as DemoDB;
+}
+
+// Réécriture complète : ~150 requêtes (deleteMany + createMany par collection)
+// coûtent ~20 s en séquentiel sur Neon distant — les lots parallèles divisent
+// le temps par ~10 (l'adaptateur Neon envoie chaque requête en HTTP).
+const PARALLEL = 12;
+async function inParallel<T>(arr: readonly T[], fn: (t: T) => Promise<unknown>): Promise<void> {
+  for (let i = 0; i < arr.length; i += PARALLEL) {
+    await Promise.all(arr.slice(i, i + PARALLEL).map(fn));
+  }
 }
 
 /** Réécriture complète de l'état dans les tables (dans UNE transaction). */
 export async function writeAllToTables(client: Client, clinicId: string, db: Record<string, unknown>): Promise<void> {
   const refSets = buildRefSets(db);
-  for (const spec of COLLECTIONS) {
-    await delegate(client, spec.model).deleteMany({ where: { clinicId } });
-  }
-  for (const spec of COLLECTIONS) {
-    const arr = asEntities(db[spec.key]);
-    if (arr.length) {
-      await delegate(client, spec.model).createMany({
-        data: arr.map((e, i) => entityToRow(spec, clinicId, e, i, refSets)),
-      });
-    }
-  }
+  await inParallel(COLLECTIONS, (spec) => delegate(client, spec.model).deleteMany({ where: { clinicId } }));
+  await inParallel(
+    COLLECTIONS.filter((spec) => asEntities(db[spec.key]).length > 0),
+    (spec) =>
+      delegate(client, spec.model).createMany({
+        data: asEntities(db[spec.key]).map((e, i) => entityToRow(spec, clinicId, e, i, refSets)),
+      }),
+  );
   await writeSingletons(client, clinicId, db);
   await writeKv(client, clinicId, KV_TABLES[0], db.counters);
   await writeKv(client, clinicId, KV_TABLES[1], db.alertLog);
@@ -159,6 +174,51 @@ async function writeKv(client: Client, clinicId: string, kv: (typeof KV_TABLES)[
  * (par id dans chaque collection), plus l'enveloppe et les clés/valeurs
  * modifiées. À appeler dans la MÊME transaction que Operation + version+1.
  */
+// Type SQL de chaque kind de colonne typée (identique à gen-tables).
+const KIND_SQL: Record<ScalarKind, string> = {
+  text: "TEXT",
+  int: "BIGINT",
+  float: "DOUBLE PRECISION",
+  date: "TIMESTAMPTZ",
+  bool: "BOOLEAN",
+};
+
+/** Colonnes modifiables d'une table (hors PK clinic_id/id), noms SQL. */
+function sqlColumns(spec: CollectionSpec): { sql: string; type: string; field: string }[] {
+  const cols = [
+    { sql: "position", type: "INTEGER", field: "position" },
+    { sql: "created_at", type: "TIMESTAMPTZ", field: "createdAt" },
+    { sql: "created_by", type: "TEXT", field: "createdBy" },
+    { sql: "updated_at", type: "TIMESTAMPTZ", field: "updatedAt" },
+    { sql: "updated_by", type: "TEXT", field: "updatedBy" },
+    { sql: "deleted_at", type: "TIMESTAMPTZ", field: "deletedAt" },
+    { sql: "data", type: "JSONB", field: "data" },
+  ];
+  for (const s of spec.scalars) cols.push({ sql: s.column, type: KIND_SQL[s.kind], field: snakeToCamel(s.column) });
+  for (const f of spec.fks) cols.push({ sql: f.column, type: "TEXT", field: snakeToCamel(f.column) });
+  return cols;
+}
+
+// Une requête pour tout un lot de lignes modifiées : un UPDATE par entité
+// coûte un aller-retour (~150 ms sur Neon) et fait expirer la transaction
+// (15 s) dès ~90 lignes. jsonb_to_recordset reçoit le lot en un paramètre.
+async function batchUpdate(client: Client, spec: CollectionSpec, rows: Record<string, unknown>[]): Promise<void> {
+  const cols = sqlColumns(spec);
+  const recDef = ['"clinic_id" UUID', '"id" TEXT', ...cols.map((c) => `"${c.sql}" ${c.type}`)].join(", ");
+  const setClause = cols.map((c) => `"${c.sql}" = v."${c.sql}"`).join(", ");
+  const payload = JSON.stringify(
+    rows.map((r) => {
+      const o: Record<string, unknown> = { clinic_id: r.clinicId, id: r.id };
+      for (const c of cols) o[c.sql] = r[c.field] ?? null;
+      return o;
+    }),
+  );
+  await client.$executeRawUnsafe(
+    `UPDATE "${spec.table}" AS t SET ${setClause} FROM jsonb_to_recordset($1::jsonb) AS v(${recDef}) WHERE t."clinic_id" = v."clinic_id" AND t."id" = v."id"`,
+    payload,
+  );
+}
+
 export async function writeStateDiff(
   client: Client,
   clinicId: string,
@@ -172,9 +232,7 @@ export async function writeStateDiff(
     const del = delegate(client, spec.model);
     if (d.deleteIds.length) await del.deleteMany({ where: { clinicId, id: { in: d.deleteIds } } });
     if (d.inserts.length) await del.createMany({ data: d.inserts });
-    for (const row of d.updates) {
-      await del.update({ where: { clinicId_id: { clinicId, id: row.id as string } }, data: row });
-    }
+    if (d.updates.length) await batchUpdate(client, spec, d.updates);
   }
   // Enveloppe : réécrite si l'enveloppe a changé (réglages, présence des clés).
   const envBefore = JSON.stringify(envelopeOf(before));
@@ -266,13 +324,11 @@ export async function countStateRows(
 ): Promise<{ collections: Record<string, number>; kv: Record<string, number> }> {
   const collections: Record<string, number> = {};
   const kv: Record<string, number> = {};
-  for await (const batch of batches(COLLECTIONS)) {
-    await Promise.all(
-      batch.map(async (spec) => {
-        collections[spec.key] = await delegate(client, spec.model).count({ where: { clinicId } });
-      }),
-    );
-  }
+  await Promise.all(
+    COLLECTIONS.map(async (spec) => {
+      collections[spec.key] = await delegate(client, spec.model).count({ where: { clinicId } });
+    }),
+  );
   for (const k of KV_TABLES) {
     kv[k.key] = await delegate(client, k.model).count({ where: { clinicId } });
   }

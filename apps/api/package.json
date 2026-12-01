@@ -20,6 +20,7 @@
     "reset:prod": "tsx prisma/reset-prod.ts",
     "migrate:deploy:prod": "tsx prisma/migrate-deploy-prod.ts",
     "migrate:tables": "tsx prisma/migrate-tables.ts",
+    "perf:tables": "tsx prisma/perf-tables.ts",
     "migrate:tables:prod": "tsx prisma/migrate-tables-prod.ts"
   },
   "dependencies": {
