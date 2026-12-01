@@ -4,6 +4,7 @@
 // changé depuis la dernière copie — et on garde les 14 dernières.
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
+import { loadStateFromTables } from "../state/clinic-tables";
 
 const KEEP = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -47,11 +48,16 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
     this.running = true;
     try {
       const clinics = await this.prisma.clinicState.findMany({
-        select: { clinicId: true, version: true, data: true },
+        select: { clinicId: true, version: true, tablesMigrated: true, data: true },
       });
       for (const clinic of clinics) {
         try {
-          await this.snapshotClinic(clinic.clinicId, clinic.version, clinic.data);
+          // État réel : reconstitué depuis les tables d'état quand la clinique
+          // y a été basculée (S7) — clinic_states.data est alors inerte.
+          const data = clinic.tablesMigrated
+            ? await loadStateFromTables(this.prisma, clinic.clinicId)
+            : clinic.data;
+          await this.snapshotClinic(clinic.clinicId, clinic.version, data);
         } catch (e) {
           this.log.warn(`snapshot ${clinic.clinicId.slice(0, 8)}… : ${e instanceof Error ? e.message : e}`);
         }

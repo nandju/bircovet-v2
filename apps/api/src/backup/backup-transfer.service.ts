@@ -17,6 +17,7 @@ import {
 import type { AuthUser } from "../auth/current-user.decorator";
 import { PrismaService } from "../prisma/prisma.service";
 import { ClinicStateCache } from "../state/clinic-state-cache.service";
+import { loadStateFromTables, writeAllToTables } from "../state/clinic-tables";
 import { SchemaMigrationService } from "../state/schema-migration.service";
 
 export type BackupKind = "telechargement" | "automatique" | "restauration";
@@ -66,19 +67,33 @@ export class BackupTransferService {
 
     const version = await this.prisma.$transaction(async (tx) => {
       // Même verrou que les opérations et la migration de schéma.
-      const rows = await tx.$queryRaw<{ version: number; data: DemoDB }[]>`
-        SELECT version, data FROM clinic_states WHERE clinic_id = ${auth.clinicId}::uuid FOR UPDATE
+      const rows = await tx.$queryRaw<{ version: number; tables_migrated: boolean; data: DemoDB }[]>`
+        SELECT version, tables_migrated, data FROM clinic_states WHERE clinic_id = ${auth.clinicId}::uuid FOR UPDATE
       `;
       const cur = rows[0];
       if (!cur) throw new BadRequestException("État de la clinique introuvable");
       const next = cur.version + 1;
+      // État actuel réel : reconstitué depuis les tables si la clinique y a
+      // été basculée (S7) — clinic_states.data est alors inerte.
+      const curData = cur.tables_migrated
+        ? await loadStateFromTables(tx, auth.clinicId)
+        : cur.data;
       await tx.clinicSnapshot.create({
-        data: { clinicId: auth.clinicId, version: cur.version, data: cur.data as object, reason: "avant restauration" },
+        data: { clinicId: auth.clinicId, version: cur.version, data: curData as object, reason: "avant restauration" },
       });
-      await tx.clinicState.update({
-        where: { clinicId: auth.clinicId },
-        data: { version: next, schemaVersion: check.data.schemaVersion ?? SCHEMA_VERSION, data: check.data as object },
-      });
+      if (cur.tables_migrated) {
+        // Réécriture complète des tables d'état, dans la même transaction.
+        await writeAllToTables(tx, auth.clinicId, check.data as unknown as Record<string, unknown>);
+        await tx.clinicState.update({
+          where: { clinicId: auth.clinicId },
+          data: { version: next, schemaVersion: check.data.schemaVersion ?? SCHEMA_VERSION },
+        });
+      } else {
+        await tx.clinicState.update({
+          where: { clinicId: auth.clinicId },
+          data: { version: next, schemaVersion: check.data.schemaVersion ?? SCHEMA_VERSION, data: check.data as object },
+        });
+      }
       await tx.operation.create({
         data: {
           clinicId: auth.clinicId,

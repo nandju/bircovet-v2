@@ -230,6 +230,35 @@ async function writeKvDiff(
   }
 }
 
+/**
+ * Écrit le nouvel état après une opération réussie, dans la transaction :
+ * tables d'état par différence quand `tablesMigrated`, sinon `data` jsonb
+ * comme avant (comportement inchangé pour les cliniques non migrées).
+ * version+1 et schemaVersion sont écrits sur clinic_states dans les deux cas.
+ */
+export async function persistNewState(
+  tx: Client,
+  clinicId: string,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  tablesMigrated: boolean,
+  version: number,
+  schemaVersion: number,
+): Promise<void> {
+  if (tablesMigrated) {
+    await writeStateDiff(tx, clinicId, before, after);
+    await tx.clinicState.update({
+      where: { clinicId },
+      data: { version, schemaVersion },
+    });
+  } else {
+    await tx.clinicState.update({
+      where: { clinicId },
+      data: { version, schemaVersion, data: after as object },
+    });
+  }
+}
+
 /** Comptages par collection (vérification avant/après de migrate:tables). */
 export async function countStateRows(
   client: Client,

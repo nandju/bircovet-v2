@@ -158,6 +158,9 @@ model ClinicState {
   version       Int      @default(0)
   schemaVersion Int      @map("schema_version")
   data          Json
+  /** true = l'état vit dans les tables par collection ; `data` est alors inerte
+   * (colonne conservée jusqu'à suppression ultérieure — étape S7). */
+  tablesMigrated Boolean @default(false) @map("tables_migrated")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
   clinic        Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)

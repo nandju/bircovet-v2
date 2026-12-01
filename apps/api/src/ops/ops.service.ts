@@ -14,6 +14,7 @@ import type { Prisma } from "../generated/prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { PushService } from "../push/push.service";
 import { ClinicStateCache } from "../state/clinic-state-cache.service";
+import { persistNewState } from "../state/clinic-tables";
 import { SchemaMigrationService } from "../state/schema-migration.service";
 import type { AuthUser } from "../auth/current-user.decorator";
 import type { OpDto } from "./ops.dto";
@@ -91,7 +92,7 @@ export class OpsService {
       //    opérations de cette clinique (deux requêtes simultanées ne peuvent
       //    pas écrire deux états incompatibles). La version seule est lue ;
       //    data vient du cache si la version verrouillée correspond.
-      const { version: lockedVersion, data: lockedData } = await this.cache.forUpdate(tx, auth.clinicId);
+      const { version: lockedVersion, data: lockedData, tablesMigrated } = await this.cache.forUpdate(tx, auth.clinicId);
       const lockedUser = lockedData.users.find((u: User) => u.id === auth.userId);
       if (!lockedUser) throw new ForbiddenException("Utilisateur absent de l'état de la clinique");
       // Le contrôle de droits est refait sur l'état VERROUILLÉ (il a pu changer).
@@ -131,10 +132,13 @@ export class OpsService {
         // 5a) Succès : état recalculé (refreshDerived comme le front), version+1.
         const newData = refreshDerived(result.db, ctx.now.slice(0, 10));
         const version = lockedVersion + 1;
-        await tx.clinicState.update({
-          where: { clinicId: auth.clinicId },
-          data: { version, schemaVersion: newData.schemaVersion ?? SCHEMA_VERSION, data: newData as object },
-        });
+        // Tables d'état : n'écrit QUE les lignes modifiées ; sinon data jsonb.
+        await persistNewState(
+          tx, auth.clinicId,
+          lockedData as unknown as Record<string, unknown>,
+          newData as unknown as Record<string, unknown>,
+          tablesMigrated, version, newData.schemaVersion ?? SCHEMA_VERSION,
+        );
         await tx.operation.create({
           data: { ...opBase, status: "ok", resultVersion: version },
         });

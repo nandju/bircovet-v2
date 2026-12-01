@@ -15,6 +15,7 @@ import { hash } from "@node-rs/argon2";
 import { PrismaNeon } from "@prisma/adapter-neon";
 import { createSeed, SCHEMA_VERSION, stripDemoPasswords, type DemoDB, type User } from "@cliva/core";
 import { PrismaClient } from "../src/generated/prisma/client";
+import { writeAllToTables } from "../src/state/clinic-tables";
 
 // UUID fixe : le seed retrouve toujours la même clinique de test.
 const SEED_CLINIC_ID = "00000000-0000-4000-8000-000000000001";
@@ -47,21 +48,34 @@ async function main(): Promise<void> {
     console.log(`Clinique : ${clinic.name}`);
 
     // 2) État métier complet (DemoDB) sans les mots de passe de démo.
+    //    Les états nouveaux vivent directement dans les TABLES D'ÉTAT (S7) :
+    //    tables_migrated = true + lignes par collection, dans UNE transaction.
+    //    clinic_states.data reçoit quand même le document (snapshot inerte,
+    //    colonne conservée jusqu'à sa suppression ultérieure).
     const db: DemoDB = stripDemoPasswords(createSeed(new Date()));
-    await prisma.clinicState.upsert({
-      where: { clinicId: clinic.id },
-      // version+1 à chaque réécriture : le cache en mémoire de l'API se base
-      // sur la version pour savoir si data a changé — un re-seed doit
-      // invalider l'état en cache d'une API qui tourne.
-      update: { data: db as object, schemaVersion: SCHEMA_VERSION, version: { increment: 1 } },
-      create: {
-        clinicId: clinic.id,
-        version: 1,
-        schemaVersion: SCHEMA_VERSION,
-        data: db as object,
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.clinicState.upsert({
+        where: { clinicId: clinic.id },
+        // version+1 à chaque réécriture : le cache en mémoire de l'API se base
+        // sur la version pour savoir si data a changé — un re-seed doit
+        // invalider l'état en cache d'une API qui tourne.
+        update: {
+          data: db as object,
+          schemaVersion: SCHEMA_VERSION,
+          version: { increment: 1 },
+          tablesMigrated: true,
+        },
+        create: {
+          clinicId: clinic.id,
+          version: 1,
+          schemaVersion: SCHEMA_VERSION,
+          data: db as object,
+          tablesMigrated: true,
+        },
+      });
+      await writeAllToTables(tx, clinic.id, db as unknown as Record<string, unknown>);
     });
-    console.log(`État de la clinique enregistré (schéma v${SCHEMA_VERSION}).`);
+    console.log(`État de la clinique enregistré (schéma v${SCHEMA_VERSION}, tables d'état).`);
 
     // 3) Un compte par utilisateur du seed.
     //    Le hash Argon2 est calculé UNE fois : tous les comptes partagent

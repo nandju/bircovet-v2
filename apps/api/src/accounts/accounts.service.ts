@@ -18,6 +18,7 @@ import {
 } from "@cliva/core";
 import { PrismaService } from "../prisma/prisma.service";
 import { ClinicStateCache } from "../state/clinic-state-cache.service";
+import { persistNewState } from "../state/clinic-tables";
 import { SchemaMigrationService } from "../state/schema-migration.service";
 import type { AuthUser } from "../auth/current-user.decorator";
 import type { CreateAccountDto, ResetPasswordDto } from "./accounts.dto";
@@ -62,7 +63,7 @@ export class AccountsService {
 
     return this.prisma.$transaction(async (tx) => {
       // Verrou de ligne + état (cache si la version verrouillée correspond).
-      const { version: lockedVersion, data: lockedData } = await this.cache.forUpdate(tx, auth.clinicId);
+      const { version: lockedVersion, data: lockedData, tablesMigrated } = await this.cache.forUpdate(tx, auth.clinicId);
       const lockedUser = lockedData.users.find((u: User) => u.id === auth.userId);
       if (!lockedUser) throw new ForbiddenException("Utilisateur absent de l'état de la clinique");
 
@@ -112,10 +113,12 @@ export class AccountsService {
       // l'Account, dans la même transaction.
       const newData = refreshDerived(result.db, ctx.now.slice(0, 10));
       const version = lockedVersion + 1;
-      await tx.clinicState.update({
-        where: { clinicId: auth.clinicId },
-        data: { version, schemaVersion: newData.schemaVersion ?? SCHEMA_VERSION, data: newData as object },
-      });
+      await persistNewState(
+        tx, auth.clinicId,
+        lockedData as unknown as Record<string, unknown>,
+        newData as unknown as Record<string, unknown>,
+        tablesMigrated, version, newData.schemaVersion ?? SCHEMA_VERSION,
+      );
       await tx.operation.create({
         data: { ...opBase, status: "ok", resultVersion: version },
       });

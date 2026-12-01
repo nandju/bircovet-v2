@@ -16,6 +16,7 @@ import {
 import { PrismaService } from "../prisma/prisma.service";
 import { PushService } from "../push/push.service";
 import { ClinicStateCache } from "../state/clinic-state-cache.service";
+import { persistNewState } from "../state/clinic-tables";
 import { SchemaMigrationService } from "../state/schema-migration.service";
 
 /** Même format que nowIso() du front : « AAAA-MM-JJTHH:mm:ss » en heure locale. */
@@ -88,7 +89,7 @@ export class AlertsScanService implements OnModuleInit, OnModuleDestroy {
     await this.migration.ensureCurrent(clinicId);
     const written: { value?: { before: DemoDB; after: DemoDB } } = {};
     await this.prisma.$transaction(async (tx) => {
-      const { version, data } = await this.cache.forUpdate(tx, clinicId);
+      const { version, data, tablesMigrated } = await this.cache.forUpdate(tx, clinicId);
       // Acteur système : le premier DG actif de la clinique (auteur des notifications).
       const actor = data.users.find((u: User) => u.roleId === "dg" && u.active) ?? data.users[0];
       if (!actor) return;
@@ -109,10 +110,12 @@ export class AlertsScanService implements OnModuleInit, OnModuleDestroy {
       if (!result.ok || sent === 0) return; // alertLog a déjà dédupliqué : rien de nouveau
       const newData = refreshDerived(result.db, ctx.now.slice(0, 10));
       const v2 = version + 1;
-      await tx.clinicState.update({
-        where: { clinicId },
-        data: { version: v2, schemaVersion: newData.schemaVersion ?? SCHEMA_VERSION, data: newData as object },
-      });
+      await persistNewState(
+        tx, clinicId,
+        data as unknown as Record<string, unknown>,
+        newData as unknown as Record<string, unknown>,
+        tablesMigrated, v2, newData.schemaVersion ?? SCHEMA_VERSION,
+      );
       await tx.operation.create({
         data: {
           clinicId,

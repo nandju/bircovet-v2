@@ -14,6 +14,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { migrateDb, SCHEMA_VERSION, type DemoDB } from "@cliva/core";
 import { PrismaService } from "../prisma/prisma.service";
 import { ClinicStateCache } from "./clinic-state-cache.service";
+import { loadStateFromTables, writeAllToTables } from "./clinic-tables";
 
 @Injectable()
 export class SchemaMigrationService {
@@ -42,15 +43,20 @@ export class SchemaMigrationService {
     await this.prisma.$transaction(async (tx) => {
       // Verrou de ligne : sérialise avec les opérations et une éventuelle
       // migration concurrente sur une autre instance de l'API.
-      const rows = await tx.$queryRaw<{ version: number; schema_version: number; data: DemoDB }[]>`
-        SELECT version, schema_version, data FROM clinic_states WHERE clinic_id = ${clinicId}::uuid FOR UPDATE
+      const rows = await tx.$queryRaw<{ version: number; schema_version: number; tables_migrated: boolean; data: DemoDB }[]>`
+        SELECT version, schema_version, tables_migrated, data FROM clinic_states WHERE clinic_id = ${clinicId}::uuid FOR UPDATE
       `;
       const cur = rows[0];
       if (!cur) return; // état absent : l'appelant obtiendra son 404 habituel
-      const from = cur.data.schemaVersion;
+      const from = cur.schema_version;
       if (typeof from !== "number" || from >= SCHEMA_VERSION) return; // déjà migré entre-temps
 
-      const migrated = migrateDb(cur.data);
+      // État courant : tables d'état si la clinique y a été basculée (S7),
+      // document data sinon.
+      const current = cur.tables_migrated
+        ? await loadStateFromTables(tx, clinicId)
+        : cur.data;
+      const migrated = migrateDb(current);
       const version = cur.version + 1;
 
       // Copie de l'état AVANT migration : retour arrière possible.
@@ -58,14 +64,24 @@ export class SchemaMigrationService {
         data: {
           clinicId,
           version: cur.version,
-          data: cur.data as object,
+          data: current as object,
           reason: `avant migration v${from} → v${SCHEMA_VERSION}`,
         },
       });
-      await tx.clinicState.update({
-        where: { clinicId },
-        data: { version, schemaVersion: SCHEMA_VERSION, data: migrated as object },
-      });
+      if (cur.tables_migrated) {
+        // Réécriture complète : la migration de schéma touche potentiellement
+        // toutes les collections — le diff n'apporterait rien.
+        await writeAllToTables(tx, clinicId, migrated as unknown as Record<string, unknown>);
+        await tx.clinicState.update({
+          where: { clinicId },
+          data: { version, schemaVersion: SCHEMA_VERSION },
+        });
+      } else {
+        await tx.clinicState.update({
+          where: { clinicId },
+          data: { version, schemaVersion: SCHEMA_VERSION, data: migrated as object },
+        });
+      }
       await tx.operation.create({
         data: {
           clinicId,

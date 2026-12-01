@@ -18,6 +18,7 @@ import { PrismaNeon } from "@prisma/adapter-neon";
 import { config } from "dotenv";
 import { createEmptyState, ROLE_LABELS, SCHEMA_VERSION, type DemoDB, type ProdTeamMember, type RoleId } from "@cliva/core";
 import { PrismaClient } from "../src/generated/prisma/client";
+import { writeAllToTables } from "../src/state/clinic-tables";
 
 config({ path: ".env.prod", override: true });
 
@@ -97,10 +98,21 @@ async function main(): Promise<void> {
       data: { name: input.clinicName, country: "CI", licenseStatus: "trial" },
     });
     const db: DemoDB = createEmptyState(input);
-    await prisma.clinicState.create({
-      data: { clinicId: clinic.id, version: 1, schemaVersion: SCHEMA_VERSION, data: db as object },
+    // État natif en tables d'état (S7) : lignes par collection + document
+    // inerte conservé dans clinic_states.data (colonne gardée pour l'instant).
+    await prisma.$transaction(async (tx) => {
+      await tx.clinicState.create({
+        data: {
+          clinicId: clinic.id,
+          version: 1,
+          schemaVersion: SCHEMA_VERSION,
+          data: db as object,
+          tablesMigrated: true,
+        },
+      });
+      await writeAllToTables(tx, clinic.id, db as unknown as Record<string, unknown>);
     });
-    console.log(`Clinique « ${clinic.name} » créée — état initial v${SCHEMA_VERSION} (vide).`);
+    console.log(`Clinique « ${clinic.name} » créée — état initial v${SCHEMA_VERSION} (vide, tables d'état).`);
 
     // 2) Comptes : DG + équipe (Argon2, changement de mot de passe obligatoire).
     const dgHash = await hash(dgPassword);
