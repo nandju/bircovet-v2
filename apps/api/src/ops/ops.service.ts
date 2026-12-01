@@ -52,10 +52,14 @@ interface BaseRef {
 
 /** Champs de l'input candidats à la comparaison (hors métadonnées). */
 function changedFields(input: Record<string, unknown>): Record<string, unknown> {
-  const nested = input.input && typeof input.input === "object" && !Array.isArray(input.input) ? (input.input as Record<string, unknown>) : {};
-  const out: Record<string, unknown> = { ...input, ...nested };
+  // Champs plats + sous-objets porteurs de modifications (input, patch).
+  const out: Record<string, unknown> = { ...input };
+  for (const k of ["input", "patch"]) {
+    const sub = input[k];
+    if (sub && typeof sub === "object" && !Array.isArray(sub)) Object.assign(out, sub);
+  }
   for (const k of Object.keys(out)) {
-    if (k === "id" || k === "input" || k.startsWith("__") || k === "opKey") delete out[k];
+    if (k === "id" || k === "input" || k === "patch" || k.startsWith("__") || k === "opKey") delete out[k];
   }
   return out;
 }

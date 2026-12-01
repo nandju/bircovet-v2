@@ -271,6 +271,104 @@ describe("State & Ops (e2e)", () => {
     expect(count).toBe(1);
   });
 
+  // Hors ligne : deux « appareils » rejouent leurs files au retour réseau.
+  // Les ventes s'appliquent toutes (stock débité des deux, paiements une
+  // fois chacun avec des numéros différents), la fiche modifiée des deux
+  // côtés part en conflit à trancher (__base), et un RDV pris hors ligne
+  // sur un créneau occupé entre-temps est accepté mais signalé.
+  it("hors ligne : deux appareils vendent le même produit, modifient la même fiche, RDV sur créneau pris", async () => {
+    const db = (await authed(tokenDg).get("/api/state")).body.data as DemoDB;
+    const est = db.establishments[0].id;
+    const product = db.products.find(
+      (p) => p.status === "actif" && p.salePrice > 0 && db.lots.some((l) => l.productId === p.id && l.establishmentId === est && l.status === "disponible" && l.qtyAvailable >= 6),
+    )!;
+    const stockOf = (d: DemoDB) =>
+      d.lots.filter((l) => l.productId === product.id && l.establishmentId === est && l.status === "disponible").reduce((s, l) => s + l.qtyAvailable, 0);
+    const stockBefore = stockOf(db);
+    const payCountBefore = db.payments.length;
+    const cash = db.accounts.find((a) => a.type === "caisse" && a.establishmentId === est)!;
+
+    // 1) Deux appareils hors ligne vendent le même produit (opKeys et clés
+    //    de vente différentes — chaque vente est appliquée une seule fois).
+    for (const [who, qty] of [["Appareil A", 1], ["Appareil B", 2]] as const) {
+      const r = await authed(tokenDg).post("/api/ops").send(
+        opBody("stock.venteComptoir", {
+          __offline: true,
+          lines: [{ productId: product.id, qty, unitPrice: product.salePrice, discountPct: 0 }],
+          payment: { method: "especes", accountId: cash.id, amount: product.salePrice * qty },
+          walkIn: { name: who, phone: "0202020202" },
+          opKey: `e2e-off-${who}`,
+        }),
+      );
+      expect(r.status).toBe(200);
+      expect(r.body.ok).toBe(true);
+    }
+    const after = (await authed(tokenDg).get("/api/state")).body.data as DemoDB;
+    expect(stockOf(after)).toBe(stockBefore - 3);
+    const newPays = after.payments.slice(0, after.payments.length - payCountBefore);
+    expect(newPays.length).toBe(2);
+    expect(new Set(newPays.map((p: { code: string }) => p.code)).size).toBe(2);
+    expect(newPays.map((p: { amount: number }) => p.amount).sort((a: number, b: number) => a - b)).toEqual([product.salePrice, product.salePrice * 2]);
+
+    // 2) La même fiche modifiée des deux côtés : le premier écrit, le
+    //    second reçoit un conflit détaillé (champ, valeur serveur, sienne).
+    const client = after.clients.find((c) => c.status === "actif" && !c.isWalkIn)!;
+    const snap = JSON.parse(JSON.stringify(client)) as Record<string, unknown>;
+    const base = { id: { k: "clients", id: client.id, snap } };
+    const r1 = await authed(tokenDg).post("/api/ops").send(
+      opBody("clients.modifier", { __offline: true, __base: base, id: client.id, patch: { phone: "07 00 00 00 01" } }),
+    );
+    expect(r1.body.ok).toBe(true);
+    // L'autre appareil avait vu la MÊME fiche (instantané d'avant) et touche le même champ.
+    const r2 = await authed(tokenDg).post("/api/ops").send(
+      opBody("clients.modifier", { __offline: true, __base: base, id: client.id, patch: { phone: "07 00 00 00 02" } }),
+    );
+    expect(r2.status).toBe(200);
+    expect(r2.body.ok).toBe(false);
+    expect(r2.body.conflict?.collection).toBe("clients");
+    expect(r2.body.conflict?.fields?.[0]).toMatchObject({ field: "phone", mine: "07 00 00 00 02", server: "07 00 00 00 01" });
+    // « Garder ma version » : nouvelle opKey, sans __base → accepté.
+    const r3 = await authed(tokenDg).post("/api/ops").send(
+      opBody("clients.modifier", { __offline: true, id: client.id, patch: { phone: "07 00 00 00 02" } }),
+    );
+    expect(r3.body.ok).toBe(true);
+    const db3 = (await authed(tokenDg).get("/api/state")).body.data as DemoDB;
+    expect(db3.clients.find((c) => c.id === client.id)?.phone).toBe("07 00 00 00 02");
+
+    // 3) RDV pris hors ligne sur un créneau occupé entre-temps : accepté,
+    //    mais le praticien est notifié du chevauchement.
+    const vet = db3.users.find((u) => u.roleId === "vet" && u.active)!;
+    const rdvClient = db3.clients[0];
+    const day = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    const slot = `${day}T10:00`;
+    const mkInput = (reason: string) => ({
+      __offline: true,
+      input: {
+        establishmentId: est,
+        clientId: rdvClient.id,
+        practitionerId: vet.id,
+        start: slot,
+        durationMin: 30,
+        reason,
+        resource: "",
+        reminder: { enabled: false, channel: "sms", offsetHours: 24 },
+      },
+    });
+    const rdv1 = await authed(tokenDg).post("/api/ops").send(opBody("agenda.creerRdv", mkInput("RDV en ligne occupe le créneau")));
+    expect(rdv1.body.ok).toBe(true);
+    const rdv2 = await authed(tokenDg).post("/api/ops").send(opBody("agenda.creerRdv", mkInput("RDV saisi hors ligne")));
+    expect(rdv2.status).toBe(200);
+    expect(rdv2.body.ok).toBe(true); // accepté malgré le créneau pris
+    // La notification est adressée au praticien (toUserIds) : invisible dans
+    // l'état FILTRÉ du DG — lecture complète depuis les tables d'état.
+    const db4 = await loadStateFromTables(prisma as never, CLINIC1);
+    const notif = db4.notifications.find((n) => n.title.includes("créneau déjà occupé"));
+    expect(notif).toBeTruthy();
+    expect(notif!.toUserIds).toContain(vet.id);
+    const rdv2Row = db4.appointments.find((a) => a.reason === "RDV saisi hors ligne");
+    expect(rdv2Row?.history?.[0]?.action).toContain("créneau déjà occupé");
+  });
+
   it("POST /api/ops : opération inconnue → 400", async () => {
     const res = await authed(tokenDg).post("/api/ops").send(opBody("inexistante.bidon", {}));
     expect(res.status).toBe(400);
