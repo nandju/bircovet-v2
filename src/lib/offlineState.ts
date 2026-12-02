@@ -51,8 +51,16 @@ export type CopyStatus =
 /* ---------- Crypto (PBKDF2 → AES-GCM, comme backup.ts) ---------- */
 
 const PBKDF2_ITERATIONS = 310_000;
-const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
-const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+// Par blocs (comme backup.ts) : un seul fromCharCode(...b) sur la copie
+// chiffrée (~1 Mo) dépasse la pile d'appels et l'écriture échouait en silence.
+export const encodeBytesB64 = (b: Uint8Array) => {
+  let s = "";
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+export const decodeBytesB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const b64 = encodeBytesB64;
+const unb64 = decodeBytesB64;
 
 async function derivePinKey(pin: string, salt: Uint8Array<ArrayBuffer>) {
   const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveKey"]);
@@ -60,9 +68,37 @@ async function derivePinKey(pin: string, salt: Uint8Array<ArrayBuffer>) {
     { name: "PBKDF2", hash: "SHA-256", salt, iterations: PBKDF2_ITERATIONS },
     base,
     { name: "AES-GCM", length: 256 },
-    false,
+    true, // exportable une seule fois, vers le stockage de session de l'onglet
     ["encrypt", "decrypt"],
   );
+}
+
+/* ---------- Déverrouillage gardé pour la session de l'onglet ---------- */
+
+// sessionStorage : survit à un rechargement de la page, effacé à la fermeture
+// de l'application / de l'onglet. On y garde la CLÉ dérivée (jamais le PIN).
+const UNLOCK_KEY = "cliva.off.unlock";
+
+async function rememberUnlock(accountId: string, key: CryptoKey, salt: string) {
+  try {
+    const raw = b64(new Uint8Array(await crypto.subtle.exportKey("raw", key)));
+    sessionStorage.setItem(UNLOCK_KEY, JSON.stringify({ accountId, salt, raw }));
+  } catch {
+    /* stockage de session indisponible : le PIN sera redemandé après un rechargement */
+  }
+}
+
+/** Reprend le déverrouillage fait plus tôt dans cet onglet (après un rechargement). */
+export async function restoreUnlock(accountId: string): Promise<boolean> {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(UNLOCK_KEY) ?? "null") as { accountId: string; salt: string; raw: string } | null;
+    if (!saved || saved.accountId !== accountId) return false;
+    sessionKey = await crypto.subtle.importKey("raw", unb64(saved.raw) as Uint8Array<ArrayBuffer>, "AES-GCM", false, ["encrypt", "decrypt"]);
+    sessionSaltB64 = saved.salt;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /* ---------- Vérificateur de PIN ---------- */
@@ -88,6 +124,7 @@ export async function setupPin(accountId: string, pin: string): Promise<boolean>
     if (ok) {
       sessionKey = key;
       sessionSaltB64 = b64(salt);
+      await rememberUnlock(accountId, key, sessionSaltB64);
     }
     return ok;
   } catch {
@@ -106,6 +143,7 @@ export async function verifyPin(accountId: string, pin: string): Promise<boolean
     if (new TextDecoder().decode(plain) !== PIN_CHECK_PLAIN) return false;
     sessionKey = key;
     sessionSaltB64 = rec.salt;
+    await rememberUnlock(accountId, key, rec.salt);
     return true;
   } catch {
     return false;
@@ -116,14 +154,28 @@ export async function verifyPin(accountId: string, pin: string): Promise<boolean
 export function forgetPinKey(): void {
   sessionKey = null;
   sessionSaltB64 = null;
+  try {
+    sessionStorage.removeItem(UNLOCK_KEY);
+  } catch {
+    /* rien */
+  }
 }
 
 /* ---------- Copie de l'état ---------- */
 
 const copyKey = (accountId: string) => `off.copy.${accountId}`;
 
+// Écritures de la copie mises en file : la dernière demandée est toujours la
+// dernière écrite (le chiffrement est asynchrone).
+let saveChain: Promise<void> = Promise.resolve();
+
 /** Enregistre la copie du compte (chiffrée si un PIN a été saisi cette session). */
-export async function saveOfflineCopy(accountId: string, version: number, data: DemoDB): Promise<void> {
+export function saveOfflineCopy(accountId: string, version: number, data: DemoDB): Promise<void> {
+  saveChain = saveChain.then(() => writeOfflineCopy(accountId, version, data));
+  return saveChain;
+}
+
+async function writeOfflineCopy(accountId: string, version: number, data: DemoDB): Promise<void> {
   try {
     if (!(sessionKey && sessionSaltB64)) {
       // Pas de clé cette session : ne JAMAIS remplacer une copie chiffrée

@@ -114,6 +114,7 @@ import { vitalAlerts } from "../src/lib/vitals";
 import { redactForRole } from "../src/lib/redact";
 import { isProvisional, markProvisional } from "../src/lib/offlineProvisional";
 import { withOfflineMarks } from "../src/lib/offlineBase";
+import { encodeBytesB64, decodeBytesB64 } from "../src/lib/offlineState";
 import { migrateDb } from "../src/lib/migrations";
 import { migrateToV30, V30_NEW_ROLES } from "../src/lib/migrateV30";
 import type { ActionCtx, AppNotification, DemoDB, RoleId, ServiceResult } from "../src/lib/types";
@@ -1803,6 +1804,16 @@ void (async () => {
     check(!("__base" in (withOfflineMarks(db, { name: "Création sans id" }) as object)), "création : pas de base (rien à comparer)");
     const untouched = withOfflineMarks(db, { clientId: "inconnu-xyz" }) as Record<string, unknown>;
     check(untouched.__offline === true && !("__base" in untouched), "id introuvable : __offline seul, pas de base");
+  });
+
+  test("Hors ligne : encodage base64 de la copie chiffrée sur gros volumes (pas de dépassement de pile)", () => {
+    // La copie chiffrée pèse ~1 Mo : un seul fromCharCode(...b) dépassait la
+    // pile d'appels et l'enregistrement de la copie échouait en silence.
+    const big = new Uint8Array(1_200_000).map((_, i) => (i * 31 + 7) % 256);
+    const back = decodeBytesB64(encodeBytesB64(big));
+    check(back.length === big.length && back.every((v, i) => v === big[i]), "aller-retour base64 strictement identique sur 1,2 Mo");
+    const small = new Uint8Array([1, 2, 3, 255]);
+    check(encodeBytesB64(small) === "AQID/w==", "petit volume inchangé");
   });
 
   console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);

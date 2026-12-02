@@ -1,35 +1,39 @@
 /* Service worker de Cliva.
  *
  * Met en cache l'INTERFACE uniquement (pages, scripts, styles, icônes, sons).
- * JAMAIS /api : les données métier passent toujours par le réseau (ou par le
- * stockage local de l'application), elles ne sont jamais copiées ici.
+ * JAMAIS /api : les données métier passent toujours par le réseau (ou par la
+ * copie locale de l'application), elles ne sont jamais copiées ici.
  *
- * - À l'installation : précharge les pages de l'application ET tous les
- *   fichiers du build qu'elles référencent (/_next/static — JS, CSS, polices).
- *   Un démarrage à froid hors ligne peut donc servir l'application complète.
- * - /_next/static (fichiers versionnés) et ressources publiques : cache d'abord
- *   (les noms changent à chaque build, un fichier en cache reste valide).
- * - Pages : réseau d'abord ; hors ligne, la page demandée en cache, sinon la
- *   page d'accueil (coquille de l'application) — toute navigation hors ligne
- *   reçoit une page de l'application.
- * - Requêtes de données du routeur (?_rsc=…) : jamais interceptées. Hors ligne
- *   elles échouent ; le routeur retombe alors sur UNE navigation classique,
- *   servie depuis le cache — un seul rechargement, jamais de boucle.
- * - Changement de version : nouveau nom de cache, préchargement des nouveaux
- *   fichiers, suppression des anciens caches, prise de contrôle des pages —
- *   sans aucun rechargement forcé.
+ * Navigation hors ligne « douce » : chaque changement d'écran demande au
+ * serveur la charge RSC de la page (?_rsc + en-tête RSC). Hors ligne, si
+ * elle échoue, Next recharge toute la page. On garde donc, pour CHAQUE route,
+ * le HTML ET la charge RSC complète (clé normalisée = type + chemin, sans le
+ * paramètre _rsc ni les en-têtes du routeur) :
+ * - préchargés à l'installation et à chaque nouveau build (liste lue dans
+ *   /offline-manifest.json, tirée du manifeste du build) ; les routes vues en
+ *   ligne et absentes du cache y sont ajoutées ;
+ * - routes dynamiques ([id]) : un MODÈLE est préchargé avec un identifiant
+ *   factice, remplacé à la volée par l'identifiant demandé (les fiches lisent
+ *   leurs données dans la copie locale côté navigateur) ;
+ * - en ligne : toujours le réseau d'abord (HTML et RSC), le cache ne sert que
+ *   hors ligne ; jamais la coquille « / » à la place d'une autre page.
+ * - /_next/static (versionnés) et ressources publiques : cache d'abord.
+ * - Préchargements du routeur (Next-Router-Prefetch) hors ligne : refus
+ *   immédiat (non bloquant) — la navigation retombe sur la charge en cache.
  * - Push : affiche la notification envoyée par l'API ; un clic ouvre l'écran.
  *
  * En développement (enregistré avec ?dev=1), aucun cache : seul le push sert.
  */
 const DEV = new URL(self.location.href).searchParams.has("dev");
-const CACHE = "cliva-ui-v2";
+const META = "cliva-meta";
+const STATIC = "cliva-static";
+const PAGES_PREFIX = "cliva-pages-";
+const BUILD_KEY = "/__cliva/build";
+const MANIFEST_URL = "/offline-manifest.json";
+// Identifiant factice des modèles de routes dynamiques ([id]).
+const TPL_ID = "cliva-offline-tpl";
 const STATIC_RE = /^\/(_next\/static\/|icons\/|images\/|sounds\/|favicon\.ico$|manifest\.webmanifest$)/;
-// Pages de l'application préchargées : la coquille (/) et l'écran de connexion
-// réel (/signin — indispensable : hors ligne, servir « / » à /signin afficherait
-// l'arbre des pages protégées au lieu du formulaire de connexion).
-const APP_PAGES = ["/", "/signin"];
-const APP_ASSETS = [
+const PUBLIC_ASSETS = [
   "/manifest.webmanifest",
   "/favicon.ico",
   "/icons/icon-192.png",
@@ -40,53 +44,186 @@ const APP_ASSETS = [
   "/icons/badge-96.png",
   "/sounds/notification.wav",
 ];
+// En-têtes à ne pas recopier : le corps servi depuis le cache est déjà décodé
+// et sa longueur change quand l'identifiant du modèle est remplacé.
+const DROP_HEADERS = ["content-length", "content-encoding", "transfer-encoding"];
 
-/** Met en cache une réponse si elle est propre (200, même origine). */
+const normPath = (p) => (p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p);
+const pageKey = (kind, p) => `/__cliva/${kind}${p}`;
+const tplPath = (route) => route.replace(/\[[^\]]+\]/g, TPL_ID);
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Modèles des routes dynamiques à un seul paramètre (/clients/[id], /clients/[id]/modifier…). */
+function compileTemplates(routes) {
+  return routes
+    .filter((r) => (r.match(/\[/g) || []).length === 1 && !r.includes("[..."))
+    .map((r) => ({
+      re: new RegExp("^" + r.split("/").map((s) => (/^\[[^\]]+\]$/.test(s) ? "([^/]+)" : escapeRe(s))).join("/") + "$"),
+      path: tplPath(r),
+    }));
+}
+
+/* ---------- Build courant ---------- */
+
+let current = null; // { buildId, cache, routes, templates }
+
+async function getCurrent() {
+  if (current) return current;
+  const res = await (await caches.open(META)).match(BUILD_KEY);
+  if (!res) return null;
+  const m = await res.json();
+  current = { buildId: m.buildId, cache: PAGES_PREFIX + m.buildId, routes: m.routes, templates: compileTemplates(m.routes) };
+  return current;
+}
+
+/** Réponse servie depuis le cache : nouvelle Response (URL = celle demandée). */
+function rebuild(res, body) {
+  const headers = new Headers(res.headers);
+  DROP_HEADERS.forEach((h) => headers.delete(h));
+  return new Response(body, { status: res.status, statusText: res.statusText, headers });
+}
+
 async function putIfOk(cache, key, res) {
-  if (res && res.ok && res.type === "basic") await cache.put(key, res);
+  if (res && res.ok && res.type === "basic" && !res.redirected) await cache.put(key, res);
 }
 
-/** Précharge les pages de l'application puis les fichiers du build cités dans leur HTML. */
-async function precache() {
-  const cache = await caches.open(CACHE);
-  // 1. Pages + petites ressources publiques (réseau direct, en parallèle).
-  await Promise.allSettled(
-    [...APP_PAGES, ...APP_ASSETS].map(async (path) => {
-      await putIfOk(cache, path, await fetch(path, { cache: "reload" }));
-    }),
-  );
-  // 2. Fichiers du build référencés par les pages (balises script/link).
-  const assets = new Set();
-  for (const page of APP_PAGES) {
-    const res = await cache.match(page);
-    if (!res) continue;
-    const html = await res.clone().text();
-    for (const m of html.matchAll(/(?:src|href)="(\/_next\/static\/[^"]+)"/g)) {
-      assets.add(m[1].replace(/&amp;/g, "&"));
+/** Enregistre le HTML et la charge RSC COMPLÈTE d'une route (sans état du routeur). */
+async function savePage(cache, p) {
+  const [html, rsc] = await Promise.all([
+    fetch(p, { cache: "no-store" }),
+    // Sans en-tête d'état du routeur, le paramètre attendu par Next est vide (« ?_rsc »).
+    fetch(`${p}?_rsc`, { cache: "no-store", headers: { RSC: "1" } }),
+  ]);
+  await putIfOk(cache, pageKey("html", p), html);
+  if ((rsc.headers.get("content-type") || "").startsWith("text/x-component")) await putIfOk(cache, pageKey("rsc", p), rsc);
+}
+
+/** Exécute des tâches avec un parallélisme borné (le serveur n'est pas inondé). */
+async function pool(tasks, size) {
+  let i = 0;
+  const worker = async () => {
+    while (i < tasks.length) {
+      const task = tasks[i++];
+      await task().catch(() => {});
     }
+  };
+  await Promise.all(Array.from({ length: size }, worker));
+}
+
+/** Précharge toutes les pages du build (HTML + RSC) et ses fichiers, puis bascule dessus. */
+async function precache(manifest) {
+  const pages = await caches.open(PAGES_PREFIX + manifest.buildId);
+  const statics = await caches.open(STATIC);
+  await pool(
+    [
+      ...manifest.routes.map((r) => () => savePage(pages, tplPath(r))),
+      ...[...manifest.assets, ...PUBLIC_ASSETS].map((a) => async () => {
+        if (!(await statics.match(a))) await putIfOk(statics, a, await fetch(a, { cache: "reload" }));
+      }),
+    ],
+    6,
+  );
+  await (await caches.open(META)).put(BUILD_KEY, Response.json({ buildId: manifest.buildId, routes: manifest.routes }));
+  current = null;
+  await prune(manifest);
+}
+
+/** Supprime les caches des anciens builds et les fichiers /_next/static disparus. */
+async function prune(manifest) {
+  const keep = [META, STATIC, PAGES_PREFIX + manifest.buildId];
+  const keys = await caches.keys();
+  await Promise.all(keys.filter((k) => k.startsWith("cliva-") && !keep.includes(k)).map((k) => caches.delete(k)));
+  if (!manifest.assets.length) return;
+  const wanted = new Set(manifest.assets);
+  const statics = await caches.open(STATIC);
+  for (const req of await statics.keys()) {
+    const p = new URL(req.url).pathname;
+    if (p.startsWith("/_next/static/") && !wanted.has(p)) await statics.delete(req);
   }
-  await Promise.allSettled(
-    [...assets].map(async (url) => {
-      await putIfOk(cache, url, await fetch(url, { cache: "reload" }));
-    }),
+}
+
+async function fetchManifest() {
+  const res = await fetch(MANIFEST_URL, { cache: "no-store" });
+  if (!res.ok) throw new Error("manifeste hors ligne indisponible");
+  return res.json();
+}
+
+// Nouveau déploiement : sw.js ne change pas forcément, on compare donc
+// l'identifiant de build (au plus une fois par minute, en ligne seulement).
+let lastCheck = 0;
+let updating = null;
+function checkForUpdate() {
+  if (updating || Date.now() - lastCheck < 60_000) return updating || Promise.resolve();
+  lastCheck = Date.now();
+  updating = (async () => {
+    const manifest = await fetchManifest();
+    const cur = await getCurrent();
+    if (!cur || cur.buildId !== manifest.buildId) await precache(manifest);
+  })()
+    .catch(() => {})
+    .finally(() => (updating = null));
+  return updating;
+}
+
+/** Route vue en ligne mais absente du cache (ni page, ni modèle) : on l'ajoute. */
+async function rememberVisit(p) {
+  const cur = await getCurrent();
+  if (!cur || cur.templates.some((t) => t.re.test(p))) return;
+  const cache = await caches.open(cur.cache);
+  if (!(await cache.match(pageKey("rsc", p)))) await savePage(cache, p).catch(() => {});
+}
+
+/** Page (HTML ou RSC) depuis le cache : la route elle-même, sinon son modèle [id]. */
+async function fromPages(kind, p) {
+  const cur = await getCurrent();
+  if (!cur) return null;
+  const cache = await caches.open(cur.cache);
+  const hit = await cache.match(pageKey(kind, p));
+  if (hit) return rebuild(hit, hit.body);
+  for (const t of cur.templates) {
+    const m = p.match(t.re);
+    if (!m) continue;
+    const id = decodeURIComponent(m[1]);
+    // Identifiants de l'application : lettres, chiffres, tirets (sans risque dans le JSON/JS du modèle).
+    if (!/^[\w.-]+$/.test(id)) return null;
+    const tpl = await cache.match(pageKey(kind, t.path));
+    if (!tpl) return null;
+    return rebuild(tpl, (await tpl.text()).split(TPL_ID).join(id));
+  }
+  return null;
+}
+
+/** Hors ligne, page jamais enregistrée : message clair, JAMAIS la coquille « / ». */
+function offlinePage() {
+  return new Response(
+    `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hors ligne | Cliva</title></head>` +
+      `<body style="font-family:system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:1rem;text-align:center">` +
+      `<div><h1 style="font-size:1.25rem">Page indisponible hors ligne</h1><p>Cette page n'a pas encore été enregistrée sur cet appareil.</p>` +
+      `<p><a href="/" style="color:#465fff">Retour à l'accueil</a></p></div></body></html>`,
+    { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } },
   );
 }
+
+/* ---------- Cycle de vie ---------- */
 
 self.addEventListener("install", (event) => {
-  // En dev aucun préchargement ; en prod, précharger puis prendre la relève
-  // immédiatement (sans rechargement de page : seul le réseau est intercepté).
-  event.waitUntil((DEV ? Promise.resolve() : precache().catch(() => {})).then(() => self.skipWaiting()));
+  // Préchargement complet puis relève immédiate — sans rechargement de page.
+  event.waitUntil((DEV ? Promise.resolve() : fetchManifest().then(precache).catch(() => {})).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
+      const cur = DEV ? null : await getCurrent();
+      const keep = DEV ? [] : [META, STATIC, cur ? cur.cache : ""];
       const keys = await caches.keys();
-      await Promise.all(keys.filter((k) => k.startsWith("cliva-") && (DEV || k !== CACHE)).map((k) => caches.delete(k)));
+      await Promise.all(keys.filter((k) => k.startsWith("cliva-") && !keep.includes(k)).map((k) => caches.delete(k)));
       await self.clients.claim();
     })(),
   );
 });
+
+/* ---------- Requêtes ---------- */
 
 self.addEventListener("fetch", (event) => {
   if (DEV) return;
@@ -97,15 +234,32 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/") || url.pathname === "/api") return;
   if (req.headers.has("range")) return;
-  // Données du routeur (RSC/prefetch) : pas de cache — un échec hors ligne
-  // déclenche au plus une navigation classique, servie depuis le cache.
-  if (url.searchParams.has("_rsc")) return;
+  const p = normPath(url.pathname);
+
+  // Charge RSC du routeur (changement d'écran ou préchargement d'un lien).
+  if (req.headers.get("rsc") === "1" || url.searchParams.has("_rsc")) {
+    const prefetch = req.headers.has("next-router-prefetch") || req.headers.has("next-router-segment-prefetch");
+    event.respondWith(
+      (async () => {
+        try {
+          const res = await fetch(req);
+          if (!prefetch && res.ok) event.waitUntil(rememberVisit(p));
+          return res;
+        } catch {
+          // Préchargement : refus immédiat, la navigation utilisera la charge en cache.
+          if (prefetch) return new Response(null, { status: 503 });
+          return (await fromPages("rsc", p)) || new Response(null, { status: 503 });
+        }
+      })(),
+    );
+    return;
+  }
 
   if (STATIC_RE.test(url.pathname)) {
     // Fichiers versionnés du build et ressources publiques : cache d'abord.
     event.respondWith(
       (async () => {
-        const cache = await caches.open(CACHE);
+        const cache = await caches.open(STATIC);
         const hit = await cache.match(req);
         if (hit) return hit;
         const res = await fetch(req);
@@ -117,22 +271,22 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (req.mode === "navigate") {
-    // Pages : réseau d'abord ; hors ligne, la page demandée en cache, sinon la
-    // coquille de l'application — toute navigation reçoit une page servie.
+    // Pages : réseau d'abord ; hors ligne, la page (ou son modèle) en cache.
     event.respondWith(
       (async () => {
-        const cache = await caches.open(CACHE);
         try {
           const res = await fetch(req);
-          if (res.ok && res.type === "basic" && !res.redirected) cache.put(req, res.clone());
+          if (res.ok) event.waitUntil(Promise.all([rememberVisit(p), checkForUpdate()]));
           return res;
         } catch {
-          return (await cache.match(req)) || (await cache.match("/")) || Response.error();
+          return (await fromPages("html", p)) || offlinePage();
         }
       })(),
     );
   }
 });
+
+/* ---------- Push ---------- */
 
 self.addEventListener("push", (event) => {
   let data = {};

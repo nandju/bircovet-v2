@@ -23,7 +23,7 @@ import { markProvisional } from "@/lib/offlineProvisional";
 import { withOfflineMarks } from "@/lib/offlineBase";
 import {
   clearOfflineData, clearStaleOfflineData, forgetLastAccount, readLastAccount, readOfflineCopy,
-  saveLastAccount, saveOfflineCopy, setupPin, verifyPin, forgetPinKey, hasPinVerifier,
+  saveLastAccount, saveOfflineCopy, setupPin, verifyPin, forgetPinKey, hasPinVerifier, restoreUnlock,
   loadConflicts, saveConflicts, OFFLINE_MAX_AGE_MS, type ConflictItem,
 } from "@/lib/offlineState";
 import { detachPushDevice } from "@/lib/pwa";
@@ -510,8 +510,15 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       const meta = await readLastAccount();
       if (!meta) return false; // jamais connecté ici, ou il y a plus de 7 jours
       await clearStaleOfflineData(meta.accountId);
+      // Déjà déverrouillé dans cet onglet (rechargement) : pas de nouveau PIN.
+      const unlocked = await restoreUnlock(meta.accountId);
       const found = await readOfflineCopy(meta.accountId);
       if (found.status === "none") return false;
+      if (unlocked && found.status === "plain") {
+        enterOffline(meta.accountId, meta.userId, meta.establishmentId, found.copy);
+        setBooting(false);
+        return true;
+      }
       const common = { accountId: meta.accountId, userId: meta.userId, establishmentId: meta.establishmentId };
       // Placeholder pour que le Provider rende la porte PIN (jamais persisté).
       if (!dbRef.current) {
@@ -534,7 +541,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       setBooting(false);
       return true;
     },
-    [],
+    [enterOffline],
   );
 
   /** Mode connecté : session issue du compte API + état serveur. */
@@ -784,7 +791,11 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         const fresh = safeRefresh(r.db, now.slice(0, 10));
         // Créations hors ligne : les numéros tirés de la copie locale sont
         // marqués « PROV- » (le serveur attribuera les définitifs au rejeu).
-        persist(apiMode && offlineNow ? markProvisional(current, fresh) : fresh);
+        const next = apiMode && offlineNow ? markProvisional(current, fresh) : fresh;
+        persist(next);
+        // Hors ligne : la copie locale suit le travail fait (un rechargement de
+        // la page la rouvre telle quelle) ; l'état serveur la remplacera après envoi.
+        if (apiMode && offlineNow && queueKeyRef.current) void saveOfflineCopy(queueKeyRef.current, serverVersionRef.current, next);
         if (!opts?.silent && r.message) toast.show("success", r.message);
         if (apiMode) {
           // Mode connecté : envoi de l'opération au serveur (file ordonnée).
