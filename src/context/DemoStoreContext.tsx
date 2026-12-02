@@ -221,6 +221,11 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   // Hors ligne complet : message affiché sur l'écran de connexion quand ni
   // le réseau ni une copie locale ne permettent d'ouvrir l'application.
   const [bootNotice, setBootNotice] = useState<string | null>(null);
+  // Tant que le démarrage n'est pas tranché (session en ligne OU porte PIN OU
+  // écran de connexion), les pages enfants ne doivent JAMAIS être montées :
+  // sans session, la garde « !user → /signin » d'AdminLayout déclencherait une
+  // navigation qui, hors ligne, échoue et provoque un rechargement en boucle.
+  const [booting, setBooting] = useState(apiMode);
   // Porte PIN : ouverture d'une copie locale (création du code à la première
   // utilisation hors ligne, déverrouillage ensuite).
   const [pinGate, setPinGate] = useState<{
@@ -516,16 +521,17 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       if (found.status === "locked") {
         // Copie chiffrée : le PIN sera demandé (porte ci-dessous).
         setPinGate({ mode: "unlock", ...common, copy: null });
-        return true;
-      }
-      if (await hasPinVerifier(meta.accountId)) {
+      } else if (await hasPinVerifier(meta.accountId)) {
         // Un PIN existe déjà : même copie non chiffrée → déverrouillage classique.
         setPinGate({ mode: "unlock", ...common, copy: found.copy });
-        return true;
+      } else {
+        // Première utilisation hors ligne : la personne CHOISIT son code PIN,
+        // la copie sera chiffrée pour la prochaine fois.
+        setPinGate({ mode: "setup", ...common, copy: { version: found.copy.version, data: found.copy.data } });
       }
-      // Première utilisation hors ligne : la personne CHOISIT son code PIN,
-      // la copie sera chiffrée pour la prochaine fois.
-      setPinGate({ mode: "setup", ...common, copy: { version: found.copy.version, data: found.copy.data } });
+      // Fin de démarrage dans le même lot que la porte PIN : aucun rendu
+      // intermédiaire ne monte les pages enfants (garde /signin).
+      setBooting(false);
       return true;
     },
     [],
@@ -545,6 +551,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       setDb(dbRef.current);
       setSession(EMPTY_SESSION);
       if (!reachable) setBootNotice("Connexion nécessaire pour la première ouverture de l'application sur cet appareil.");
+      setBooting(false);
       return;
     }
     try {
@@ -555,6 +562,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       const u = st.data.users.find((x) => x.id === me.userId);
       setMustChange(me.mustChangePassword);
       setSession({ userId: me.userId, establishmentId: u?.establishmentId ?? null, offline: false });
+      setBooting(false);
       // Copie locale + dernier compte : l'appareil pourra rouvrir hors ligne.
       void saveOfflineCopy(me.id, st.version, st.data);
       void saveLastAccount({ accountId: me.id, userId: me.userId, establishmentId: u?.establishmentId ?? null, at: Date.now() });
@@ -567,6 +575,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         setDb(dbRef.current);
         setSession(EMPTY_SESSION);
         setBootNotice("Connexion nécessaire pour la première ouverture de l'application sur cet appareil.");
+        setBooting(false);
       }
     }
   }, [applyServerState, replayQueue, openOfflineCopy, serverReachable]);
@@ -1104,7 +1113,12 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       )}
-      {apiMode && pinGate ? (
+      {apiMode && booting ? (
+        // Démarrage en cours : les enfants ne montent jamais (sinon la garde
+        // « !user → /signin » des pages déclencherait une navigation qui, hors
+        // ligne, échoue et recharge la page en boucle).
+        <SplashScreen />
+      ) : apiMode && pinGate ? (
         <PinScreen gate={pinGate} onSubmit={submitPin} onCancel={cancelPinGate} />
       ) : apiMode && mustChange && user ? (
         <ChangePasswordScreen
