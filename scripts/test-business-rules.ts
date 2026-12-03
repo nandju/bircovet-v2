@@ -6,6 +6,7 @@ import { accountBalance, docTotal, invoiceBalance, lineTotal, productStock } fro
 import { isoLocal } from "../src/lib/format";
 import { createSeed, SCHEMA_VERSION } from "../src/lib/seed";
 import { createEmptyState, missingDefaultAccounts } from "../src/lib/emptyState";
+import { structuralShare } from "../src/lib/structuralShare";
 import { createClient, findDuplicates, mergeClients } from "../src/lib/services/clientsService";
 import { createPatient, transferOwnership, declareDeath, addPatientNote } from "../src/lib/services/patientsService";
 import { createAppointment, findConflicts, setQueueStatus } from "../src/lib/services/appointmentsService";
@@ -1853,6 +1854,26 @@ void (async () => {
     check(m2.length === 2 && m2.every((a) => a.type !== "caisse") && perso.accounts[0].openingBalance === 5000, "compte caisse existant conservé, seuls mobile money + banque ajoutés");
     const inact = { ...legacy, establishments: [{ ...legacy.establishments[0], active: false }] };
     check(missingDefaultAccounts(inact, today).length === 0, "établissement inactif ignoré");
+  });
+  test("Rechargement serveur : structuralShare préserve l'identité des fiches inchangées (saisie des formulaires)", () => {
+    // Simule un rechargement complet depuis le serveur : même contenu,
+    // toutes nouvelles références (comme un JSON.parse).
+    const base = JSON.parse(JSON.stringify(db)) as DemoDB;
+    const reload = JSON.parse(JSON.stringify(base)) as DemoDB;
+    const shared = structuralShare(base, reload);
+    check(shared.clients[0] === base.clients[0], "fiche client inchangée : même référence (useEffect non relancé)");
+    check(shared.clients === base.clients, "collection inchangée : même référence de tableau");
+    check(shared.settings === base.settings, "réglages inchangés : même référence");
+    check(shared === base, "état strictement identique : racine partagée");
+    // Une fiche modifiée sur un autre poste : nouvelle référence, les autres inchangées.
+    const reload2 = JSON.parse(JSON.stringify(base)) as DemoDB;
+    reload2.clients[0].name = "Nom modifié ailleurs";
+    reload2.clients.unshift({ ...base.clients[0], id: "cli-nouveau", name: "Nouveau" });
+    const shared2 = structuralShare(base, reload2);
+    const moved = shared2.clients.find((c) => c.id === base.clients[1].id);
+    check(moved === base.clients[1], "insertion en tête : les autres fiches gardent leur référence (correspondance par id)");
+    check(shared2.clients.find((c) => c.id === base.clients[0].id) !== base.clients[0], "fiche modifiée : nouvelle référence");
+    check(shared2.clients !== base.clients, "collection modifiée : nouveau tableau");
   });
 console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);
   if (failed) process.exit(1);

@@ -24,14 +24,23 @@ export function structuralShare<T>(prev: T, next: T): T {
       if (!(item && typeof item === "object" && typeof (item as { id?: unknown }).id === "string")) { keyed = false; break; }
     }
     if (keyed && byId.size > 0) {
-      const arr = next.map((v) => {
+      let same = prev.length === next.length;
+      const arr = next.map((v, i) => {
         const old = byId.get((v as { id: string }).id);
-        return old !== undefined ? structuralShare(old, v) : v;
+        const shared = old !== undefined ? structuralShare(old, v) : v;
+        if (shared !== prev[i]) same = false;
+        return shared;
       });
-      return arr as T;
+      return (same ? prev : arr) as T;
     }
-    const arr = next.map((v, i) => (i < prev.length ? structuralShare(prev[i], v) : v));
-    return arr as T;
+    let same = prev.length === next.length;
+    const arr = next.map((v, i) => {
+      if (i >= prev.length) { same = false; return v; }
+      const shared = structuralShare(prev[i], v);
+      if (shared !== prev[i]) same = false;
+      return shared;
+    });
+    return (same ? prev : arr) as T;
   }
   const keysA = Object.keys(prev as object);
   const keysB = Object.keys(next as object);

@@ -13,7 +13,7 @@ import request from "supertest";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
-import { createSeed, isoLocal, stripDemoPasswords, SCHEMA_VERSION, type DemoDB } from "@cliva/core";
+import { createSeed, isoLocal, missingDefaultAccounts, stripDemoPasswords, SCHEMA_VERSION, type DemoDB } from "@cliva/core";
 import { markerOf, moduleOpCases } from "./module-ops.cases";
 import { countStateRows, loadStateFromTables, writeAllToTables } from "../src/state/clinic-tables";
 
@@ -102,6 +102,9 @@ describe("State & Ops (e2e)", () => {
     const db1 = stripDemoPasswords(createSeed(new Date())) as DemoDB;
     // Marqueur unique : seule la clinique 1 doit le renvoyer dans /api/state.
     db1.settings = { ...db1.settings, clinicName: MARKER };
+    // Comptes d'encaissement complets pour les deux établissements : la version
+    // ne bouge que sur les opérations du test (la réparation système est un no-op).
+    db1.accounts = [...db1.accounts, ...missingDefaultAccounts(db1, isoLocal(new Date()).slice(0, 10))];
     seed1 = db1;
     await prisma.clinic.upsert({
       where: { id: CLINIC1 },
@@ -160,6 +163,7 @@ describe("State & Ops (e2e)", () => {
     const v23 = stripDemoPasswords(createSeed(new Date())) as DemoDB;
     const v23Data: DemoDB = { ...v23, schemaVersion: 23 };
     delete v23Data.settings.permissions?.stagiaire; // la matrice v23 ne connaît pas les nouveaux rôles
+    v23Data.accounts = [...v23Data.accounts, ...missingDefaultAccounts(v23Data, isoLocal(new Date()).slice(0, 10))];
     seedV23 = v23Data;
     await prisma.clinic.upsert({
       where: { id: CLINIC3 },
@@ -614,6 +618,31 @@ describe("State & Ops (e2e)", () => {
     const op = await prisma.operation.findFirst({ where: { clinicId: CLINIC3, name: "systeme.migration" } });
     expect(op).not.toBeNull();
     expect(op?.resultVersion).toBe(res.body.version);
+  });
+
+  it("opération système comptes-par-defaut : répare au chargement, aucun doublon, comptes existants intacts", async () => {
+    // La clinique 2 (état réduit) ne possède qu'une caisse pour est-abj :
+    // le premier chargement crée les comptes manquants de chaque établissement.
+    const st1 = await authed(tokenClinic2).get("/api/state");
+    expect(st1.status).toBe(200);
+    const accs = st1.body.data.accounts as { id: string; type: string; establishmentId: string; openingBalance: number }[];
+    const ests = (st1.body.data.establishments as { id: string; active?: boolean }[]).filter((e) => e.active !== false);
+    for (const est of ests) {
+      for (const ty of ["caisse", "mobile_money", "banque"]) {
+        expect(accs.some((a) => a.establishmentId === est.id && a.type === ty)).toBe(true);
+      }
+    }
+    // Le compte existant n'a pas été touché (solde d'ouverture du seed conservé).
+    expect(accs.find((a) => a.id === "acc-caisse-abj")?.openingBalance).toBe(250000);
+    // Traçabilité : ligne Operation + copie préalable dans clinic_snapshots.
+    const op = await prisma.operation.findFirst({ where: { clinicId: CLINIC2, name: "systeme.comptes-par-defaut" } });
+    expect(op).not.toBeNull();
+    const snap = await prisma.clinicSnapshot.findFirst({ where: { clinicId: CLINIC2, reason: "avant systeme.comptes-par-defaut" } });
+    expect(snap).not.toBeNull();
+    // Rechargement : version inchangée, aucun doublon (idempotence).
+    const st2 = await authed(tokenClinic2).get("/api/state");
+    expect(st2.body.version).toBe(st1.body.version);
+    expect((st2.body.data.accounts as unknown[]).length).toBe(accs.length);
   });
 
   /* ---------- Mini Marc (assistant IA) ---------- */

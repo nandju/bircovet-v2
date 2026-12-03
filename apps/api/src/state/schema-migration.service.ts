@@ -45,9 +45,10 @@ export class SchemaMigrationService {
    * copie préalable dans clinic_snapshots, transaction verrouillée, ligne
    * Operation par établissement. Ne crée un compte QUE si aucun compte du
    * type correspondant n'existe dans l'établissement, ne touche à aucun
-   * compte existant ; une fois la réparation faite pour un établissement,
-   * elle n'y est jamais rejouée (le directeur peut supprimer un compte sans
-   * qu'il réapparaisse).
+   * compte existant. L'idempotence est structurelle : après réparation
+   * aucun compte ne manque, rejouer ne crée rien — et une restauration de
+   * sauvegarde ramenant un état sans comptes est réparée à nouveau (la
+   * garde est dans l'état, pas dans le journal).
    */
   private async ensureDefaultAccounts(clinicId: string): Promise<void> {
     const today = new Date().toISOString().slice(0, 10);
@@ -62,15 +63,7 @@ export class SchemaMigrationService {
       const { version, data, tablesMigrated } = await this.cache.forUpdate(tx, clinicId);
       const missing = missingDefaultAccounts(data, today);
       if (missing.length === 0) return;
-      // Une réparation déjà enregistrée pour un établissement n'est jamais rejouée.
-      const estIds = [...new Set(missing.map((a) => a.establishmentId))];
-      const done = await tx.operation.findMany({
-        where: { clinicId, name: "systeme.comptes-par-defaut" },
-        select: { opKey: true },
-      });
-      const doneEsts = new Set(done.map((o) => o.opKey.replace("systeme.comptes-par-defaut.", "")));
-      const toCreate = missing.filter((a) => !doneEsts.has(a.establishmentId));
-      if (toCreate.length === 0) return;
+      const toCreate = missing;
       const next = { ...data, accounts: [...data.accounts, ...toCreate] };
       const v2 = version + 1;
       await tx.clinicSnapshot.create({
@@ -86,7 +79,7 @@ export class SchemaMigrationService {
         await tx.operation.create({
           data: {
             clinicId,
-            opKey: `systeme.comptes-par-defaut.${estId}`,
+            opKey: `systeme.comptes-par-defaut.${estId}.v${version}`,
             name: "systeme.comptes-par-defaut",
             input: { created: toCreate.filter((a) => a.establishmentId === estId).map((a) => a.id) } as object,
             userId: "systeme",

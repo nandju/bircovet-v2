@@ -17,9 +17,11 @@ export default function ScaleSettingsModal({ isOpen, onClose }: { isOpen: boolea
   const { db, run, today } = useDemo();
   const [v, setV] = useState<FarmScaleSettings>(() => scaleSettings(db));
   useEffect(() => {
-     
+    // Initialisation à l'ouverture SEULEMENT : un rechargement de l'état
+    // (écriture d'un autre poste) ne doit jamais effacer la saisie en cours.
     if (isOpen) setV(scaleSettings(db));
-  }, [isOpen, db]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
   const preview = { petit: 0, moyen: 0, gros: 0 };
   for (const f of db.farms.filter((x) => x.status === "actif")) preview[farmScale({ ...db, settings: { ...db.settings, farmScale: v } }, f, today).scale] += 1;
   const setHerd = (sp: string, i: 0 | 1, n: number) => setV({ ...v, herd: { ...v.herd, [sp]: (i === 0 ? [n, v.herd[sp][1]] : [v.herd[sp][0], n]) as [number, number] } });
