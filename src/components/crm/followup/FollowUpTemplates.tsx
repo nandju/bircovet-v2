@@ -89,7 +89,7 @@ function TemplateModal({ tpl, onClose }: { tpl: Partial<MessageTemplate> | null;
 function CadenceCard() {
   const { db, run, can } = useDemo();
   const [s, setS] = useState<FollowUpSettings>(settingsOf(db));
-  useEffect(() => setS(settingsOf(db)), [db]);
+  useEffect(() => setS(settingsOf(db)), [db.settings]); // eslint-disable-line react-hooks/exhaustive-deps
   const editable = can("relation", "update");
   const setStep = (i: number, patch: Partial<FollowUpSettings["steps"][number]>) => setS({ ...s, steps: s.steps.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   return (

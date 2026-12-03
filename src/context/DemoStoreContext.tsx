@@ -19,6 +19,7 @@ import {
   ApiHttpError, clearAccessToken, isUnavailableError, type PendingOp,
 } from "@/lib/api";
 import { loadPendingOps, savePendingOps } from "@/lib/offlineQueue";
+import { structuralShare } from "@/lib/structuralShare";
 import { markProvisional } from "@/lib/offlineProvisional";
 import { withOfflineMarks } from "@/lib/offlineBase";
 import {
@@ -306,8 +307,12 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   const applyServerState = useCallback((data: DemoDB, version: number) => {
     serverVersionRef.current = version;
     const fresh = refreshDerived(data, nowIso().slice(0, 10));
-    dbRef.current = fresh;
-    setDb(fresh);
+    // Partage structurel : les fiches et listes inchangées gardent leur
+    // identité d'objet — un rechargement déclenché par un autre poste ne
+    // réinitialise jamais un formulaire ouvert (useEffect non relancés).
+    const shared = structuralShare(dbRef.current ?? fresh, fresh);
+    dbRef.current = shared;
+    setDb(shared);
   }, []);
 
   /**
