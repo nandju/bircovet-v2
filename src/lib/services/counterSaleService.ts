@@ -107,7 +107,7 @@ export const counterSale: Service<CounterSaleInput, { invoiceId: string; clientI
     // 4. Encaissement (total ou partiel : le reste devient une créance du client).
     const paid = Math.min(input.payment.amount, total);
     if (paid > 0) {
-      const acc = must(d.accounts.find((a) => a.id === input.payment.accountId), "Compte d'encaissement requis.");
+      const acc = must(d.accounts.find((a) => a.id === input.payment.accountId), `Aucun compte d'encaissement pour ${input.payment.method === "especes" ? "les espèces" : input.payment.method === "mobile_money" ? "Mobile Money" : "la carte / la banque"} à ${d.establishments.find((e) => e.id === ctx.establishmentId)?.name ?? "cet établissement"}. Le directeur peut le créer dans Finances → Comptes.`);
       if (input.payment.method === "especes" && acc.type !== "caisse") fail("Un paiement en espèces doit être affecté à une caisse.");
       if (input.payment.method === "mobile_money" && acc.type !== "mobile_money") fail("Un paiement Mobile Money doit être affecté à un compte Mobile Money.");
       if (client.isWalkIn && paid < total) fail("Un client de passage règle la totalité : enregistrez son nom et son téléphone pour un crédit.");

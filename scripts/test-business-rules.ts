@@ -5,7 +5,7 @@
 import { accountBalance, docTotal, invoiceBalance, lineTotal, productStock } from "../src/lib/calc";
 import { isoLocal } from "../src/lib/format";
 import { createSeed, SCHEMA_VERSION } from "../src/lib/seed";
-import { createEmptyState } from "../src/lib/emptyState";
+import { createEmptyState, missingDefaultAccounts } from "../src/lib/emptyState";
 import { createClient, findDuplicates, mergeClients } from "../src/lib/services/clientsService";
 import { createPatient, transferOwnership, declareDeath, addPatientNote } from "../src/lib/services/patientsService";
 import { createAppointment, findConflicts, setQueueStatus } from "../src/lib/services/appointmentsService";
@@ -1094,8 +1094,10 @@ test("État de production (createEmptyState) : aucune donnée de démonstration"
   })(db);
   check(!demoValue, `l'état contient une valeur de démonstration : ${demoValue}`);
   // Collections métier vides.
-  const emptyKeys = ["clients", "patients", "farms", "appointments", "consultations", "prescriptions", "hospitalizations", "missions", "products", "lots", "movements", "suppliers", "purchaseOrders", "receptions", "quotes", "invoices", "payments", "accounts", "expenses", "tasks", "interactions", "prospects", "documents", "syncQueue", "notifications", "consignments", "meetings", "licences", "news"] as const;
+  const emptyKeys = ["clients", "patients", "farms", "appointments", "consultations", "prescriptions", "hospitalizations", "missions", "products", "lots", "movements", "suppliers", "purchaseOrders", "receptions", "quotes", "invoices", "payments", "expenses", "tasks", "interactions", "prospects", "documents", "syncQueue", "notifications", "consignments", "meetings", "licences", "news"] as const;
   for (const key of emptyKeys) check(Array.isArray(db[key]) && (db[key] as unknown[]).length === 0, `${key} doit être vide`);
+  // Comptes d'encaissement par défaut : un par moyen de paiement, soldes à 0 (sinon la vente au comptoir est impossible — bug de production corrigé).
+  check(db.accounts.length === 3 && db.accounts.every((a) => a.openingBalance === 0 && a.establishmentId === "est-1"), "3 comptes par défaut à solde 0");
   // Un seul établissement, le DG + équipe, préfixes sans « DEMO- ».
   check(db.establishments.length === 1 && db.establishments[0].id === "est-1", "un seul établissement est attendu");
   check(db.users.length === 2 && db.users[0].roleId === "dg", "le DG et l'équipe sont attendus");
@@ -1816,6 +1818,42 @@ void (async () => {
     check(encodeBytesB64(small) === "AQID/w==", "petit volume inchangé");
   });
 
-  console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);
+    test("Production : une clinique créée par emptyState vend au comptoir en espèces, Mobile Money et carte dès sa création", () => {
+    const empty = createEmptyState({ clinicName: "Clinique Test Prod", city: "Abidjan", phone: "+2250102030405", email: "c@test.ci", dgName: "DG Test", dgEmail: "dg@test.ci", today });
+    check(empty.accounts.length === 3, "3 comptes créés (caisse, mobile money, banque)");
+    check(["caisse", "mobile_money", "banque"].every((ty) => empty.accounts.some((a) => a.type === ty && a.establishmentId === "est-1" && a.openingBalance === 0)), "un compte par type, solde 0");
+    check(empty.accounts.every((a) => !/demo|fictif|simul/i.test(a.name + a.provider)), "aucune donnée fictive");
+    const srcP = db.products.find((x) => x.salePrice > 0)!;
+    const srcL = db.lots.find((l) => l.productId === srcP.id)!;
+    empty.products.push({ ...srcP, id: "p-prod-1" });
+    empty.lots.push({ ...srcL, id: "lot-prod-1", productId: "p-prod-1", establishmentId: "est-1" });
+    let st = empty;
+    const dg = empty.users[0];
+    const ectx = (k: string): ActionCtx => ({ user: dg, establishmentId: "est-1", offline: false, now, opKey: k });
+    for (const [method, accType] of [["especes", "caisse"], ["mobile_money", "mobile_money"], ["carte", "banque"]] as const) {
+      const acc = empty.accounts.find((a) => a.type === accType)!;
+      const before = st.payments.length;
+      const r = counterSale(st, ectx("t-prod-" + method), { lines: [{ productId: "p-prod-1", qty: 1, unitPrice: srcP.salePrice, discountPct: 0 }], payment: { method, accountId: acc.id, amount: srcP.salePrice }, walkIn: { name: "Passage", phone: "0102030405" }, opKey: "t-prod-" + method });
+      if (!r.ok) throw new Error("vente " + method + " refusée : " + r.error);
+      st = refreshDerived(r.db, today);
+      check(st.payments.length === before + 1, "vente au comptoir en " + method + " acceptée dès la création");
+    }
+  });
+
+  test("Production : comptes-par-defaut idempotent, aucun doublon, aucun compte existant touché", () => {
+    const empty = createEmptyState({ clinicName: "C", city: "Abidjan", phone: "1", email: "e@e.ci", dgName: "DG", dgEmail: "dg@e.ci", today });
+    check(missingDefaultAccounts(empty, today).length === 0, "clinique réparée à la création : rien à créer");
+    const legacy = { ...empty, accounts: [] };
+    const m1 = missingDefaultAccounts(legacy, today);
+    check(m1.length === 3, "3 comptes manquants détectés");
+    const repaired = { ...legacy, accounts: [...legacy.accounts, ...m1] };
+    check(missingDefaultAccounts(repaired, today).length === 0, "rejeu : aucun doublon");
+    const perso = { ...legacy, accounts: [{ id: "acc-perso", name: "Ma caisse", type: "caisse" as const, establishmentId: "est-1", openingBalance: 5000, openingDate: today, provider: "Espèces" }] };
+    const m2 = missingDefaultAccounts(perso, today);
+    check(m2.length === 2 && m2.every((a) => a.type !== "caisse") && perso.accounts[0].openingBalance === 5000, "compte caisse existant conservé, seuls mobile money + banque ajoutés");
+    const inact = { ...legacy, establishments: [{ ...legacy.establishments[0], active: false }] };
+    check(missingDefaultAccounts(inact, today).length === 0, "établissement inactif ignoré");
+  });
+console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);
   if (failed) process.exit(1);
 })();

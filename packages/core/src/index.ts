@@ -9,7 +9,7 @@
 export * from "../../../src/lib/types";
 export { SCHEMA_VERSION, createSeed } from "../../../src/lib/seed";
 // État initial de production (clinique vide, sans données de démonstration).
-export { createEmptyState } from "../../../src/lib/emptyState";
+export { createEmptyState, defaultAccounts, missingDefaultAccounts } from "../../../src/lib/emptyState";
 export type { EmptyClinicInput, ProdTeamMember } from "../../../src/lib/emptyState";
 export * from "../../../src/lib/permissions";
 export * from "../../../src/lib/redact";

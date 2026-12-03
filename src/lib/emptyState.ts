@@ -5,7 +5,7 @@
 //
 // Règle : AUCUNE valeur ne doit contenir « DEMO », « fictif » ou
 // « démonstration » — un test le vérifie (scripts/test-business-rules.ts).
-import type { DemoDB, Establishment, Settings, User } from "./types";
+import type { Account, DemoDB, Establishment, Settings, User } from "./types";
 import { DEFAULT_BRANDING } from "./branding";
 import { SCHEMA_VERSION } from "./seed";
 import { defaultPrograms } from "./prophylaxis";
@@ -63,6 +63,37 @@ export function prodSettings(input: EmptyClinicInput): Settings {
   };
 }
 
+/**
+ * Comptes d'encaissement par défaut d'un établissement — un par moyen de
+ * paiement géré : espèces (caisse), Mobile Money, banque (carte, chèque,
+ * virement). Soldes d'ouverture à 0, aucune donnée fictive. Utilisé par
+ * createEmptyState et par l'opération système « systeme.comptes-par-defaut »
+ * (réparation idempotente des cliniques existantes).
+ */
+export function defaultAccounts(establishmentId: string, today: string): Account[] {
+  return [
+    { id: `acc-caisse-${establishmentId}`, name: "Caisse principale", type: "caisse", establishmentId, openingBalance: 0, openingDate: today, provider: "Espèces" },
+    { id: `acc-momo-${establishmentId}`, name: "Mobile Money", type: "mobile_money", establishmentId, openingBalance: 0, openingDate: today, provider: "Mobile Money" },
+    { id: `acc-banque-${establishmentId}`, name: "Compte bancaire (carte, chèque, virement)", type: "banque", establishmentId, openingBalance: 0, openingDate: today, provider: "Banque" },
+  ];
+}
+
+/**
+ * Comptes par défaut MANQUANTS dans un état : pour chaque établissement,
+ * chaque moyen de paiement sans aucun compte du type correspondant. Un compte
+ * existant n'est jamais remplacé ; rejouer la réparation ne crée aucun
+ * doublon.
+ */
+export function missingDefaultAccounts(db: DemoDB, today: string): Account[] {
+  const out: Account[] = [];
+  for (const est of db.establishments.filter((e) => e.active !== false)) {
+    for (const acc of defaultAccounts(est.id, today)) {
+      const exists = db.accounts.some((a) => a.establishmentId === est.id && a.type === acc.type);
+      if (!exists && !out.some((a) => a.id === acc.id)) out.push(acc);
+    }
+  }
+  return out;
+}
 /**
  * État de clinique VIDE et complet (v30) : un seul établissement, le DG +
  * son équipe, réglages et droits par défaut, compteurs à 0, contenus
@@ -143,7 +174,7 @@ export function createEmptyState(input: EmptyClinicInput): DemoDB {
     quotes: [],
     invoices: [],
     payments: [],
-    accounts: [],
+    accounts: defaultAccounts(est.id, input.today),
     expenses: [],
     accountTransfers: [],
     closings: [],

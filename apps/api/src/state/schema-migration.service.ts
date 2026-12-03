@@ -11,10 +11,10 @@
 //   4) ligne Operation « systeme.migration » (journal idempotent),
 //   5) cache rafraîchi : les lectures suivantes voient l'état migré.
 import { Inject, Injectable } from "@nestjs/common";
-import { migrateDb, SCHEMA_VERSION, type DemoDB } from "@cliva/core";
+import { migrateDb, missingDefaultAccounts, SCHEMA_VERSION, type DemoDB } from "@cliva/core";
 import { PrismaService } from "../prisma/prisma.service";
 import { ClinicStateCache } from "./clinic-state-cache.service";
-import { loadStateFromTables, writeAllToTables } from "./clinic-tables";
+import { loadStateFromTables, persistNewState, writeAllToTables } from "./clinic-tables";
 
 @Injectable()
 export class SchemaMigrationService {
@@ -34,8 +34,70 @@ export class SchemaMigrationService {
       where: { clinicId },
       select: { schemaVersion: true },
     });
-    if (!row || row.schemaVersion >= SCHEMA_VERSION) return;
-    await this.migrate(clinicId);
+    if (row && row.schemaVersion < SCHEMA_VERSION) await this.migrate(clinicId);
+    await this.ensureDefaultAccounts(clinicId);
+  }
+
+  /**
+   * Opération système « systeme.comptes-par-defaut » — réparation IDEMPOTENTE
+   * des cliniques réelles créées sans comptes d'encaissement (vente comptoir
+   * impossible). Appliquée au chargement comme les migrations de schéma :
+   * copie préalable dans clinic_snapshots, transaction verrouillée, ligne
+   * Operation par établissement. Ne crée un compte QUE si aucun compte du
+   * type correspondant n'existe dans l'établissement, ne touche à aucun
+   * compte existant ; une fois la réparation faite pour un établissement,
+   * elle n'y est jamais rejouée (le directeur peut supprimer un compte sans
+   * qu'il réapparaisse).
+   */
+  private async ensureDefaultAccounts(clinicId: string): Promise<void> {
+    const today = new Date().toISOString().slice(0, 10);
+    let state;
+    try {
+      state = await this.cache.forRead(this.prisma, clinicId);
+    } catch {
+      return; // état absent : 404 habituel côté appelant
+    }
+    if (missingDefaultAccounts(state.data, today).length === 0) return;
+    await this.prisma.$transaction(async (tx) => {
+      const { version, data, tablesMigrated } = await this.cache.forUpdate(tx, clinicId);
+      const missing = missingDefaultAccounts(data, today);
+      if (missing.length === 0) return;
+      // Une réparation déjà enregistrée pour un établissement n'est jamais rejouée.
+      const estIds = [...new Set(missing.map((a) => a.establishmentId))];
+      const done = await tx.operation.findMany({
+        where: { clinicId, name: "systeme.comptes-par-defaut" },
+        select: { opKey: true },
+      });
+      const doneEsts = new Set(done.map((o) => o.opKey.replace("systeme.comptes-par-defaut.", "")));
+      const toCreate = missing.filter((a) => !doneEsts.has(a.establishmentId));
+      if (toCreate.length === 0) return;
+      const next = { ...data, accounts: [...data.accounts, ...toCreate] };
+      const v2 = version + 1;
+      await tx.clinicSnapshot.create({
+        data: { clinicId, version, data: data as object, reason: "avant systeme.comptes-par-defaut" },
+      });
+      await persistNewState(
+        tx, clinicId,
+        data as unknown as Record<string, unknown>,
+        next as unknown as Record<string, unknown>,
+        tablesMigrated, v2, next.schemaVersion ?? SCHEMA_VERSION,
+      );
+      for (const estId of new Set(toCreate.map((a) => a.establishmentId))) {
+        await tx.operation.create({
+          data: {
+            clinicId,
+            opKey: `systeme.comptes-par-defaut.${estId}`,
+            name: "systeme.comptes-par-defaut",
+            input: { created: toCreate.filter((a) => a.establishmentId === estId).map((a) => a.id) } as object,
+            userId: "systeme",
+            clientNow: new Date(),
+            status: "ok",
+            resultVersion: v2,
+          },
+        });
+      }
+      this.cache.set(clinicId, v2, next);
+    }, { timeout: 30_000 });
   }
 
   /** Migration transactionnelle vN → SCHEMA_VERSION (snapshot + Operation). */

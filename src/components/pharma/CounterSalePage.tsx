@@ -341,7 +341,13 @@ export default function CounterSalePage() {
             <Button className="w-full" disabled={!canSell} onClick={submit}>
               Valider la vente
             </Button>
-            {!account && <p className="text-theme-xs text-error-600">Aucun compte d&apos;encaissement pour ce moyen de paiement dans l&apos;établissement.</p>}
+            {!account && (
+              <p className="text-theme-xs text-error-600">
+                Aucun compte d&apos;encaissement pour {METHODS.find((m) => m.value === method)?.label.toLowerCase()} à {establishment?.name ?? "cet établissement"}.
+                Le directeur peut le créer dans Finances → Comptes.
+                {can("finances", "create") && <> <Link href="/finances/comptes" className="font-medium underline">Ouvrir la page des comptes</Link></>}
+              </p>
+            )}
           </div>
         </section>
       </div>
