@@ -5,12 +5,13 @@ import { addDays } from "./format";
 import { DEFAULT_FAMILIES } from "./revenue";
 import { DEFAULT_TUTORIALS } from "./tutorials";
 import type { Appointment, DemoDB } from "./types";
+import { baseRole } from "./permissions";
 
 export function migrateToV18(db: DemoDB, nowLocal: string): DemoDB {
   const today = nowLocal.slice(0, 10);
   if (db.tutorials) return { ...db, schemaVersion: 18 };
   const dg = db.users.find((u) => u.roleId === "dg");
-  const acc = db.users.find((u) => u.roleId === "accueil") ?? db.users[0];
+  const acc = db.users.find((u) => baseRole(u.roleId) === "accueil") ?? db.users[0];
   const est = db.establishments[0]?.id ?? "est-abj";
   const pets = db.patients.filter((p) => (p.species === "Chien" || p.species === "Chat") && p.vitalStatus === "vivant" && !p.archived);
   const mk = (id: string, i: number, day: number, hm: string, reason: string, note: string): Appointment | null => {

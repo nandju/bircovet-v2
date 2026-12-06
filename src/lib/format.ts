@@ -87,10 +87,35 @@ export function setUidFactory(f: ((prefix: string) => string) | null) {
   uidFactory = f;
 }
 
+/**
+ * Bande des identifiants (mécanisme du client v50, utilisé par useServerSync /
+ * serverEntry — non déployé chez nous, conservé pour compatibilité) : pendant
+ * une opération, l'appareil note les identifiants créés ; le serveur rejoue
+ * l'opération avec la même bande, donc les mêmes identifiants.
+ */
+let idTape: { mode: "record" | "replay"; ids: string[]; i: number } | null = null;
+
+export function withIdTape<T>(mode: "record" | "replay", ids: string[], fn: () => T): { out: T; ids: string[] } {
+  const prev = idTape;
+  idTape = { mode, ids: mode === "replay" ? ids : [], i: 0 };
+  try {
+    const out = fn();
+    return { out, ids: idTape.ids };
+  } finally {
+    idTape = prev;
+  }
+}
+
 export function uid(prefix = "id"): string {
   if (uidFactory) return uidFactory(prefix);
+  if (idTape?.mode === "replay") {
+    const next = idTape.ids[idTape.i++];
+    if (next && next.startsWith(`${prefix}-`)) return next;
+  }
   const rnd = Math.random().toString(36).slice(2, 8);
-  return `${prefix}-${Date.now().toString(36)}${rnd}`;
+  const id = `${prefix}-${Date.now().toString(36)}${rnd}`;
+  if (idTape?.mode === "record") idTape.ids.push(id);
+  return id;
 }
 
 export function initials(name: string): string {

@@ -11,6 +11,7 @@ import { createMission, updateMission, type MissionInput } from "@/lib/services/
 import type { EmergencyCall, Mission, MissionCategory, RuralType, ServiceType } from "@/lib/types";
 import { cn } from "@/utils";
 import { useEffect, useState } from "react";
+import { baseRole } from "@/lib/permissions";
 
 const nowLocal = () => {
   const d = new Date();
@@ -47,7 +48,7 @@ export default function MissionFormModal({ isOpen, onClose, mission, onCreated, 
   useEffect(() => {
     if (!isOpen) return;
     const m = mission;
-    setV(m ? { objective: m.objective, category: m.category, serviceType: m.serviceType, serviceLabel: m.serviceLabel ?? "", date: m.date, endDate: m.endDate, location: m.location, leaderId: m.leaderId, teamIds: m.teamIds, farmIds: m.farmIds, clientIds: m.clientIds, plannedInterventions: m.plannedInterventions, ruralType: m.ruralType, emergency: m.emergency } : { objective: "", category: "exploitation", serviceType: "intervention", serviceLabel: "", date: addDays(today, 3), endDate: addDays(today, 3), location: "", leaderId: user?.roleId === "vet" || user?.roleId === "dg" ? user.id : "", teamIds: [], farmIds: [], clientIds: [], plannedInterventions: [] });
+    setV(m ? { objective: m.objective, category: m.category, serviceType: m.serviceType, serviceLabel: m.serviceLabel ?? "", date: m.date, endDate: m.endDate, location: m.location, leaderId: m.leaderId, teamIds: m.teamIds, farmIds: m.farmIds, clientIds: m.clientIds, plannedInterventions: m.plannedInterventions, ruralType: m.ruralType, emergency: m.emergency } : { objective: "", category: "exploitation", serviceType: "intervention", serviceLabel: "", date: addDays(today, 3), endDate: addDays(today, 3), location: "", leaderId: user && (baseRole(user.roleId) === "vet" || user.roleId === "dg") ? user.id : "", teamIds: [], farmIds: [], clientIds: [], plannedInterventions: [] });
     setInterventions(m?.plannedInterventions.join("\n") ?? "");
     if (m) {
       setType(m.ruralType ?? "mission");

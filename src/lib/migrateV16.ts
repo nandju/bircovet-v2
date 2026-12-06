@@ -3,6 +3,7 @@
  */
 import { addDays } from "./format";
 import type { Appointment, DemoDB, Equipment, HomeVisit } from "./types";
+import { baseRole } from "./permissions";
 
 export function migrateToV16(db: DemoDB, nowLocal: string): DemoDB {
   const today = nowLocal.slice(0, 10);
@@ -29,7 +30,7 @@ export function migrateToV16(db: DemoDB, nowLocal: string): DemoDB {
   ];
 
   // Une urgence à domicile en cours et une visite programmée.
-  const vet = db.users.find((u) => u.roleId === "vet" && u.active)?.id ?? db.users[0].id;
+  const vet = db.users.find((u) => baseRole(u.roleId) === "vet" && u.active)?.id ?? db.users[0].id;
   const pets = db.patients.filter((p) => (p.species === "Chien" || p.species === "Chat") && p.vitalStatus === "vivant" && !p.archived);
   const mk = (id: string, p: (typeof pets)[number] | undefined, start: string, reason: HomeVisit["reason"], motif: string, fee: number): Appointment | null => {
     if (!p) return null;

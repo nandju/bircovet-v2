@@ -3,12 +3,13 @@ import { settingsOf } from "../followup";
 import { startPlanInDraft } from "./followUpService";
 import { CLINICAL_VALIDATORS, RESPONSIBLE_VET_ROLES } from "../permissions";
 import { uid } from "../format";
-import type { BillableAct, Consultation } from "../types";
+import type { AdviceNote, BillableAct, Consultation, ConsultationPhoto } from "../types";
+import { cleanAdvice } from "./adviceService";
 import { audit, fail, must, nextCode, produce, requireOnline, requireRole, type Service } from "./core";
 
 export type ConsultationInput = Omit<
   Consultation,
-  "id" | "code" | "authorId" | "status" | "validatedById" | "validatedAt" | "invoiceId" | "paymentException" | "establishmentId" | "syncStatus"
+  "id" | "code" | "authorId" | "status" | "validatedById" | "validatedAt" | "invoiceId" | "paymentException" | "establishmentId" | "syncStatus" | "photos" | "advice"
 > & { establishmentId?: string };
 
 function checkVet(db: { users: { id: string; roleId: string }[] }, vetId: string) {
@@ -154,4 +155,43 @@ export const recordEuthanasia: Service<{ id: string }> = (db, ctx, { id }) =>
     c.euthanasiaRecorded = true;
     audit(d, ctx, { module: "Consultations", action: "Acte d'euthanasie saisi", target: c.code, newValue: "Statut vital inchangé (déclaration de décès distincte requise)" });
     return { message: "Acte saisi. Le statut vital n'est pas modifié : utilisez « Déclarer le décès » sur la fiche patient." };
+  });
+
+/* ---------------- Photos de l'examen et conseils ---------------- */
+
+/** 5 photos au plus par consultation, réduites sur l'appareil (≈ 100 Ko chacune). */
+export const MAX_CONSULT_PHOTOS = 5;
+const MAX_PHOTO_CHARS = 600_000; // ≈ 450 Ko une fois décodée
+
+export const addConsultationPhoto: Service<{ consultationId: string; dataUrl: string; caption?: string; section?: ConsultationPhoto["section"] }, string> = (db, ctx, input) =>
+  produce(db, (d) => {
+    const c = must(d.consultations.find((x) => x.id === input.consultationId), "Consultation introuvable.");
+    if (!/^data:image\/(jpeg|png|webp);base64,/.test(input.dataUrl)) fail("Choisissez une photo (JPG, PNG).");
+    if (input.dataUrl.length > MAX_PHOTO_CHARS) fail("Photo trop lourde : reprenez-la depuis Cliva, elle sera réduite automatiquement.");
+    c.photos ??= [];
+    if (c.photos.length >= MAX_CONSULT_PHOTOS) fail(`${MAX_CONSULT_PHOTOS} photos au plus par consultation : retirez-en une avant d'en ajouter.`);
+    const ph: ConsultationPhoto = { id: uid("cph"), dataUrl: input.dataUrl, caption: (input.caption ?? "").trim().slice(0, 140), section: input.section ?? "examen", takenAt: ctx.now, byId: ctx.user.id };
+    c.photos.push(ph);
+    audit(d, ctx, { module: "consultations", action: "update", target: `Photo ajoutée : ${c.code}` });
+    return { data: ph.id, message: "Photo ajoutée à la consultation." };
+  });
+
+export const removeConsultationPhoto: Service<{ consultationId: string; photoId: string }> = (db, ctx, { consultationId, photoId }) =>
+  produce(db, (d) => {
+    const c = must(d.consultations.find((x) => x.id === consultationId), "Consultation introuvable.");
+    if (c.status === "valide") fail("Consultation validée : ses photos font partie du dossier et ne peuvent plus être retirées.");
+    const before = c.photos?.length ?? 0;
+    c.photos = (c.photos ?? []).filter((p) => p.id !== photoId);
+    if (c.photos.length === before) fail("Photo introuvable.");
+    audit(d, ctx, { module: "consultations", action: "delete", target: `Photo retirée : ${c.code}` });
+    return { message: "Photo retirée." };
+  });
+
+/** Conseils donnés au propriétaire : modifiables même après validation (ce n'est pas le compte rendu clinique). */
+export const setConsultationAdvice: Service<{ consultationId: string; advice: AdviceNote[] }> = (db, ctx, { consultationId, advice }) =>
+  produce(db, (d) => {
+    const c = must(d.consultations.find((x) => x.id === consultationId), "Consultation introuvable.");
+    c.advice = cleanAdvice(advice);
+    audit(d, ctx, { module: "consultations", action: "update", target: `Conseils : ${c.code} (${c.advice?.length ?? 0})` });
+    return { message: c.advice?.length ? `${c.advice.length} conseil(s) rattaché(s) à la consultation.` : "Conseils retirés." };
   });

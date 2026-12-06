@@ -184,12 +184,21 @@ export const ACCOUNTS: Account[] = [
 ];
 
 export const TEMPLATES: MessageTemplate[] = [
-  { id: "tpl-1", name: "Rappel de rendez-vous", channel: "sms", body: "Bonjour {client}, Cliva vous rappelle le rendez-vous de {patient} le {date}. Merci de confirmer. (message de démonstration)" },
-  { id: "tpl-2", name: "Rappel de vaccination", channel: "whatsapp", body: "Bonjour {client}, le rappel vaccinal de {patient} est prévu autour du {date} selon le protocole défini par votre vétérinaire. (démonstration)" },
-  { id: "tpl-3", name: "Relance facture", channel: "email", body: "Bonjour {client}, sauf erreur de notre part, la facture {facture} présente un solde de {montant}. (démonstration — aucun envoi réel)" },
-  { id: "tpl-4", name: "Suivi après consultation", channel: "sms", body: "Bonjour {client}, comment se porte {patient} depuis sa consultation ? L'équipe Cliva. (démonstration)" },
-  { id: "tpl-5", name: "Suivi après hospitalisation", channel: "whatsapp", body: "Bonjour {client}, nous prenons des nouvelles de {patient} suite à sa sortie. (démonstration)" },
+  { id: "tpl-1", name: "Rappel de rendez-vous", channel: "sms", body: "Bonjour {client} 😊 Petit rappel amical : nous attendons {patient} le {date}. Confirmez-nous d'un mot ; si l'horaire ne vous arrange plus, on trouve un autre moment ensemble. {signature}" },
+  { id: "tpl-2", name: "Rappel de vaccination", channel: "whatsapp", body: "Bonjour {client}, le rappel de vaccin de {patient} arrive autour du {date}. C'est ce qui le garde bien protégé : passez quand vous voulez cette semaine-là, on vous attend avec plaisir 🐾 {signature}" },
+  { id: "tpl-3", name: "Relance facture", channel: "email", body: "Bonjour {client}, j'espère que vous allez bien, vous et vos animaux. Petit point administratif, sans gêne : il reste {montant} à régler sur la facture {facture}. Si c'est compliqué en ce moment, parlons-en simplement, on trouvera une solution ensemble. {signature}" },
+  { id: "tpl-4", name: "Suivi après consultation", channel: "sms", body: "Bonjour {client}, comment va {patient} depuis sa consultation ? Donnez-nous des nouvelles, même en deux mots : ça nous fait toujours plaisir. {signature}" },
+  { id: "tpl-5", name: "Suivi après hospitalisation", channel: "whatsapp", body: "Bonjour {client}, {patient} est rentré à la maison : comment se passent ses premiers jours ? Il mange, il se repose bien ? Au moindre doute, appelez-nous, nous sommes là. {signature}" },
 ];
+
+/** Anciens textes par défaut des modèles de base (remplacés en v31 s'ils n'ont pas été modifiés). */
+export const LEGACY_TEMPLATE_BODIES: Record<string, string> = {
+  "tpl-1": "Bonjour {client}, Cliva vous rappelle le rendez-vous de {patient} le {date}. Merci de confirmer. (message de démonstration)",
+  "tpl-2": "Bonjour {client}, le rappel vaccinal de {patient} est prévu autour du {date} selon le protocole défini par votre vétérinaire. (démonstration)",
+  "tpl-3": "Bonjour {client}, sauf erreur de notre part, la facture {facture} présente un solde de {montant}. (démonstration — aucun envoi réel)",
+  "tpl-4": "Bonjour {client}, comment se porte {patient} depuis sa consultation ? L'équipe Cliva. (démonstration)",
+  "tpl-5": "Bonjour {client}, nous prenons des nouvelles de {patient} suite à sa sortie. (démonstration)",
+};
 
 export const TRAININGS: Training[] = [
   { id: "trn-1", code: "FOR-001", title: "Biosécurité en élevage avicole", description: "Bonnes pratiques d'hygiène, gestion des accès et nettoyage-désinfection (contenu fictif).", category: "Productions animales", durationDays: 2, defaultPrice: 75000 },

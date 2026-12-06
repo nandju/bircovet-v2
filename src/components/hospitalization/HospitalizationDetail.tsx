@@ -17,6 +17,7 @@ import Tabs from "@/components/ui/tabs/Tabs";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useModal } from "@/hooks/useModal";
 import { useNow } from "@/hooks/useNow";
+import PatientTreatmentBoard from "@/components/treatments/PatientTreatmentBoard";
 import TreatmentCard from "@/components/treatments/TreatmentCard";
 import TreatmentFormModal from "@/components/treatments/TreatmentFormModal";
 import { useOptions } from "@/hooks/useOptions";
@@ -174,9 +175,12 @@ export default function HospitalizationDetail({ id }: { id: string }) {
             <p className="text-sm text-gray-600 dark:text-gray-400">Chaque prise est cochée par l&apos;assistant qui l&apos;administre : vous voyez qui a fait quoi, et ce qui manque.</p>
             {open && editable && <Button size="sm" startIcon={<PlusIcon />} onClick={trtModal.openModal}>Nouveau traitement</Button>}
           </div>
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            {courses.map((c) => <TreatmentCard key={c.id} c={c} now={now} showPatient={false} />)}
-          </div>
+          {courses.some((c) => c.status === "actif") && <PatientTreatmentBoard courses={courses.filter((c) => c.status === "actif")} now={now} />}
+          {courses.some((c) => c.status !== "actif") && (
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+              {courses.filter((c) => c.status !== "actif").map((c) => <TreatmentCard key={c.id} c={c} now={now} showPatient={false} />)}
+            </div>
+          )}
           {courses.length === 0 && <p className="rounded-2xl border border-dashed border-gray-200 px-5 py-8 text-center text-sm text-gray-500 dark:border-gray-700">Aucun traitement suivi pour ce séjour.</p>}
           <TreatmentFormModal isOpen={trtModal.isOpen} onClose={trtModal.closeModal} preset={{ setting: "hospitalisation", patientId: h.patientId, hospitalizationId: h.id, vetId: h.vetId }} />
         </div>

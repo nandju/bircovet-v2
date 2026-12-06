@@ -13,11 +13,13 @@ import NotesPanel from "@/components/common/NotesPanel";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import StatusBadge from "@/components/common/StatusBadge";
 import ClientFollowUpCard from "@/components/crm/followup/ClientFollowUpCard";
+import ClientNextActions from "./ClientNextActions";
 import ClientProfileCard from "./ClientProfileCard";
 import LinkedDocuments from "@/components/documents/LinkedDocuments";
 import DataTable from "@/components/tables/DataTable";
 import Button from "@/components/ui/button/Button";
 import Tabs from "@/components/ui/tabs/Tabs";
+import { ClientValueCard } from "./ValueCard";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useModal } from "@/hooks/useModal";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -119,6 +121,10 @@ export default function ClientDetail({ id }: { id: string }) {
         </div>
       </div>
 
+      <Can module="facturation" action="read">
+        <ClientValueCard clientId={c.id} />
+      </Can>
+
       <Tabs
         active={tab}
         onChange={setTab}
@@ -135,6 +141,7 @@ export default function ClientDetail({ id }: { id: string }) {
 
       {tab === "general" && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
+          <ClientNextActions clientId={c.id} />
           <ClientProfileCard client={c} />
           <ComponentCard title="Coordonnées">
             <InfoGrid

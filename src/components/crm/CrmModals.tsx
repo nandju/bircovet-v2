@@ -7,6 +7,7 @@ import { FormGrid, SelectField, TextAreaField, TextField } from "@/components/fo
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useOptions } from "@/hooks/useOptions";
+import { signatureOf } from "@/lib/followup";
 import { addDays } from "@/lib/format";
 import { optionsOf } from "@/lib/labels";
 import { createTask, logSimulatedMessage, postponeTask, renderTemplate, setTaskStatus, updateTask, type TaskInput } from "@/lib/services/tasksService";
@@ -120,7 +121,8 @@ export function CompleteModal({ task, onClose }: { task: Task | null; onClose: (
 
 /** Préparation d'un message à partir d'un modèle — aperçu, puis enregistrement SIMULÉ (aucun envoi). */
 export function MessageModal({ target, onClose }: { target: { clientId: string; vars: Record<string, string>; templateId?: string } | null; onClose: () => void }) {
-  const { db, run } = useDemo();
+  const { db, run, user } = useDemo();
+  const withSig = (v: Record<string, string>) => ({ clinique: db.settings.clinicName || "Cliva", signature: signatureOf(db, user?.name), ...v });
   const [tplId, setTplId] = useState("");
   const [body, setBody] = useState("");
   const [channel, setChannel] = useState<Interaction["channel"]>("sms");
@@ -129,7 +131,7 @@ export function MessageModal({ target, onClose }: { target: { clientId: string; 
     const tpl = db.templates.find((t) => t.id === target.templateId) ?? db.templates[0];
     setTplId(tpl.id);
     setChannel(tpl.channel);
-    setBody(renderTemplate(tpl, target.vars));
+    setBody(renderTemplate(tpl, withSig(target.vars)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
   if (!target) return null;
@@ -152,7 +154,7 @@ export function MessageModal({ target, onClose }: { target: { clientId: string; 
       <div className="space-y-4">
         <DemoNotice tone="warning">Aucun SMS, WhatsApp ou e-mail n&apos;est envoyé. L&apos;action est uniquement consignée dans l&apos;historique des interactions comme « simulation ».</DemoNotice>
         <FormGrid>
-          <SelectField label="Modèle" value={tplId} onChange={(x) => { const t = db.templates.find((y) => y.id === x); if (t) { setTplId(x); setChannel(t.channel); setBody(renderTemplate(t, target.vars)); } }} options={db.templates.map((t) => ({ value: t.id, label: t.name }))} />
+          <SelectField label="Modèle" value={tplId} onChange={(x) => { const t = db.templates.find((y) => y.id === x); if (t) { setTplId(x); setChannel(t.channel); setBody(renderTemplate(t, withSig(target.vars))); } }} options={db.templates.map((t) => ({ value: t.id, label: t.name }))} />
           <SelectField label="Canal" value={channel} onChange={(x) => setChannel(x as Interaction["channel"])} options={[{ value: "sms", label: `SMS${prefs?.sms ? "" : " (non autorisé)"}` }, { value: "whatsapp", label: `WhatsApp${prefs?.whatsapp ? "" : " (non autorisé)"}` }, { value: "email", label: `E-mail${prefs?.email ? "" : " (non autorisé)"}` }]} />
         </FormGrid>
         <TextAreaField label="Message" value={body} onChange={setBody} rows={4} />

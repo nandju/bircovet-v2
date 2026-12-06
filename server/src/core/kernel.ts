@@ -28,6 +28,10 @@ export interface KernelOptions {
   flagTtlMs?: number;
   /** Nombre maximal d'essais d'un envoi différé. */
   maxAttempts?: number;
+  /** Taille maximale d'une requête (octets). L'envoi initial des données d'une clinique peut peser plusieurs Mo. */
+  bodyLimit?: number;
+  /** Adresses autorisées à appeler l'API depuis un navigateur (CORS). Vide ou absent : toutes (jetons Bearer, pas de cookie). */
+  origins?: string[];
 }
 
 export interface ModuleStatus {
@@ -54,7 +58,16 @@ export async function createKernel(opts: KernelOptions): Promise<Kernel> {
   const { db, secret } = opts;
   const ttl = opts.flagTtlMs ?? 5000;
   const maxAttempts = opts.maxAttempts ?? 8;
-  const app = Fastify({ logger: opts.logger ?? false, genReqId: () => randomUUID(), bodyLimit: 1_048_576 });
+  const app = Fastify({ logger: opts.logger ?? false, genReqId: () => randomUUID(), bodyLimit: opts.bodyLimit ?? 40 * 1024 * 1024 });
+  // Appels depuis l'application (autre adresse que l'API) : en-têtes CORS. Pas de cookie : le jeton voyage dans Authorization.
+  app.addHook("onRequest", async (req, reply) => {
+    const origin = req.headers.origin;
+    if (origin && (!opts.origins?.length || opts.origins.includes(origin))) {
+      reply.header("access-control-allow-origin", origin).header("vary", "origin");
+      reply.header("access-control-allow-headers", "authorization, content-type, idempotency-key").header("access-control-allow-methods", "GET, POST, PATCH, OPTIONS").header("access-control-max-age", "600");
+    }
+    if (req.method === "OPTIONS") return reply.code(204).send();
+  });
   // Corps gardé tel que reçu : les webhooks des intégrateurs sont signés sur le texte exact.
   const badBody = () => Object.assign(new Error("Corps de requête illisible."), { statusCode: 400 });
   app.addContentTypeParser("application/json", { parseAs: "string" }, (req, body, done) => {

@@ -1,5 +1,6 @@
-import { docTotal, invoiceCredited, isActiveInvoice, maxDiscount } from "../calc";
-import { addDays, uid } from "../format";
+import { docTotal, invoiceCredited, isActiveInvoice } from "../calc";
+import { addDays, formatXOF, uid } from "../format";
+import { belowFloor, effectiveUnit } from "../tariffs";
 import type { ActionCtx, DemoDB, Invoice, InvoiceLine, Quote } from "../types";
 import { audit, fail, must, nextCode, produce, requireOnline, requireRole, today, type Service } from "./core";
 
@@ -13,6 +14,19 @@ function checkLines(lines: InvoiceLine[]) {
   }
 }
 
+/**
+ * Prix plancher des actes du tarif : en dessous, seul le DG peut accorder le prix.
+ * (Au-dessus du plancher, la remise est déjà autorisée par le DG à travers le tarif.)
+ */
+function checkFloors(ctx: ActionCtx, lines: InvoiceLine[]) {
+  if (ctx.user.roleId === "dg") return;
+  const low = belowFloor(lines)[0];
+  if (low) fail(`« ${low.label} » à ${formatXOF(Math.round(effectiveUnit(low)))} : sous le prix plancher (${formatXOF(low.floorUnit!)}). Seul le DG peut descendre en dessous.`);
+}
+
+/** Plus forte remise sur les lignes hors tarif (les actes du tarif sont encadrés par leur plancher). */
+const maxDiscountOutsideTariff = (lines: InvoiceLine[]) => lines.reduce((m, l) => (l.floorUnit !== undefined ? m : Math.max(m, l.discountPct || 0)), 0);
+
 /** Vérifie qu'aucune source (visite) n'est déjà présente sur une facture active ou brouillon. */
 function assertSourcesFree(d: DemoDB, lines: InvoiceLine[], ignoreInvoiceId?: string) {
   for (const l of lines) {
@@ -24,8 +38,9 @@ function assertSourcesFree(d: DemoDB, lines: InvoiceLine[], ignoreInvoiceId?: st
   }
 }
 
-export function buildInvoice(d: DemoDB, ctx: ActionCtx, i: { clientId: string; lines: InvoiceLine[]; notes?: string; quoteId?: string; dueDays?: number }): string {
+export function buildInvoice(d: DemoDB, ctx: ActionCtx, i: { clientId: string; lines: InvoiceLine[]; notes?: string; quoteId?: string; dueDays?: number; floorsApproved?: boolean }): string {
   checkLines(i.lines);
+  if (!i.floorsApproved) checkFloors(ctx, i.lines);
   assertSourcesFree(d, i.lines);
   const client = must(d.clients.find((c) => c.id === i.clientId), "Client introuvable.");
   const id = uid("inv");
@@ -62,13 +77,14 @@ export function buildInvoice(d: DemoDB, ctx: ActionCtx, i: { clientId: string; l
 
 /* ---------------- Devis ---------------- */
 
-export const createQuote: Service<{ clientId: string; patientId?: string; lines: InvoiceLine[]; validDays: number; notes: string }, string> = (db, ctx, input) =>
+export const createQuote: Service<{ clientId: string; patientId?: string; lines: InvoiceLine[]; validDays: number; notes: string; packageId?: string }, string> = (db, ctx, input) =>
   produce(db, (d) => {
     checkLines(input.lines);
+    checkFloors(ctx, input.lines);
     must(d.clients.find((c) => c.id === input.clientId), "Client requis.");
     const id = uid("quo");
     const code = nextCode(d, "quote", d.settings.quotePrefix);
-    d.quotes.unshift({ id, code, clientId: input.clientId, patientId: input.patientId, establishmentId: ctx.establishmentId, date: today(ctx), validUntil: addDays(today(ctx), input.validDays || 30), lines: input.lines, status: "brouillon", authorId: ctx.user.id, notes: input.notes });
+    d.quotes.unshift({ id, code, clientId: input.clientId, patientId: input.patientId, establishmentId: ctx.establishmentId, date: today(ctx), validUntil: addDays(today(ctx), input.validDays || 30), lines: input.lines, status: "brouillon", authorId: ctx.user.id, notes: input.notes, packageId: input.packageId });
     audit(d, ctx, { module: "Facturation", action: "Création de devis", target: code });
     return { message: `Devis ${code} créé.`, data: id };
   });
@@ -78,6 +94,7 @@ export const updateQuote: Service<{ id: string; lines: InvoiceLine[]; notes: str
     const q = must(d.quotes.find((x) => x.id === input.id));
     if (q.status !== "brouillon") fail("Seul un devis brouillon est modifiable.");
     checkLines(input.lines);
+    checkFloors(ctx, input.lines);
     q.lines = input.lines;
     q.notes = input.notes;
     return { message: "Devis enregistré." };
@@ -97,7 +114,7 @@ export const convertQuote: Service<{ id: string }, string> = (db, ctx, { id }) =
     const q = must(d.quotes.find((x) => x.id === id));
     if (q.status === "converti") fail("Devis déjà converti en facture.");
     if (q.status !== "accepte") fail("Le devis doit être accepté avant conversion.");
-    const invId = buildInvoice(d, ctx, { clientId: q.clientId, lines: q.lines.map((l) => ({ ...l, id: uid("il") })), notes: `Issu du devis ${q.code}`, quoteId: q.id });
+    const invId = buildInvoice(d, ctx, { clientId: q.clientId, lines: q.lines.map((l) => ({ ...l, id: uid("il") })), notes: `Issu du devis ${q.code}`, quoteId: q.id, floorsApproved: true });
     q.status = "converti";
     q.invoiceId = invId;
     return { message: "Devis converti en facture brouillon.", data: invId };
@@ -117,6 +134,7 @@ export const updateInvoiceDraft: Service<{ id: string; lines: InvoiceLine[]; not
     const inv = must(d.invoices.find((x) => x.id === input.id));
     if (inv.status !== "brouillon" && inv.status !== "a_valider") fail("Facture validée : aucune modification silencieuse. Créez un avoir lié.");
     checkLines(input.lines);
+    checkFloors(ctx, input.lines);
     assertSourcesFree(d, input.lines, inv.id);
     inv.lines = input.lines;
     inv.notes = input.notes;
@@ -139,7 +157,8 @@ export const validateInvoice: Service<{ id: string }> = (db, ctx, { id }) =>
     requireOnline(ctx, "Validation de facture");
     const inv = must(d.invoices.find((x) => x.id === id));
     if (inv.status !== "brouillon" && inv.status !== "a_valider") fail("Facture déjà validée.");
-    const disc = maxDiscount(inv.lines);
+    if (ctx.user.roleId !== "dg" && belowFloor(inv.lines).length && !inv.quoteId) fail("Un acte est sous son prix plancher : validation DG requise.");
+    const disc = maxDiscountOutsideTariff(inv.lines);
     if (disc > d.settings.discountDelegationPct) {
       if (ctx.user.roleId !== "dg") fail(`Remise de ${disc} % hors délégation (${d.settings.discountDelegationPct} %) : validation DG requise.`);
       inv.discountApprovedById = ctx.user.id;
@@ -232,7 +251,7 @@ export const createGroupedInvoice: Service<{ clientId: string; consultationIds: 
       if (c.invoiceId) fail(`La visite ${c.code} est déjà facturée.`);
       const pName = d.patients.find((p) => p.id === c.patientId)?.name ?? "";
       for (const a of c.acts)
-        lines.push({ id: uid("il"), label: `${a.label} — ${pName} (${c.date.slice(0, 10)})`, kind: "service", qty: a.qty, unitPrice: a.unitPrice, discountPct: 0, source: { kind: "consultation", id: c.id, label: c.code } });
+        lines.push({ id: uid("il"), label: `${a.label} — ${pName} (${c.date.slice(0, 10)})`, kind: "service", qty: a.qty, unitPrice: a.unitPrice, discountPct: 0, source: { kind: "consultation", id: c.id, label: c.code }, tariffId: a.tariffId, floorUnit: a.floorUnit });
     }
     const invId = buildInvoice(d, ctx, { clientId, lines, notes: `Facture regroupée de ${unique.length} visite(s)` });
     return { message: `Facture regroupée créée (${unique.length} visite(s)).`, data: invId };
@@ -245,6 +264,7 @@ export const createProforma: Service<{ clientId: string; lines: InvoiceLine[]; n
   produce(db, (d) => {
     requireRole(ctx, ["dg", "vet", "accueil"], "facturation");
     checkLines(input.lines);
+    checkFloors(ctx, input.lines);
     const client = must(d.clients.find((c) => c.id === input.clientId), "Client requis.");
     const id = uid("inv");
     const code = nextCode(d, "proforma", "DEMO-PF");

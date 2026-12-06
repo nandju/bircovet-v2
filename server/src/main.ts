@@ -7,6 +7,7 @@ import { pgliteDb, postgresDb } from "./core/db.ts";
 import { createKernel } from "./core/kernel.ts";
 import { MODULES } from "./modules/index.ts";
 import { configurePayments } from "./modules/paiements.ts";
+import { configureSynchro } from "./modules/synchro.ts";
 
 const secret = process.env.CLIVA_SECRET;
 if (!secret && process.env.NODE_ENV === "production") throw new Error("CLIVA_SECRET est obligatoire en production.");
@@ -15,8 +16,11 @@ if (!secret && process.env.NODE_ENV === "production") throw new Error("CLIVA_SEC
 // Les intégrateurs réels (CinetPay, Paystack, Wave…) s'ajoutent ici : configurePayments({ ..., providers: [cinetpay] }).
 configurePayments({ secret: secret ?? "dev-secret-a-changer", publicUrl: process.env.PUBLIC_URL });
 
+// Serveur d'opérations : signature des jetons, clé d'installation (envoi initial des données d'une clinique).
+configureSynchro({ secret: secret ?? "dev-secret-a-changer", setupKey: process.env.CLIVA_SETUP_KEY ?? (process.env.NODE_ENV === "production" ? "" : "installation-locale") });
+
 const db = process.env.DATABASE_URL ? postgresDb(process.env.DATABASE_URL) : await pgliteDb();
-const kernel = await createKernel({ db, modules: MODULES, secret: secret ?? "dev-secret-a-changer", logger: true });
+const kernel = await createKernel({ db, modules: MODULES, secret: secret ?? "dev-secret-a-changer", logger: true, origins: (process.env.CLIVA_ORIGINS ?? "").split(",").map((x) => x.trim()).filter(Boolean) });
 
 // Une erreur oubliée quelque part ne doit jamais arrêter le serveur : elle est notée, le service continue.
 process.on("unhandledRejection", (e) => void kernel.recordIncident("processus", "promesse_non_traitee", e));

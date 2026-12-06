@@ -319,6 +319,17 @@ export const ROLE_BASE: Partial<Record<RoleId, RoleBase>> = {
   stagiaire: { base: [], validate: false },
 };
 
+/**
+ * Rôle de « base » d'un nouveau rôle (premier de ROLE_BASE), utilisé par les
+ * écrans du client pour les tests « agit comme » (ex. baseRole(r) === "vet").
+ * Sans base (associé, stagiaire), le rôle est retourné tel quel.
+ */
+export function baseRole(r: RoleId): RoleId;
+export function baseRole(r: RoleId | null | undefined): RoleId | undefined;
+export function baseRole(r: RoleId | null | undefined): RoleId | undefined {
+  return r ? (ROLE_BASE[r]?.base[0] ?? r) : undefined;
+}
+
 /** Le rôle peut-il réaliser l'action `what`, réservée par un service aux rôles `roles` ? */
 export function roleAllows(role: RoleId, roles: readonly RoleId[], what: string): boolean {
   if (roles.includes(role)) return true;
@@ -394,6 +405,6 @@ export const roleLabel = (r: RoleId) => LABELS[r]?.label || ROLE_LABELS[r] || r;
 export const roleDescription = (r: RoleId) => LABELS[r]?.description || ROLE_DESCRIPTIONS[r] || "";
 
 /** Rôles autorisés à valider un acte clinique. */
-export const CLINICAL_VALIDATORS: RoleId[] = ["dg", "vet"];
+export const CLINICAL_VALIDATORS: RoleId[] = ["dg", "vet", "vet_consultant"];
 /** Rôles pouvant être désignés vétérinaire responsable. */
-export const RESPONSIBLE_VET_ROLES: RoleId[] = ["dg", "vet"];
+export const RESPONSIBLE_VET_ROLES: RoleId[] = ["dg", "vet", "vet_consultant"];

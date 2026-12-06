@@ -2,12 +2,13 @@
 
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import SpeciesIcon from "@/components/common/SpeciesIcon";
+import { stepsCost } from "@/lib/prophylaxisCost";
 import { PrintFrame, PrintHeader } from "@/components/print/PrintSheet";
 import Button from "@/components/ui/button/Button";
 import Tabs from "@/components/ui/tabs/Tabs";
 import { useDemo } from "@/context/DemoStoreContext";
 import { PlusIcon } from "@/icons";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatXOF } from "@/lib/format";
 import { COMPANION, dueActions, planTarget, PROPHY_KIND, STEP_STATE, type DueAction } from "@/lib/prophylaxis";
 import { markProphyStepDone, setProgramActive } from "@/lib/services/prophylaxisService";
 import type { ProphylaxisProgram } from "@/lib/types";
@@ -18,6 +19,7 @@ import PlanDetail from "./PlanDetail";
 import PlanList from "./PlanList";
 import ProgramEditor, { EMPTY_PROGRAM } from "./ProgramEditor";
 import type { ProgramInput } from "@/lib/services/prophylaxisService";
+import { baseRole } from "@/lib/permissions";
 
 const sel = "h-9 rounded-lg border border-gray-300 bg-transparent px-2.5 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
 
@@ -91,7 +93,7 @@ export default function ProphylaxisPage() {
   ];
   const plans = (db.prophylaxisPlans ?? []).filter((p) => keep(p.species, p.target) && (status === "en_cours" ? p.status === "en_cours" : p.status !== "en_cours"));
   const programs = (db.prophylaxisPrograms ?? []).filter((p) => (showArchived ? !p.active : p.active) && keep(p.species));
-  const editModels = user?.roleId === "dg" || user?.roleId === "vet";
+  const editModels = user?.roleId === "dg" || baseRole(user?.roleId) === "vet";
   const late = groups[0][1].length;
   return (
     <div className="space-y-4 md:space-y-6">
@@ -162,6 +164,12 @@ export default function ProphylaxisPage() {
                   <p className="text-theme-xs text-gray-500">{p.code} · {p.species}{p.category ? ` · ${p.category}` : ""}</p>
                   <h3 className="flex items-center gap-1.5 text-base font-semibold text-gray-800 dark:text-white/90"><SpeciesIcon species={p.species} />{p.name}</h3>
                   <p className="text-theme-sm text-gray-500">{p.steps.length} actions sur {last} jours · départ : {p.startLabel}{used ? ` · appliqué ${used} fois` : ""}</p>
+                  {(() => {
+                    if (!p.steps.some((x) => x.products?.some((l) => l.role === "principal"))) return null;
+                    const ref = COMPANION.includes(p.species) ? 1 : p.species === "Volaille" ? 1000 : 50;
+                    const c = stepsCost(db, p.steps, ref);
+                    return <p className="mt-1 text-theme-sm text-gray-700 dark:text-gray-300">Coût des produits : <strong className="tabular-nums">{formatXOF(c.perSubject)}</strong> par animal{ref > 1 ? ` (base ${ref.toLocaleString("fr-FR")} animaux : ${formatXOF(c.total)})` : ""}</p>;
+                  })()}
                 </div>
                 <ol className="space-y-0.5 text-theme-sm text-gray-700 dark:text-gray-300">
                   {p.steps.slice(0, 4).map((s) => <li key={s.id}><span className="inline-block w-12 tabular-nums text-gray-500">J{s.day}</span>{s.label}</li>)}

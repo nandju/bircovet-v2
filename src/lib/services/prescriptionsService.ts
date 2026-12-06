@@ -1,7 +1,8 @@
 import { CLINICAL_VALIDATORS, RESPONSIBLE_VET_ROLES } from "../permissions";
 import { lotBlockReason, pickLotsFEFO } from "../calc";
 import { uid } from "../format";
-import type { DemoDB, LotAllocation, Prescription } from "../types";
+import type { AdviceNote, DemoDB, LotAllocation, Prescription } from "../types";
+import { cleanAdvice } from "./adviceService";
 import { audit, fail, must, nextCode, positive, produce, requireRole, today, type Service } from "./core";
 import { applyMovement } from "./inventoryService";
 
@@ -40,6 +41,8 @@ export interface OrderInput {
   vetId: string;
   lines: OrderLineInput[];
   note?: string;
+  /** Conseils imprimés avec l'ordonnance. */
+  advice?: AdviceNote[];
   /** Ordonnance faite après une vente au comptoir : les produits sont déjà remis. */
   sale?: { invoiceId: string };
 }
@@ -66,6 +69,7 @@ export const createPrescriptionOrder: Service<OrderInput, string> = (db, ctx, in
     const orderId = uid("ord");
     const orderCode = nextCode(d, "prescription", "ORD");
     const note = input.note?.trim() || undefined;
+    const advice = cleanAdvice(input.advice);
     const rows: Prescription[] = lines.map((l, i) => {
       const sold = !!input.sale;
       return {
@@ -80,6 +84,7 @@ export const createPrescriptionOrder: Service<OrderInput, string> = (db, ctx, in
         orderCode,
         lineNo: i + 1,
         orderNote: note,
+        orderAdvice: advice,
         clientId: patient.ownerId,
         authorId: ctx.user.id,
         date: ctx.now,
@@ -175,4 +180,16 @@ export const deliverPrescription: Service<{ id: string; qty: number; opKey: stri
     p.status = remaining(p) === 0 ? "delivree" : "partiellement_delivree";
     audit(d, ctx, { module: "Prescriptions", action: kind === "delivrance" ? "Délivrance confirmée" : "Administration confirmée", target: p.code, newValue: `${input.qty} (reliquat : ${remaining(p)})` });
     return { message: `${input.qty} unité(s) délivrée(s). Reliquat : ${remaining(p)}.` };
+  });
+
+/** Conseils d'une ordonnance (toutes ses lignes) : ajoutés ou modifiés après coup, sans toucher aux médicaments. */
+export const setOrderAdvice: Service<{ orderId: string; advice: AdviceNote[] }> = (db, ctx, { orderId, advice }) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "vet"], "conseils de l'ordonnance");
+    const lines = d.prescriptions.filter((p) => (p.orderId ?? p.id) === orderId);
+    if (!lines.length) fail("Ordonnance introuvable.");
+    const list = cleanAdvice(advice);
+    for (const l of lines) l.orderAdvice = list;
+    audit(d, ctx, { module: "prescriptions", action: "update", target: `Conseils de l'ordonnance ${lines[0]!.orderCode ?? lines[0]!.code} (${list?.length ?? 0})` });
+    return { message: list?.length ? `${list.length} conseil(s) sur l'ordonnance.` : "Conseils retirés de l'ordonnance." };
   });

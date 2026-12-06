@@ -10,6 +10,7 @@ export const OUT_LABELS: Partial<Record<MovementType, string>> = {
   delivrance: "Ventes et délivrances",
   administration: "Soins administrés",
   mission_sortie: "Sorties en mission",
+  trousse_sortie: "Vers les trousses",
   perte: "Pertes et péremptions",
   retour_fournisseur: "Retours fournisseur",
   correction: "Corrections",

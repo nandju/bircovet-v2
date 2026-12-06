@@ -3,6 +3,7 @@
 import Button from "@/components/ui/button/Button";
 import { CloseLineIcon, CopyIcon, MicrophoneIcon, RefreshIcon } from "@/icons";
 import { apiAssistantTranscribe, ApiHttpError, apiMode } from "@/lib/api";
+import { toWav16k } from "@/lib/assistant/audio";
 import { describeTarget, getTargetField, insertIntoTarget, type InsertionResult } from "@/lib/miniMarc";
 import { useEffect, useRef, useState } from "react";
 
@@ -25,7 +26,7 @@ function getSpeechRecognition(): SpeechRecognitionCtor | null {
 }
 
 const MAX_AUDIO_BYTES = 15 * 1024 * 1024; // aligné sur la limite serveur
-const MAX_RECORD_SECONDS = 180; // arrêt automatique — protège le quota
+const MAX_RECORD_SECONDS = 300; // arrêt automatique (5 min) — protège le quota
 const ACCEPTED_AUDIO = "audio/webm,audio/ogg,audio/mpeg,audio/mp3,audio/mp4,audio/m4a,audio/x-m4a,audio/wav,audio/x-wav,audio/flac,audio/aac";
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -190,10 +191,19 @@ export default function DictationPanel() {
     if (blob.size > MAX_AUDIO_BYTES) return setError("Le fichier audio dépasse 15 Mo. Enregistrez plus court ou choisissez un fichier plus léger.");
     setTranscribing(true);
     try {
+      // Normalisation v50 : WAV mono 16 kHz sur l'appareil — format unique pour
+      // le service de transcription (multipart inchangé côté API / route Next).
+      let wav: Blob;
+      try {
+        wav = await toWav16k(blob);
+      } catch {
+        setError(`Ce fichier audio (${filename}) n'a pas pu être lu par le navigateur. Essayez un autre format ou la dictée en direct.`);
+        return;
+      }
       let text: string;
       if (apiMode) {
         try {
-          text = (await apiAssistantTranscribe(blob, filename)).text;
+          text = (await apiAssistantTranscribe(wav, filename.replace(/\.\w+$/, "") + ".wav")).text;
         } catch (e) {
           if (e instanceof ApiHttpError) {
             const code = e.body?.error?.code;
@@ -205,7 +215,7 @@ export default function DictationPanel() {
         }
       } else {
         const form = new FormData();
-        form.append("audio", blob, filename);
+        form.append("audio", wav, filename.replace(/\.\w+$/, "") + ".wav");
         const res = await fetch("/api/assistant/transcribe", { method: "POST", body: form });
         const data = (await res.json().catch(() => null)) as { text?: string; error?: { code?: string; message?: string } } | null;
         if (!res.ok || typeof data?.text !== "string") {

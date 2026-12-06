@@ -6,6 +6,7 @@
  * - Ceux qui n'y ont pas accès voient au plus un créneau « Occupé », sans titre ni détail.
  */
 import type { AgendaEvent, AgendaEventKind, AgendaVisibility, DemoDB, RoleId, User } from "./types";
+import { baseRole } from "./permissions";
 
 export type EventAccess = "complet" | "occupe" | "aucun";
 
@@ -29,9 +30,9 @@ export const VISIBILITY_LABEL: Record<AgendaVisibility, string> = {
 export const AGENDA_ROLES: RoleId[] = ["dg", "vet", "assistant", "accueil", "comptable"];
 
 /** Rôles qui voient les rendez-vous clients et les missions (le comptable ne voit que les événements partagés). */
-export const seesClinicalAgenda = (u?: Pick<User, "roleId"> | null) => !!u && ["dg", "vet", "assistant", "accueil"].includes(u.roleId);
+export const seesClinicalAgenda = (u?: Pick<User, "roleId"> | null) => !!u && ["dg", "vet", "assistant", "accueil"].includes(baseRole(u.roleId));
 
-export const isInternal = (u?: Pick<User, "roleId"> | null) => !!u && AGENDA_ROLES.includes(u.roleId);
+export const isInternal = (u?: Pick<User, "roleId"> | null) => !!u && AGENDA_ROLES.includes(baseRole(u.roleId));
 
 /** Ce qu'un utilisateur voit d'un événement. */
 export function eventAccess(ev: AgendaEvent, user?: Pick<User, "id" | "roleId"> | null): EventAccess {
@@ -40,7 +41,7 @@ export function eventAccess(ev: AgendaEvent, user?: Pick<User, "id" | "roleId"> 
   if (!isInternal(user)) return "aucun";
   const allowed =
     ev.visibility === "equipe" ||
-    (ev.visibility === "roles" && (ev.roles ?? []).includes(user.roleId)) ||
+    (ev.visibility === "roles" && ((ev.roles ?? []).includes(user.roleId) || (ev.roles ?? []).includes(baseRole(user.roleId)))) ||
     (ev.visibility === "personnes" && (ev.userIds ?? []).includes(user.id));
   if (allowed) return "complet";
   return ev.othersSee === "occupe" ? "occupe" : "aucun";

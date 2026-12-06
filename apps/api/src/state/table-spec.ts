@@ -153,6 +153,19 @@ export const COLLECTIONS: CollectionSpec[] = [
   { key: "audit", model: "DataAuditEntry", table: "audit_log", index: ["day", "user_id"], scalars: [dateCol, S("code", "action")], fks: [F("user_id", "userId", "users")] },
   { key: "notifications", model: "DataNotification", table: "notifications", index: ["day"], scalars: [S("name", "title"), dateCol, S("status", "read", "bool")], fks: [] },
   { key: "syncQueue", model: "DataSyncOp", table: "sync_queue", index: ["day", "status"], scalars: [dateCol, status], fks: [F("user_id", "userId", "users")] },
+
+  // --- Nouveautés v30-v36 du client (v50) : tarifs/forfaits, trousses, conseils,
+  //     alimentation animale et élevage. En fin de liste : les tables référencées
+  //     (users, patients, products, consultations, tasks, farms) sont déjà écrites.
+  { key: "tariffs", model: "DataActTariff", table: "act_tariffs", index: ["code", "name", "status"], scalars: [code, name, S("category", "category"), S("unit", "unit"), S("amount", "price", "int"), S("floor", "floorPrice", "int"), status], fks: [] },
+  { key: "carePackages", model: "DataCarePackage", table: "care_packages", index: ["code", "name", "status"], scalars: [code, name, S("category", "category"), S("validity", "validDays", "int"), status], fks: [] },
+  { key: "kits", model: "DataKit", table: "kits", index: ["code", "name", "status", "user_id"], scalars: [code, name, S("kind", "kind"), status, S("day", "createdAt", "date")], fks: [estab, F("user_id", "holderId", "users")] },
+  { key: "adviceTemplates", model: "DataAdviceTemplate", table: "advice_templates", index: ["name", "category", "status"], scalars: [S("name", "title"), S("category", "category"), S("status", "active", "bool"), S("day", "updatedAt", "date")], fks: [F("user_id", "authorId", "users")] },
+  { key: "petFoods", model: "DataPetFood", table: "pet_foods", index: ["name", "status"], scalars: [name, S("brand", "brand"), S("species", "species"), S("form", "form"), S("amount", "packPrice", "int"), S("status", "active", "bool"), S("day", "updatedAt", "date")], fks: [F("product_id", "productId", "products"), F("user_id", "authorId", "users")] },
+  { key: "nutritionPlans", model: "DataNutritionPlan", table: "nutrition_plans", index: ["day", "patient_id"], scalars: [dateCol, S("energy", "energy", "int")], fks: [F("patient_id", "patientId", "patients"), F("consultation_id", "consultationId", "consultations"), F("user_id", "byId", "users"), F("task_id", "reminderTaskId", "tasks")] },
+  // Matières premières et prix : propres à chaque clinique (clinic_id), jamais partagés.
+  { key: "feedIngredients", model: "DataFeedIngredient", table: "feed_ingredients", index: ["name", "status"], scalars: [name, S("grp", "group"), S("dm", "dm", "float"), S("uf", "uf", "float"), S("mad", "mad", "float"), S("price", "price", "int"), S("status", "active", "bool"), S("day", "updatedAt", "date")], fks: [] },
+  { key: "farmRations", model: "DataFarmRation", table: "farm_rations", index: ["day", "farm_id"], scalars: [S("name", "title"), S("kind", "kind"), dateCol], fks: [F("farm_id", "farmId", "farms"), F("user_id", "byId", "users")] },
 ];
 
 /** Tables singleton (une ligne par clinique ; contenu intégral en jsonb). */

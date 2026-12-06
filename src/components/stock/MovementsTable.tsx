@@ -8,7 +8,7 @@ import { lotRef, productName, userName } from "@/lib/calc";
 import { formatDateTime } from "@/lib/format";
 import type { StockMovement } from "@/lib/types";
 
-const REF_LINK: Record<string, string> = { prescription: "/prescriptions", hospitalisation: "/hospitalisation/", mission: "/missions/", reception: "/achats/receptions", correction: "/stock/corrections", inventaire: "/stock/inventaires", transfert: "/stock/transferts", reconditionnement: "/stock/reconditionnement" };
+const REF_LINK: Record<string, string> = { prescription: "/prescriptions", hospitalisation: "/hospitalisation/", mission: "/missions/", reception: "/achats/receptions", correction: "/stock/corrections", inventaire: "/stock/inventaires", transfert: "/stock/transferts", reconditionnement: "/stock/reconditionnement", trousse: "/stock/trousses" };
 
 export default function MovementsTable({ rows, showProduct = true, pageSize = 12 }: { rows: StockMovement[]; showProduct?: boolean; pageSize?: number }) {
   const { db } = useDemo();

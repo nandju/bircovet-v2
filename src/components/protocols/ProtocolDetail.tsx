@@ -14,6 +14,7 @@ import { cn } from "@/utils";
 import { useState } from "react";
 import ProtocolEditor from "./ProtocolEditor";
 import type { ProtocolInput } from "@/lib/services/protocolsService";
+import { baseRole } from "@/lib/permissions";
 
 export default function ProtocolDetail({ id }: { id: string }) {
   const { db, run, user } = useDemo();
@@ -22,7 +23,7 @@ export default function ProtocolDetail({ id }: { id: string }) {
   const [print, setPrint] = useState(false);
   const p = (db.protocols ?? []).find((x) => x.id === id);
   if (!p) return <p className="text-sm text-gray-500">Fiche introuvable.</p>;
-  const canValidate = user?.roleId === "dg" || user?.roleId === "vet";
+  const canValidate = user?.roleId === "dg" || baseRole(user?.roleId) === "vet";
   const toggle = (sid: string) => setDone((s) => { const n = new Set(s); if (n.has(sid)) n.delete(sid); else n.add(sid); return n; });
   const pct = p.steps.length ? Math.round((p.steps.filter((s) => done.has(s.id)).length / p.steps.length) * 100) : 0;
   const body = (paper: boolean) => (

@@ -6,7 +6,7 @@ import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useOptions } from "@/hooks/useOptions";
 import { CopyIcon } from "@/icons";
-import { fillTemplate, OUTCOME_LABELS, planVars, templateFor, waNumber } from "@/lib/followup";
+import { fillTemplate, signatureOf, OUTCOME_LABELS, planVars, templateFor, waNumber } from "@/lib/followup";
 import { addDays, formatDate } from "@/lib/format";
 import { completeTouch, convertProspect, createProspect, logProspectContact, moveProspect, postponeTouch, skipTouch, startFollowUp, stopPlan, updateProspect, type ProspectInput } from "@/lib/services/followUpService";
 import type { FollowUpPlan, FollowUpTouch, Interaction, Prospect, TouchOutcome } from "@/lib/types";
@@ -373,7 +373,7 @@ export function ProspectContactModal({ prospect, onClose }: { prospect: Prospect
     if (!prospect) return;
     const stage = prospect.stage === "nouveau" ? "contact" : prospect.stage === "proposition" ? "proposition" : "relance";
     const tpl = templateFor(db, "prospect", stage);
-    setText(tpl ? fillTemplate(tpl.body, { client: prospect.name, motif: prospect.need || "votre besoin", clinique: db.settings.clinicName || "Cliva", veterinaire: user?.name ?? "" }) : "");
+    setText(tpl ? fillTemplate(tpl.body, { client: prospect.name, motif: prospect.need || "votre besoin", clinique: db.settings.clinicName || "Cliva", veterinaire: user?.name ?? "", signature: signatureOf(db, user?.name) }) : "");
     setChannel("appel");
     setNote("");
     setNext(prospect.nextAction);

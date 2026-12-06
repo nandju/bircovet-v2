@@ -57,6 +57,7 @@ export const addVital: Service<{ patientId: string; vital: Omit<Vital, "id" | "a
   produce(db, (d) => {
     const p = must(d.patients.find((x) => x.id === patientId));
     if (!(vital.weightKg > 0)) fail("Le poids doit être positif.");
+    if (vital.bcs !== undefined && !(vital.bcs >= 1 && vital.bcs <= 9)) fail("Note d'état corporel : de 1 à 9.");
     p.vitals.push({ ...vital, id: uid("vit"), date: vital.date || ctx.now, authorId: ctx.user.id });
     p.vitals.sort((a, b) => a.date.localeCompare(b.date));
     return { message: "Constantes enregistrées (datées et attribuées)." };

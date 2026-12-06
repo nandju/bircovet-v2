@@ -6,7 +6,8 @@ import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { lotHeadcount } from "@/lib/care";
 import { speciesOf } from "@/lib/farmProfile";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatXOF } from "@/lib/format";
+import { stepsCost } from "@/lib/prophylaxisCost";
 import { COMPANION, PROPHY_KIND, scheduleSteps, startsAtOne } from "@/lib/prophylaxis";
 import { assignProphylaxis } from "@/lib/services/prophylaxisService";
 import type { ProphyTarget } from "@/lib/types";
@@ -49,6 +50,9 @@ export default function AssignModal({ prefill, onClose, onSaved }: { prefill: As
   const lots = farm?.lots.filter((l) => l.status === "actif" && species(l.species)) ?? [];
   const animals = (farm?.animals ?? []).filter((a) => a.status === "present" && species(a.species));
   const defaultCount = farm ? (target === "lot" && v.lotId ? lotHeadcount(farm, v.lotId) : target === "cheptel" ? farm.lots.filter((l) => l.status === "actif" && species(l.species)).reduce((s, l) => s + lotHeadcount(farm, l.id), 0) : 0) : 0;
+  const headcount = kind === "pet" || target === "animal" ? 1 : Number.isFinite(v.count) ? v.count : defaultCount || 1;
+  const cost = stepsCost(db, preview, headcount);
+  const stepTotal = (id: string) => cost.lines.filter((l) => l.stepId === id).reduce((x, l) => x + l.total, 0);
   const save = () => {
     const r = run(assignProphylaxis, { programId: v.programId, target: kind === "pet" ? "patient" : target, farmId: v.farmId || undefined, lotId: v.lotId || undefined, animalId: v.animalId || undefined, patientId: v.patientId || undefined, count: Number.isFinite(v.count) ? v.count : defaultCount || undefined, startDate: v.startDate, dates, note: v.note, pastDone: v.pastDone });
     if (r.ok) {
@@ -108,10 +112,18 @@ export default function AssignModal({ prefill, onClose, onSaved }: { prefill: As
                   <input aria-label={`Date prévue : ${s.label}`} type="date" className={cn("h-9 rounded-lg border bg-transparent px-2 text-sm tabular-nums dark:bg-gray-900", dates[s.id] ? "border-brand-500" : "border-gray-300 dark:border-gray-700", (dates[s.id] ?? s.dueDate) < today && "text-gray-400")} value={dates[s.id] ?? s.dueDate} onChange={(e) => setDates((d) => ({ ...d, [s.id]: e.target.value }))} />
                   <span className="w-10 text-theme-xs tabular-nums text-gray-500">J{s.day}</span>
                   <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", PROPHY_KIND[s.kind].tone)}>{PROPHY_KIND[s.kind].label}</span>
-                  <span className="min-w-0 flex-1 text-sm text-gray-800 dark:text-white/90">{s.label}{s.product && <span className="text-gray-500"> · {s.product}</span>}</span>
+                  <span className="min-w-0 flex-1 text-sm text-gray-800 dark:text-white/90">{s.label}{s.product && <span className="text-gray-500"> · {s.product}</span>}{(s.products ?? []).some((l) => l.role === "principal") && <span className="text-gray-500"> · {(s.products ?? []).filter((l) => l.role === "principal").map((l) => l.name).join(" + ")}</span>}</span>
+                  {stepTotal(s.id) > 0 && <span className="text-theme-sm font-medium tabular-nums text-gray-700 dark:text-gray-300">{formatXOF(stepTotal(s.id))}</span>}
                 </li>
               ))}
             </ul>
+            {cost.lines.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-2xl border border-brand-200 bg-brand-25 px-4 py-3 text-sm text-gray-800 dark:border-brand-500/30 dark:bg-brand-500/5 dark:text-white/90">
+                <span>Coût de la prophylaxie : <strong className="tabular-nums">{formatXOF(cost.total)}</strong></span>
+                <span>Par animal : <strong className="tabular-nums">{formatXOF(cost.perSubject)}</strong> ({headcount} {headcount > 1 ? "animaux" : "animal"})</span>
+                <span className="w-full text-theme-xs text-gray-500">Prix de vente actuels de la pharmacie, figés à l&apos;application : le devis remis au propriétaire ne change plus ensuite.{cost.missing ? ` ${cost.missing} produit(s) sans prix non compté(s).` : ""}</span>
+              </div>
+            )}
             {preview.some((s) => (dates[s.id] ?? s.dueDate) < today) && (
               <label className="mt-3 flex items-start gap-2 rounded-xl bg-gray-50 px-3 py-2 text-theme-sm text-gray-700 dark:bg-white/5 dark:text-gray-300">
                 <input type="checkbox" className="mt-0.5" checked={v.pastDone} onChange={(e) => set({ pastDone: e.target.checked })} />

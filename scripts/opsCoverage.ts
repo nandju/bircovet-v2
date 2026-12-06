@@ -92,7 +92,7 @@ export function screenOpsCoverage(): Coverage {
   }
   const reg = fs.readFileSync(path.join(SERVICES_DIR, "registry.ts"), "utf8");
   const declared = new Set<string>();
-  for (const [key, local] of serviceImports(reg)) if (services.has(key) && new RegExp(`op\\(\\s*${local}\\s*,`).test(reg)) declared.add(key);
+  for (const [key, local] of serviceImports(reg)) if (services.has(key) && new RegExp(`(?:op|opW|opT)\\(\\s*${local}\\s*[,)]`).test(reg)) declared.add(key);
   const excluded = [...called].filter((k) => k in NOT_IN_API).sort();
   const missing = [...called].filter((k) => !declared.has(k) && !(k in NOT_IN_API)).sort();
   return { called: [...called].sort(), declared: [...declared].sort(), missing, excluded };
@@ -134,7 +134,7 @@ function registryOpNames(): Map<string, string> {
   const reg = fs.readFileSync(path.join(SERVICES_DIR, "registry.ts"), "utf8");
   const byLocal = new Map(serviceImports(reg).map(([key, local]) => [local, key]));
   const out = new Map<string, string>();
-  for (const m of reg.matchAll(/"([\w.]+)":\s*op\(\s*(\w+)\s*,/g)) {
+  for (const m of reg.matchAll(/"([\w.]+)":\s*(?:op|opW|opT)\(\s*(\w+)\s*,/g)) {
     const key = byLocal.get(m[2]);
     if (key) out.set(key, m[1]);
   }

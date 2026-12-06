@@ -12,6 +12,7 @@ import { PlusIcon, TrashBinIcon } from "@/icons";
 import { clientName, patientName, userName } from "@/lib/calc";
 import { formatDate, formatXOF, isoLocal, uid } from "@/lib/format";
 import type { ConsultationInput } from "@/lib/services/consultationsService";
+import { patientProfile, tariffPrice } from "@/lib/tariffs";
 import { useState } from "react";
 
 export const SNIPPETS: Record<string, string[]> = {
@@ -123,11 +124,29 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
             )
           }
         >
+          {!actsLocked && (db.tariffs ?? []).some((t) => t.status === "actif") && (
+            <SelectField
+              label="Ajouter un acte du tarif"
+              value=""
+              onChange={(x) => {
+                const t = (db.tariffs ?? []).find((y) => y.id === x);
+                if (!t) return;
+                const pr = patientProfile(db, db.patients.find((p) => p.id === v.patientId));
+                const { price, floor, variant } = tariffPrice(t, { species: pr.species, weightKg: v.weightKg ?? pr.weightKg });
+                const blank = v.acts.length === 1 && !v.acts[0].tariffId && v.acts[0].label === "Consultation" && t.category === "consultation";
+                const act = { id: uid("act"), label: variant ? `${t.name} (${variant.label})` : t.name, qty: 1, unitPrice: price, tariffId: t.id, floorUnit: floor };
+                set("acts", blank ? [act] : [...v.acts, act]);
+              }}
+              options={(db.tariffs ?? []).filter((t) => t.status === "actif").map((t) => ({ value: t.id, label: t.name }))}
+              placeholder="Castration, radiographie, hospitalisation…"
+              hint="Prix choisi selon l'espèce et le poids saisis ; le prix plancher reste la limite de remise."
+            />
+          )}
           {v.acts.map((a, i) => (
             <div key={a.id} className="grid grid-cols-[1fr_4rem_6rem_auto] items-end gap-2">
               <TextField label={i === 0 ? "Libellé" : ""} value={a.label} onChange={(x) => set("acts", v.acts.map((y, j) => (j === i ? { ...y, label: x } : y)))} disabled={actsLocked} />
               <NumberField label={i === 0 ? "Qté" : ""} value={a.qty} onChange={(x) => set("acts", v.acts.map((y, j) => (j === i ? { ...y, qty: x } : y)))} min={1} disabled={actsLocked} />
-              <NumberField label={i === 0 ? "Prix" : ""} value={a.unitPrice} onChange={(x) => set("acts", v.acts.map((y, j) => (j === i ? { ...y, unitPrice: x } : y)))} min={0} step={500} disabled={actsLocked} />
+              <NumberField label={i === 0 ? "Prix" : ""} value={a.unitPrice} onChange={(x) => set("acts", v.acts.map((y, j) => (j === i ? { ...y, unitPrice: x } : y)))} min={0} step={500} disabled={actsLocked} error={a.floorUnit !== undefined && a.unitPrice < a.floorUnit ? `Plancher ${formatXOF(a.floorUnit)}` : undefined} />
               {!actsLocked && (
                 <button type="button" onClick={() => set("acts", v.acts.filter((_, j) => j !== i))} className="mb-3 text-gray-400 hover:text-error-500" aria-label="Retirer">
                   <TrashBinIcon className="size-4" />

@@ -17,7 +17,10 @@ services:
       retries: 5
 
   api:
-    build: ..
+    # Construit depuis la racine du dépôt (le serveur réutilise les règles de l'application, dossier src/lib).
+    build:
+      context: ../..
+      dockerfile: server/Dockerfile
     restart: unless-stopped
     depends_on:
       db:
@@ -26,7 +29,16 @@ services:
       DATABASE_URL: postgres://cliva:${DB_PASSWORD}@db:5432/cliva
       CLIVA_SECRET: ${CLIVA_SECRET:?secret requis}
       PORT: 4000
+      # Adresse publique du serveur : les intégrateurs y envoient les notifications de paiement.
+      PUBLIC_URL: ${PUBLIC_URL:?adresse publique requise, ex. https://api.votre-domaine.ci}
       OUTBOX_INTERVAL_MS: 5000
+      # Clé demandée une seule fois, quand le DG envoie les données de la clinique depuis Administration → Serveur et postes.
+      CLIVA_SETUP_KEY: ${CLIVA_SETUP_KEY:?clé d'installation requise}
+      # Adresses de l'application autorisées à appeler l'API (vide : toutes).
+      CLIVA_ORIGINS: ${CLIVA_ORIGINS:-}
+      # Mini Marc (conversation et dictée) : clé DeepSeek, gardée sur le serveur uniquement. Vide : Mini Marc reste en mode local.
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
     # Deux copies du serveur : si l'une plante ou redémarre, l'autre répond (le travailleur d'envois
     # utilise FOR UPDATE SKIP LOCKED, deux copies ne traitent jamais le même envoi).
     deploy:

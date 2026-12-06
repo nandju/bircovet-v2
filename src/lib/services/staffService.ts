@@ -58,7 +58,32 @@ export const cancelLeave: Service<{ id: string }> = (db, ctx, { id }) =>
     return { message: "Demande annulée." };
   });
 
-export type ObjectiveInput = Pick<StaffObjective, "userId" | "title" | "metric" | "target" | "unit" | "period" | "dueDate"> & { id?: string; current?: number };
+export type ObjectiveInput = Pick<StaffObjective, "userId" | "title" | "metric" | "target" | "unit" | "period" | "dueDate"> & { id?: string; current?: number; startDate?: string; auto?: string; weight?: number };
+
+/**
+ * Plusieurs objectifs, pour un ou plusieurs collaborateurs, en une fois (même période, même échéance).
+ * Chaque objectif peut se mesurer tout seul à partir de l'activité dans Cliva.
+ */
+export const saveObjectives: Service<{ userIds: string[]; period: string; startDate: string; dueDate: string; lines: { title: string; metric: string; target: number; unit: string; auto?: string; weight?: number }[] }, number> = (db, ctx, input) =>
+  produce(db, (d) => {
+    const users = [...new Set(input.userIds)].filter(Boolean);
+    if (!users.length) fail("Choisissez au moins un collaborateur.");
+    if (!isDG(ctx.user.roleId) && users.some((u) => u !== ctx.user.id)) fail("Seul le DG fixe les objectifs des autres membres.");
+    const lines = input.lines.filter((l) => l.title.trim());
+    if (!lines.length) fail("Ajoutez au moins un objectif.");
+    if (!input.dueDate) fail("Échéance requise.");
+    if (input.startDate && input.startDate > input.dueDate) fail("Le début est après l'échéance.");
+    for (const l of lines) if (!(l.target > 0)) fail(`« ${l.title} » : cible chiffrée requise.`);
+    for (const u of users) must(d.users.find((x) => x.id === u && x.active), "Collaborateur introuvable ou inactif.");
+    d.objectives = d.objectives ?? [];
+    const batchId = uid("objb");
+    for (const u of users)
+      for (const l of lines)
+        d.objectives.unshift({ id: uid("obj"), userId: u, title: l.title.trim(), metric: l.metric.trim() || l.title.trim(), target: l.target, current: 0, unit: l.unit.trim() || "unités", period: input.period.trim(), dueDate: input.dueDate, startDate: input.startDate || ctx.now.slice(0, 10), auto: l.auto || undefined, weight: l.weight && l.weight > 1 ? l.weight : undefined, status: "en_cours", reviews: [], createdById: ctx.user.id, createdAt: ctx.now, batchId });
+    const n = users.length * lines.length;
+    for (const u of users) if (u !== ctx.user.id) notify(d, ctx, { title: "Nouveaux objectifs", body: `${lines.length} objectif(s) pour ${input.period || "la période"} : ${lines.map((l) => l.title).join(", ")}.`, level: "info", link: "/personnel", toUserIds: [u] });
+    return { message: `${n} objectif(s) fixé(s) pour ${users.length} collaborateur(s).`, data: n };
+  });
 
 export const saveObjective: Service<ObjectiveInput, string> = (db, ctx, input) =>
   produce(db, (d) => {
@@ -83,6 +108,7 @@ export const reviewObjective: Service<{ id: string; value?: number; text: string
     if (o.userId !== ctx.user.id && !isDG(ctx.user.roleId)) fail("Action non autorisée.");
     if (input.status && input.status !== "en_cours" && !isDG(ctx.user.roleId)) fail("Seul le DG clôt un objectif.");
     if (!input.text.trim() && input.value === undefined) fail("Saisissez un point d'étape.");
+    if (input.value !== undefined && o.auto) fail("Cet objectif se mesure tout seul : ajoutez seulement un commentaire.");
     if (input.value !== undefined) o.current = Math.max(0, input.value);
     o.reviews.unshift({ id: uid("rev"), date: ctx.now, byId: ctx.user.id, text: input.text.trim(), value: input.value });
     if (input.status) o.status = input.status;

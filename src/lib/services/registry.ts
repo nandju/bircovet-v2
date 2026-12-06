@@ -42,7 +42,7 @@ import {
 import { createBill, payBill, setPayAsSold } from "./payablesService";
 import { addExpenseProof, removeExpenseProof, saveProject, setExpenseProject } from "./projectsService";
 import { addExternalLink, removeExternalLink, saveProtocol, setProtocolStatus } from "./protocolsService";
-import { cancelLeave, decideLeave, requestLeave, reviewObjective, saveEvaluation, saveObjective } from "./staffService";
+import { cancelLeave, decideLeave, requestLeave, reviewObjective, saveEvaluation, saveObjective, saveObjectives } from "./staffService";
 import { createTask, logInteraction, logSimulatedMessage, postponeTask, setTaskStatus, updateTask } from "./tasksService";
 import {
   addMeetingAction, addStaffPost, commentStaffPost, createMeeting, toggleMeetingAction, togglePinPost,
@@ -51,7 +51,8 @@ import {
 import { assignTeamTask, completeTeamTask, reviewTeamTask } from "./teamTasksService";
 import {
   createSession, createTraining, invoiceSessionPayer, registerParticipant, removeParticipant, signalCapacityAttempt,
-  toggleAttendance, updateSession,
+  toggleAttendance, updateSession, importParticipants, updateParticipant, setSessionLinks, saveSessionResources,
+  saveSessionCosts, logTrainingContact, logTrainingCampaign,
 } from "./trainingsService";
 import { markTutorialSeen, setTutorialVideo } from "./tutorialsService";
 import {
@@ -72,6 +73,7 @@ import { createClient, updateClient, setClientArchived, addClientNote, mergeClie
 import {
   createConsultation, updateConsultation, submitConsultation, validateConsultation, returnToDraft,
   setActs, markPrepaid, requestPaymentException, decidePaymentException, recordEuthanasia,
+  addConsultationPhoto, removeConsultationPhoto, setConsultationAdvice,
 } from "./consultationsService";
 import type { Service } from "./core";
 import { counterSale } from "./counterSaleService";
@@ -103,13 +105,18 @@ import {
   setPatientAlerts, addPatientPhoto, removePatientPhoto, addPatientExam, setPatientAvatar,
 } from "./patientsService";
 import { markNotificationsRead } from "./notificationsService";
+import { saveAdvice, setAdviceActive, loadAdviceExamples } from "./adviceService";
+import { savePetFood, setPetFoodActive, loadPetFoodExamples, saveNutritionPlan, removeNutritionPlan } from "./nutritionService";
+import { saveFeedIngredient, setFeedIngredientActive, loadFeedDefaults, saveFarmRation, removeFarmRation } from "./farmFeedService";
+import { saveKit, supplyKit, recordKitUse, returnFromKit, countKit, requestRefill, serveRefill, refuseRefill, sendRepackSurplus } from "./kitService";
+import { saveTariff, savePackage, loadTariffExamples } from "./tariffService";
 import { deletePosition, deleteProcess, savePosition, saveProcess, setProcessStatus } from "./organisationService";
-import { recordPayment, allocatePayment } from "./paymentsService";
+import { recordPayment, allocatePayment, recordTrainingPayment, allocateTrainingPayments } from "./paymentsService";
 import { logCalculation, saveDraftMolecule, setMoleculeStatus } from "./pharmaService";
 import { trackCampaign } from "./platformService";
 import {
   createPrescription, createPrescriptionOrder, validatePrescriptionOrder, submitPrescription,
-  validatePrescription, cancelPrescription, deliverPrescription,
+  validatePrescription, cancelPrescription, deliverPrescription, setOrderAdvice,
 } from "./prescriptionsService";
 import {
   saveProphylaxisProgram, setProgramActive, assignProphylaxis, markProphyStepDone, undoProphyStep,
@@ -122,10 +129,71 @@ import {
   createSupplier, updateSupplier, createPurchaseOrder, updatePurchaseOrder, setPOStatus,
   saveOrderReview, createReception, validateReception, checkReceptionLine, rejectReception,
 } from "./suppliersService";
-import { createTreatment, logDose, logDay, addEvolution, stopTreatment } from "./treatmentsService";
+import { createTreatment, logDose, logDay, addEvolution, stopTreatment, createTreatmentPlan, logSlotForAll } from "./treatmentsService";
 import {
   bankDeposit, bankWithdrawal, closePettyCash, replenishPettyCash, savePettyCash, setCleared,
 } from "./treasuryService";
+
+/* Compatibilité « fichier.fonction » (serveur d'opérations du client, non déployé). */
+import * as adminFilesService from "./adminFilesService";
+import * as adminService from "./adminService";
+import * as adviceService from "./adviceService";
+import * as agendaEventService from "./agendaEventService";
+import * as aiService from "./aiService";
+import * as alertsService from "./alertsService";
+import * as appointmentsService from "./appointmentsService";
+import * as approvalsService from "./approvalsService";
+import * as budgetsService from "./budgetsService";
+import * as careService from "./careService";
+import * as cashBoxService from "./cashBoxService";
+import * as clientsService from "./clientsService";
+import * as clinicUseService from "./clinicUseService";
+import * as consignmentsService from "./consignmentsService";
+import * as consultationsService from "./consultationsService";
+import * as counterSaleService from "./counterSaleService";
+import * as documentsService from "./documentsService";
+import * as drugIndexService from "./drugIndexService";
+import * as equipmentService from "./equipmentService";
+import * as farmFeedService from "./farmFeedService";
+import * as farmsService from "./farmsService";
+import * as financesService from "./financesService";
+import * as followUpService from "./followUpService";
+import * as fundingService from "./fundingService";
+import * as gcalService from "./gcalService";
+import * as healthService from "./healthService";
+import * as hospitalizationsService from "./hospitalizationsService";
+import * as inventoryService from "./inventoryService";
+import * as invoicesService from "./invoicesService";
+import * as kitService from "./kitService";
+import * as missionsService from "./missionsService";
+import * as notificationsService from "./notificationsService";
+import * as nutritionService from "./nutritionService";
+import * as organisationService from "./organisationService";
+import * as patientsService from "./patientsService";
+import * as payablesService from "./payablesService";
+import * as paymentsService from "./paymentsService";
+import * as pharmaService from "./pharmaService";
+import * as platformService from "./platformService";
+import * as prescriptionsService from "./prescriptionsService";
+import * as projectsService from "./projectsService";
+import * as prophylaxisService from "./prophylaxisService";
+import * as protocolsService from "./protocolsService";
+import * as quickRegisterService from "./quickRegisterService";
+import * as repackService from "./repackService";
+import * as reportsService from "./reportsService";
+import * as staffService from "./staffService";
+import * as stockEntryService from "./stockEntryService";
+import * as suppliersService from "./suppliersService";
+import * as syncService from "./syncService";
+import * as tariffService from "./tariffService";
+import * as tasksService from "./tasksService";
+import * as teamService from "./teamService";
+import * as teamTasksService from "./teamTasksService";
+import * as trainingsService from "./trainingsService";
+import * as treasuryService from "./treasuryService";
+import * as treatmentsService from "./treatmentsService";
+import * as tutorialsService from "./tutorialsService";
+const MODULES: Record<string, Record<string, unknown>> = { adminFilesService, adminService, adviceService, agendaEventService, aiService, alertsService, appointmentsService, approvalsService, budgetsService, careService, cashBoxService, clientsService, clinicUseService, consignmentsService, consultationsService, counterSaleService, documentsService, drugIndexService, equipmentService, farmFeedService, farmsService, financesService, followUpService, fundingService, gcalService, healthService, hospitalizationsService, inventoryService, invoicesService, kitService, missionsService, notificationsService, nutritionService, organisationService, patientsService, payablesService, paymentsService, pharmaService, platformService, prescriptionsService, projectsService, prophylaxisService, protocolsService, quickRegisterService, repackService, reportsService, staffService, stockEntryService, suppliersService, syncService, tariffService, tasksService, teamService, teamTasksService, trainingsService, treasuryService, treatmentsService, tutorialsService };
 
 /** N'importe quel service (contravariance : accepte tout Service<I, T>). */
 export type AnyService = Service<never, unknown>;
@@ -136,9 +204,23 @@ export interface OperationDef {
   action: PermAction;
   /** Droits alternatifs (un seul suffit), comme le bouton de l'écran. */
   or?: [ModuleId, PermAction][];
+  /**
+   * Port de la garde du client (guard.ts) : n'importe quel droit d'ÉCRITURE
+   * (create/update/validate/admin) sur l'un de ces modules suffit — le module/
+   * action principaux servent alors de libellé de repli.
+   */
+  writeOn?: ModuleId[];
+  /** Règle « * » de la garde : toute l'équipe, sauf confrère et éditeur. */
+  teamOnly?: boolean;
 }
 
 const op = (fn: AnyService, module: ModuleId, action: PermAction, or?: [ModuleId, PermAction][]): OperationDef => (or ? { fn, module, action, or } : { fn, module, action });
+
+const WRITE_ACTIONS: PermAction[] = ["create", "update", "validate", "admin"];
+/** Opération soumise à la garde « droit d'écriture sur l'un des modules ». */
+const opW = (fn: AnyService, writeOn: ModuleId[]): OperationDef => ({ fn, module: writeOn[0], action: "create", writeOn });
+/** Opération « toute l'équipe » (règle * de la garde : pas confrère ni éditeur). */
+const opT = (fn: AnyService): OperationDef => ({ fn, module: "dashboard", action: "read", teamOnly: true });
 
 /** Le rôle peut-il lancer cette opération ? (version pure : matrice lue dans l'état). */
 export function canRunOperation(
@@ -146,6 +228,11 @@ export function canRunOperation(
   roleId: RoleId | undefined,
   def: OperationDef,
 ): boolean {
+  if (!roleId) return false;
+  // Règle « * » de la garde : toute l'équipe interne (ni confrère référent ni éditeur).
+  if (def.teamOnly) return roleId !== "confrere" && roleId !== "editeur";
+  // Garde « écriture sur l'un des modules » (port de guard.ts).
+  if (def.writeOn) return def.writeOn.some((m) => WRITE_ACTIONS.some((a) => canWith(settingsPermissions, roleId, m, a)));
   return [[def.module, def.action] as [ModuleId, PermAction], ...(def.or ?? [])].some(([m, a]) => canWith(settingsPermissions, roleId, m, a));
 }
 
@@ -486,7 +573,90 @@ export const OPERATIONS: Record<string, OperationDef> = {
 
   /* ---- Annonces (seule opération platformService autorisée) ---- */
   "annonces.comptage": op(trackCampaign, "dashboard", "read"),
+
+  /* ---- Nouveautés v50 — droits selon la garde du client (opW = écriture sur
+     l'un des modules listés, comme guard.ts ; voir OperationDef.writeOn) ---- */
+
+  /* Conseils (bibliothèque de conseils prodigués, ordonnances et consultations). */
+  "conseils.enregistrer": opW(saveAdvice, ["consultations", "prescriptions"]),
+  "conseils.activer": opW(setAdviceActive, ["consultations", "prescriptions"]),
+  "conseils.chargerExemples": opW(loadAdviceExamples, ["consultations", "prescriptions"]),
+  /* Photos et conseil d'une consultation. */
+  "consultations.photo.ajouter": opW(addConsultationPhoto, ["consultations"]),
+  "consultations.photo.supprimer": opW(removeConsultationPhoto, ["consultations"]),
+  "consultations.conseil.fixer": opW(setConsultationAdvice, ["consultations"]),
+  /* Conseil affiché sur l'ordonnance (impression client). */
+  "ordonnances.conseil.fixer": opW(setOrderAdvice, ["prescriptions", "consultations"]),
+  /* Alimentation animale : catalogue croquettes + plans nutritionnels. */
+  "alimentation.produit.enregistrer": opW(savePetFood, ["consultations", "patients"]),
+  "alimentation.produit.activer": opW(setPetFoodActive, ["consultations", "patients"]),
+  "alimentation.exemples.charger": opW(loadPetFoodExamples, ["consultations", "patients"]),
+  "alimentation.plan.enregistrer": opW(saveNutritionPlan, ["consultations", "patients"]),
+  "alimentation.plan.supprimer": opW(removeNutritionPlan, ["consultations", "patients"]),
+  /* Alimentation d'élevage : matières premières et rations. */
+  "exploitations.alimentation.ingredient.enregistrer": opW(saveFeedIngredient, ["exploitations"]),
+  "exploitations.alimentation.ingredient.activer": opW(setFeedIngredientActive, ["exploitations"]),
+  "exploitations.alimentation.chargerDefauts": opW(loadFeedDefaults, ["exploitations"]),
+  "exploitations.alimentation.ration.enregistrer": opW(saveFarmRation, ["exploitations"]),
+  "exploitations.alimentation.ration.supprimer": opW(removeFarmRation, ["exploitations"]),
+  /* Trousses / caisses de consultation (kits matériels). */
+  "stock.trousse.enregistrer": opW(saveKit, ["stock"]),
+  "stock.trousse.approvisionner": opW(supplyKit, ["stock"]),
+  "stock.trousse.utiliser": opW(recordKitUse, ["stock"]),
+  "stock.trousse.retour": opW(returnFromKit, ["stock"]),
+  "stock.trousse.compter": opW(countKit, ["stock"]),
+  "stock.trousse.reassort.demander": opW(requestRefill, ["stock"]),
+  "stock.trousse.reassort.servir": opW(serveRefill, ["stock"]),
+  "stock.trousse.reassort.refuser": opW(refuseRefill, ["stock"]),
+  "stock.trousse.surplusReconditionnement": opW(sendRepackSurplus, ["stock"]),
+  /* Tarifs des actes et forfaits de soins (facturation). */
+  "tarifs.enregistrer": opW(saveTariff, ["facturation"]),
+  "tarifs.forfait.enregistrer": opW(savePackage, ["facturation"]),
+  "tarifs.exemples.charger": opW(loadTariffExamples, ["facturation"]),
+  /* Formations : participants, coûts, campagnes de prospection. */
+  "formations.participants.importer": opW(importParticipants, ["formations"]),
+  "formations.participant.modifier": opW(updateParticipant, ["formations"]),
+  "formations.session.liens": opW(setSessionLinks, ["formations"]),
+  "formations.session.ressources": opW(saveSessionResources, ["formations"]),
+  "formations.session.couts": opW(saveSessionCosts, ["formations"]),
+  "formations.contact.enregistrer": opW(logTrainingContact, ["formations"]),
+  "formations.campagne.enregistrer": opW(logTrainingCampaign, ["formations"]),
+  /* Encaissements de formation (atomique : fiche du payeur + paiement). */
+  "formations.paiement.enregistrer": opW(recordTrainingPayment, ["facturation", "finances"]),
+  "formations.paiement.repartir": opW(allocateTrainingPayments, ["facturation", "finances"]),
+  /* Objectifs du personnel (fixés par la direction). */
+  "personnel.objectifs.enregistrer": opW(saveObjectives, ["admin"]),
+  /* Plans de traitement hospitalisation/consultation (v50). */
+  "traitements.plan.creer": opW(createTreatmentPlan, ["hospitalisation", "consultations", "patients"]),
+  "traitements.plan.logTout": opW(logSlotForAll, ["hospitalisation", "consultations", "patients"]),
 };
+
+/* ---- Compatibilité avec le serveur d'opérations du client (serverEntry.ts,
+   useServerSync.ts — conservés dans le dépôt mais non déployés ; l'API NestJS
+   les remplace). Notre format de noms reste « domaine.action » : il est gravé
+   dans les files hors ligne des appareils du cabinet. */
+
+/**
+ * Nom stable de l'opération portant cette fonction : « domaine.action » si
+ * l'opération est enregistrée, sinon « fichier.fonction » (format du client).
+ */
+export function serviceName(fn: AnyService): string | null {
+  for (const [key, def] of Object.entries(OPERATIONS)) if (def.fn === fn) return key;
+  for (const [file, mod] of Object.entries(MODULES))
+    for (const [name, v] of Object.entries(mod)) if (v === fn) return `${file}.${name}`;
+  return null;
+}
+
+/** Fonction portée par le nom d'opération — « domaine.action » ou « fichier.fonction » (compatibilité client). */
+export function serviceByName(name: string): AnyService | null {
+  if (OPERATIONS[name]) return OPERATIONS[name].fn;
+  const [file, fn] = name.split(".");
+  const v = MODULES[file]?.[fn];
+  return typeof v === "function" ? (v as AnyService) : null;
+}
+
+/** Fichiers de services couverts (tout src/lib/services hors core/registry/guard — vérifié par le test de cohérence). */
+export const SERVICE_FILES: string[] = Object.keys(MODULES);
 
 /** Clé d'opération valide ? (pour la future API : rejeter toute clé inconnue.) */
 export const isOperationKey = (k: string): boolean => Object.prototype.hasOwnProperty.call(OPERATIONS, k);

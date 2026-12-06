@@ -12,6 +12,7 @@ import { decideAppointmentRequest, findConflicts, saveApptApproval } from "@/lib
 import type { Appointment } from "@/lib/types";
 import { cn } from "@/utils";
 import { useState } from "react";
+import { baseRole } from "@/lib/permissions";
 
 /** La journée du praticien autour du créneau demandé : on voit tout de suite s'il est libre. */
 function DayStrip({ a }: { a: Appointment }) {
@@ -93,7 +94,7 @@ function RequestCard({ a }: { a: Appointment }) {
 function ApprovalSettings() {
   const { db, run } = useDemo();
   const cur = db.settings.apptApproval ?? { enabled: false, practitionerIds: [] };
-  const vets = db.users.filter((u) => u.active && (u.roleId === "dg" || u.roleId === "vet"));
+  const vets = db.users.filter((u) => u.active && (u.roleId === "dg" || baseRole(u.roleId) === "vet"));
   const toggle = (id: string) => run(saveApptApproval, { enabled: cur.enabled, practitionerIds: cur.practitionerIds.includes(id) ? cur.practitionerIds.filter((x) => x !== id) : [...cur.practitionerIds, id] }, { silent: true });
   return (
     <section className="rounded-3xl border border-gray-200/70 bg-white p-5 shadow-cliva dark:border-gray-800 dark:bg-white/3">

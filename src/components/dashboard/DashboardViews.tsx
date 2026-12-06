@@ -68,6 +68,12 @@ export function ClinicView({ data }: { data: Data }) {
   const now = useNow();
   return (
     <div className="space-y-4 md:space-y-6">
+      <div className="grid grid-cols-1 gap-3 2xsm:grid-cols-2 md:gap-4 xl:grid-cols-4">
+        {can("consultations") && <StatCard label="Consultations · 30 j" value={formatNumber(cons30)} icon={<StethoscopeIcon />} href="/consultations" featured="brand" />}
+        {can("agenda") && <StatCard label="Rendez-vous du jour" value={data.todayAppointments} icon={<CalenderIcon />} tone="tertiary" hint={`${data.waiting} en salle d'attente`} href="/agenda" />}
+        {can("patients") && <StatCard label="Animaux suivis" value={formatNumber(pets)} icon={<PawIcon />} tone="secondary" hint="chiens, chats, NAC" href="/patients" />}
+        {can("relation") && <StatCard label="Clients relancés · 30 j" value={formatNumber(touches)} icon={<ChatIcon />} tone="tertiary" hint="contacts de suivi enregistrés" href="/relation-client/suivi" />}
+      </div>
       <Shortcuts
         items={[
           { label: "Nouveau rendez-vous", href: "/agenda?nouveau=1", module: "agenda", icon: <CalenderIcon />, primary: true },
@@ -86,12 +92,6 @@ export function ClinicView({ data }: { data: Data }) {
             <TodayAgendaCard appts={data.todayAppts} />
           </div>
         )}
-      </div>
-      <div className="grid grid-cols-1 gap-3 2xsm:grid-cols-2 md:gap-4 xl:grid-cols-4">
-        {can("consultations") && <StatCard label="Consultations · 30 j" value={formatNumber(cons30)} icon={<StethoscopeIcon />} href="/consultations" featured="brand" />}
-        {can("agenda") && <StatCard label="Rendez-vous du jour" value={data.todayAppointments} icon={<CalenderIcon />} tone="tertiary" hint={`${data.waiting} en salle d'attente`} href="/agenda" />}
-        {can("patients") && <StatCard label="Animaux suivis" value={formatNumber(pets)} icon={<PawIcon />} tone="secondary" hint="chiens, chats, NAC" href="/patients" />}
-        {can("relation") && <StatCard label="Clients relancés · 30 j" value={formatNumber(touches)} icon={<ChatIcon />} tone="tertiary" hint="contacts de suivi enregistrés" href="/relation-client/suivi" />}
       </div>
       <div className="grid grid-cols-12 gap-4 md:gap-6">
         {can("hospitalisation") && (
@@ -164,6 +164,12 @@ export function RuralView({ data }: { data: Data }) {
   const touches = useTouchesDone("rente");
   return (
     <div className="space-y-4 md:space-y-6">
+      <div className="grid grid-cols-1 gap-3 2xsm:grid-cols-2 md:gap-4 xl:grid-cols-4">
+        {can("missions") && <StatCard label="Missions réalisées · 30 j" value={formatNumber(missions30)} icon={<TruckIcon />} tone="secondary" href="/missions" featured="rural" />}
+        {can("missions") && <StatCard label="Missions programmées" value={formatNumber(data.missionsPlanned)} icon={<CalenderIcon />} tone="tertiary" hint="planifiées ou en cours" href="/missions" />}
+        {can("exploitations") && <StatCard label="Exploitations suivies" value={formatNumber(activeFarms)} icon={<FarmIcon />} href="/exploitations" />}
+        {can("relation") && <StatCard label="Éleveurs relancés · 30 j" value={formatNumber(touches)} icon={<ChatIcon />} tone="tertiary" hint="contacts de suivi enregistrés" href="/relation-client/suivi" />}
+      </div>
       <Shortcuts
         items={[
           { label: "Visite de ferme", href: "/missions?nouveau=visite", module: "missions", icon: <FarmIcon />, primary: true },
@@ -188,12 +194,6 @@ export function RuralView({ data }: { data: Data }) {
           <UpcomingMissionsCard />
         </div>
       </div>
-      <div className="grid grid-cols-1 gap-3 2xsm:grid-cols-2 md:gap-4 xl:grid-cols-4">
-        {can("missions") && <StatCard label="Missions réalisées · 30 j" value={formatNumber(missions30)} icon={<TruckIcon />} tone="secondary" href="/missions" featured="rural" />}
-        {can("missions") && <StatCard label="Missions programmées" value={formatNumber(data.missionsPlanned)} icon={<CalenderIcon />} tone="tertiary" hint="planifiées ou en cours" href="/missions" />}
-        {can("exploitations") && <StatCard label="Exploitations suivies" value={formatNumber(activeFarms)} icon={<FarmIcon />} href="/exploitations" />}
-        {can("relation") && <StatCard label="Éleveurs relancés · 30 j" value={formatNumber(touches)} icon={<ChatIcon />} tone="tertiary" hint="contacts de suivi enregistrés" href="/relation-client/suivi" />}
-      </div>
       <div className="grid grid-cols-12 gap-4 md:gap-6">
         <div className="col-span-12 lg:col-span-7">
           <FarmActionsCard />
@@ -212,6 +212,7 @@ export function GestionView({ data, est }: { data: Data; est?: string }) {
   const { can } = useDemo();
   return (
     <div className="space-y-4 md:space-y-6">
+      <DashboardKpis data={data} />
       <Shortcuts
         items={[
           { label: "Encaissement", href: "/finances/encaissements?nouveau=1", module: "finances", icon: <PlusIcon />, primary: true },
@@ -248,7 +249,6 @@ export function GestionView({ data, est }: { data: Data; est?: string }) {
         )}
       </div>
       <ActionCenter data={data} scope="gestion" />
-      <DashboardKpis data={data} />
       <div className="grid grid-cols-12 gap-4 md:gap-6">
         {can("facturation") && (
           <div className="col-span-12">

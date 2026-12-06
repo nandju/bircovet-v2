@@ -21,10 +21,13 @@ import type { Payment } from "@/lib/types";
 import { exportCsv } from "@/utils/export";
 import { useEffect, useMemo, useState } from "react";
 import PaymentModal from "./PaymentModal";
+import TrainingPaymentModal from "@/components/trainings/TrainingPaymentModal";
+import { useState as useStateT } from "react";
 
 export default function PaymentsPage() {
   const { db, run, today } = useDemo();
   const create = useModal();
+  const [trainingPay, setTrainingPay] = useStateT(false);
   const nouveau = useQueryParam("nouveau");
   const openCreate = create.openModal;
   useEffect(() => {
@@ -53,6 +56,7 @@ export default function PaymentsPage() {
               Export CSV
             </Button>
             <Can module="finances" action="create">
+              <Button size="sm" variant="outline" onClick={() => setTrainingPay(true)}>Paiement de formation</Button>
               <Button size="sm" startIcon={<PlusIcon />} onClick={create.openModal}>
                 Encaisser
               </Button>
@@ -78,7 +82,7 @@ export default function PaymentsPage() {
           columns={[
             { key: "c", header: "Réf.", primary: true, render: (p) => <span className="font-medium">{p.code}</span> },
             { key: "d", header: "Date", sortValue: (p) => p.date, render: (p) => formatDate(p.date) },
-            { key: "cl", header: "Client", render: (p) => clientName(db, p.clientId) },
+            { key: "cl", header: "Client", render: (p) => (p.training ? <span className="flex flex-col"><span>{clientName(db, p.clientId)}</span><span className="text-theme-xs text-tertiary-600 dark:text-tertiary-400">Formation {db.sessions.find((s) => s.id === p.training!.sessionId)?.code ?? ""}</span></span> : clientName(db, p.clientId)) },
             { key: "m", header: "Moyen", render: (p) => <StatusBadge kind="paymentMethod" value={p.method} /> },
             { key: "ac", header: "Compte", render: (p) => accountName(db, p.accountId), hideOnMobile: true },
             { key: "k", header: "Nature", render: (p) => <StatusBadge kind="paymentKind" value={p.kind} /> },
@@ -108,6 +112,7 @@ export default function PaymentsPage() {
         />
       </Panel>
       <PaymentModal isOpen={create.isOpen} onClose={create.closeModal} />
+      <TrainingPaymentModal isOpen={trainingPay} onClose={() => setTrainingPay(false)} />
       <AppModal
         isOpen={!!alloc}
         onClose={() => setAlloc(null)}

@@ -6,6 +6,7 @@
 import { addDays, uid } from "./format";
 import { drawClinical } from "./services/clinicUseService";
 import type { ActionCtx, ClinicUse, DemoDB } from "./types";
+import { baseRole } from "./permissions";
 
 const USE: Record<string, ClinicUse> = {
   "prd-05": { unit: "ml", perStockUnit: 100, pricing: "injection", defaultPrice: 3000, defaultQty: 1, inUseDays: 28, alertDays: 14, speciesPrices: [{ species: "Chien", price: 5000 }, { species: "Chat", price: 4000 }, { species: "Volaille", price: 2000 }, { species: "Bovin", price: 3000 }] },
@@ -17,7 +18,7 @@ export function migrateToV29(db: DemoDB, now: string, demo = false): DemoDB {
   let cur: DemoDB = { ...db, schemaVersion: 29 };
   if (!demo) return cur;
   cur = { ...cur, products: cur.products.map((p) => (USE[p.id] && !p.clinicUse ? { ...p, clinicUse: USE[p.id] } : p)) };
-  const vet = cur.users.find((u) => u.id === "u-vet1") ?? cur.users.find((u) => u.roleId === "vet");
+  const vet = cur.users.find((u) => u.id === "u-vet1") ?? cur.users.find((u) => baseRole(u.roleId) === "vet");
   const today = now.slice(0, 10);
   if (!vet) return cur;
   const d: DemoDB = structuredClone(cur);

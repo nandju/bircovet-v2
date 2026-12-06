@@ -23,6 +23,60 @@ export const createTreatment: Service<TreatmentInput, string> = (db, ctx, input)
     return { message: `Traitement ${code} mis en place.`, data: id };
   });
 
+/** Une molécule d'un plan de traitement. */
+export type PlanDrug = Pick<TreatmentCourse, "label" | "productId" | "dose" | "route" | "slots"> & { days?: number };
+
+/**
+ * Plan de traitement : plusieurs molécules pour le même animal, mises en place en une fois.
+ * Chaque molécule garde ses horaires et sa durée ; elles se cochent ensemble, créneau par créneau.
+ */
+export const createTreatmentPlan: Service<Omit<TreatmentInput, "label" | "productId" | "dose" | "route" | "slots"> & { drugs: PlanDrug[] }, string[]> = (db, ctx, input) =>
+  produce(db, (d) => {
+    const drugs = input.drugs.filter((x) => x.label.trim() || x.productId);
+    if (!drugs.length) fail("Ajoutez au moins une molécule.");
+    const p = must(d.patients.find((x) => x.id === input.patientId), "Patient introuvable.");
+    if (input.setting === "hospitalisation") {
+      const h = must(d.hospitalizations.find((x) => x.id === input.hospitalizationId), "Choisissez le séjour d'hospitalisation.");
+      if (h.patientId !== p.id) fail("Le séjour ne correspond pas au patient.");
+    }
+    const planId = uid("plan");
+    const ids: string[] = [];
+    d.treatments = d.treatments ?? [];
+    for (const [i, x] of drugs.entries()) {
+      const label = x.label.trim() || d.products.find((y) => y.id === x.productId)?.name || "";
+      if (!label) fail(`Molécule ${i + 1} : nom requis.`);
+      if (!x.dose.trim()) fail(`${label} : dose par prise requise.`);
+      if (!x.slots.length) fail(`${label} : au moins un horaire de prise.`);
+      const days = x.days ?? input.days;
+      if (!(days >= 1 && days <= 120)) fail(`${label} : durée entre 1 et 120 jours.`);
+      const id = uid("trt");
+      const code = nextCode(d, "trt", "TRT");
+      d.treatments.unshift({ ...input, label, productId: x.productId, dose: x.dose.trim(), route: x.route, slots: [...x.slots].sort(), days, id, code, clientId: p.ownerId, status: "actif", doses: [], evolution: [], createdAt: ctx.now, planId });
+      ids.push(id);
+    }
+    audit(d, ctx, { module: "Traitements", action: "Plan de traitement", target: `${p.name} — ${drugs.length} molécule(s)` });
+    return { message: `Plan de traitement mis en place : ${ids.length} molécule(s) pour ${p.name}.`, data: ids };
+  });
+
+/** Coche (ou déclare manqué) un même créneau pour plusieurs molécules d'un coup. */
+export const logSlotForAll: Service<{ courseIds: string[]; day: string; slot: string; status: DoseLog["status"]; by: DoseLog["by"]; channel?: DoseLog["channel"]; note?: string; onlyMissing?: boolean }, number> = (db, ctx, input) =>
+  produce(db, (d) => {
+    let n = 0;
+    for (const id of input.courseIds) {
+      const c = getCourse(d, id);
+      if (c.status !== "actif" || !c.slots.includes(input.slot) || input.day < c.startDate || input.day > courseEnd(c)) continue;
+      if (input.onlyMissing && c.doses.some((g) => g.day === input.day && g.slot === input.slot)) continue;
+      putDose(c, ctx.user.id, ctx.now, input);
+      n++;
+    }
+    if (!n) fail("Aucune prise à enregistrer pour ce créneau.");
+    if (input.by === "proprietaire" && input.channel && input.channel !== "sur_place") {
+      const c = getCourse(d, input.courseIds[0]!);
+      d.interactions.unshift({ id: uid("int"), clientId: c.clientId, date: ctx.now, channel: input.channel === "visite" ? "visite" : input.channel, summary: `Suivi traitement : prises de ${input.slot} le ${input.day} ${input.status === "donne" ? "confirmées" : "non faites"} (${n} molécule(s))${input.note ? ` — ${input.note}` : ""}`, userId: ctx.user.id, simulated: false });
+    }
+    return { message: input.status === "donne" ? `${n} prise(s) enregistrée(s) pour ${input.slot}.` : `${n} prise(s) manquée(s) enregistrée(s).`, data: n };
+  });
+
 const getCourse = (d: Parameters<Service<unknown>>[0], id: string) => must((d.treatments ?? []).find((x) => x.id === id), "Traitement introuvable.");
 
 export interface DoseInput {

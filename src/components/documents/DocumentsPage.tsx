@@ -21,6 +21,7 @@ import type { DemoDB, DocumentItem, EntityRef } from "@/lib/types";
 import { useMemo, useRef, useState } from "react";
 import { DocumentPreviewModal, DocumentUploadModal } from "./DocumentModals";
 import { downloadDocument, formatSize, setLocalFile } from "./docFiles";
+import { baseRole } from "@/lib/permissions";
 
 const KIND_LABEL: Record<string, string> = { client: "Client", patient: "Patient", consultation: "Consultation", hospitalisation: "Hospitalisation", mission: "Mission", exploitation: "Exploitation", autre: "Clinique" };
 
@@ -59,7 +60,7 @@ export default function DocumentsPage() {
     return db.documents.filter(
       (d) =>
         (!shared || (d.linked.kind === "patient" && shared.has(d.linked.id))) &&
-        (user?.roleId !== "comptable" || d.category === "administratif") &&
+        (baseRole(user?.roleId) !== "comptable" || d.category === "administratif") &&
         (!f.category || d.category === f.category) &&
         (!f.status || d.status === f.status) &&
         (!f.kind || d.linked.kind === f.kind) &&

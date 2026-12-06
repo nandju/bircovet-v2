@@ -81,8 +81,8 @@ export const restoreBackup: Service<{ json: string }> = (db, ctx, { json }) => {
   } catch {
     return { ok: false, error: "Fichier de sauvegarde illisible (JSON invalide)." };
   }
-  if (typeof parsed.schemaVersion !== "number" || parsed.schemaVersion < 5 || parsed.schemaVersion > SCHEMA_VERSION || !Array.isArray(parsed.clients) || !Array.isArray(parsed.invoices)) {
-    return { ok: false, error: "Sauvegarde invalide ou créée avec une autre version de la démonstration." };
+  if (typeof parsed.schemaVersion !== "number" || parsed.schemaVersion < 23 || parsed.schemaVersion > SCHEMA_VERSION || !Array.isArray(parsed.clients) || !Array.isArray(parsed.invoices)) {
+    return { ok: false, error: "Sauvegarde invalide ou créée avec une autre version de la démonstration (versions acceptées : 23 à 37)." };
   }
   // Même chaîne partagée que le chargement local et le serveur, en mode démo
   // (le contenu fictif des migrations est attendu dans une sauvegarde de démo).

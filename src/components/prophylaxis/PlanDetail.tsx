@@ -7,15 +7,18 @@ import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { PlusIcon, PrinterIcon } from "@/icons";
 import { clientName, userName } from "@/lib/calc";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatXOF } from "@/lib/format";
+import { lineUnits, linePrice, planCost, stockOf } from "@/lib/prophylaxisCost";
+import ProductLines from "./ProductLines";
 import { PLAN_STATUS, planProgress, planTarget, PROPHY_KIND, PROPHY_KINDS, STEP_STATE, stepState } from "@/lib/prophylaxis";
 import { addProphyStep, cancelProphyStep, closeProphyPlan, editProphyStep, markProphyStepDone, planToProgram, undoProphyStep } from "@/lib/services/prophylaxisService";
-import type { ProphylaxisPlan, ProphyKind, ProphyPlanStep } from "@/lib/types";
+import type { ProphylaxisPlan, ProphyKind, ProphyPlanStep, ProphyProduct } from "@/lib/types";
 import { cn } from "@/utils";
 import { useState } from "react";
 import GcalModal, { type GcalTarget } from "@/components/gcal/GcalModal";
 import { eventFromProphyStep } from "@/lib/gcal";
 import { gcalSettingsOf, sendManyToGcal, sentFor } from "@/lib/services/gcalService";
+import { baseRole } from "@/lib/permissions";
 
 type Panel = null | { mode: "done" | "edit"; step: ProphyPlanStep } | { mode: "add" } | { mode: "stop" } | { mode: "model" };
 
@@ -26,6 +29,8 @@ export function ProphySheet({ p }: { p: ProphylaxisPlan }) {
   const pt = db.patients.find((x) => x.id === p.patientId);
   const owner = f ? clientName(db, f.clientId) : pt ? clientName(db, pt.ownerId) : "";
   const steps = p.steps.filter((s) => s.status !== "annule");
+  const cost = planCost(db, p);
+  const main = (x: ProphyPlanStep) => (x.products ?? []).filter((l) => l.role === "principal");
   return (
     <div className="text-[11px] leading-snug">
       <PrintHeader title={`Programme de prophylaxie ${p.code}`} sub={<p className="font-semibold">{p.name}</p>} />
@@ -48,13 +53,48 @@ export function ProphySheet({ p }: { p: ProphylaxisPlan }) {
               <td className="py-1.5 pe-2 font-semibold tabular-nums">{formatDate(s.dueDate)}</td>
               <td className="py-1.5 pe-2 tabular-nums">J{s.day}</td>
               <td className="py-1.5 pe-2"><strong>{s.label}</strong><br />{PROPHY_KIND[s.kind].label}{s.note ? ` · ${s.note}` : ""}</td>
-              <td className="py-1.5 pe-2">{[s.product, s.dose, s.route].filter(Boolean).join(" · ") || "—"}</td>
+              <td className="py-1.5 pe-2">{[s.product ?? (main(s).map((l) => l.name).join(" + ") || undefined), s.dose, s.route].filter(Boolean).join(" · ") || "—"}</td>
               <td className="py-1.5 pe-2 tabular-nums">{s.doneDate ? formatDate(s.doneDate) : <span className="inline-block w-16 border-b border-gray-400">&nbsp;</span>}</td>
               <td className="py-1.5"><span className="inline-block w-14 border-b border-gray-400">&nbsp;</span></td>
             </tr>
           ))}
         </tbody>
       </table>
+      {cost.lines.length > 0 && (
+        <div className="mt-4 break-inside-avoid">
+          <p className="font-semibold">Produits et coût de la prophylaxie {p.count && p.count > 1 ? `(${p.count} animaux)` : ""}</p>
+          <table className="mt-1 w-full border-collapse">
+            <thead>
+              <tr className="border-b border-gray-900 text-start">
+                {["Jour", "Action", "Produit", "Quantité", "Prix unitaire", "Montant"].map((h) => <th key={h} className="py-1 pe-2 text-start font-semibold">{h}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {cost.lines.map((l) => (
+                <tr key={l.line.id} className="border-b border-gray-200">
+                  <td className="py-1 pe-2 tabular-nums">J{l.day}</td>
+                  <td className="py-1 pe-2">{l.stepLabel}</td>
+                  <td className="py-1 pe-2">{l.line.name}</td>
+                  <td className="py-1 pe-2 tabular-nums">{l.units} {l.unit}</td>
+                  <td className="py-1 pe-2 tabular-nums">{l.unitPrice !== undefined ? formatXOF(l.unitPrice) : "—"}</td>
+                  <td className="py-1 tabular-nums">{formatXOF(l.total)}</td>
+                </tr>
+              ))}
+              <tr className="border-t border-gray-900 font-semibold">
+                <td colSpan={5} className="py-1 pe-2 text-end">Coût total de la prophylaxie</td>
+                <td className="py-1 tabular-nums">{formatXOF(cost.total)}</td>
+              </tr>
+              {cost.count > 1 && (
+                <tr className="font-semibold">
+                  <td colSpan={5} className="py-1 pe-2 text-end">Coût par animal</td>
+                  <td className="py-1 tabular-nums">{formatXOF(cost.perSubject)}</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+          <p className="mt-1 text-[10px] text-gray-600">Prix de vente de la pharmacie du cabinet à la date du programme. Quantités arrondies à l&apos;unité de vente supérieure. Les actes du vétérinaire (déplacement, injection) sont facturés à part.</p>
+        </div>
+      )}
       {p.note && <p className="mt-3 whitespace-pre-line"><strong>Remarques :</strong> {p.note}</p>}
       <p className="mt-4 text-[10px] text-gray-600">Respectez les dates, les doses et les délais d&apos;attente (lait, œufs, viande) indiqués par votre vétérinaire. En cas de mortalité, de baisse d&apos;appétit ou de ponte, appelez le cabinet sans attendre la prochaine action.</p>
     </div>
@@ -62,17 +102,20 @@ export function ProphySheet({ p }: { p: ProphylaxisPlan }) {
 }
 
 export default function PlanDetail({ id, onClose }: { id: string | null; onClose: () => void }) {
-  const { db, run, today, user } = useDemo();
+  const { db, run, today, user, establishment } = useDemo();
   const [panel, setPanel] = useState<Panel>(null);
   const [form, setForm] = useState<Record<string, string | boolean>>({});
   const [print, setPrint] = useState(false);
   const [gcal, setGcal] = useState<GcalTarget | null>(null);
+  const [lines, setLines] = useState<ProphyProduct[]>([]);
   const p = id ? (db.prophylaxisPlans ?? []).find((x) => x.id === id) : undefined;
   if (!p) return null;
   const gst = gcalSettingsOf(db, user?.id);
   const toGoogle = p.steps.filter((x) => x.status === "a_faire" && x.dueDate >= today);
   const prog = planProgress(p);
-  const canFix = user?.roleId === "dg" || user?.roleId === "vet";
+  const cost = planCost(db, p);
+  const count = p.count ?? 1;
+  const canFix = user?.roleId === "dg" || baseRole(user?.roleId) === "vet";
   const s = (k: string) => String(form[k] ?? "");
   const set = (k: string) => (v: string | boolean) => setForm((x) => ({ ...x, [k]: v }));
   const open = (pn: Panel) => {
@@ -80,14 +123,15 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
     else if (pn?.mode === "add") setForm({ dueDate: today, label: "", kind: "vaccination", product: "", dose: "", route: "", note: "" });
     else if (pn?.mode === "model") setForm({ name: `${p.name} (adapté)` });
     else setForm({});
+    setLines(pn && "step" in pn ? (pn.step.products ?? []) : []);
     setPanel(pn);
   };
   const submit = () => {
     if (!panel) return;
     let ok = false;
     if (panel.mode === "done") ok = run(markProphyStepDone, { planId: p.id, stepId: panel.step.id, date: s("date"), note: s("note"), lotRef: s("lotRef"), product: s("product") }).ok;
-    if (panel.mode === "edit") ok = run(editProphyStep, { planId: p.id, stepId: panel.step.id, dueDate: s("dueDate"), label: s("label"), kind: s("kind") as ProphyKind, product: s("product"), dose: s("dose"), route: s("route"), note: s("note"), shiftFollowing: !!form.shift }).ok;
-    if (panel.mode === "add") ok = run(addProphyStep, { planId: p.id, step: { dueDate: s("dueDate"), label: s("label"), kind: s("kind") as ProphyKind, product: s("product") || undefined, dose: s("dose") || undefined, route: s("route") || undefined, note: s("note") || undefined } }).ok;
+    if (panel.mode === "edit") ok = run(editProphyStep, { planId: p.id, stepId: panel.step.id, dueDate: s("dueDate"), label: s("label"), kind: s("kind") as ProphyKind, product: s("product"), dose: s("dose"), route: s("route"), note: s("note"), products: lines, shiftFollowing: !!form.shift }).ok;
+    if (panel.mode === "add") ok = run(addProphyStep, { planId: p.id, step: { dueDate: s("dueDate"), label: s("label"), kind: s("kind") as ProphyKind, product: s("product") || undefined, dose: s("dose") || undefined, route: s("route") || undefined, note: s("note") || undefined, products: lines } }).ok;
     if (panel.mode === "stop") ok = run(closeProphyPlan, { planId: p.id, note: s("note") }).ok;
     if (panel.mode === "model") ok = run(planToProgram, { planId: p.id, name: s("name") }).ok;
     if (ok) setPanel(null);
@@ -119,6 +163,14 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
             <div className="h-2 min-w-32 flex-1 overflow-hidden rounded-full bg-gray-200 dark:bg-white/10" role="progressbar" aria-valuenow={prog.pct} aria-valuemin={0} aria-valuemax={100} aria-label="Avancement du programme"><div className="h-full rounded-full bg-brand-500" style={{ width: `${prog.pct}%` }} /></div>
             {prog.next && <span className="text-theme-sm text-gray-600 dark:text-gray-400">Prochaine : <strong>{prog.next.label}</strong> le {formatDate(prog.next.dueDate)}</span>}
           </div>
+          {cost.lines.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-2xl border border-brand-200 bg-brand-25 px-4 py-3 text-sm text-gray-800 dark:border-brand-500/30 dark:bg-brand-500/5 dark:text-white/90">
+              <span>Coût de la prophylaxie : <strong className="tabular-nums">{formatXOF(cost.total)}</strong></span>
+              {count > 1 && <span>Par animal : <strong className="tabular-nums">{formatXOF(cost.perSubject)}</strong> ({count} animaux)</span>}
+              <span>Reste à fournir : <strong className="tabular-nums">{formatXOF(cost.remaining)}</strong></span>
+              <span className="w-full text-theme-xs text-gray-500">Prix figés le jour de l&apos;application. La fiche imprimée montre les produits principaux et ces coûts, jamais les équivalents.</span>
+            </div>
+          )}
           {p.note && <p className="whitespace-pre-line rounded-xl bg-yellow-50 px-3 py-2 text-theme-sm text-yellow-900 dark:bg-yellow-500/10 dark:text-yellow-200">{p.note}</p>}
 
           {panel && (
@@ -149,6 +201,10 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
                     <TextField label="Voie" value={s("route")} onChange={set("route")} />
                   </FormGrid>
                   <TextField label="Remarque" value={s("note")} onChange={set("note")} />
+                  <div>
+                    <p className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-300">Produits et coût</p>
+                    <ProductLines lines={lines} onChange={setLines} count={count} frozen />
+                  </div>
                   {panel.mode === "edit" && <CheckField label="Décaler aussi les actions suivantes du même nombre de jours" checked={!!form.shift} onChange={set("shift")} hint="Utile quand une vaccination est reportée : le reste du calendrier suit." />}
                 </>
               )}
@@ -177,6 +233,32 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
                     </p>
                     <p className="mt-1 text-sm font-medium text-gray-800 dark:text-white/90">{x.label}</p>
                     <p className="text-theme-xs text-gray-500">{[x.product, x.dose, x.route, x.note, x.lotRef && `lot ${x.lotRef}`, x.doneNote, x.doneById && `par ${userName(db, x.doneById)}`].filter(Boolean).join(" · ")}</p>
+                    {(x.products ?? []).length > 0 && st !== "annule" && (() => {
+                      const prin = (x.products ?? []).filter((l) => l.role === "principal");
+                      const eq = (x.products ?? []).filter((l) => l.role === "equivalent");
+                      const short = x.status === "a_faire" && prin.some((l) => (stockOf(db, l, establishment?.id, today) ?? 1) < lineUnits(l, count));
+                      const badge = (l: ProphyProduct) => {
+                        const st2 = stockOf(db, l, establishment?.id, today);
+                        if (st2 === undefined) return null;
+                        const need = lineUnits(l, count);
+                        return <span className={cn("ms-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium", st2 >= need ? "bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-300" : st2 > 0 ? "bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-300" : "bg-error-50 text-error-700 dark:bg-error-500/10 dark:text-error-300")}>{st2 >= need ? `stock ${st2}` : st2 > 0 ? `stock ${st2} / ${need}` : "rupture"}</span>;
+                      };
+                      return (
+                        <div className="mt-1.5 space-y-1 text-theme-xs">
+                          {prin.map((l) => {
+                            const u = lineUnits(l, count);
+                            const pr = linePrice(db, l, true);
+                            return <p key={l.id} className="text-gray-700 dark:text-gray-300">💊 <strong>{l.name}</strong> · {u} {l.unit ?? "u."}{pr !== undefined ? ` · ${formatXOF(Math.round(pr * u))}` : ""}{x.status === "a_faire" && badge(l)}</p>;
+                          })}
+                          {eq.length > 0 && (
+                            <p className={cn("rounded-lg px-2 py-1", short ? "bg-warning-50 text-warning-800 dark:bg-warning-500/10 dark:text-warning-200" : "text-gray-500")}>
+                              {short ? "Produit principal insuffisant : proposer " : "Équivalents (interne) : "}
+                              {eq.map((l, k) => <span key={l.id}>{k ? ", " : ""}{l.name}{linePrice(db, l, true) !== undefined ? ` (${formatXOF(linePrice(db, l, true)!)} / ${l.unit ?? "u."})` : ""}{badge(l)}</span>)}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                   <div className="flex w-full shrink-0 flex-wrap justify-end gap-1.5 sm:w-auto">
                     {x.status === "a_faire" && p.status !== "arrete" && (

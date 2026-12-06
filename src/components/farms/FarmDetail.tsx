@@ -147,6 +147,20 @@ export default function FarmDetail({ id }: { id: string }) {
               ]}
             />
           </ComponentCard>
+          <ComponentCard title="Rations conseillées" className="lg:col-span-2" actions={<Link href="/exploitations/alimentation" className="text-theme-sm text-brand-600 hover:underline dark:text-brand-400">Composer une ration</Link>}>
+            {(db.farmRations ?? []).some((r) => r.farmId === f.id) ? (
+              <ul className="divide-y divide-gray-100 text-sm dark:divide-gray-800">
+                {(db.farmRations ?? []).filter((r) => r.farmId === f.id).slice(0, 6).map((r) => (
+                  <li key={r.id} className="py-2">
+                    <p className="font-medium text-gray-900 dark:text-white">{r.title} <span className="text-theme-xs font-normal text-gray-500">· {r.target} · {r.date.slice(0, 10).split("-").reverse().join("/")}</span></p>
+                    <p className="text-theme-xs text-gray-600 dark:text-gray-400">{r.items.map((i) => `${i.name} ${i.qty.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} ${r.unit === "%" ? "%" : "kg/j"}`).join(" · ")}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-gray-500">Aucune ration enregistrée pour cet élevage.</p>
+            )}
+          </ComponentCard>
         </div>
       )}
 

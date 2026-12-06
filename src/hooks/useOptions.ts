@@ -1,7 +1,7 @@
 "use client";
 
 import { useDemo } from "@/context/DemoStoreContext";
-import { RESPONSIBLE_VET_ROLES } from "@/lib/permissions";
+import { RESPONSIBLE_VET_ROLES, baseRole } from "@/lib/permissions";
 import { useMemo } from "react";
 
 /** Listes d'options partagées pour les sélecteurs de formulaires. */
@@ -14,7 +14,7 @@ export function useOptions() {
         db.patients.filter((p) => p.vitalStatus === "vivant" && !p.archived && (!clientId || p.ownerId === clientId)).map((p) => ({ value: p.id, label: `${p.name} — ${p.species} (${p.code})` })),
       vets: db.users.filter((u) => u.active && RESPONSIBLE_VET_ROLES.includes(u.roleId)).map((u) => ({ value: u.id, label: u.name })),
       users: db.users.filter((u) => u.active).map((u) => ({ value: u.id, label: u.name })),
-      staff: db.users.filter((u) => u.active && ["dg", "vet", "assistant"].includes(u.roleId)).map((u) => ({ value: u.id, label: u.name })),
+      staff: db.users.filter((u) => u.active && ["dg", "vet", "assistant"].includes(baseRole(u.roleId))).map((u) => ({ value: u.id, label: u.name })),
       products: db.products.filter((p) => p.status === "actif").map((p) => ({ value: p.id, label: `${p.name} (${p.code})` })),
       accounts: db.accounts.filter((a) => !a.closedAt).map((a) => ({ value: a.id, label: a.type === "avance" ? `${a.name} (caisse de dépenses)` : a.name })),
       suppliers: db.suppliers.filter((s) => s.status === "actif").map((s) => ({ value: s.id, label: s.name })),

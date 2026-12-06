@@ -16,6 +16,8 @@ import { addDays, formatDate, formatXOF } from "@/lib/format";
 import { createSession, createTraining, type SessionInput } from "@/lib/services/trainingsService";
 import { cn } from "@/utils";
 import { useState } from "react";
+import { Link } from "@/i18n/navigation";
+import { sessionTotals } from "@/lib/trainings";
 
 export default function TrainingsPage() {
   const { db, run, today } = useDemo();
@@ -36,11 +38,15 @@ export default function TrainingsPage() {
     <div className="space-y-4 md:space-y-6">
       <PageBreadcrumb
         pageTitle="Formations"
+        subtitle="Catalogue, sessions, inscriptions, paiements, ressources et suivi des participants"
         actions={
+          <>
+          <Link href="/formations/contacts" className="inline-flex h-9 items-center rounded-lg border border-gray-300 px-3 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5">Annuaire des participants</Link>
           <Can module="formations" action="create">
             <Button size="sm" variant="outline" onClick={() => { setT({ title: "", description: "", category: "", durationDays: 1, defaultPrice: 0 }); trainingModal.openModal(); }}>Ajouter au catalogue</Button>
             <Button size="sm" startIcon={<PlusIcon />} onClick={openSession}>Nouvelle session</Button>
           </Can>
+          </>
         }
       />
       <ComponentCard title="Catalogue des formations">
@@ -65,8 +71,9 @@ export default function TrainingsPage() {
             { key: "t", header: "Session", primary: true, render: (x) => <span className="flex flex-col"><span className="font-medium">{x.title}</span><span className="text-theme-xs text-gray-500">{x.code}</span></span> },
             { key: "d", header: "Dates", sortValue: (x) => x.startDate, render: (x) => `${formatDate(x.startDate)}${x.endDate !== x.startDate ? ` → ${formatDate(x.endDate)}` : ""}` },
             { key: "m", header: "Modalité", render: (x) => ({ presentiel: "Présentiel", distanciel: "Distanciel", terrain: "Terrain" })[x.modality] },
-            { key: "c", header: "Inscrits / capacité", render: (x) => <span className={cn(x.participants.length >= x.capacity && "font-medium text-warning-600")}>{x.participants.length} / {x.capacity}</span> },
+            { key: "c", header: "Inscrits / capacité", render: (x) => { const t = sessionTotals(db, x); return <span className={cn(t.count >= x.capacity && "font-medium text-warning-600")}>{t.count} / {x.capacity}<span className="block text-theme-xs font-normal text-gray-500">{t.settled} soldé(s)</span></span>; } },
             { key: "p", header: "Tarif", align: "end", render: (x) => formatXOF(x.price), hideOnMobile: true },
+            { key: "e", header: "Encaissé / attendu", align: "end", sortValue: (x) => sessionTotals(db, x).paid, render: (x) => { const t = sessionTotals(db, x); return <span className="tabular-nums">{formatXOF(t.paid)}<span className="block text-theme-xs text-gray-500">sur {formatXOF(t.expected)}</span></span>; } },
             { key: "s", header: "Statut", render: (x) => <StatusBadge kind="session" value={x.status} /> },
           ]}
         />

@@ -4,6 +4,7 @@
  */
 import { RENTE_SPECIES } from "./followup";
 import type { Client, DemoDB, Invoice, Payment } from "./types";
+import { baseRole } from "./permissions";
 
 export type Activity = "compagnie" | "rente" | "pharmacie";
 
@@ -69,13 +70,13 @@ export function migrateToV9(db: DemoDB, today: string): DemoDB {
   const payments: Payment[] = [...db.payments];
   const counters = { ...db.counters };
   if (!invoices.some((i) => i.channel === "comptoir")) {
-    const products = db.products.filter((p) => p.status === "actif" && p.salePrice > 0 && ["medicament", "antiparasitaire", "vaccin", "aliment"].includes(p.category));
+    const products = db.products.filter((p) => p.status === "actif" && p.salePrice > 0 && ["medicament", "antiparasitaire", "vaccin", "aliment", "complement", "cmv"].includes(p.category));
     const farmers = real.filter((c) => db.farms.some((f) => f.clientId === c.id) || c.segment === "eleveur");
     const buyers = [...farmers, ...real.slice(0, 4)];
     const cash = db.accounts.find((a) => a.type === "caisse" && a.establishmentId === db.establishments[0].id) ?? db.accounts[0];
     const purposes = ["Vermifugation", "Toux et râles", "Diarrhée", "Vaccination de bande", "Plaie", "Baisse de ponte", "Tiques", ""];
     const speciesList = ["Volaille", "Bovin", "Porcin", "Chien", "Ovin", "Volaille", "Caprin", "Chat"];
-    const author = db.users.find((u) => u.roleId === "accueil")?.id ?? db.users[0].id;
+    const author = db.users.find((u) => baseRole(u.roleId) === "accueil")?.id ?? db.users[0].id;
     for (let k = 0; k < 14 && buyers.length && products.length; k++) {
       const client = buyers[k % buyers.length];
       const date = (() => {

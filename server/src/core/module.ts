@@ -8,7 +8,21 @@
 import type { CircuitBreaker } from "./breaker.ts";
 import type { Sql } from "./db.ts";
 
-export type Role = "dg" | "vet" | "assistant" | "accueil" | "comptable" | "editeur";
+export type Role =
+  | "dg"
+  | "associe"
+  | "gerant"
+  | "vet_consultant"
+  | "vet"
+  | "accueil"
+  | "comptabilite"
+  | "assistant"
+  | "assistant_comptable"
+  | "consultant_technicien"
+  | "comptable"
+  | "stagiaire"
+  | "confrere"
+  | "editeur";
 
 /**
  * Espace de l'éditeur de Cliva (licences, maintenance des cabinets).

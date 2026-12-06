@@ -9,6 +9,7 @@ import { useOptions } from "@/hooks/useOptions";
 import { docTotal, invoiceCredited, lineTotal } from "@/lib/calc";
 import { formatXOF, uid } from "@/lib/format";
 import { createCreditNote, createInvoice, createProforma, createQuote, updateInvoiceDraft, updateQuote } from "@/lib/services/invoicesService";
+import { packageLines, patientProfile } from "@/lib/tariffs";
 import type { Invoice, InvoiceLine, Quote } from "@/lib/types";
 import { useEffect, useState } from "react";
 import LinesEditor from "./LinesEditor";
@@ -17,7 +18,7 @@ const newLine = (): InvoiceLine => ({ id: uid("il"), label: "", kind: "service",
 
 /** Création / modification d'un devis ou d'une facture brouillon. */
 export function DocumentEditorModal({ isOpen, onClose, kind, invoice, quote, onCreated }: { isOpen: boolean; onClose: () => void; kind: "facture" | "devis" | "proforma"; invoice?: Invoice; quote?: Quote; onCreated?: (id: string) => void }) {
-  const { run } = useDemo();
+  const { run, db } = useDemo();
   const opts = useOptions();
   const [clientId, setClientId] = useState("");
   const [patientId, setPatientId] = useState("");
@@ -73,7 +74,20 @@ export function DocumentEditorModal({ isOpen, onClose, kind, invoice, quote, onC
           {kind === "devis" && !editing && <NumberField label="Validité" suffix="jours" value={validDays} onChange={setValidDays} min={1} />}
           {invoice && <TextField label="Échéance" type="date" value={dueDate} onChange={setDueDate} />}
         </FormGrid>
-        <LinesEditor lines={lines} onChange={setLines} />
+        <LinesEditor lines={lines} onChange={setLines} profile={patientProfile(db, db.patients.find((p) => p.id === patientId))} />
+        {(db.carePackages ?? []).some((p) => p.status === "actif") && (
+          <SelectField
+            label="Ajouter un forfait"
+            value=""
+            onChange={(x) => {
+              const p = (db.carePackages ?? []).find((y) => y.id === x);
+              if (p) setLines([...lines.filter((l) => l.label || l.unitPrice), ...packageLines(db, p, patientProfile(db, db.patients.find((y) => y.id === patientId)))]);
+            }}
+            options={(db.carePackages ?? []).filter((p) => p.status === "actif").map((p) => ({ value: p.id, label: p.name }))}
+            placeholder="Choisir un forfait (castration, amputation…)"
+            hint="Ajoute les actes et produits obligatoires du forfait, au prix de l'animal choisi."
+          />
+        )}
         <TextAreaField label="Notes" value={notes} onChange={setNotes} rows={2} />
       </div>
     </AppModal>

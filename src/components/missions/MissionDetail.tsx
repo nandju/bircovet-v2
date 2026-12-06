@@ -10,6 +10,8 @@ import ApprovalButton from "@/components/approvals/ApprovalButton";
 import StatusBadge from "@/components/common/StatusBadge";
 import LinkedDocuments from "@/components/documents/LinkedDocuments";
 import { CheckField, NumberField, SelectField, TextAreaField } from "@/components/form/Field";
+import { AdvicePickerModal, AdviceSuggestions } from "@/components/advice/AdviceEditor";
+import { isFarmAdvice, suggestAdvice } from "@/lib/advice";
 import Button from "@/components/ui/button/Button";
 import Tabs from "@/components/ui/tabs/Tabs";
 import { useDemo } from "@/context/DemoStoreContext";
@@ -19,7 +21,7 @@ import { clientName, lotBlockReason, lotRef, productName, userName } from "@/lib
 import { formatDate, formatDateTime, uid } from "@/lib/format";
 import { labelOf } from "@/lib/labels";
 import { addMissionAction, invoiceMission, recordArrival, missionTransitions, reconcileMission, recordMissionUsage, saveMissionReport, setMissionStatus, toggleMissionAction, transferToMission } from "@/lib/services/missionsService";
-import type { MissionStatus } from "@/lib/types";
+import type { AdviceTemplate, MissionStatus } from "@/lib/types";
 import { useEffect, useState } from "react";
 import { CopyButton, waLink } from "@/components/crm/followup/FollowUpModals";
 import { composeReport, REPORT_SECTIONS, RURAL_LABEL, ruralTypeOf, SEVERITY } from "@/lib/rural";
@@ -229,9 +231,16 @@ export default function MissionDetail({ id }: { id: string }) {
           <ReportPhotos m={m} />
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {REPORT_SECTIONS[rtype].map((s) => (
-              <TextAreaField key={s.key} label={s.label} value={sections[s.key] ?? ""} onChange={(x) => setSections({ ...sections, [s.key]: x })} rows={3} placeholder={s.hint} disabled={m.status === "annulee" || !can("missions", "update")} />
+              <TextAreaField key={s.key} label={s.label} value={sections[s.key] ?? ""} onChange={(x) => setSections({ ...sections, [s.key]: x })} rows={s.key === "recommandations" && (sections[s.key] ?? "").length > 200 ? 8 : 3} placeholder={s.hint} disabled={m.status === "annulee" || !can("missions", "update")} />
             ))}
           </div>
+          {REPORT_SECTIONS[rtype].some((s) => s.key === "recommandations") && m.status !== "annulee" && can("missions", "update") && (
+            <MissionAdvice
+              context={REPORT_SECTIONS[rtype].filter((s) => s.key !== "recommandations").map((s) => sections[s.key] ?? "").join(" \n ")}
+              current={sections.recommandations ?? ""}
+              onAdd={(t) => setSections({ ...sections, recommandations: [(sections.recommandations ?? "").trim(), t].filter(Boolean).join("\n\n") })}
+            />
+          )}
           {m.farmIds.length > 0 && (
             <div className="space-y-2 rounded-2xl bg-orange-25 p-3 dark:bg-orange-500/5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -332,6 +341,22 @@ export default function MissionDetail({ id }: { id: string }) {
 
       <MissionFormModal isOpen={edit.isOpen} onClose={edit.closeModal} mission={m} />
       <ConfirmDialog isOpen={cancel} onClose={() => setCancel(false)} title="Annuler la mission" tone="danger" message="Le stock transféré doit avoir été rapproché (retours) avant annulation." reasonLabel="Motif" onConfirm={(reason) => run(setMissionStatus, { id: m.id, status: "annulee", reason }).ok} />
+    </div>
+  );
+}
+
+/** Recommandations à l'éleveur : conseils de la bibliothèque proposés d'après le rapport, ou choisis. */
+function MissionAdvice({ context, current, onAdd }: { context: string; current: string; onAdd: (text: string) => void }) {
+  const { db } = useDemo();
+  const [open, setOpen] = useState(false);
+  const lib = db.adviceTemplates ?? [];
+  const sugg = suggestAdvice(lib.filter((a) => isFarmAdvice(a) || !a.species?.length), context).filter((x) => !current.includes(x.advice.body.slice(0, 40)));
+  const add = (list: AdviceTemplate[]) => onAdd(list.filter((a) => !current.includes(a.body.slice(0, 40))).map((a) => `${a.title} :\n${a.body}`).join("\n\n"));
+  return (
+    <div className="space-y-2">
+      {sugg.length > 0 && <AdviceSuggestions items={sugg} onAdd={(a) => add([a])} />}
+      <Button size="xs" variant="outline" onClick={() => setOpen(true)}>Ajouter des conseils de la bibliothèque aux recommandations</Button>
+      <AdvicePickerModal isOpen={open} onClose={() => setOpen(false)} onAdd={add} />
     </div>
   );
 }

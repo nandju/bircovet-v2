@@ -27,7 +27,8 @@ export function soldQty(db: DemoDB, b: SupplierBill, productId: string) {
   let q = 0;
   for (const m of db.movements) {
     if (!lotIds.has(m.lotId)) continue;
-    if (m.type === "delivrance" || m.type === "administration" || m.type === "mission_sortie") q += -m.qty;
+    if (m.type === "delivrance" || m.type === "administration" || m.type === "mission_sortie" || m.type === "trousse_sortie") q += -m.qty;
+    if (m.type === "trousse_retour") q -= m.qty;
     if (m.type === "mission_retour") q -= m.qty;
   }
   return Math.max(0, q);

@@ -25,14 +25,26 @@ const Footer = ({ onClose, onSave, disabled, label = "Enregistrer" }: { onClose:
   </>
 );
 
+export const BCS_OPTIONS = [
+  { value: "1", label: "1 — cachexie" },
+  { value: "2", label: "2 — très maigre" },
+  { value: "3", label: "3 — maigre" },
+  { value: "4", label: "4 — idéal (svelte)" },
+  { value: "5", label: "5 — idéal" },
+  { value: "6", label: "6 — léger surpoids" },
+  { value: "7", label: "7 — surpoids" },
+  { value: "8", label: "8 — obèse" },
+  { value: "9", label: "9 — obésité sévère" },
+];
+
 export function VitalModal({ patient, isOpen, onClose }: { patient: Patient; isOpen: boolean; onClose: () => void }) {
   const { run } = useDemo();
-  const [v, setV] = useState({ date: "", weightKg: NaN, temperature: NaN, heartRate: NaN, respRate: NaN });
+  const [v, setV] = useState({ date: "", weightKg: NaN, temperature: NaN, heartRate: NaN, respRate: NaN, bcs: NaN });
   useEffect(() => {
-    if (isOpen) setV({ date: isoLocal(), weightKg: NaN, temperature: NaN, heartRate: NaN, respRate: NaN });
+    if (isOpen) setV({ date: isoLocal(), weightKg: NaN, temperature: NaN, heartRate: NaN, respRate: NaN, bcs: NaN });
   }, [isOpen]);
   const opt = (n: number) => (Number.isFinite(n) ? n : undefined);
-  const save = () => run(addVital, { patientId: patient.id, vital: { date: v.date, weightKg: v.weightKg, temperature: opt(v.temperature), heartRate: opt(v.heartRate), respRate: opt(v.respRate) } }).ok && onClose();
+  const save = () => run(addVital, { patientId: patient.id, vital: { date: v.date, weightKg: v.weightKg, temperature: opt(v.temperature), heartRate: opt(v.heartRate), respRate: opt(v.respRate), bcs: opt(v.bcs) } }).ok && onClose();
   return (
     <AppModal isOpen={isOpen} onClose={onClose} title="Enregistrer des constantes" description="Les constantes sont datées et attribuées à l'utilisateur connecté." footer={<Footer onClose={onClose} onSave={save} disabled={!(v.weightKg > 0)} />}>
       <FormGrid>
@@ -41,6 +53,7 @@ export function VitalModal({ patient, isOpen, onClose }: { patient: Patient; isO
         <NumberField label="Température" suffix="°C" value={v.temperature} onChange={(x) => setV({ ...v, temperature: x })} step={0.1} />
         <NumberField label="Fréquence cardiaque" suffix="bpm" value={v.heartRate} onChange={(x) => setV({ ...v, heartRate: x })} />
         <NumberField label="Fréquence respiratoire" suffix="/min" value={v.respRate} onChange={(x) => setV({ ...v, respRate: x })} />
+        <SelectField label="Note d'état corporel" value={Number.isFinite(v.bcs) ? String(v.bcs) : ""} onChange={(x) => setV({ ...v, bcs: x ? Number(x) : NaN })} options={BCS_OPTIONS} allowEmpty placeholder="—" hint="Sur 9 : 4–5 idéal, 6 surpoids léger, 7 et plus surpoids" />
       </FormGrid>
     </AppModal>
   );

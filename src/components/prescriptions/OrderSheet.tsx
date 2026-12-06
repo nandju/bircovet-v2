@@ -44,6 +44,17 @@ export function OrderSheet({ lines }: { lines: Prescription[] }) {
         })}
       </ol>
       {first.orderNote && <p className="mt-3 whitespace-pre-line"><strong>Consignes :</strong> {first.orderNote}</p>}
+      {(first.orderAdvice ?? []).length > 0 && (
+        <div className="mt-4 break-inside-avoid">
+          <p className="text-[12.5px] font-bold">Conseils</p>
+          {first.orderAdvice!.map((a) => (
+            <div key={a.id} className="mt-1.5">
+              {a.title && <p className="font-semibold">{a.title}</p>}
+              <p className="whitespace-pre-line">{a.body}</p>
+            </div>
+          ))}
+        </div>
+      )}
       {human && <p className="mt-2 text-[10.5px]">Spécialité à usage humain prescrite hors AMM vétérinaire, sous la responsabilité du vétérinaire prescripteur.</p>}
       <div className="mt-10 flex justify-end">
         <div className="w-64 border-t border-gray-500 pt-1 text-center text-[10.5px]">Signature et cachet du vétérinaire</div>

@@ -15,7 +15,7 @@ import { useOptions } from "@/hooks/useOptions";
 import { ActivityIcon, BedIcon, CalenderIcon, DownloadIcon, PawIcon, PrinterIcon, ReceiptIcon, StethoscopeIcon, TruckIcon, WalletIcon } from "@/icons";
 import { productName } from "@/lib/calc";
 import { addDays, daysBetween, formatDate, formatXOF } from "@/lib/format";
-import { ROLE_LABELS } from "@/lib/permissions";
+import { ROLE_LABELS, baseRole } from "@/lib/permissions";
 import { activityByEstablishment, expensesByCategory, periodSummary, stockAlerts, userActivity, type Period } from "@/lib/services/reportsService";
 import { exportCsv, printPage } from "@/utils/export";
 import { useMemo, useState } from "react";
@@ -33,7 +33,7 @@ export default function ReportsPage() {
   const opts = useOptions();
   const isDG = user?.roleId === "dg";
   const showFinance = can("finances") || can("facturation");
-  const showClinical = can("consultations") || isDG || user?.roleId === "vet";
+  const showClinical = can("consultations") || isDG || baseRole(user?.roleId) === "vet";
   const [preset, setPreset] = useState("90");
   const [from, setFrom] = useState(addDays(today, -90));
   const [to, setTo] = useState(today);

@@ -13,6 +13,7 @@ import { addDays, daysBetween, formatDate, formatDateTime, formatXOF } from "@/l
 import type { TaskInput } from "@/lib/services/tasksService";
 import { useMemo, useState } from "react";
 import { MessageModal, TaskModal } from "./CrmModals";
+import { repurchaseItems, repurchaseStockNeeds } from "@/lib/repurchase";
 
 interface Item {
   key: string;
@@ -50,7 +51,11 @@ export default function RemindersPage() {
     const inactive: Item[] = db.clients
       .filter((c) => c.status === "actif" && c.lastActivityAt < addDays(today, -180))
       .map((c) => ({ key: `ina-${c.id}`, clientId: c.id, title: c.name, sub: `Dernière activité : ${formatDate(c.lastActivityAt)}`, href: `/clients/${c.id}`, vars: { client: c.name, patient: "" }, templateId: "tpl-4", task: { title: `Relance client inactif — ${c.name}`, category: "relance_inactif", clientId: c.id } }));
+    const buy: Item[] = repurchaseItems(db, today)
+      .filter((r) => r.daysLeft <= 10 && r.daysLeft >= -30)
+      .map((r) => ({ key: `buy-${r.plan.id}`, clientId: r.clientId, title: `${r.patient.name} — ${r.foodName}`, sub: `Sac de ${r.packKg.toLocaleString("fr-FR")} kg vide vers le ${formatDate(r.emptyOn)}${r.daysLeft < 0 ? " (dépassé)" : ` (dans ${r.daysLeft} j)`} · ${r.source === "achat" ? `acheté le ${formatDate(r.start)}` : `ration du ${formatDate(r.start)}`} · ${clientName(db, r.clientId)}`, href: `/patients/${r.patient.id}`, vars: { client: clientName(db, r.clientId), patient: r.patient.name, aliment: r.foodName, date: formatDate(r.emptyOn) }, templateId: "tpl-rachat", task: { title: `Rachat de croquettes — ${r.patient.name}`, category: "rappel", clientId: r.clientId, patientId: r.patient.id, dueDate: addDays(r.emptyOn, -3) } }));
     return [
+      { title: "Croquettes à racheter (10 prochains jours)", items: buy },
       { title: "Rappels vaccinaux (échéances saisies)", items: vac },
       { title: "Rappels de rendez-vous (72 h)", items: rdv },
       { title: "Suivi des impayés", items: unpaid },
@@ -59,11 +64,24 @@ export default function RemindersPage() {
       { title: "Clients inactifs (> 6 mois)", items: inactive },
     ];
   }, [db, today]);
+  const needs = useMemo(() => repurchaseStockNeeds(db, repurchaseItems(db, today), 30), [db, today]);
 
   return (
     <div className="space-y-4 md:space-y-6">
       <PageBreadcrumb pageTitle="Rappels et messages" trail={[{ label: "Relation client", href: "/relation-client" }]} />
       <DemoNotice>Rappels configurables et messages fictifs avec aperçu. Aucun message n&apos;est réellement envoyé. Les rappels vaccinaux reposent uniquement sur les échéances saisies par le vétérinaire.</DemoNotice>
+      {needs.length > 0 && (
+        <ComponentCard title="Croquettes à prévoir en stock (30 jours)" desc="D'après les rations enregistrées et les derniers achats des clients : sacs que les clients devraient racheter, face au stock disponible.">
+          <ul className="divide-y divide-gray-100 text-sm dark:divide-gray-800">
+            {needs.map((n) => (
+              <li key={n.productId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <Link href={`/stock/catalogue`} className="font-medium text-gray-800 hover:underline dark:text-white/90">{n.name}</Link>
+                <span className="text-theme-sm">{n.packs} sac(s) pour {n.clients} client(s) · en stock {n.stock}{n.short ? <strong className="ms-2 text-error-600 dark:text-error-400">manque {n.short} : à commander</strong> : <span className="ms-2 text-success-700 dark:text-success-300">stock suffisant</span>}</span>
+              </li>
+            ))}
+          </ul>
+        </ComponentCard>
+      )}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
         {sections.map((s) => (
           <ComponentCard key={s.title} title={`${s.title} (${s.items.length})`} bodyClassName="p-2 sm:p-3">

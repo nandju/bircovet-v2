@@ -1,5 +1,6 @@
 "use client";
 
+import PatientNutritionCard from "@/components/nutrition/PatientNutritionCard";
 import { PatientThumb } from "@/components/patients/PatientAvatar";
 import { vitalsText } from "@/lib/vitals";
 import AccessDenied from "@/components/common/AccessDenied";
@@ -35,6 +36,8 @@ import type { Prescription } from "@/lib/types";
 import { printPage } from "@/utils/export";
 import { useEffect, useState } from "react";
 import ConsultationEditor from "./ConsultationEditor";
+import { ConsultationAdvice, ConsultationPhotos } from "./ConsultationExtras";
+import { baseRole } from "@/lib/permissions";
 
 export default function ConsultationDetail({ id }: { id: string }) {
   const { db, run, user, can } = useDemo();
@@ -54,7 +57,7 @@ export default function ConsultationDetail({ id }: { id: string }) {
   if (user?.roleId === "confrere" && (!(user.sharedPatientIds ?? []).includes(c.patientId) || c.status !== "valide")) return <AccessDenied what="Cette consultation (non partagée)" />;
 
   const prescriptions = db.prescriptions.filter((p) => p.consultationId === c.id);
-  const isVetResp = user?.roleId === "dg" || (user?.roleId === "vet" && user.id === c.vetId);
+  const isVetResp = user?.roleId === "dg" || (!!user && baseRole(user.roleId) === "vet" && user.id === c.vetId);
   const editing = c.status !== "valide" && draft && can("consultations", "create");
   const total = c.acts.reduce((s, a) => s + a.qty * a.unitPrice, 0);
 
@@ -155,6 +158,13 @@ export default function ConsultationDetail({ id }: { id: string }) {
         </div>
       )}
 
+      <ConsultationPhotos c={c} />
+      <ConsultationAdvice c={c} live={draft ? [draft.reason, draft.anamnesis, draft.exam, draft.diagnosis].filter(Boolean).join(" \n ") : undefined} />
+      {(() => {
+        const pt = db.patients.find((x) => x.id === c.patientId);
+        return pt && /^(chien|chat)/i.test(pt.species) ? <PatientNutritionCard patient={pt} /> : null;
+      })()}
+
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6 print:hidden">
         <ComponentCard title="Statut financier" desc="Règle habituelle : paiement préalable. Exceptions soumises à approbation DG.">
           <div className="space-y-3 text-sm">
@@ -203,7 +213,7 @@ export default function ConsultationDetail({ id }: { id: string }) {
                 Planifier un contrôle
               </Button>
             )}
-            {(user?.roleId === "dg" || user?.roleId === "vet") && !c.euthanasiaRecorded && (
+            {(user?.roleId === "dg" || baseRole(user?.roleId) === "vet") && !c.euthanasiaRecorded && (
               <Button size="xs" variant="ghost" onClick={euth.openModal}>
                 Saisir un acte d&apos;euthanasie
               </Button>
