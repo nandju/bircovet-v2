@@ -93,6 +93,7 @@ export const NAV_GROUPS: NavGroup[] = [
           { key: "clientsPets", path: "/clients/compagnie" },
           { key: "clientsFarm", path: "/clients/eleveurs" },
           { key: "clientsList", path: "/clients" },
+          { key: "clientsRanking", path: "/clients/classement" },
           { key: "clientsNew", path: "/clients/nouveau" },
           { key: "clientsMerge", path: "/clients/fusion" },
         ],
@@ -123,10 +124,12 @@ export const NAV_GROUPS: NavGroup[] = [
           { key: "consultationsNew", path: "/consultations/nouvelle" },
           { key: "consultationsHome", path: "/consultations/domicile" },
           { key: "prescriptions", path: "/prescriptions", module: "prescriptions" },
+          { key: "advice", path: "/conseils" },
         ],
       },
       { key: "hospitalization", icon: <BedIcon />, module: "hospitalisation", path: "/hospitalisation" },
       { key: "treatments", icon: <PillIcon />, module: "hospitalisation", path: "/traitements" },
+      { key: "nutrition", icon: <PawIcon />, module: "consultations", path: "/alimentation" },
     ],
   },
   {
@@ -138,6 +141,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { key: "farms", icon: <FarmIcon />, module: "exploitations", path: "/exploitations" },
       { key: "careFollowUp", icon: <PillIcon />, module: "exploitations", path: "/exploitations/suivi" },
+      { key: "farmFeed", icon: <FarmIcon />, module: "exploitations", path: "/exploitations/alimentation" },
       {
         key: "missions",
         icon: <TruckIcon />,
@@ -162,6 +166,7 @@ export const NAV_GROUPS: NavGroup[] = [
           { key: "stockCatalog", path: "/stock/catalogue" },
           { key: "stockEntry", path: "/stock/reprise" },
           { key: "stockClinic", path: "/stock/usage-clinique" },
+          { key: "stockKits", path: "/stock/trousses" },
           { key: "stockCompare", path: "/stock/comparateur" },
           { key: "stockNutrition", path: "/stock/composition" },
           { key: "stockRepack", path: "/stock/reconditionnement" },
@@ -196,6 +201,7 @@ export const NAV_GROUPS: NavGroup[] = [
         subItems: [
           { key: "invoices", path: "/facturation" },
           { key: "quotes", path: "/facturation/devis" },
+          { key: "tariffs", path: "/facturation/tarifs" },
           { key: "creditNotes", path: "/facturation/avoirs" },
           { key: "groupedBilling", path: "/facturation/regroupee" },
           { key: "fneInvoices", path: "/facturation/fne" },
@@ -228,7 +234,15 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     key: "relation",
     items: [
-      { key: "trainings", icon: <GraduationIcon />, module: "formations", path: "/formations" },
+      {
+        key: "trainings",
+        icon: <GraduationIcon />,
+        module: "formations",
+        subItems: [
+          { key: "trainingSessions", path: "/formations" },
+          { key: "trainingContacts", path: "/formations/contacts" },
+        ],
+      },
       { key: "equipe", icon: <UsersIcon />, module: "dashboard", path: "/equipe" },
       { key: "teamTasks", icon: <TaskIcon />, module: "dashboard", path: "/equipe/taches" },
       { key: "staffMgmt", icon: <ContactIcon />, module: "dashboard", path: "/personnel" },
@@ -268,6 +282,7 @@ export const NAV_GROUPS: NavGroup[] = [
           { key: "licences", path: "/administration/licences" },
           { key: "audit", path: "/administration/journal" },
           { key: "health", path: "/administration/sante" },
+          { key: "server", path: "/administration/serveur" },
           { key: "demo", path: "/administration/demo" },
         ],
       },

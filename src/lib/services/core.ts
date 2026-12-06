@@ -4,6 +4,8 @@
  * Point d'intégration futur : remplacer l'implémentation par des appels API
  * en conservant les mêmes signatures côté composants.
  */
+import { refreshObjectives } from "../objectives";
+import { baseRole } from "../permissions";
 import { deriveInvoiceStatus } from "../calc";
 import { uid } from "../format";
 import type { ActionCtx, AppNotification, AuditEntry, DemoDB, RoleId, ServiceResult } from "../types";
@@ -36,8 +38,8 @@ export function must<T>(v: T | undefined | null, msg = "Élément introuvable.")
   return v as T;
 }
 
-export function requireRole(ctx: ActionCtx, roles: RoleId[], what: string) {
-  if (!roles.includes(ctx.user.roleId)) fail(`Action réservée (${what}). Profil actuel non autorisé dans la simulation.`);
+export function requireRole(ctx: ActionCtx, roles: readonly RoleId[], what: string) {
+  if (!roles.includes(ctx.user.roleId) && !roles.includes(baseRole(ctx.user.roleId))) fail(`Action réservée (${what}). Profil actuel non autorisé dans la simulation.`);
 }
 
 export function requireOnline(ctx: ActionCtx, what: string) {
@@ -80,7 +82,7 @@ export function refreshDerived(db: DemoDB, todayIso: string): DemoDB {
     }
     return l;
   });
-  return changed ? { ...db, invoices, lots } : db;
+  return refreshObjectives(changed ? { ...db, invoices, lots } : db);
 }
 
 export const positive = (n: number, label: string) => {

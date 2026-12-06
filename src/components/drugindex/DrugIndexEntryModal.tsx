@@ -1,5 +1,6 @@
 "use client";
 
+import DoseFormatGuide from "@/components/pharma/DoseFormatGuide";
 import AppModal from "@/components/common/AppModal";
 import { FormGrid, SelectField, TextAreaField, TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
@@ -51,7 +52,8 @@ export default function DrugIndexEntryModal({ value, onClose }: { value: EntryDr
           <TextField label="Molécule" required value={v.molecule} onChange={set("molecule")} />
           <SelectField label="Espèce" value={v.species} onChange={set("species")} options={INDEX_SPECIES.map((s) => ({ value: s, label: s }))} />
           <TextField label="Indication" value={v.indication ?? ""} onChange={set("indication")} />
-          <TextField label="Posologie" value={v.dosage ?? ""} onChange={set("dosage")} placeholder="Ex. 1,1 mg/kg SID" />
+          <TextField label="Posologie" value={v.dosage ?? ""} onChange={set("dosage")} placeholder="Ex. 1,1 mg/kg, 1 fois par jour (SID)" />
+          <DoseFormatGuide className="sm:col-span-2" />
           <TextField label="Voie" value={v.route ?? ""} onChange={set("route")} placeholder="IV, IM, PO…" />
           <TextField label="AMM" value={v.amm ?? ""} onChange={set("amm")} placeholder="Vétérinaire, humaine…" />
         </FormGrid>

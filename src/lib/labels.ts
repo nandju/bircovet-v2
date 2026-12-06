@@ -93,6 +93,8 @@ export const STATUS = {
     antiparasitaire: ["Antiparasitaire", "warning"],
     consommable: ["Consommable", "light"],
     aliment: ["Aliment", "success"],
+    complement: ["Complément alimentaire", "info"],
+    cmv: ["CMV (complexe minéral-vitaminé)", "warning"],
     materiel: ["Matériel", "dark"],
   }),
   movement: m({
@@ -110,6 +112,8 @@ export const STATUS = {
     reconditionnement_sortie: ["Ouvert pour le détail", "info"],
     reconditionnement_entree: ["Mis au détail", "success"],
     stock_initial: ["Entrée directe", "success"],
+    trousse_sortie: ["Vers trousse", "info"],
+    trousse_retour: ["Retour de trousse", "success"],
   }),
   correction: m({ proposee: ["Proposée", "warning"], validee: ["Validée", "success"], rejetee: ["Rejetée", "error"] }),
   inventory: m({ en_cours: ["En cours", "info"], propose: ["Écarts proposés", "warning"], valide: ["Validé", "success"] }),

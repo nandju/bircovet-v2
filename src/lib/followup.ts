@@ -5,6 +5,7 @@
  */
 import { addDays } from "./format";
 import type { DemoDB, FollowUpContext, FollowUpPlan, FollowUpSettings, FollowUpTouch, MessageTemplate, Prospect } from "./types";
+import { baseRole } from "./permissions";
 
 export const RENTE_SPECIES = ["Bovin", "Ovin", "Caprin", "Porcin", "Volaille", "Lapin", "Équidé"];
 
@@ -36,26 +37,49 @@ const T = (context: FollowUpContext | "prospect", stage: string, name: string, b
 
 /** Modèles prédéfinis, modifiables dans Relation client → Suivi client → Modèles. */
 export const FOLLOWUP_TEMPLATES: MessageTemplate[] = [
-  T("compagnie", "J0", "Compagnie · J0 merci et consignes", "Bonjour {client}, merci pour votre confiance aujourd'hui pour {patient}. Suivez bien le traitement prescrit ; pour toute question, nous restons joignables. — {clinique}"),
-  T("compagnie", "J3", "Compagnie · J3 évolution du traitement", "Bonjour {client}, comment évolue {patient} depuis le début du traitement ? Mange-t-il bien, le traitement se passe-t-il sans difficulté ? Répondez-nous simplement ici. — {clinique}"),
-  T("compagnie", "J7", "Compagnie · J7 nouvelles", "Bonjour {client}, une semaine déjà ! Comment va {patient} ? S'il reste un souci, nous pouvons vous proposer un contrôle. — {clinique}"),
-  T("compagnie", "J14", "Compagnie · J14 nouvelles", "Bonjour {client}, nous prenons des nouvelles de {patient}. Tout se passe bien ? Écrivez-nous au moindre doute. — {clinique}"),
-  T("compagnie", "J30", "Compagnie · J30 nouvelles et bilan", "Bonjour {client}, un mois après la visite de {patient}, comment va-t-il ? C'est aussi le bon moment pour vérifier vaccins et déparasitage. — {clinique}"),
-  T("compagnie", "J60", "Compagnie · J60 salutations et besoins", "Bonjour {client}, toute l'équipe {clinique} vous salue ! Comment se portent {patient} et la famille ? Avez-vous une difficulté ou un besoin particulier (alimentation, antiparasitaires, toilettage…) ? Nous sommes là."),
-  T("compagnie", "J120", "Compagnie · J120 salutations et besoins", "Bonjour {client}, cela fait quelques mois ! Comment va {patient} ? Un bilan de santé ou un rappel est peut-être à prévoir. Dites-nous si vous avez un besoin. — {clinique}"),
-  T("compagnie", PERIODIC_STAGE, "Compagnie · nouvelles périodiques", "Bonjour {client}, l'équipe {clinique} prend des nouvelles de {patient}. Tout va bien ? Pensez au bilan annuel, aux vaccins et au déparasitage. Nous restons à votre écoute."),
-  T("rente", "J0", "Rente · J0 merci et recommandations", "Bonjour {client}, merci pour votre accueil à {exploitation} aujourd'hui. Appliquez bien les mesures convenues ; le compte rendu suit. Nous restons joignables. — {clinique}"),
-  T("rente", "J3", "Rente · J3 évolution du traitement", "Bonjour {client}, comment évolue la situation à {exploitation} depuis notre passage ? Mortalité, eau, aliment, traitement : tout se passe bien ? — {clinique}"),
-  T("rente", "J7", "Rente · J7 nouvelles de l'élevage", "Bonjour {client}, une semaine après notre intervention, quelles nouvelles de l'élevage ? Si des signes persistent, nous pouvons repasser. — {clinique}"),
-  T("rente", "J14", "Rente · J14 performances", "Bonjour {client}, nous prenons des nouvelles de {exploitation}. Les performances reviennent-elles à la normale ? — {clinique}"),
-  T("rente", "J30", "Rente · J30 point mensuel", "Bonjour {client}, un mois après notre visite, faisons le point : résultats, prochaines vaccinations, besoins en produits ou en aliment ? — {clinique}"),
-  T("rente", "J60", "Rente · J60 salutations et besoins", "Bonjour {client}, l'équipe {clinique} vous salue ! Comment se porte {exploitation} ? Avez-vous une difficulté (sanitaire, aliment, main-d'œuvre) ou un projet de nouvelle bande ? Nous pouvons vous accompagner."),
-  T("rente", "J120", "Rente · J120 programme sanitaire", "Bonjour {client}, quelques mois après notre dernier passage, comment va l'élevage ? Planifions si besoin une visite de suivi ou le programme sanitaire de la prochaine bande. — {clinique}"),
-  T("rente", PERIODIC_STAGE, "Rente · nouvelles périodiques", "Bonjour {client}, l'équipe {clinique} prend des nouvelles de {exploitation}. Une visite de routine ou un conseil vous serait utile ? Nous restons disponibles."),
-  T("prospect", "contact", "Prospect · premier contact", "Bonjour {client}, merci pour votre appel à {clinique}. Comme convenu, voici nos coordonnées. Quand pouvons-nous vous recevoir ou passer vous voir ?"),
-  T("prospect", "relance", "Prospect · relance", "Bonjour {client}, nous revenons vers vous suite à notre échange au sujet de : {motif}. Pouvons-nous vous proposer un rendez-vous cette semaine ?"),
-  T("prospect", "proposition", "Prospect · proposition", "Bonjour {client}, voici notre proposition pour : {motif}. Posez-nous toutes vos questions, nous sommes là pour vous accompagner."),
+  T("compagnie", "J0", "Compagnie · J0 merci et consignes", "Bonjour {client} 😊 Merci de nous avoir confié {patient} aujourd'hui, c'était un plaisir de vous voir tous les deux. Le traitement est simple, mais au moindre doute, même tard, écrivez-moi : je préfère une question de trop qu'un souci qui traîne. Faites un câlin à {patient} pour nous. {signature}"),
+  T("compagnie", "J3", "Compagnie · J3 évolution du traitement", "Coucou {client} ! Je pense à {patient} : comment ça se passe depuis trois jours ? Il mange bien, il prend ses médicaments sans faire d'histoires ? Racontez-moi, même en deux mots. {signature}"),
+  T("compagnie", "J7", "Compagnie · J7 nouvelles", "Bonjour {client}, déjà une semaine ! Comment va notre {patient} ? Si quelque chose vous inquiète encore, on se voit quand vous voulez pour un petit contrôle, sans souci. {signature}"),
+  T("compagnie", "J14", "Compagnie · J14 nouvelles", "Bonjour {client}, petit message juste pour prendre des nouvelles de {patient} 🐾 Tout va bien à la maison ? Vous savez où nous trouver si besoin. {signature}"),
+  T("compagnie", "J30", "Compagnie · J30 nouvelles et bilan", "Bonjour {client} ! Un mois déjà depuis la visite de {patient}. J'espère qu'il est en pleine forme. C'est le bon moment pour vérifier ensemble ses vaccins et son déparasitage : dites-moi quand ça vous arrange. {signature}"),
+  T("compagnie", "J60", "Compagnie · J60 salutations et besoins", "Bonjour {client}, toute l'équipe pense à vous ! Comment vont {patient} et toute la famille ? Si vous avez besoin de quoi que ce soit (aliment, antiparasitaires, un conseil), on est là, comme toujours. {signature}"),
+  T("compagnie", "J120", "Compagnie · J120 salutations et besoins", "Bonjour {client}, ça fait un moment qu'on ne s'est pas vus et {patient} nous manque un peu 😊 Comment va-t-il ? Un petit bilan de santé ou un rappel est peut-être à prévoir : on cale ça ensemble ? {signature}"),
+  T("compagnie", PERIODIC_STAGE, "Compagnie · nouvelles périodiques", "Bonjour {client}, simplement un mot pour prendre des nouvelles de {patient} et de vous. Tout va bien ? N'oubliez pas son bilan annuel, ses vaccins et son déparasitage ; nous serons toujours heureux de vous revoir. {signature}"),
+  T("rente", "J0", "Rente · J0 merci et recommandations", "Bonjour {client}, merci pour votre accueil à {exploitation} aujourd'hui. On a bien travaillé ensemble. Appliquez les mesures dont on a parlé, je vous envoie le compte rendu. Et surtout, appelez-moi au moindre signe, de jour comme de nuit. {signature}"),
+  T("rente", "J3", "Rente · J3 évolution du traitement", "Bonjour {client}, comment ça évolue à {exploitation} depuis mon passage ? Les animaux boivent et mangent bien, la mortalité baisse ? Donnez-moi des nouvelles, je suis la situation de près. {signature}"),
+  T("rente", "J7", "Rente · J7 nouvelles de l'élevage", "Bonjour {client}, une semaine après notre intervention, quelles nouvelles de l'élevage ? Si des signes persistent, ne restez pas seul avec ça : je repasse voir. {signature}"),
+  T("rente", "J14", "Rente · J14 performances", "Bonjour {client}, je prends des nouvelles de {exploitation}. Les performances reviennent ? Envoyez-moi vos chiffres quand vous pouvez, on regarde ensemble. {signature}"),
+  T("rente", "J30", "Rente · J30 point mensuel", "Bonjour {client}, un mois déjà ! Faisons le point quand vous voulez : résultats de la bande, prochaines vaccinations, besoins en produits ou en aliment. Je reste à vos côtés. {signature}"),
+  T("rente", "J60", "Rente · J60 salutations et besoins", "Bonjour {client}, toute l'équipe vous salue ! Comment se porte {exploitation} ? Une difficulté, un projet de nouvelle bande ? Parlons-en, c'est aussi notre rôle de vous accompagner. {signature}"),
+  T("rente", "J120", "Rente · J120 programme sanitaire", "Bonjour {client}, ça fait quelques mois ! Comment va l'élevage ? Préparons ensemble le programme sanitaire de la prochaine bande ou une visite de suivi, au moment qui vous arrange. {signature}"),
+  T("rente", PERIODIC_STAGE, "Rente · nouvelles périodiques", "Bonjour {client}, un petit mot pour prendre des nouvelles de {exploitation} et de vous. Tout se passe bien ? Une visite de routine ou un conseil, c'est quand vous voulez. {signature}"),
+  T("prospect", "contact", "Prospect · premier contact", "Bonjour {client}, merci pour votre appel, ça m'a fait plaisir d'échanger avec vous. Voici nos coordonnées. Quand pouvons-nous vous recevoir, ou passer vous voir ? {signature}"),
+  T("prospect", "relance", "Prospect · relance", "Bonjour {client}, je reviens vers vous au sujet de : {motif}. Je serais heureux de vous aider. Un rendez-vous cette semaine vous conviendrait ? {signature}"),
+  T("prospect", "proposition", "Prospect · proposition", "Bonjour {client}, voici notre proposition pour : {motif}. Posez-moi toutes vos questions, sans gêne : on construit ça ensemble. {signature}"),
 ];
+
+/** Anciens textes par défaut (remplacés par la v31 s'ils n'ont pas été personnalisés). */
+export const LEGACY_FOLLOWUP_BODIES: Record<string, string> = {
+  "fu-compagnie-J0": "Bonjour {client}, merci pour votre confiance aujourd'hui pour {patient}. Suivez bien le traitement prescrit ; pour toute question, nous restons joignables. — {clinique}",
+  "fu-compagnie-J3": "Bonjour {client}, comment évolue {patient} depuis le début du traitement ? Mange-t-il bien, le traitement se passe-t-il sans difficulté ? Répondez-nous simplement ici. — {clinique}",
+  "fu-compagnie-J7": "Bonjour {client}, une semaine déjà ! Comment va {patient} ? S'il reste un souci, nous pouvons vous proposer un contrôle. — {clinique}",
+  "fu-compagnie-J14": "Bonjour {client}, nous prenons des nouvelles de {patient}. Tout se passe bien ? Écrivez-nous au moindre doute. — {clinique}",
+  "fu-compagnie-J30": "Bonjour {client}, un mois après la visite de {patient}, comment va-t-il ? C'est aussi le bon moment pour vérifier vaccins et déparasitage. — {clinique}",
+  "fu-compagnie-J60": "Bonjour {client}, toute l'équipe {clinique} vous salue ! Comment se portent {patient} et la famille ? Avez-vous une difficulté ou un besoin particulier (alimentation, antiparasitaires, toilettage…) ? Nous sommes là.",
+  "fu-compagnie-J120": "Bonjour {client}, cela fait quelques mois ! Comment va {patient} ? Un bilan de santé ou un rappel est peut-être à prévoir. Dites-nous si vous avez un besoin. — {clinique}",
+  "fu-compagnie-periodique": "Bonjour {client}, l'équipe {clinique} prend des nouvelles de {patient}. Tout va bien ? Pensez au bilan annuel, aux vaccins et au déparasitage. Nous restons à votre écoute.",
+  "fu-rente-J0": "Bonjour {client}, merci pour votre accueil à {exploitation} aujourd'hui. Appliquez bien les mesures convenues ; le compte rendu suit. Nous restons joignables. — {clinique}",
+  "fu-rente-J3": "Bonjour {client}, comment évolue la situation à {exploitation} depuis notre passage ? Mortalité, eau, aliment, traitement : tout se passe bien ? — {clinique}",
+  "fu-rente-J7": "Bonjour {client}, une semaine après notre intervention, quelles nouvelles de l'élevage ? Si des signes persistent, nous pouvons repasser. — {clinique}",
+  "fu-rente-J14": "Bonjour {client}, nous prenons des nouvelles de {exploitation}. Les performances reviennent-elles à la normale ? — {clinique}",
+  "fu-rente-J30": "Bonjour {client}, un mois après notre visite, faisons le point : résultats, prochaines vaccinations, besoins en produits ou en aliment ? — {clinique}",
+  "fu-rente-J60": "Bonjour {client}, l'équipe {clinique} vous salue ! Comment se porte {exploitation} ? Avez-vous une difficulté (sanitaire, aliment, main-d'œuvre) ou un projet de nouvelle bande ? Nous pouvons vous accompagner.",
+  "fu-rente-J120": "Bonjour {client}, quelques mois après notre dernier passage, comment va l'élevage ? Planifions si besoin une visite de suivi ou le programme sanitaire de la prochaine bande. — {clinique}",
+  "fu-rente-periodique": "Bonjour {client}, l'équipe {clinique} prend des nouvelles de {exploitation}. Une visite de routine ou un conseil vous serait utile ? Nous restons disponibles.",
+  "fu-prospect-contact": "Bonjour {client}, merci pour votre appel à {clinique}. Comme convenu, voici nos coordonnées. Quand pouvons-nous vous recevoir ou passer vous voir ?",
+  "fu-prospect-relance": "Bonjour {client}, nous revenons vers vous suite à notre échange au sujet de : {motif}. Pouvons-nous vous proposer un rendez-vous cette semaine ?",
+  "fu-prospect-proposition": "Bonjour {client}, voici notre proposition pour : {motif}. Posez-nous toutes vos questions, nous sommes là pour vous accompagner."
+};
 
 export const OUTCOME_LABELS: Record<NonNullable<FollowUpTouch["outcome"]>, string> = {
   rassure: "Tout va bien",
@@ -109,7 +133,17 @@ export function planVars(db: DemoDB, plan: FollowUpPlan, vetName?: string): Reco
     motif: plan.motif,
     clinique: db.settings.clinicName || "Cliva",
     veterinaire: vetName ?? "",
+    signature: signatureOf(db, vetName),
   };
+}
+
+/** Signature chaleureuse : « Dr Yao, Cliva » si l'on sait qui écrit, sinon « Toute l'équipe de Cliva ». */
+export function signatureOf(db: DemoDB, vetName?: string) {
+  const clinic = db.settings.clinicName || "Cliva";
+  const name = vetName?.trim();
+  if (!name) return `— Toute l'équipe de ${clinic}`;
+  const last = name.split(" ")[0];
+  return `— ${name.startsWith("Dr") ? name : `${last}`}, ${clinic}`;
 }
 
 /** Numéro au format international pour un lien WhatsApp (Côte d'Ivoire par défaut). */
@@ -202,8 +236,8 @@ export function seedFollowUps(db: DemoDB, today: string): FollowUpPlan[] {
 }
 
 export function seedProspects(db: DemoDB, today: string): Prospect[] {
-  const owner = db.users.find((u) => u.roleId === "accueil")?.id ?? db.users[0].id;
-  const vet = db.users.find((u) => u.roleId === "vet")?.id ?? owner;
+  const owner = db.users.find((u) => baseRole(u.roleId) === "accueil")?.id ?? db.users[0].id;
+  const vet = db.users.find((u) => baseRole(u.roleId) === "vet")?.id ?? owner;
   const est = db.establishments[0].id;
   const P = (i: number, p: Partial<Prospect> & Pick<Prospect, "name" | "phone" | "source" | "activity" | "animals" | "need" | "stage">): Prospect => ({
     id: `prs-${i}`,

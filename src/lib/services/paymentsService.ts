@@ -3,6 +3,8 @@ import { invoiceBalance, isActiveInvoice, paymentUnallocated, receivablePaid } f
 import { uid } from "../format";
 import type { Payment, PaymentMethod } from "../types";
 import { audit, fail, must, nextCode, positive, produce, today, type Service } from "./core";
+import { participantBalance } from "../trainings";
+import { ensurePayer } from "./trainingsService";
 
 export interface PaymentInput {
   clientId: string;
@@ -14,6 +16,8 @@ export interface PaymentInput {
   reference: string;
   note: string;
   opKey: string;
+  /** Paiement d'une formation (session et participant). */
+  training?: { sessionId: string; participantId: string };
 }
 
 export const recordPayment: Service<PaymentInput, string> = (db, ctx, input) =>
@@ -68,3 +72,63 @@ export const allocatePayment: Service<{ paymentId: string; invoiceId: string; am
     return { message: "Acompte affecté à la facture." };
   });
 
+
+/**
+ * Paiement d'une formation : on choisit la session et le participant ; la fiche client du payeur est retrouvée
+ * ou créée, et le paiement va sur sa facture si elle est validée, sinon il reste en avance (affectée plus tard).
+ */
+export const recordTrainingPayment: Service<{ sessionId: string; participantId: string; amount: number; method: PaymentMethod; accountId: string; reference: string; note?: string; opKey: string }, string> = (db, ctx, input) => {
+  const existing = db.payments.find((p) => p.opKey === input.opKey);
+  if (existing) return { ok: true, db, data: existing.id, message: "Paiement déjà enregistré — aucun double comptage." };
+  const prep = produce<{ clientId: string; invoiceId?: string; balance: number; label: string }>(db, (d) => {
+    const s = must(d.sessions.find((x) => x.id === input.sessionId), "Session introuvable.");
+    const p = must(s.participants.find((x) => x.id === input.participantId), "Participant introuvable.");
+    if (p.status === "desiste") fail(`${p.name} s'est désisté : rétablissez son inscription avant d'encaisser.`);
+    const payer = ensurePayer(d, ctx, p);
+    if (p.status === "preinscrit") p.status = "confirme";
+    const inv = p.invoiceId ? d.invoices.find((i) => i.id === p.invoiceId) : undefined;
+    const usable = inv && inv.kind === "facture" && isActiveInvoice(inv) && inv.clientId === payer.id;
+    s.history.push({ date: ctx.now, userId: ctx.user.id, action: `Paiement reçu : ${p.name} (${input.amount})` });
+    return { data: { clientId: payer.id, invoiceId: usable ? inv!.id : undefined, balance: usable ? invoiceBalance(d, inv!) : 0, label: `${s.code} — ${p.name}` } };
+  });
+  if (!prep.ok) return prep as never;
+  const { clientId, invoiceId, balance, label } = prep.data!;
+  const alloc = invoiceId ? Math.min(input.amount, balance) : 0;
+  const r = recordPayment(prep.db, ctx, {
+    clientId,
+    amount: input.amount,
+    method: input.method,
+    accountId: input.accountId,
+    kind: alloc > 0 ? "reglement" : "acompte",
+    allocations: alloc > 0 ? [{ invoiceId, amount: alloc }] : [],
+    reference: input.reference,
+    note: input.note?.trim() || `Formation ${label}`,
+    opKey: input.opKey,
+    training: { sessionId: input.sessionId, participantId: input.participantId },
+  });
+  if (!r.ok) return r;
+  const s = r.db.sessions.find((x) => x.id === input.sessionId)!;
+  const p = s.participants.find((x) => x.id === input.participantId)!;
+  const b = participantBalance(r.db, s, p);
+  return { ...r, message: `Paiement de ${p.name} enregistré${alloc > 0 ? " sur sa facture" : " (avance, à affecter à la facture une fois validée)"}. ${b.rest > 0 ? `Reste ${b.rest} F CFA.` : "Formation soldée."}` };
+};
+
+/** Affecte les avances « formation » aux factures validées des participants. */
+export const allocateTrainingPayments: Service<{ sessionId: string }, number> = (db, ctx, { sessionId }) =>
+  produce(db, (d) => {
+    const s = must(d.sessions.find((x) => x.id === sessionId));
+    let n = 0;
+    for (const p of s.participants) {
+      const inv = p.invoiceId ? d.invoices.find((i) => i.id === p.invoiceId) : undefined;
+      if (!inv || inv.kind !== "facture" || !isActiveInvoice(inv)) continue;
+      for (const pay of d.payments.filter((x) => x.training?.participantId === p.id && x.clientId === inv.clientId)) {
+        const amt = Math.min(paymentUnallocated(pay), invoiceBalance(d, inv));
+        if (amt <= 0) continue;
+        pay.allocations.push({ invoiceId: inv.id, amount: amt });
+        n++;
+      }
+    }
+    if (!n) fail("Rien à affecter : pas d'avance en attente ou facture pas encore validée.");
+    audit(d, ctx, { module: "Finances", action: "Affectation des avances de formation", target: s.code, newValue: `${n} affectation(s)` });
+    return { message: `${n} avance(s) affectée(s) aux factures.`, data: n };
+  });

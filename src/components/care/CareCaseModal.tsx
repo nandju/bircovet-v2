@@ -12,6 +12,10 @@ import { openCareCase, type CareInput } from "@/lib/services/careService";
 import type { CareCase, CareReason, CareScope } from "@/lib/types";
 import { cn } from "@/utils";
 import { useEffect, useState } from "react";
+import { baseRole } from "@/lib/permissions";
+import { AdvicePickerModal, AdviceSuggestions, SaveAdviceModal, useAdviceWriter } from "@/components/advice/AdviceEditor";
+import { suggestAdvice } from "@/lib/advice";
+import type { AdviceNote, AdviceTemplate } from "@/lib/types";
 
 type Line = { product: string; dose: string; route: string; duration: string; count: number };
 const LINE: Line = { product: "", dose: "", route: "", duration: "", count: 1 };
@@ -57,6 +61,9 @@ export default function CareCaseModal({ prefill, onClose, onSaved }: { prefill: 
   const [newA, setNewA] = useState({ tag: "", name: "", sex: "" as "" | "male" | "femelle", ageText: "", lotId: "" });
   const [lotId, setLotId] = useState("");
   const [count, setCount] = useState(1);
+  const [pickAdvice, setPickAdvice] = useState(false);
+  const [saveNote, setSaveNote] = useState<AdviceNote | null>(null);
+  const adviceWriter = useAdviceWriter();
   const [v, setV] = useState({ date: today, vetId: "", missionId: "", complaint: "", temperature: NaN, heartRate: NaN, respRate: NaN, findings: "", diagnosis: "", advice: "", nextDays: 2, addToVisit: true });
   const [lines, setLines] = useState<Line[]>([{ ...LINE }]);
   useEffect(() => {
@@ -73,7 +80,7 @@ export default function CareCaseModal({ prefill, onClose, onSaved }: { prefill: 
     setNewA({ tag: "", name: "", sex: "", ageText: "", lotId: "" });
     setLotId(prefill.lotId ?? "");
     setCount(sc === "cheptel" ? speciesHeadcount(f, s0, speciesOf) || 1 : 1);
-    setV({ date: today, vetId: user?.roleId === "vet" || user?.roleId === "dg" ? user.id : "", missionId: prefill.missionId ?? "", complaint: p ? `Suite au diagnostic sur ${p.code}` : "", temperature: NaN, heartRate: NaN, respRate: NaN, findings: "", diagnosis: p?.diagnosis ?? "", advice: p?.advice ?? "", nextDays: CARE_REASON[rs].days, addToVisit: true });
+    setV({ date: today, vetId: user && (baseRole(user.roleId) === "vet" || user.roleId === "dg") ? user.id : "", missionId: prefill.missionId ?? "", complaint: p ? `Suite au diagnostic sur ${p.code}` : "", temperature: NaN, heartRate: NaN, respRate: NaN, findings: "", diagnosis: p?.diagnosis ?? "", advice: p?.advice ?? "", nextDays: CARE_REASON[rs].days, addToVisit: true });
     setLines(p?.treatments.length ? p.treatments.map((t) => ({ product: t.product, dose: t.dose ?? "", route: t.route ?? "", duration: t.duration ?? "", count: 1 })) : [{ ...LINE }]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill]);
@@ -88,6 +95,9 @@ export default function CareCaseModal({ prefill, onClose, onSaved }: { prefill: 
     if (s === "lot" && lotId) setCount(lotHeadcount(f, lotId) || 1);
     setLines((ls) => ls.map((l) => ({ ...l, count: s === "animal" ? 1 : l.count === 1 ? count : l.count })));
   };
+  const context = [v.complaint, v.findings, v.diagnosis].filter(Boolean).join(" \n ");
+  const libSugg = suggestAdvice(db.adviceTemplates ?? [], context, sp).filter((x) => !v.advice.includes(x.advice.body.slice(0, 40)));
+  const addTemplates = (list: AdviceTemplate[]) => setV((x) => ({ ...x, advice: [x.advice.trim(), ...list.filter((a) => !x.advice.includes(a.body.slice(0, 40))).map((a) => `${a.title} :\n${a.body}`)].filter(Boolean).join("\n\n") }));
   const addAdvice = (a: string) => setV((x) => ({ ...x, advice: x.advice.includes(a) ? x.advice : `${x.advice ? `${x.advice.replace(/\.?\s*$/, "")}. ` : ""}${a}.` }));
   const save = () => {
     const input: CareInput = {
@@ -186,7 +196,14 @@ export default function CareCaseModal({ prefill, onClose, onSaved }: { prefill: 
         <section className="space-y-2">
           <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">5. Conseils et recommandations à l&apos;éleveur</h4>
           <div className="flex flex-wrap gap-1.5">{ADVICE_CHIPS.map((a) => <button key={a} type="button" onClick={() => addAdvice(a)} className="rounded-full border border-dashed border-gray-300 px-2.5 py-1 text-theme-xs text-gray-600 hover:border-orange-400 dark:border-gray-700 dark:text-gray-400">+ {a}</button>)}</div>
-          <TextAreaField label="Conseils" value={v.advice} onChange={(x) => setV({ ...v, advice: x })} rows={3} />
+          {libSugg.length > 0 && <AdviceSuggestions items={libSugg} onAdd={(a) => addTemplates([a])} />}
+          <TextAreaField label="Conseils" value={v.advice} onChange={(x) => setV({ ...v, advice: x })} rows={v.advice.length > 200 ? 8 : 3} />
+          <div className="flex flex-wrap gap-2">
+            <Button size="xs" variant="outline" onClick={() => setPickAdvice(true)}>Choisir dans la bibliothèque</Button>
+            {adviceWriter && v.advice.trim().length > 20 && <Button size="xs" variant="ghost" onClick={() => setSaveNote({ id: `care-${Date.now()}`, title: v.diagnosis || v.complaint.slice(0, 60), body: v.advice })}>Enregistrer ces conseils dans la bibliothèque</Button>}
+          </div>
+          <AdvicePickerModal isOpen={pickAdvice} onClose={() => setPickAdvice(false)} species={sp} onAdd={addTemplates} />
+          <SaveAdviceModal note={saveNote} species={sp} context={context} onClose={() => setSaveNote(null)} />
         </section>
 
         <section className="space-y-3 rounded-2xl bg-orange-25 p-3 dark:bg-orange-500/5">

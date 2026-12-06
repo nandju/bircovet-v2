@@ -64,25 +64,60 @@ export const ACTION_LABELS: Record<PermAction, string> = {
   admin: "Administration",
 };
 
+/** Rôles de la clinique, dans l'ordre d'affichage. Identifiants techniques stables (les anciennes données restent valables). */
 export const ROLE_LABELS: Record<RoleId, string> = {
-  editeur: "Éditeur Cliva",
-  dg: "DG vétérinaire",
-  vet: "Vétérinaire habilité",
+  dg: "Directeur général",
+  associe: "Associé",
+  gerant: "Gérant",
+  vet_consultant: "Vétérinaire consultant",
+  vet: "Vétérinaire",
+  accueil: "Administration",
+  comptabilite: "Comptabilité",
   assistant: "Assistant technique",
-  accueil: "Accueil et stock",
+  assistant_comptable: "Assistant comptable",
+  consultant_technicien: "Consultant technicien",
   comptable: "Consultant comptable",
+  stagiaire: "Stagiaire",
   confrere: "Confrère référent",
+  editeur: "Éditeur Cliva",
 };
 
 export const ROLE_DESCRIPTIONS: Record<RoleId, string> = {
-  editeur: "Console de la plateforme : cliniques clientes, licences, statistiques d'usage anonymisées et campagnes publicitaires. Aucun accès aux données des cliniques.",
-  dg: "Direction, administration, validation financière et données confidentielles.",
+  dg: "Direction : tous les modules, validations, administration et données confidentielles (salaires).",
+  associe: "Suivi de l'activité et des résultats : tableaux de bord, rapports, finances et facturation en lecture et export. Ne modifie rien.",
+  gerant: "Gestion courante : agenda, clients, stock, achats, facturation, caisse et équipe au quotidien. Les validations réservées et les salaires restent au DG.",
+  vet_consultant: "Vétérinaire extérieur ou à temps partiel : consultations, prescriptions, hospitalisations et dossiers des animaux qu'il suit ; facture ses actes.",
   vet: "Dossiers cliniques, consultations, prescriptions, hospitalisations et documents autorisés.",
+  accueil: "Accueil et secrétariat : rendez-vous, clients, file d'attente, caisse, préparation du stock et documents.",
+  comptabilite: "Comptable de la clinique : facturation, encaissements, dépenses, banque, achats et rapports (hors salaires).",
   assistant: "Tâches attribuées, soins autorisés, missions terrain et opérations de stock permises.",
-  accueil: "Rendez-vous, clients, file d'attente, accueil et préparation du stock.",
-  comptable: "Lecture des données financières autorisées et exports prévus (hors salaires).",
+  assistant_comptable: "Saisie comptable : factures, encaissements, dépenses et pièces d'achat, sans validation.",
+  consultant_technicien: "Technicien extérieur : missions terrain, élevages et interventions qui lui sont confiées.",
+  comptable: "Cabinet comptable extérieur : lecture des données financières et exports prévus (hors salaires).",
+  stagiaire: "Apprentissage : consultation des dossiers, de l'agenda et des protocoles, sans modification ; tâches qui lui sont confiées.",
   confrere: "Consultation des seuls dossiers et documents explicitement partagés.",
+  editeur: "Console de la plateforme : cliniques clientes, licences, statistiques d'usage anonymisées et campagnes publicitaires. Aucun accès aux données des cliniques.",
 };
+
+/**
+ * Rôle de référence pour les règles écrites dans les opérations (« réservé au vétérinaire », « accueil ou DG »…) :
+ * un vétérinaire consultant suit les règles d'un vétérinaire, un gérant celles de l'administration, etc.
+ * Les droits module par module, eux, viennent de la matrice ci-dessous (modifiable par le DG).
+ */
+const ROLE_BASE: Partial<Record<RoleId, RoleId>> = {
+  associe: "comptable",
+  gerant: "accueil",
+  vet_consultant: "vet",
+  comptabilite: "comptable",
+  assistant_comptable: "comptable",
+  consultant_technicien: "assistant",
+  stagiaire: "assistant",
+};
+export function baseRole(r: RoleId): RoleId;
+export function baseRole(r: RoleId | null | undefined): RoleId | undefined;
+export function baseRole(r: RoleId | null | undefined): RoleId | undefined {
+  return r ? (ROLE_BASE[r] ?? r) : undefined;
+}
 
 type Perms = Partial<Record<ModuleId, string>>; // lettres : r c u v e a
 
@@ -160,6 +195,90 @@ const MATRIX: Record<RoleId, Perms> = {
     consultations: "r",
     documents: "r",
   },
+  associe: {
+    dashboard: "r",
+    clients: "r",
+    facturation: "re",
+    finances: "re",
+    achats: "r",
+    rapports: "re",
+    documents: "r",
+  },
+  gerant: {
+    dashboard: "r",
+    agenda: "rcue",
+    clients: "rcue",
+    patients: "rcu",
+    exploitations: "rcu",
+    consultations: "r",
+    prescriptions: "ru",
+    hospitalisation: "r",
+    missions: "rcu",
+    stock: "rcuve",
+    achats: "rcuv",
+    facturation: "rcue",
+    finances: "rcue",
+    relation: "rcu",
+    formations: "rcu",
+    documents: "rcue",
+    rapports: "re",
+    ia: "rc",
+  },
+  vet_consultant: {
+    dashboard: "r",
+    agenda: "rcu",
+    clients: "r",
+    patients: "rcu",
+    exploitations: "ru",
+    consultations: "rcuv",
+    prescriptions: "rcuv",
+    hospitalisation: "rcu",
+    missions: "ru",
+    stock: "r",
+    facturation: "rc",
+    documents: "rc",
+    ia: "rc",
+  },
+  comptabilite: {
+    dashboard: "r",
+    clients: "r",
+    facturation: "rcue",
+    finances: "rcue",
+    achats: "rcu",
+    rapports: "re",
+    documents: "rc",
+    ia: "rc",
+  },
+  assistant_comptable: {
+    dashboard: "r",
+    clients: "r",
+    facturation: "rc",
+    finances: "rc",
+    achats: "rc",
+    documents: "rc",
+  },
+  consultant_technicien: {
+    dashboard: "r",
+    agenda: "r",
+    patients: "r",
+    exploitations: "ru",
+    missions: "ru",
+    stock: "r",
+    documents: "rc",
+    ia: "rc",
+  },
+  stagiaire: {
+    dashboard: "r",
+    agenda: "r",
+    patients: "r",
+    exploitations: "r",
+    consultations: "r",
+    hospitalisation: "r",
+    stock: "r",
+    formations: "r",
+    documents: "r",
+    ia: "rc",
+  },
 };
 
 const LETTER: Record<PermAction, string> = {
@@ -205,6 +324,6 @@ export const roleLabel = (r: RoleId) => LABELS[r]?.label || ROLE_LABELS[r];
 export const roleDescription = (r: RoleId) => LABELS[r]?.description || ROLE_DESCRIPTIONS[r];
 
 /** Rôles autorisés à valider un acte clinique. */
-export const CLINICAL_VALIDATORS: RoleId[] = ["dg", "vet"];
+export const CLINICAL_VALIDATORS: RoleId[] = ["dg", "vet", "vet_consultant"];
 /** Rôles pouvant être désignés vétérinaire responsable. */
-export const RESPONSIBLE_VET_ROLES: RoleId[] = ["dg", "vet"];
+export const RESPONSIBLE_VET_ROLES: RoleId[] = ["dg", "vet", "vet_consultant"];

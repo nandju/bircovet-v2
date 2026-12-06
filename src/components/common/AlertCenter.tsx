@@ -59,8 +59,10 @@ export default function AlertCenter() {
     runRef.current = run;
   }, [run]);
 
+  // Une vérification à l'ouverture puis toutes les 5 minutes (liée à la personne, pas à chaque changement de données).
+  const userId = user?.id;
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
     const scan = () => runRef.current(runAlertScan, {}, { silent: true });
     const first = setTimeout(scan, 1500);
     const t = setInterval(scan, SCAN_MS);
@@ -68,7 +70,7 @@ export default function AlertCenter() {
       clearTimeout(first);
       clearInterval(t);
     };
-  }, [user]);
+  }, [userId]);
 
   useEffect(() => {
     if (!user) return;

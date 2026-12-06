@@ -22,6 +22,13 @@ import { migrateToV26 } from "../migrateV26";
 import { migrateToV27 } from "../migrateV27";
 import { migrateToV28 } from "../migrateV28";
 import { migrateToV29 } from "../migrateV29";
+import { migrateToV30 } from "../migrateV30";
+import { migrateToV31 } from "../migrateV31";
+import { migrateToV32 } from "../migrateV32";
+import { migrateToV33 } from "../migrateV33";
+import { migrateToV34 } from "../migrateV34";
+import { migrateToV35 } from "../migrateV35";
+import { migrateToV36 } from "../migrateV36";
 import { uid } from "../format";
 import { DEMO_PASSWORD } from "../seed/base";
 import type { Announcement, DemoDB, Establishment, RoleId, Settings, User } from "../types";
@@ -103,7 +110,7 @@ export const restoreBackup: Service<{ json: string }> = (db, ctx, { json }) => {
   } catch {
     return { ok: false, error: "Fichier de sauvegarde illisible (JSON invalide)." };
   }
-  if ((parsed.schemaVersion !== db.schemaVersion && parsed.schemaVersion !== 5 && parsed.schemaVersion !== 6 && parsed.schemaVersion !== 7 && parsed.schemaVersion !== 8 && parsed.schemaVersion !== 9 && parsed.schemaVersion !== 10 && parsed.schemaVersion !== 11 && parsed.schemaVersion !== 12 && parsed.schemaVersion !== 13 && parsed.schemaVersion !== 14 && parsed.schemaVersion !== 15 && parsed.schemaVersion !== 16 && parsed.schemaVersion !== 17 && parsed.schemaVersion !== 18 && parsed.schemaVersion !== 19 && parsed.schemaVersion !== 20 && parsed.schemaVersion !== 21 && parsed.schemaVersion !== 22 && parsed.schemaVersion !== 23 && parsed.schemaVersion !== 24 && parsed.schemaVersion !== 25 && parsed.schemaVersion !== 26 && parsed.schemaVersion !== 27 && parsed.schemaVersion !== 28) || !Array.isArray(parsed.clients) || !Array.isArray(parsed.invoices)) {
+  if ((parsed.schemaVersion !== db.schemaVersion && parsed.schemaVersion !== 5 && parsed.schemaVersion !== 6 && parsed.schemaVersion !== 7 && parsed.schemaVersion !== 8 && parsed.schemaVersion !== 9 && parsed.schemaVersion !== 10 && parsed.schemaVersion !== 11 && parsed.schemaVersion !== 12 && parsed.schemaVersion !== 13 && parsed.schemaVersion !== 14 && parsed.schemaVersion !== 15 && parsed.schemaVersion !== 16 && parsed.schemaVersion !== 17 && parsed.schemaVersion !== 18 && parsed.schemaVersion !== 19 && parsed.schemaVersion !== 20 && parsed.schemaVersion !== 21 && parsed.schemaVersion !== 22 && parsed.schemaVersion !== 23 && parsed.schemaVersion !== 24 && parsed.schemaVersion !== 25 && parsed.schemaVersion !== 26 && parsed.schemaVersion !== 27 && parsed.schemaVersion !== 28 && parsed.schemaVersion !== 29 && parsed.schemaVersion !== 30 && parsed.schemaVersion !== 31 && parsed.schemaVersion !== 32 && parsed.schemaVersion !== 33 && parsed.schemaVersion !== 34 && parsed.schemaVersion !== 35) || !Array.isArray(parsed.clients) || !Array.isArray(parsed.invoices)) {
     return { ok: false, error: "Sauvegarde invalide ou créée avec une autre version de la démonstration." };
   }
   if (parsed.schemaVersion === 5) parsed = migrateToV6(parsed, ctx.now.slice(0, 10));
@@ -130,6 +137,13 @@ export const restoreBackup: Service<{ json: string }> = (db, ctx, { json }) => {
   if (parsed.schemaVersion === 26) parsed = migrateToV27(parsed, ctx.now.slice(0, 16));
   if (parsed.schemaVersion === 27) parsed = migrateToV28(parsed, ctx.now.slice(0, 16));
   if (parsed.schemaVersion === 28) parsed = migrateToV29(parsed, ctx.now.slice(0, 16));
+  if (parsed.schemaVersion === 29) parsed = migrateToV30(parsed, ctx.now.slice(0, 16));
+  if (parsed.schemaVersion === 30) parsed = migrateToV31(parsed, ctx.now.slice(0, 16));
+  if (parsed.schemaVersion === 31) parsed = migrateToV32(parsed, ctx.now.slice(0, 16));
+  if (parsed.schemaVersion === 32) parsed = migrateToV33(parsed, ctx.now.slice(0, 16));
+  if (parsed.schemaVersion === 33) parsed = migrateToV34(parsed, ctx.now.slice(0, 16));
+  if (parsed.schemaVersion === 34) parsed = migrateToV35(parsed, ctx.now.slice(0, 16));
+  if (parsed.schemaVersion === 35) parsed = migrateToV36(parsed, ctx.now.slice(0, 16));
   parsed.audit.unshift({ id: uid("aud"), date: ctx.now, userId: ctx.user.id, module: "Démonstration", action: "Restauration d'une sauvegarde", target: "Environnement complet" });
   return { ok: true, db: parsed, message: "Sauvegarde de démonstration restaurée." };
 };

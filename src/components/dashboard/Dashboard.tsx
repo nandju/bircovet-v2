@@ -10,7 +10,7 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { formatDateLong, formatXOF } from "@/lib/format";
 import { receiptsOn } from "@/lib/daily";
 import { payablesSummary } from "@/lib/payables";
-import { roleLabel } from "@/lib/permissions";
+import { roleLabel, baseRole } from "@/lib/permissions";
 import { cn } from "@/utils";
 import { useEffect, useState } from "react";
 import { ClinicView, GestionView, RuralView } from "./DashboardViews";
@@ -39,7 +39,7 @@ export default function Dashboard() {
   const [scope, setScope] = useState<"est" | "all">("all");
   const data = useDashboardData(scope === "est" ? establishment?.id : undefined);
   const allowed = VIEWS.filter((v) => (v.key === "clinique" ? can("consultations") || can("agenda") : v.key === "rural" ? can("missions") || can("exploitations") : can("facturation") || can("finances") || can("stock")));
-  const fallback: View = user?.roleId === "comptable" ? "gestion" : "clinique";
+  const fallback: View = baseRole(user?.roleId) === "comptable" ? "gestion" : "clinique";
   const [view, setView] = useState<View>(fallback);
   const vueParam = useQueryParam("vue") as View | null;
 
@@ -132,12 +132,12 @@ export default function Dashboard() {
           ))}
         </div>
       )}
-      <AnnouncementCarousel placement="dashboard" />
       <div key={view} className="cliva-rise space-y-4 md:space-y-6">
         {view === "clinique" && <ClinicView data={data} />}
         {view === "rural" && <RuralView data={data} />}
         {view === "gestion" && <GestionView data={data} est={est} />}
       </div>
+      <AnnouncementCarousel placement="dashboard" />
       <p className="text-center text-theme-xs text-gray-400 dark:text-gray-500">Indicateurs calculés à partir des données fictives enregistrées dans ce navigateur ; ils évoluent après chaque opération simulée.</p>
     </div>
   );

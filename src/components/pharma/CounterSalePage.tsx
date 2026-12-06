@@ -10,6 +10,7 @@ import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
 import { productStock } from "@/lib/calc";
+import { equivalentsOf } from "@/lib/prophylaxisCost";
 import { ACTIVITY_META, activitiesOf, findClients, phoneKey } from "@/lib/clientActivity";
 import { formatXOF, uid } from "@/lib/format";
 import { shelfLabel } from "@/lib/pharma/shelves";
@@ -65,6 +66,26 @@ export default function CounterSalePage() {
   const herdList = HERD_SPECIES.map((s) => ({ species: s, count: Number(herd[s] || 0) })).filter((h) => h.count > 0);
   const stockOf = (id: string) => (establishment ? productStock(db, id, establishment.id, today) : 0);
 
+  /** Équivalents notés dans les programmes de prophylaxie, quand l'article manque ou ne suffit pas. */
+  const Equivalents = ({ id, need }: { id: string; need: number }) => {
+    const eq = equivalentsOf(db, id);
+    if (!eq.length || stockOf(id) >= need) return null;
+    return (
+      <span className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-warning-800 dark:text-warning-200">
+        Équivalent possible :
+        {eq.map((e) => {
+          const est = e.productId ? stockOf(e.productId) : 0;
+          return e.productId && est > 0 ? (
+            <button key={e.productId} type="button" onClick={() => add(e.productId!)} className="rounded-full bg-warning-50 px-2 py-0.5 font-medium hover:bg-warning-100 dark:bg-warning-500/15">
+              + {products.find((x) => x.id === e.productId)?.name ?? e.name} ({est} en stock)
+            </button>
+          ) : (
+            <span key={e.productId ?? e.name} className="rounded-full bg-gray-100 px-2 py-0.5 text-gray-600 dark:bg-white/5 dark:text-gray-400">{e.name}{e.productId ? " (rupture aussi)" : ""}</span>
+          );
+        })}
+      </span>
+    );
+  };
   const add = (id: string) => {
     const p = products.find((x) => x.id === id)!;
     setLines((ls) => (ls.some((l) => l.productId === id) ? ls.map((l) => (l.productId === id ? { ...l, qty: l.qty + 1 } : l)) : [...ls, { productId: id, qty: 1, unitPrice: p.salePrice, discountPct: 0 }]));
@@ -276,6 +297,7 @@ export default function CounterSalePage() {
                         </span>
                         <span className="shrink-0 text-sm font-semibold tabular-nums">{formatXOF(p.salePrice)}</span>
                       </button>
+                      {st <= 0 && <span className="block px-3 pb-2"><Equivalents id={p.id} need={1} /></span>}
                     </li>
                   );
                 })}
@@ -297,6 +319,7 @@ export default function CounterSalePage() {
                     <span className="min-w-0 flex-1 basis-40">
                       <span className="block truncate text-sm font-medium text-gray-800 dark:text-white/90">{p.brandName ?? p.name}</span>
                       <span className={cn("text-[11px]", l.qty > st ? "text-error-600" : "text-gray-500")}>{st} en stock{p.humanUse ? " · usage humain" : ""}</span>
+                      <Equivalents id={l.productId} need={l.qty} />
                     </span>
                     <span className="flex items-center rounded-lg border border-gray-200 dark:border-gray-700">
                       <button aria-label="Moins" onClick={() => (l.qty > 1 ? set({ qty: l.qty - 1 }) : setLines(lines.filter((_, j) => j !== i)))} className="size-8 text-gray-600 dark:text-gray-400">−</button>

@@ -13,9 +13,12 @@ import { userName } from "@/lib/calc";
 import { addDays, formatDate, formatDateTime } from "@/lib/format";
 import { cancelLeave, decideLeave, requestLeave, reviewObjective, saveObjective, type LeaveInput, type ObjectiveInput } from "@/lib/services/staffService";
 import { absentOn, ANNUAL_LEAVE_DAYS, evalAverage, lastEvaluation, LEAVE_META, LEAVE_STATUS, leaveBalance, leaveDays, OBJ_STATE, objectiveProgress, objectiveState } from "@/lib/staff";
+import { AUTO_METRICS, autoMetric, objectiveScore, WEIGHT_LABEL } from "@/lib/objectives";
+import { roleLabel } from "@/lib/permissions";
 import type { LeaveKind, LeaveRequest, StaffObjective } from "@/lib/types";
 import { cn } from "@/utils";
 import { useState } from "react";
+import ObjectivesBulkModal from "./ObjectivesBulkModal";
 import StaffDirectory from "./StaffDirectory";
 import StaffEvaluations from "./StaffEvaluations";
 
@@ -35,6 +38,10 @@ function ObjectiveCard({ o, onEdit }: { o: StaffObjective; onEdit: () => void })
           <p className="text-theme-xs text-gray-500">{userName(db, o.userId)} · {o.period} · échéance {formatDate(o.dueDate)}</p>
           <h3 className="text-sm font-semibold text-gray-900 dark:text-white">{o.title}</h3>
           <p className="text-theme-xs text-gray-600 dark:text-gray-400">{o.metric}</p>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {o.auto && <Chip className="bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">Mesuré automatiquement</Chip>}
+            {(o.weight ?? 1) > 1 && <Chip className="bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">Importance : {WEIGHT_LABEL[o.weight!]}</Chip>}
+          </div>
         </div>
         <Chip className={OBJ_STATE[st].chip}>{OBJ_STATE[st].label}</Chip>
       </div>
@@ -47,14 +54,14 @@ function ObjectiveCard({ o, onEdit }: { o: StaffObjective; onEdit: () => void })
       {o.reviews[0] && <p className="mt-2 text-theme-xs text-gray-600 dark:text-gray-400">Dernier point ({formatDateTime(o.reviews[0].date)}, {userName(db, o.reviews[0].byId)}) : {o.reviews[0].text || "mise à jour du chiffre"}</p>}
       {(isDG || mine) && o.status === "en_cours" && (
         <div className="mt-3 flex flex-wrap gap-1.5">
-          <Button size="xs" variant="soft" onClick={() => setRev({ open: true, value: o.current, text: "" })}>Point d&apos;étape</Button>
+          <Button size="xs" variant="soft" onClick={() => setRev({ open: true, value: o.current, text: "" })}>{o.auto ? "Commenter" : "Point d'étape"}</Button>
           {isDG && <Button size="xs" variant="ghost" onClick={onEdit}>Modifier</Button>}
           {isDG && <Button size="xs" variant="ghost" onClick={() => run(reviewObjective, { id: o.id, text: "Objectif clos (non atteint).", status: "non_atteint" })}>Clore</Button>}
         </div>
       )}
-      <AppModal isOpen={rev.open} onClose={() => setRev({ ...rev, open: false })} title="Point d'étape" description={o.title} footer={<><Button size="sm" variant="outline" onClick={() => setRev({ ...rev, open: false })}>Annuler</Button><Button size="sm" onClick={() => run(reviewObjective, { id: o.id, value: rev.value, text: rev.text }).ok && setRev({ ...rev, open: false })}>Enregistrer</Button></>}>
+      <AppModal isOpen={rev.open} onClose={() => setRev({ ...rev, open: false })} title="Point d'étape" description={o.title} footer={<><Button size="sm" variant="outline" onClick={() => setRev({ ...rev, open: false })}>Annuler</Button><Button size="sm" onClick={() => run(reviewObjective, { id: o.id, value: o.auto ? undefined : rev.value, text: rev.text }).ok && setRev({ ...rev, open: false })}>Enregistrer</Button></>}>
         <FormGrid>
-          <NumberField label={`Réalisé (${o.unit})`} value={rev.value} onChange={(x) => setRev({ ...rev, value: x })} min={0} />
+          {o.auto ? <p className="text-theme-sm text-gray-600 sm:col-span-2 dark:text-gray-400">Réalisé à ce jour : <strong>{o.current.toLocaleString("fr-FR")} {o.unit}</strong> (compté automatiquement).</p> : <NumberField label={`Réalisé (${o.unit})`} value={rev.value} onChange={(x) => setRev({ ...rev, value: x })} min={0} />}
           <TextAreaField label="Commentaire" value={rev.text} onChange={(x) => setRev({ ...rev, text: x })} rows={2} className="sm:col-span-2" />
         </FormGrid>
       </AppModal>
@@ -69,6 +76,7 @@ export default function StaffPage() {
   const [leave, setLeave] = useState<LeaveInput | null>(null);
   const [decide, setDecide] = useState<{ l: LeaveRequest; approve: boolean; note: string } | null>(null);
   const [obj, setObj] = useState<ObjectiveInput | null>(null);
+  const [bulk, setBulk] = useState<{ preselect?: string } | null>(null);
   const [filter, setFilter] = useState("");
   const isDG = user?.roleId === "dg";
   const year = today.slice(0, 4);
@@ -181,15 +189,44 @@ export default function StaffPage() {
       {tab === "annuaire" && <StaffDirectory />}
 
       {tab === "objectifs" && (
-        <div className="space-y-3">
+        <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             {isDG && <div className="w-60"><SelectField label="" value={filter} onChange={setFilter} options={staff.map((u) => ({ value: u.id, label: u.name }))} allowEmpty placeholder="Toute l'équipe" /></div>}
-            <Button size="sm" className="ms-auto" startIcon={<PlusIcon />} onClick={() => setObj(newObj())}>{isDG ? "Fixer un objectif" : "Proposer un objectif"}</Button>
+            <div className="ms-auto flex flex-wrap gap-2">
+              {isDG && <Button size="sm" startIcon={<PlusIcon />} onClick={() => setBulk({ preselect: filter || undefined })}>Fixer des objectifs</Button>}
+              <Button size="sm" variant="outline" onClick={() => setObj(newObj())}>{isDG ? "Un seul objectif" : "Proposer un objectif"}</Button>
+            </div>
           </div>
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-            {objectives.map((o) => <ObjectiveCard key={o.id} o={o} onEdit={() => setObj({ ...o })} />)}
-          </div>
-          {objectives.length === 0 && <p className="rounded-2xl border border-dashed border-gray-200 px-5 py-8 text-center text-sm text-gray-500 dark:border-gray-700">Aucun objectif.</p>}
+          {[...new Set(objectives.map((o) => o.userId))].map((uid) => {
+            const mine = objectives.filter((o) => o.userId === uid);
+            const score = objectiveScore(mine.filter((o) => o.status === "en_cours" || o.status === "atteint"));
+            const u = db.users.find((x) => x.id === uid);
+            const late = mine.filter((o) => ["en_retard", "a_risque"].includes(objectiveState(o, today))).length;
+            return (
+              <section key={uid} className="space-y-3 rounded-3xl border border-gray-200/70 bg-gray-50/60 p-3 sm:p-4 dark:border-gray-800 dark:bg-white/2">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-base font-semibold text-gray-900 dark:text-white">{u?.name ?? userName(db, uid)}</h3>
+                    <p className="text-theme-xs text-gray-500">{u ? roleLabel(u.roleId) : ""} · {mine.filter((o) => o.status === "en_cours").length} en cours · {mine.filter((o) => objectiveState(o, today) === "atteint").length} atteint(s){late ? ` · ${late} en retard ou à risque` : ""}</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    {score !== null && (
+                      <div className="text-end">
+                        <p className={cn("text-2xl font-semibold tabular-nums", score >= 80 ? "text-success-600" : score >= 50 ? "text-warning-600" : "text-error-600")}>{score} %</p>
+                        <p className="text-[11px] text-gray-500">score global (pondéré)</p>
+                      </div>
+                    )}
+                    {isDG && <Button size="xs" variant="outline" startIcon={<PlusIcon />} onClick={() => setBulk({ preselect: uid })}>Objectifs</Button>}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                  {mine.map((o) => <ObjectiveCard key={o.id} o={o} onEdit={() => setObj({ ...o })} />)}
+                </div>
+              </section>
+            );
+          })}
+          {objectives.length === 0 && <p className="rounded-2xl border border-dashed border-gray-200 px-5 py-8 text-center text-sm text-gray-500 dark:border-gray-700">Aucun objectif. {isDG ? "Cliquez « Fixer des objectifs » pour en donner plusieurs à une ou plusieurs personnes." : ""}</p>}
+          <ObjectivesBulkModal isOpen={!!bulk} preselect={bulk?.preselect} onClose={() => setBulk(null)} />
         </div>
       )}
 
@@ -244,8 +281,11 @@ export default function StaffPage() {
             <TextField label="Période" value={obj.period} onChange={(x) => setObj({ ...obj, period: x })} placeholder="T4 2026" />
             <TextField label="Objectif" required value={obj.title} onChange={(x) => setObj({ ...obj, title: x })} placeholder="Ex. : relancer les clients J+7 sans retard" className="sm:col-span-2" />
             <TextField label="Indicateur mesuré" value={obj.metric} onChange={(x) => setObj({ ...obj, metric: x })} placeholder="Ex. : relances effectuées dans les délais" className="sm:col-span-2" />
+            <SelectField label="Mesure" value={obj.auto ?? ""} onChange={(x) => { const m = autoMetric(x); setObj({ ...obj, auto: x || undefined, ...(m ? { unit: m.unit, metric: obj.metric || m.label } : {}) }); }} options={AUTO_METRICS.map((a) => ({ value: a.key, label: `Automatique : ${a.label}` }))} allowEmpty placeholder="Saisie manuelle" />
+            <SelectField label="Importance" value={String(obj.weight ?? 1)} onChange={(x) => setObj({ ...obj, weight: Number(x) })} options={[1, 2, 3].map((w) => ({ value: String(w), label: WEIGHT_LABEL[w]! }))} />
             <NumberField label="Cible" value={obj.target} onChange={(x) => setObj({ ...obj, target: x })} min={1} />
             <TextField label="Unité" value={obj.unit} onChange={(x) => setObj({ ...obj, unit: x })} placeholder="relances, ventes, FCFA, %" />
+            <TextField label="Début de la mesure" type="date" value={obj.startDate ?? today} onChange={(x) => setObj({ ...obj, startDate: x })} />
             <TextField label="Échéance" type="date" value={obj.dueDate} onChange={(x) => setObj({ ...obj, dueDate: x })} />
           </FormGrid>
         )}

@@ -15,7 +15,9 @@ import { useEffect, useState } from "react";
 
 export default function SignInForm() {
   const t = useTranslations("auth");
-  const { db, user, login } = useDemo();
+  const { db, user, login, server, connectServer } = useDemo();
+  const [serverUrl, setServerUrl] = useState(process.env.NEXT_PUBLIC_CLIVA_API ?? "");
+  const [askServer, setAskServer] = useState(false);
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
@@ -38,12 +40,11 @@ export default function SignInForm() {
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setLoading(true);
-    setTimeout(() => {
-      const r = login(email, password);
+    void login(email, password).then((r) => {
       setLoading(false);
       if (!r.ok) setErrors({ form: r.error });
       else router.replace("/");
-    }, 600);
+    });
   };
 
   return (
@@ -79,7 +80,31 @@ export default function SignInForm() {
           </Button>
         </form>
 
-        <div className="mt-8 rounded-2xl border border-gray-200 p-4 dark:border-gray-800">
+        {server ? (
+          <p className="mt-6 rounded-2xl border border-brand-200 bg-brand-25 p-4 text-theme-sm text-brand-800 dark:border-brand-800 dark:bg-brand-500/10 dark:text-brand-200">
+            Ce poste est relié au serveur de la clinique (<span className="break-all">{server.url}</span>). Connectez-vous avec le mot de passe donné par le DG.
+          </p>
+        ) : (
+          <div className="mt-6 rounded-2xl border border-gray-200 p-4 dark:border-gray-800">
+            {askServer ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (/^https?:\/\/\S+$/.test(serverUrl.trim())) connectServer(serverUrl.trim());
+                }}
+                className="space-y-2"
+              >
+                <Label htmlFor="srv-url">Adresse du serveur de la clinique</Label>
+                <Input id="srv-url" type="url" placeholder="https://api.votre-clinique.ci" value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} />
+                <Button type="submit" size="sm" disabled={!/^https?:\/\/\S+$/.test(serverUrl.trim())}>Relier ce poste au serveur</Button>
+              </form>
+            ) : (
+              <button type="button" onClick={() => setAskServer(true)} className="text-sm font-medium text-brand-600 hover:underline dark:text-brand-400">Votre clinique a un serveur Cliva ? Relier ce poste</button>
+            )}
+          </div>
+        )}
+
+        {!server && <div className="mt-6 rounded-2xl border border-gray-200 p-4 dark:border-gray-800">
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-sm font-semibold text-gray-800 dark:text-white/90">Profils de démonstration</h2>
             <span className="text-theme-xs text-gray-500 dark:text-gray-400">
@@ -108,9 +133,9 @@ export default function SignInForm() {
               ))}
           </ul>
           <p className="mt-3 text-theme-xs text-gray-500 dark:text-gray-400">
-            Authentification simulée côté navigateur, sans sécurité serveur. Les restrictions de profils sont une démonstration : les autorisations réelles seront implémentées lors de la phase backend.
+            Authentification simulée côté navigateur, sans sécurité serveur. Avec un serveur Cliva, chaque personne a son propre mot de passe et les droits sont vérifiés par le serveur.
           </p>
-        </div>
+        </div>}
       </div>
     </div>
   );

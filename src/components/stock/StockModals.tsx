@@ -1,5 +1,6 @@
 "use client";
 
+import DoseFormatGuide, { DOSE_UNITS } from "@/components/pharma/DoseFormatGuide";
 import AppModal from "@/components/common/AppModal";
 import DemoNotice from "@/components/common/DemoNotice";
 import { CheckField, FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
@@ -20,6 +21,7 @@ import ClinicUseEditor from "./ClinicUseEditor";
 import LotLinesEditor, { newLine, toEntry, type DraftLine } from "./LotLinesEditor";
 import type { LotStatus, Product, StockCorrection, StockLot } from "@/lib/types";
 import { useEffect, useState } from "react";
+import { baseRole } from "@/lib/permissions";
 
 const EMPTY: ProductInput = { name: "", category: "medicament", description: "", purchaseUnit: "Boîte", stockUnit: "Unité", saleUnit: "Unité", conversion: 1, alertThreshold: 5, purchasePrice: 0, salePrice: 0, supplierId: "", status: "actif", form: "" };
 
@@ -29,7 +31,7 @@ export function ProductFormModal({ isOpen, onClose, product, onCreated }: { isOp
   const [v, setV] = useState<ProductInput>(EMPTY);
   const [withStock, setWithStock] = useState(true);
   const [lines, setLines] = useState<DraftLine[]>([]);
-  const canEnter = !!user && (ENTRY_ROLES as readonly string[]).includes(user.roleId);
+  const canEnter = !!user && (ENTRY_ROLES as readonly string[]).includes(baseRole(user.roleId));
   useEffect(() => {
     if (isOpen) {
       setV(product ? { ...product } : EMPTY);
@@ -98,13 +100,13 @@ export function ProductFormModal({ isOpen, onClose, product, onCreated }: { isOp
         </section>
       )}
       <ClinicUseEditor key={`cu-${isOpen}-${product?.id ?? "new"}`} value={v.clinicUse} onChange={(x) => set("clinicUse", x)} stockUnit={v.stockUnit || "Flacon"} />
-      <NutritionEditor key={`${isOpen}-${product?.id ?? "new"}`} value={v.nutrition} onChange={(x) => set("nutrition", x)} defaultOpen={v.category === "aliment"} />
+      <NutritionEditor key={`${isOpen}-${product?.id ?? "new"}`} value={v.nutrition} onChange={(x) => set("nutrition", x)} defaultOpen={["aliment", "complement", "cmv"].includes(v.category)} />
       <p className="mt-4 mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">Notice et informations de sécurité</p>
       <FormGrid cols={3}>
         <TextField label="Principe actif / DCI" value={v.activeIngredient ?? ""} onChange={(x) => set("activeIngredient", x)} />
         <TextField label="Espèces ciblées" value={v.targetSpecies ?? ""} onChange={(x) => set("targetSpecies", x)} placeholder="Bovins, volailles…" />
         <TextField label="Conservation" value={v.conservation ?? ""} onChange={(x) => set("conservation", x)} placeholder="Ex. 2–8 °C" />
-        <TextAreaField label="Posologie documentée (notice)" value={v.posologie ?? ""} onChange={(x) => set("posologie", x)} rows={2} className="sm:col-span-2" />
+        <TextAreaField label="Posologie documentée (notice)" value={v.posologie ?? ""} onChange={(x) => set("posologie", x)} rows={2} className="sm:col-span-2" placeholder={["complement", "cmv"].includes(v.category) ? "Ex. : 2 g/kg d'aliment, 1 fois par jour (SID), pendant 3 semaines" : "Ex. : 10 mg/kg par la bouche (PO), 2 fois par jour (BID), pendant 7 jours"} />
         <TextAreaField label="Contre-indications" value={v.contraIndications ?? ""} onChange={(x) => set("contraIndications", x)} rows={2} />
         <div className="flex items-end sm:col-span-3">
           <CheckField label="Produit à usage humain — aucune posologie humaine extrapolable aux animaux" checked={v.humanUse ?? false} onChange={(x) => set("humanUse", x)} />
@@ -113,9 +115,10 @@ export function ProductFormModal({ isOpen, onClose, product, onCreated }: { isOp
       <p className="mt-4 mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">Dosage structuré <span className="font-normal text-theme-xs text-gray-400">(validé, issu de la notice — utilisé par le calculateur de conseil)</span></p>
       <FormGrid cols={3}>
         <NumberField label="Dose par kg" value={v.dosage?.perKg ?? NaN} onChange={(x) => set("dosage", x > 0 ? { ...(v.dosage ?? { perKg: 0, unit: "ml/kg" }), perKg: x } : undefined)} min={0} step={0.1} />
-        <TextField label="Unité" value={v.dosage?.unit ?? ""} onChange={(x) => set("dosage", v.dosage ? { ...v.dosage, unit: x } : v.dosage)} placeholder="ml/kg, mg/kg…" disabled={!v.dosage} />
+        <SelectField label="Unité" value={v.dosage?.unit ?? ""} onChange={(x) => set("dosage", v.dosage ? { ...v.dosage, unit: x } : v.dosage)} options={[...DOSE_UNITS, ...(v.dosage?.unit && !DOSE_UNITS.some((u) => u.value === v.dosage!.unit) ? [{ value: v.dosage.unit, label: v.dosage.unit }] : [])]} disabled={!v.dosage} />
         <TextField label="Espèces (dosage)" value={v.dosage?.species ?? ""} onChange={(x) => set("dosage", v.dosage ? { ...v.dosage, species: x } : v.dosage)} placeholder="Volailles" disabled={!v.dosage} />
       </FormGrid>
+      <DoseFormatGuide className="mt-3" />
       <p className="mt-2 text-theme-xs text-gray-400">Ne renseigner que des valeurs réellement documentées par la notice — le calculateur n&apos;invente aucune posologie.</p>
     </AppModal>
   );

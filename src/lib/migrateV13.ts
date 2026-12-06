@@ -5,6 +5,7 @@
 import { docTotal, invoiceBalance, isActiveInvoice } from "./calc";
 import { addDay } from "./treatments";
 import type { DemoDB, Invoice, Payment, StockMovement } from "./types";
+import { baseRole } from "./permissions";
 
 export function migrateToV13(db: DemoDB, nowLocal: string): DemoDB {
   const today = nowLocal.slice(0, 10);
@@ -12,7 +13,7 @@ export function migrateToV13(db: DemoDB, nowLocal: string): DemoDB {
   const est = db.establishments[0]?.id;
   const cash = db.accounts.find((a) => a.type === "caisse" && a.establishmentId === est) ?? db.accounts[0];
   const mm = db.accounts.find((a) => a.type !== "caisse" && a.establishmentId === est) ?? cash;
-  const seller = db.users.find((u) => u.roleId === "accueil")?.id ?? db.users[0].id;
+  const seller = db.users.find((u) => baseRole(u.roleId) === "accueil")?.id ?? db.users[0].id;
   const buyers = db.clients.filter((c) => c.status === "actif" && !c.isWalkIn);
   const lots = db.lots.map((l) => ({ ...l }));
   const invoices = [...db.invoices];

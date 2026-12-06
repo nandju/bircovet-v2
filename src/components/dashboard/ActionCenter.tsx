@@ -7,6 +7,7 @@ import { addDays, formatXOF } from "@/lib/format";
 import type { ModuleId } from "@/lib/permissions";
 import { cn } from "@/utils";
 import type { useDashboardData } from "./useDashboardData";
+import { repurchaseItems } from "@/lib/repurchase";
 
 type Data = ReturnType<typeof useDashboardData>;
 type Level = "critique" | "attention" | "en_cours" | "ok";
@@ -77,7 +78,19 @@ export default function ActionCenter({ data, stacked = false, scope }: { data: D
   const lateActions = openActions.filter(({ a }) => a.dueDate! < today).length;
   const weekActions = openActions.filter(({ a }) => a.dueDate! >= today && a.dueDate! <= addDays(today, 7)).length;
 
+  const rebuy = scope === "clinique" ? repurchaseItems(db, today).filter((r) => r.daysLeft <= 7 && r.daysLeft >= -30) : [];
   const items: (Item & { scopes: DashScope[] })[] = [
+    {
+      key: "rebuy",
+      scopes: ["clinique"],
+      module: "relation",
+      href: "/relation-client/rappels",
+      icon: <ChatIcon />,
+      count: rebuy.length,
+      label: "Croquettes à racheter",
+      detail: rebuy.length ? `${rebuy.length} sac(s) bientôt fini(s)${rebuy.some((r) => r.daysLeft < 0) ? `, dont ${rebuy.filter((r) => r.daysLeft < 0).length} déjà vide(s)` : ""} : proposez le rachat` : "aucun sac ne finit cette semaine",
+      level: rebuy.some((r) => r.daysLeft < 0) ? "attention" : rebuy.length ? "en_cours" : "ok",
+    },
     {
       key: "followup",
       scopes: ["clinique", "rural"],

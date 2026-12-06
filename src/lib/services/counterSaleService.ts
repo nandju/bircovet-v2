@@ -7,7 +7,7 @@ import { pickLotsFEFO } from "../calc";
 import { phoneKey, WALK_IN_ID } from "../clientActivity";
 import { addDays, uid } from "../format";
 import type { Client, DemoDB, Farm, FarmType, PaymentMethod } from "../types";
-import { audit, fail, must, nextCode, positive, produce, requireOnline, requireRole, today, type Service } from "./core";
+import { audit, fail, must, nextCode, positive, produce, requireRole, today, type Service } from "./core";
 import { applyMovement } from "./inventoryService";
 
 export const HERD_SPECIES = ["Volaille", "Bovin", "Ovin", "Caprin", "Porcin", "Lapin", "Poisson", "Équidé"] as const;
@@ -46,7 +46,8 @@ function ensureWalkIn(d: DemoDB, ctx: { establishmentId: string; now: string }):
 export const counterSale: Service<CounterSaleInput, { invoiceId: string; clientId: string }> = (db, ctx, input) =>
   produce(db, (d) => {
     requireRole(ctx, ["dg", "vet", "accueil", "assistant"], "vente au comptoir");
-    requireOnline(ctx, "Vente au comptoir");
+    // Vente possible sans réseau (choix de la clinique) : enregistrée sur le poste, confirmée par le serveur au retour
+    // du réseau, ou refusée s'il manque du stock entre-temps. La clé opKey empêche toute double vente.
     const done = d.invoices.find((i) => i.channel === "comptoir" && i.notes.includes(`[${input.opKey}]`));
     if (done) return { message: "Vente déjà enregistrée.", data: { invoiceId: done.id, clientId: done.clientId } };
     if (!input.lines.length) fail("Ajoutez au moins un produit.");

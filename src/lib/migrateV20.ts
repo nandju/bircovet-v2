@@ -7,14 +7,15 @@ import { addDays } from "./format";
 import { lineTotal } from "./calc";
 import { DEFAULT_TUTORIALS } from "./tutorials";
 import type { CareCase, CashBox, DemoDB, Farm, Task } from "./types";
+import { baseRole } from "./permissions";
 
 export function migrateToV20(db: DemoDB, nowLocal: string): DemoDB {
   const today = nowLocal.slice(0, 10);
   if (db.careCases) return { ...db, schemaVersion: 20 };
-  const vet = db.users.find((u) => u.roleId === "vet" && u.active)?.id ?? db.users[0].id;
+  const vet = db.users.find((u) => baseRole(u.roleId) === "vet" && u.active)?.id ?? db.users[0].id;
   const dg = db.users.find((u) => u.roleId === "dg")?.id ?? vet;
-  const asst = db.users.find((u) => u.roleId === "assistant" && u.active)?.id ?? vet;
-  const acc = db.users.find((u) => u.roleId === "accueil" && u.active)?.id ?? dg;
+  const asst = db.users.find((u) => baseRole(u.roleId) === "assistant" && u.active)?.id ?? vet;
+  const acc = db.users.find((u) => baseRole(u.roleId) === "accueil" && u.active)?.id ?? dg;
   const rente = HERD.filter((s) => s !== "Volaille" && s !== "Poisson");
   const farms = db.farms.map((f) => ({ ...f, animals: f.animals ?? [] })) as Farm[];
   const cases: CareCase[] = [];

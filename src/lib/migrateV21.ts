@@ -7,12 +7,13 @@ import { addDays, uid } from "./format";
 import { defaultPrograms, PROPHY_KIND, scheduleSteps, startsAtOne } from "./prophylaxis";
 import { DEFAULT_TUTORIALS } from "./tutorials";
 import type { DemoDB, ProphylaxisPlan, ProphylaxisProgram } from "./types";
+import { baseRole } from "./permissions";
 
 export function migrateToV21(db: DemoDB, nowLocal: string): DemoDB {
   const today = nowLocal.slice(0, 10);
   if (db.prophylaxisPrograms) return { ...db, schemaVersion: 21 };
   const programs = defaultPrograms(today);
-  const vet = db.users.find((u) => u.roleId === "vet" && u.active)?.id ?? db.users[0].id;
+  const vet = db.users.find((u) => baseRole(u.roleId) === "vet" && u.active)?.id ?? db.users[0].id;
   const farms = structuredClone(db.farms);
   const patients = structuredClone(db.patients);
   const plans: ProphylaxisPlan[] = [];

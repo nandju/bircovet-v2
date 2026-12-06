@@ -1,46 +1,32 @@
 "use client";
 
 import ComponentCard from "@/components/common/ComponentCard";
-import DemoNotice from "@/components/common/DemoNotice";
 import EntityHistory from "@/components/common/EntityHistory";
 import InfoGrid from "@/components/common/InfoGrid";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
-import StatusBadge from "@/components/common/StatusBadge";
-import { SelectField, TextField } from "@/components/form/Field";
-import Button from "@/components/ui/button/Button";
+import { SelectField } from "@/components/form/Field";
 import Tabs from "@/components/ui/tabs/Tabs";
 import { useDemo } from "@/context/DemoStoreContext";
-import { useOptions } from "@/hooks/useOptions";
-import { Link, useRouter } from "@/i18n/navigation";
-import { TrashBinIcon } from "@/icons";
-import { clientName, invoiceBalance } from "@/lib/calc";
-import { addDays, daysBetween, formatDate, formatXOF } from "@/lib/format";
+import { addDays, daysBetween, formatXOF, formatDate } from "@/lib/format";
 import { optionsOf } from "@/lib/labels";
-import { invoiceSessionPayer, registerParticipant, removeParticipant, signalCapacityAttempt, toggleAttendance, updateSession } from "@/lib/services/trainingsService";
+import { toggleAttendance, updateSession } from "@/lib/services/trainingsService";
+import { activeParticipants, sessionTotals } from "@/lib/trainings";
 import type { TrainingSession } from "@/lib/types";
 import { useState } from "react";
+import { TrainingBalance, TrainingPayments } from "./TrainingMoney";
+import { TrainingMessages, TrainingResources } from "./TrainingOutreach";
+import TrainingParticipants from "./TrainingParticipants";
+import TrainingRegistration from "./TrainingRegistration";
 
 export default function SessionDetail({ id }: { id: string }) {
   const { db, run, can } = useDemo();
-  const opts = useOptions();
-  const router = useRouter();
   const [tab, setTab] = useState("participants");
-  const [p, setP] = useState({ name: "", phone: "", payerClientId: "" });
   const s = db.sessions.find((x) => x.id === id);
   if (!s) return <p className="text-sm text-gray-500">Session introuvable.</p>;
   const editable = can("formations", "update");
   const dates = Array.from({ length: Math.max(1, daysBetween(s.startDate, s.endDate) + 1) }, (_, i) => addDays(s.startDate, i));
-  const payers = Array.from(new Set(s.participants.map((x) => x.payerClientId)));
-  const full = s.participants.length >= s.capacity;
-
-  const register = () => {
-    if (full) {
-      run(signalCapacityAttempt, { sessionId: s.id, name: p.name }, { silent: true });
-      run(registerParticipant, { sessionId: s.id, ...p }); // affiche le refus (capacité atteinte)
-      return;
-    }
-    if (run(registerParticipant, { sessionId: s.id, ...p }).ok) setP({ name: "", phone: "", payerClientId: p.payerClientId });
-  };
+  const t = sessionTotals(db, s);
+  const active = activeParticipants(s);
 
   return (
     <div className="space-y-4 md:space-y-6">
@@ -58,48 +44,40 @@ export default function SessionDetail({ id }: { id: string }) {
       />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
-          ["Inscrits", `${s.participants.length} / ${s.capacity}`],
-          ["Places restantes", Math.max(0, s.capacity - s.participants.length)],
-          ["Tarif", formatXOF(s.price)],
-          ["Statut", <StatusBadge key="s" kind="session" value={s.status} />],
-        ].map(([l, v], i) => (
-          <div key={i} className="rounded-3xl border border-gray-200/70 bg-white shadow-cliva p-4 dark:border-gray-800 dark:bg-white/3">
+          ["Inscrits", `${active.length} / ${s.capacity}`, `${t.confirmed} confirmé(s) · ${active.length - t.confirmed} pré-inscrit(s)`],
+          ["Ont soldé", `${t.settled} / ${t.count}`, `tarif ${formatXOF(s.price)}`],
+          ["Encaissé", formatXOF(t.paid), `sur ${formatXOF(t.expected)} attendus`],
+          ["Résultat", formatXOF(t.result), t.costs ? `dépenses ${formatXOF(t.costs)}` : "aucune dépense saisie"],
+        ].map(([l, v, sub]) => (
+          <div key={l} className="rounded-3xl border border-gray-200/70 bg-white p-4 shadow-cliva dark:border-gray-800 dark:bg-white/3">
             <p className="text-theme-xs text-gray-500">{l}</p>
-            <div className="mt-1 text-lg font-semibold text-gray-800 dark:text-white/90">{v}</div>
+            <div className="mt-1 text-lg font-semibold tabular-nums text-gray-800 dark:text-white/90">{v}</div>
+            <p className="text-theme-xs text-gray-500">{sub}</p>
           </div>
         ))}
       </div>
-      <Tabs active={tab} onChange={setTab} tabs={[{ key: "participants", label: "Participants", count: s.participants.length }, { key: "presence", label: "Présences" }, { key: "payments", label: "Payeurs et paiements" }, { key: "info", label: "Informations" }, { key: "history", label: "Historique" }]} />
+      <Tabs
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { key: "participants", label: "Participants", count: active.length },
+          { key: "inscriptions", label: "Inscriptions en ligne" },
+          { key: "payments", label: "Paiements et factures" },
+          { key: "resources", label: "Ressources", count: (s.resources ?? []).length },
+          { key: "messages", label: "Message groupé" },
+          { key: "bilan", label: "Bilan" },
+          { key: "presence", label: "Présences" },
+          { key: "info", label: "Informations" },
+          { key: "history", label: "Historique" },
+        ]}
+      />
 
-      {tab === "participants" && (
-        <ComponentCard title="Participants" desc="Le participant est distinct du client payeur">
-          {editable && s.status !== "terminee" && s.status !== "annulee" && (
-            <div className="grid grid-cols-1 items-end gap-2 sm:grid-cols-[1fr_10rem_1fr_auto]">
-              <TextField label="Nom du participant" value={p.name} onChange={(name) => setP({ ...p, name })} />
-              <TextField label="Téléphone" value={p.phone} onChange={(phone) => setP({ ...p, phone })} />
-              <SelectField label="Client payeur" value={p.payerClientId} onChange={(payerClientId) => setP({ ...p, payerClientId })} options={opts.clients} />
-              <Button size="sm" variant={full ? "danger" : "primary"} disabled={!p.name.trim() || !p.payerClientId} onClick={register}>{full ? "Capacité atteinte" : "Inscrire"}</Button>
-            </div>
-          )}
-          {full && <DemoNotice tone="warning">Capacité maximale atteinte : toute tentative d&apos;inscription supplémentaire est refusée et signalée.</DemoNotice>}
-          <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-            {s.participants.map((x) => (
-              <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-                <span>
-                  <strong>{x.name}</strong> · {x.phone}
-                  <span className="block text-theme-xs text-gray-500">Payeur : {clientName(db, x.payerClientId)} {x.invoiceId && "· facturé"}</span>
-                </span>
-                {editable && !x.invoiceId && (
-                  <Button size="xs" variant="ghost" onClick={() => run(removeParticipant, { sessionId: s.id, participantId: x.id })} title="Retirer">
-                    <TrashBinIcon className="size-4" />
-                  </Button>
-                )}
-              </li>
-            ))}
-            {!s.participants.length && <li className="py-3 text-sm text-gray-500">Aucun inscrit.</li>}
-          </ul>
-        </ComponentCard>
-      )}
+      {tab === "participants" && <TrainingParticipants s={s} />}
+      {tab === "inscriptions" && <TrainingRegistration s={s} />}
+      {tab === "payments" && <TrainingPayments s={s} />}
+      {tab === "resources" && <TrainingResources s={s} />}
+      {tab === "messages" && <TrainingMessages s={s} />}
+      {tab === "bilan" && <TrainingBalance s={s} />}
 
       {tab === "presence" && (
         <ComponentCard title="Feuille de présence">
@@ -112,7 +90,7 @@ export default function SessionDetail({ id }: { id: string }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                {s.participants.map((x) => (
+                {active.map((x) => (
                   <tr key={x.id}>
                     <td className="py-2">{x.name}</td>
                     {dates.map((d) => (
@@ -128,36 +106,9 @@ export default function SessionDetail({ id }: { id: string }) {
         </ComponentCard>
       )}
 
-      {tab === "payments" && (
-        <ComponentCard title="Facturation par payeur" desc="Les paiements passent par le module financier commun (aucune double comptabilisation)">
-          {payers.length === 0 && <p className="text-sm text-gray-500">Aucun payeur.</p>}
-          {payers.map((payer) => {
-            const parts = s.participants.filter((x) => x.payerClientId === payer);
-            const invIds = Array.from(new Set(parts.map((x) => x.invoiceId).filter(Boolean))) as string[];
-            const unbilled = parts.filter((x) => !x.invoiceId).length;
-            return (
-              <div key={payer} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-100 p-3 text-sm dark:border-gray-800">
-                <span>
-                  <strong>{clientName(db, payer)}</strong> — {parts.length} participant(s)
-                  {invIds.map((iid) => {
-                    const inv = db.invoices.find((i) => i.id === iid);
-                    return inv ? <Link key={iid} href={`/facturation/factures/${iid}`} className="ms-2 text-brand-600 hover:underline">{inv.code} (solde {formatXOF(invoiceBalance(db, inv))})</Link> : null;
-                  })}
-                </span>
-                {unbilled > 0 && can("facturation", "create") && (
-                  <Button size="xs" onClick={() => { const r = run(invoiceSessionPayer, { sessionId: s.id, payerClientId: payer }); if (r.ok && r.data) router.push(`/facturation/factures/${r.data}`); }}>
-                    Facturer {unbilled} participant(s)
-                  </Button>
-                )}
-              </div>
-            );
-          })}
-        </ComponentCard>
-      )}
-
       {tab === "info" && (
         <ComponentCard title="Informations">
-          <InfoGrid items={[{ label: "Formation", value: db.trainings.find((t) => t.id === s.trainingId)?.title }, { label: "Modalité", value: s.modality }, { label: "Lieu", value: s.location }, { label: "Intervenants", value: s.trainers.join(", ") }, { label: "Description", value: s.description, wide: true }]} />
+          <InfoGrid items={[{ label: "Formation", value: db.trainings.find((x) => x.id === s.trainingId)?.title }, { label: "Modalité", value: s.modality }, { label: "Lieu", value: s.location }, { label: "Intervenants", value: s.trainers.join(", ") }, { label: "Description", value: s.description, wide: true }]} />
         </ComponentCard>
       )}
 

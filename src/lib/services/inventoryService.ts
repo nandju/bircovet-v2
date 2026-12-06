@@ -17,7 +17,7 @@ export function applyMovement(
   const existing = d.movements.find((x) => x.opKey === m.opKey);
   if (existing) return existing.id;
   const lot = must(d.lots.find((l) => l.id === m.lotId), "Lot introuvable.");
-  if (m.qty < 0 && (m.type === "delivrance" || m.type === "administration" || m.type === "mission_sortie")) {
+  if (m.qty < 0 && (m.type === "delivrance" || m.type === "administration" || m.type === "mission_sortie" || m.type === "trousse_sortie")) {
     const reason = lotBlockReason(lot, today(ctx));
     if (reason && lot.qtyAvailable > 0) fail(`${lot.ref} — ${reason}`);
   }

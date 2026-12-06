@@ -2,6 +2,8 @@
 
 import Button from "@/components/ui/button/Button";
 import { CloseLineIcon, CopyIcon, MicrophoneIcon, RefreshIcon } from "@/icons";
+import { useDemo } from "@/context/DemoStoreContext";
+import { blobToBase64, toWav16k } from "@/lib/assistant/audio";
 import { describeTarget, getTargetField, insertIntoTarget, type InsertionResult } from "@/lib/miniMarc";
 import { useEffect, useRef, useState } from "react";
 
@@ -24,7 +26,7 @@ function getSpeechRecognition(): SpeechRecognitionCtor | null {
 }
 
 const MAX_AUDIO_BYTES = 15 * 1024 * 1024; // aligné sur la limite serveur
-const MAX_RECORD_SECONDS = 180; // arrêt automatique — protège le quota
+const MAX_RECORD_SECONDS = 300; // arrêt automatique (5 min) — protège le crédit DeepSeek
 const ACCEPTED_AUDIO = "audio/webm,audio/ogg,audio/mpeg,audio/mp3,audio/mp4,audio/m4a,audio/x-m4a,audio/wav,audio/x-wav,audio/flac,audio/aac";
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -32,12 +34,13 @@ const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "
 /**
  * Onglet « Dictée » de Mini Marc.
  * - Enregistrement micro → transcription réelle via /api/assistant/transcribe
- *   (Gemini côté serveur, fichier traité en mémoire, jamais conservé).
+ *   (DeepSeek via le serveur, fichier converti en WAV sur l'appareil, traité en mémoire, jamais conservé).
  * - Import d'un fichier audio via le même service.
  * - Repli sans serveur : dictée Web Speech du navigateur ou saisie manuelle.
  * - Insertion contrôlée et annulable dans le champ ciblé — jamais silencieuse.
  */
 export default function DictationPanel() {
+  const { assistantFetch } = useDemo();
   const speechSupported = getSpeechRecognition() !== null;
   const recorderSupported = typeof window !== "undefined" && "MediaRecorder" in window;
   const recRef = useRef<InstanceType<SpeechRecognitionCtor> | null>(null);
@@ -189,9 +192,15 @@ export default function DictationPanel() {
     if (blob.size > MAX_AUDIO_BYTES) return setError("Le fichier audio dépasse 15 Mo. Enregistrez plus court ou choisissez un fichier plus léger.");
     setTranscribing(true);
     try {
-      const form = new FormData();
-      form.append("audio", blob, filename);
-      const res = await fetch("/api/assistant/transcribe", { method: "POST", body: form });
+      // DeepSeek accepte le WAV : conversion sur l'appareil (mono 16 kHz, suffisant pour la voix).
+      let wav: Blob;
+      try {
+        wav = await toWav16k(blob);
+      } catch {
+        setError(`Ce fichier audio (${filename}) n'a pas pu être lu par le navigateur. Essayez un autre format ou la dictée en direct.`);
+        return;
+      }
+      const res = await assistantFetch("/transcription", { audio: await blobToBase64(wav), mime: "audio/wav" });
       const data = (await res.json().catch(() => null)) as { text?: string; error?: { code?: string; message?: string } } | null;
       if (!res.ok || typeof data?.text !== "string") {
         const code = data?.error?.code;
@@ -231,12 +240,12 @@ export default function DictationPanel() {
   return (
     <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
       <p className="text-theme-xs text-gray-500 dark:text-gray-400">
-        Deux modes : <strong>enregistrer un fichier audio</strong> (réécoutable, transcrit par Gemini — plus précis, accepte aussi un fichier importé) ou <strong>dicter en direct</strong> (reconnaissance du navigateur, instantanée). Relisez puis insérez dans un champ : cliquez d&apos;abord dans le champ du formulaire (anamnèse, examen clinique, plan de soins, rapport de visite…), puis « Ajouter » ou « Remplacer ». La transcription n&apos;est pas une validation médicale.
+        Deux modes : <strong>enregistrer un fichier audio</strong> (réécoutable, transcrit par DeepSeek — plus précis, accepte aussi un fichier importé) ou <strong>dicter en direct</strong> (reconnaissance du navigateur, instantanée). Relisez puis insérez dans un champ : cliquez d&apos;abord dans le champ du formulaire (anamnèse, examen clinique, plan de soins, rapport de visite…), puis « Ajouter » ou « Remplacer ». La transcription n&apos;est pas une validation médicale.
       </p>
 
       {/* Enregistrement → serveur */}
       <div className="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
-        <p className="mb-2 text-theme-xs font-semibold text-gray-700 dark:text-gray-300">Enregistrer puis transcrire <span className="font-normal text-gray-400">(fichier + serveur Gemini — plus précis)</span></p>
+        <p className="mb-2 text-theme-xs font-semibold text-gray-700 dark:text-gray-300">Enregistrer puis transcrire <span className="font-normal text-gray-400">(fichier + DeepSeek — plus précis)</span></p>
         <div className="flex items-center gap-2">
           <button
             type="button"

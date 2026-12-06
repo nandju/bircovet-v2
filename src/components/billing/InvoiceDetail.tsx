@@ -20,6 +20,7 @@ import { printPage } from "@/utils/export";
 import { useEffect, useState } from "react";
 import BillingDocument from "./BillingDocument";
 import { CreditNoteModal, DocumentEditorModal } from "./BillingModals";
+import { baseRole } from "@/lib/permissions";
 
 function FneNumberField({ id, value }: { id: string; value: string }) {
   const { run } = useDemo();
@@ -55,7 +56,15 @@ export default function InvoiceDetail({ id }: { id: string }) {
   const total = docTotal(inv.lines);
   const discountOver = maxDiscount(inv.lines) > db.settings.discountDelegationPct;
   const canBill = can("facturation", "create");
-  const canValidate = user?.roleId === "dg" || user?.roleId === "accueil";
+  const canValidate = user?.roleId === "dg" || baseRole(user?.roleId) === "accueil";
+
+  const SRC_HREF: Record<string, string> = { consultation: "/consultations/", hospitalisation: "/hospitalisation/", mission: "/missions/" };
+  const SRC_LABEL: Record<string, string> = { consultation: "Consultation", hospitalisation: "Hospitalisation", mission: "Mission", formation: "Formation", vente: "Vente" };
+  const origins = [
+    ...new Map(inv.lines.filter((l) => l.source && SRC_HREF[l.source.kind]).map((l) => [`${l.source!.kind}:${l.source!.id}`, { href: `${SRC_HREF[l.source!.kind]}${l.source!.id}`, label: `${SRC_LABEL[l.source!.kind]} ${l.source!.label}` }])).values(),
+    ...(inv.quoteId ? [{ href: `/facturation/devis/${inv.quoteId}`, label: `Devis ${db.quotes.find((q) => q.id === inv.quoteId)?.code ?? ""}` }] : []),
+    ...(inv.originalInvoiceId ? [{ href: `/facturation/factures/${inv.originalInvoiceId}`, label: `${isAvoir ? "Facture d'origine" : "Pro forma"} ${db.invoices.find((x) => x.id === inv.originalInvoiceId)?.code ?? ""}` }] : []),
+  ];
 
   return (
     <div className="space-y-4 md:space-y-6">
@@ -106,6 +115,16 @@ export default function InvoiceDetail({ id }: { id: string }) {
           </>
         }
       />
+      {origins.length > 0 && (
+        <div className="-mt-2 flex flex-wrap items-center gap-2 text-theme-sm print:hidden">
+          <span className="text-gray-500">Issue de :</span>
+          {origins.map((o) => (
+            <Link key={o.href} href={o.href} className="rounded-full bg-brand-50 px-3 py-1 font-medium text-brand-700 hover:bg-brand-100 dark:bg-brand-500/15 dark:text-brand-300">
+              ← {o.label}
+            </Link>
+          ))}
+        </div>
+      )}
       {discountOver && draft && <DemoNotice tone="warning">Remise hors délégation ({maxDiscount(inv.lines)} % &gt; {db.settings.discountDelegationPct} %) : seule une validation par le profil DG est possible.</DemoNotice>}
       {!draft && !isAvoir && !isProforma && <DemoNotice>Facture validée : elle ne peut plus être modifiée. Toute correction passe par un avoir lié, avec motif.</DemoNotice>}
       {isProforma && <DemoNotice>Pro forma : document commercial non engageant, hors solde et hors recettes. La conversion crée une facture brouillon distincte.</DemoNotice>}

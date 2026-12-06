@@ -32,13 +32,13 @@ const TEXT_TOOLS: { label: string; prefix: string }[] = [
 
 /**
  * Mini Marc — assistant flottant de Cliva.
- * Chat + rédaction : API serveur Gemini (clé côté serveur). Si le service n'est
+ * Chat + rédaction : DeepSeek via le serveur Cliva (clé côté serveur, connexion vérifiée). Si le service n'est
  * pas configuré, repli transparent sur le moteur d'intentions local (navigation
  * uniquement, clairement identifié).
  * Dictée : transcription serveur + dictée navigateur, insertion contrôlée.
  */
 export default function MiniMarc() {
-  const { can, db, user } = useDemo();
+  const { can, db, user, assistantFetch } = useDemo();
   const router = useRouter();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -69,7 +69,7 @@ export default function MiniMarc() {
   const localAnswer = (query: string): ChatMessage => {
     const intents = matchIntents(query);
     if (intents.length === 0) {
-      return { role: "assistant", text: "Je n'ai pas trouvé de fonction correspondante (mode local — l'IA n'est pas configurée). Essayez « ouvrir la pharmacie », « nouveau patient », « enregistrer une dépense »… ou configurez GEMINI_API_KEY pour le chat complet." };
+      return { role: "assistant", text: "Je n'ai pas trouvé de fonction correspondante (mode local — l'IA n'est pas configurée). Essayez « ouvrir la pharmacie », « nouveau patient », « enregistrer une dépense »… ou demandez la configuration de DeepSeek (DEEPSEEK_API_KEY sur le serveur) pour le chat complet." };
     }
     const actions = intents
       .flatMap((i) => i.actions)
@@ -90,11 +90,7 @@ export default function MiniMarc() {
     setLoading(true);
     try {
       const history = [...messages.slice(-10), { role: "user" as const, text: q }];
-      const res = await fetch("/api/assistant/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: history.map((m) => ({ role: m.role, text: m.text })), roleId: user?.roleId }),
-      });
+      const res = await assistantFetch("/chat", { messages: history.map((m) => ({ role: m.role, text: m.text })), roleId: user?.roleId });
       const data = (await res.json().catch(() => null)) as {
         reply?: { type: string; text: string };
         action?: { key: string; label: string; path: string } | null;

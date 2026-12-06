@@ -2,6 +2,7 @@
  * Rural (animaux de rente) : rubriques des rapports de visite de ferme et d'urgence.
  */
 import type { Mission, RuralType } from "./types";
+import { baseRole } from "./permissions";
 
 export const REPORT_SECTIONS: Record<RuralType, { key: string; label: string; hint: string }[]> = {
   visite: [
@@ -56,7 +57,7 @@ export function composeReport(type: RuralType, sections: Record<string, string>)
 export function migrateToV7(db: import("./types").DemoDB, now: string): import("./types").DemoDB {
   const missions = db.missions.map((m) => ({ ...m, ruralType: m.ruralType ?? ruralTypeOf(m) }));
   const farm = db.farms[0];
-  const leader = db.users.find((u) => u.roleId === "vet")?.id ?? db.users[0].id;
+  const leader = db.users.find((u) => baseRole(u.roleId) === "vet")?.id ?? db.users[0].id;
   if (farm && !missions.some((m) => m.ruralType === "urgence")) {
     const day = now.slice(0, 10);
     missions.unshift({

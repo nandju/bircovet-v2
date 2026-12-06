@@ -17,6 +17,7 @@ import { cn } from "@/utils";
 import { useMemo, useState } from "react";
 import LotLinesEditor, { newLine, toEntry, type DraftLine } from "./LotLinesEditor";
 import { ProductFormModal } from "./StockModals";
+import { baseRole } from "@/lib/permissions";
 
 const REASONS = (Object.keys(ENTRY_REASON_LABEL) as EntryReason[]).map((k) => ({ value: k, label: ENTRY_REASON_LABEL[k] }));
 
@@ -31,7 +32,7 @@ export default function StockEntryPage() {
   const [text, setText] = useState("");
   const [supplierId, setSupplierId] = useState("");
   const [round, setRound] = useState(0);
-  const allowed = !!user && (ENTRY_ROLES as readonly string[]).includes(user.roleId);
+  const allowed = !!user && (ENTRY_ROLES as readonly string[]).includes(baseRole(user.roleId));
   const rows: SheetRow[] = useMemo(() => (text.trim() ? parseStockSheet(db, text, today) : []), [db, text, today]);
   const good = rows.filter((r) => !r.error);
   const toCreate = new Set(good.filter((r) => r.create).map((r) => r.create!.name.toLowerCase())).size;

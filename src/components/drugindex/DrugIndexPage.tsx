@@ -14,6 +14,7 @@ import { cn } from "@/utils";
 import { useState } from "react";
 import DrugIndexEntryModal, { type EntryDraft } from "./DrugIndexEntryModal";
 import DrugIndexImport from "./DrugIndexImport";
+import { baseRole } from "@/lib/permissions";
 
 const sel = "h-10 rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
 const letterOf = (m: string) => normText(m).charAt(0).toUpperCase();
@@ -81,7 +82,7 @@ export default function DrugIndexPage() {
   const [edit, setEdit] = useState<EntryDraft | null>(null);
   const [print, setPrint] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
-  const editor = user?.roleId === "dg" || user?.roleId === "vet";
+  const editor = user?.roleId === "dg" || baseRole(user?.roleId) === "vet";
   const speciesList = Array.from(new Set(idx.entries.map((e) => e.species))).sort((a, b) => a.localeCompare(b, "fr"));
   const needle = normText(q);
   const list = idx.entries.filter((e) => (!species || e.species === species) && (!source || e.sourceId === source) && (!needle || normText(`${e.molecule} ${e.indication ?? ""} ${e.note ?? ""}`).includes(needle)));

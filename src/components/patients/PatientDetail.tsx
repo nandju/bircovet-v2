@@ -2,7 +2,6 @@
 
 import PatientAvatar from "./PatientAvatar";
 import SpeciesIcon from "@/components/common/SpeciesIcon";
-import { AreaChart } from "@/components/charts/AppCharts";
 import AccessDenied from "@/components/common/AccessDenied";
 import Can from "@/components/common/Can";
 import ComponentCard from "@/components/common/ComponentCard";
@@ -15,6 +14,7 @@ import LinkedDocuments from "@/components/documents/LinkedDocuments";
 import DataTable from "@/components/tables/DataTable";
 import Button from "@/components/ui/button/Button";
 import Tabs from "@/components/ui/tabs/Tabs";
+import { PatientValueCard } from "@/components/clients/ValueCard";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useModal } from "@/hooks/useModal";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -29,7 +29,10 @@ import { useState } from "react";
 import PatientProphylaxis from "@/components/prophylaxis/PatientProphylaxis";
 import PatientFormModal from "./PatientFormModal";
 import PatientMedia from "./PatientMedia";
+import WeightChart from "./WeightChart";
+import PatientNutritionCard from "@/components/nutrition/PatientNutritionCard";
 import { DeathDialog, TransferModal, VaccinationModal, VitalModal } from "./PatientModals";
+import { baseRole } from "@/lib/permissions";
 
 export default function PatientDetail({ id }: { id: string }) {
   const { db, run, user, today, can } = useDemo();
@@ -71,7 +74,7 @@ export default function PatientDetail({ id }: { id: string }) {
                   Cession
                 </Button>
               </Can>
-              {(user?.roleId === "dg" || user?.roleId === "vet") && !dead && (
+              {(user?.roleId === "dg" || baseRole(user?.roleId) === "vet") && !dead && (
                 <Button size="sm" variant="ghost" className="text-error-600" onClick={death.openModal}>
                   Déclarer le décès
                 </Button>
@@ -150,6 +153,10 @@ export default function PatientDetail({ id }: { id: string }) {
         </div>
       </div>
 
+      <Can module="facturation" action="read">
+        <PatientValueCard patientId={p.id} />
+      </Can>
+
       <Tabs
         active={tab}
         onChange={setTab}
@@ -179,9 +186,10 @@ export default function PatientDetail({ id }: { id: string }) {
               ]}
             />
           </ComponentCard>
-          <ComponentCard title="Évolution du poids">
-            {p.vitals.length > 1 ? <AreaChart labels={p.vitals.map((v) => formatDate(v.date))} series={[{ name: "Poids (kg)", data: p.vitals.map((v) => v.weightKg) }]} height={200} /> : <p className="text-sm text-gray-500">Au moins deux mesures sont nécessaires.</p>}
+          <ComponentCard title="Évolution du poids" className="lg:col-span-2">
+            <WeightChart patient={p} plans={(db.nutritionPlans ?? []).filter((n) => n.patientId === p.id)} today={today} />
           </ComponentCard>
+          {/^(chien|chat)/i.test(p.species) && <PatientNutritionCard patient={p} />}
           <ComponentCard title="Constantes datées">
             <DataTable
               rows={[...p.vitals].reverse()}
@@ -192,6 +200,7 @@ export default function PatientDetail({ id }: { id: string }) {
                 { key: "d", header: "Date", primary: true, render: (v) => formatDateTime(v.date) },
                 { key: "w", header: "Poids", render: (v) => `${v.weightKg} kg` },
                 { key: "t", header: "T°", render: (v) => (v.temperature ? `${v.temperature} °C` : "—") },
+                { key: "b", header: "NEC", render: (v) => (v.bcs ? `${v.bcs}/9` : "—") },
                 { key: "a", header: "Auteur", render: (v) => userName(db, v.authorId) },
               ]}
               emptyTitle="Aucune constante"

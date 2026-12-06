@@ -1,16 +1,49 @@
 import { addDays, uid } from "../format";
 import { PROPHY_KIND, scheduleSteps, startsAtOne } from "../prophylaxis";
-import type { DemoDB, ProphylaxisPlan, ProphylaxisProgram, ProphyPlanStep, ProphyStepTemplate, ProphyTarget } from "../types";
+import type { DemoDB, ProphylaxisPlan, ProphylaxisProgram, ProphyPlanStep, ProphyProduct, ProphyStepTemplate, ProphyTarget } from "../types";
 import { audit, fail, must, nextCode, produce, requireRole, type Service } from "./core";
 
 const EDIT = ["dg", "vet"] as const;
 const APPLY = ["dg", "vet", "assistant"] as const;
 
-const cleanSteps = (steps: ProphyStepTemplate[]): ProphyStepTemplate[] =>
+/**
+ * Produits d'une action : nom et unité repris de la pharmacie. Dans un modèle, le prix d'un article suit la pharmacie
+ * (rien n'est stocké) ; dans un programme appliqué (`freeze`), le prix est figé pour que le devis remis ne bouge plus.
+ */
+function cleanProducts(d: DemoDB, lines: ProphyProduct[] | undefined, freeze: boolean, action: string): ProphyProduct[] | undefined {
+  const out: ProphyProduct[] = [];
+  for (const l of lines ?? []) {
+    const prod = l.productId ? d.products.find((x) => x.id === l.productId) : undefined;
+    if (l.productId && !prod) fail(`« ${action} » : un produit n'existe plus en pharmacie. Retirez-le ou choisissez-en un autre.`);
+    const name = (prod?.name ?? l.name ?? "").trim();
+    if (!name) continue;
+    if (!(l.qty > 0)) fail(`« ${action} » : indiquez la quantité de ${name}.`);
+    if (l.basis === "pour_n" && !(l.per && l.per >= 1)) fail(`« ${action} » : indiquez pour combien d'animaux ${name} suffit.`);
+    if (!prod && l.unitPrice !== undefined && !(l.unitPrice >= 0)) fail(`« ${action} » : prix de ${name} invalide.`);
+    out.push({
+      id: l.id || uid("ppr"),
+      productId: prod?.id,
+      name,
+      role: l.role === "equivalent" ? "equivalent" : "principal",
+      basis: l.basis === "pour_n" || l.basis === "forfait" ? l.basis : "par_sujet",
+      qty: l.qty,
+      per: l.basis === "pour_n" ? Math.round(l.per!) : undefined,
+      unit: prod?.saleUnit ?? (l.unit?.trim() || undefined),
+      unitPrice: prod ? (freeze ? (l.unitPrice ?? prod.salePrice) : undefined) : l.unitPrice,
+      note: l.note?.trim() || undefined,
+    });
+  }
+  return out.length ? out : undefined;
+}
+
+const cleanSteps = (d: DemoDB, steps: ProphyStepTemplate[]): ProphyStepTemplate[] =>
   steps
     .filter((s) => s.label.trim())
-    .map((s) => ({ ...s, id: s.id || uid("pst"), day: Math.round(s.day), label: s.label.trim(), product: s.product?.trim() || undefined, dose: s.dose?.trim() || undefined, route: s.route?.trim() || undefined, note: s.note?.trim() || undefined }))
+    .map((s) => ({ ...s, id: s.id || uid("pst"), day: Math.round(s.day), label: s.label.trim(), product: s.product?.trim() || undefined, dose: s.dose?.trim() || undefined, route: s.route?.trim() || undefined, note: s.note?.trim() || undefined, products: cleanProducts(d, s.products, false, s.label.trim()) }))
     .sort((a, b) => a.day - b.day);
+
+/** Nom des produits principaux d'une action (pour l'historique). */
+const principalNames = (s: ProphyStepTemplate) => (s.products ?? []).filter((l) => l.role === "principal").map((l) => l.name).join(" + ") || undefined;
 
 const autoClose = (p: ProphylaxisPlan, today: string) => {
   if (p.status === "en_cours" && p.steps.every((s) => s.status !== "a_faire")) {
@@ -27,7 +60,7 @@ export const saveProphylaxisProgram: Service<ProgramInput, string> = (db, ctx, i
     requireRole(ctx, [...EDIT], "modèles de prophylaxie");
     if (!input.name.trim()) fail("Donnez un nom au programme.");
     if (!input.species) fail("Choisissez l'espèce.");
-    const steps = cleanSteps(input.steps);
+    const steps = cleanSteps(d, input.steps);
     if (!steps.length) fail("Ajoutez au moins une action (jour + action).");
     if (steps.some((s) => !Number.isFinite(s.day) || s.day < 0)) fail("Chaque action doit avoir un jour positif (0, 1, 7…).");
     d.prophylaxisPrograms = d.prophylaxisPrograms ?? [];
@@ -92,7 +125,7 @@ export const assignProphylaxis: Service<AssignInput, string> = (db, ctx, input) 
     const steps: ProphyPlanStep[] = scheduleSteps(pg.steps, input.startDate, offset).map((s) => {
       const dueDate = input.dates?.[s.id] || s.dueDate;
       const past = !!input.pastDone && dueDate < today;
-      return { ...s, id: uid("pps"), dueDate, status: past ? "fait" : "a_faire", ...(past ? { doneDate: dueDate, doneById: ctx.user.id, doneNote: "Fait avant la saisie dans Cliva" } : {}) };
+      return { ...s, id: uid("pps"), dueDate, products: cleanProducts(d, s.products, true, s.label), status: past ? "fait" : "a_faire", ...(past ? { doneDate: dueDate, doneById: ctx.user.id, doneNote: "Fait avant la saisie dans Cliva" } : {}) };
     });
     const id = uid("ppl");
     const code = nextCode(d, "prophyPlan", "PPX");
@@ -128,7 +161,8 @@ export const markProphyStepDone: Service<{ planId: string; stepId: string; date:
     s.doneNote = input.note?.trim() || undefined;
     s.lotRef = input.lotRef?.trim() || undefined;
     if (input.product?.trim()) s.product = input.product.trim();
-    const label = `${s.label}${s.product ? ` (${s.product})` : ""}`;
+    const used = s.product ?? principalNames(s);
+    const label = `${s.label}${used ? ` (${used})` : ""}`;
     if (p.target === "patient") {
       const pt = must(d.patients.find((x) => x.id === p.patientId), "Animal introuvable.");
       if (s.kind === "vaccination") {
@@ -140,7 +174,7 @@ export const markProphyStepDone: Service<{ planId: string; stepId: string; date:
       const f = must(d.farms.find((x) => x.id === p.farmId), "Exploitation introuvable.");
       f.interventions = f.interventions ?? [];
       s.logId = uid("fint");
-      f.interventions.unshift({ id: s.logId, date: input.date, kind: PROPHY_KIND[s.kind].farmKind, species: p.species, lotId: p.lotId, count: p.count ?? 1, product: s.product, productId: s.productId, note: `${p.code} · ${s.label}${s.dose ? ` · ${s.dose}` : ""}${s.route ? ` · ${s.route}` : ""}${s.doneNote ? ` · ${s.doneNote}` : ""}`, byId: ctx.user.id });
+      f.interventions.unshift({ id: s.logId, date: input.date, kind: PROPHY_KIND[s.kind].farmKind, species: p.species, lotId: p.lotId, count: p.count ?? 1, product: used, productId: s.productId ?? s.products?.find((l) => l.role === "principal")?.productId, note: `${p.code} · ${s.label}${s.dose ? ` · ${s.dose}` : ""}${s.route ? ` · ${s.route}` : ""}${s.doneNote ? ` · ${s.doneNote}` : ""}`, byId: ctx.user.id });
     }
     autoClose(p, ctx.now.slice(0, 10));
     audit(d, ctx, { module: "exploitations", action: "update", target: `${p.code} : ${s.label} fait le ${input.date}` });
@@ -177,6 +211,8 @@ export interface StepPatch {
   dose?: string;
   route?: string;
   note?: string;
+  /** Produits de l'action (prix figés ; un produit ajouté prend le prix actuel de la pharmacie). */
+  products?: ProphyProduct[];
   /** Décaler aussi les actions suivantes encore à faire du même nombre de jours. */
   shiftFollowing?: boolean;
 }
@@ -203,6 +239,7 @@ export const editProphyStep: Service<StepPatch> = (db, ctx, input) =>
     if (input.label !== undefined) s.label = input.label.trim();
     if (input.kind) s.kind = input.kind;
     for (const k of ["product", "dose", "route", "note"] as const) if (input[k] !== undefined) s[k] = input[k]!.trim() || undefined;
+    if (input.products !== undefined) s.products = cleanProducts(d, input.products, true, s.label);
     p.steps.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
     return { message: `Action modifiée${shifted ? ` ; ${shifted} action(s) suivante(s) décalée(s)` : ""}.` };
   });
@@ -214,7 +251,7 @@ export const addProphyStep: Service<{ planId: string; step: Omit<ProphyStepTempl
     if (!input.step.label.trim()) fail("Décrivez l'action.");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.step.dueDate)) fail("Indiquez la date prévue.");
     const day = Math.round((Date.parse(input.step.dueDate) - Date.parse(p.startDate)) / 864e5) + (startsAtOne(p.steps) ? 1 : 0);
-    p.steps.push({ ...input.step, label: input.step.label.trim(), id: uid("pps"), day, status: "a_faire" });
+    p.steps.push({ ...input.step, label: input.step.label.trim(), id: uid("pps"), day, status: "a_faire", products: cleanProducts(d, input.step.products, true, input.step.label.trim()) });
     p.steps.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
     if (p.status === "termine") p.status = "en_cours";
     return { message: "Action ajoutée au programme." };
@@ -253,6 +290,6 @@ export const planToProgram: Service<{ planId: string; name: string }, string> = 
   const p = (db.prophylaxisPlans ?? []).find((x) => x.id === planId);
   if (!p) return { ok: false, error: "Programme introuvable." };
   const offset = startsAtOne(p.steps) ? 1 : 0;
-  const steps = p.steps.filter((s) => s.status !== "annule").map((s) => ({ id: uid("pst"), day: Math.round((Date.parse(s.dueDate) - Date.parse(p.startDate)) / 864e5) + offset, kind: s.kind, label: s.label, product: s.product, dose: s.dose, route: s.route, note: s.note }));
+  const steps = p.steps.filter((s) => s.status !== "annule").map((s) => ({ id: uid("pst"), day: Math.round((Date.parse(s.dueDate) - Date.parse(p.startDate)) / 864e5) + offset, kind: s.kind, label: s.label, product: s.product, dose: s.dose, route: s.route, note: s.note, products: s.products }));
   return saveProphylaxisProgram(db, ctx, { name, species: p.species, category: undefined, startLabel: p.startLabel, description: `Créé à partir de ${p.code}.`, steps });
 };

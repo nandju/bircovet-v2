@@ -14,6 +14,7 @@ import type { Equipment } from "@/lib/types";
 import { cn } from "@/utils";
 import { exportCsv } from "@/utils/export";
 import { useEffect, useMemo, useState } from "react";
+import { baseRole } from "@/lib/permissions";
 
 const EMPTY: EquipmentInput = { name: "", category: EQUIPMENT_CATEGORIES[0], brand: "", serial: "", location: "", quantity: 1, unitCost: 0, purchaseDate: "", supplier: "", condition: "bon", warrantyUntil: "", nextMaintenance: "", invoiceUrl: "", notes: "" };
 
@@ -93,7 +94,7 @@ export default function EquipmentPage() {
           <>
             <Button size="sm" variant="outline" onClick={() => exportCsv("cliva-materiel", ["Code", "Désignation", "Catégorie", "Marque", "N° série", "Emplacement", "Qté", "Prix unitaire", "Valeur", "Date d'achat", "Fournisseur", "État"], rows.map((e) => [e.code, e.name, e.category, e.brand ?? "", e.serial ?? "", e.location ?? "", String(e.quantity), String(e.unitCost), String(equipmentValue(e)), e.purchaseDate ?? "", e.supplier ?? "", condOf(e.condition).label]))}>Export CSV</Button>
             <Button size="sm" variant="outline" startIcon={<PrinterIcon />} onClick={() => setPrint(true)}>Imprimer / PDF</Button>
-            {user?.roleId !== "assistant" && user?.roleId !== "confrere" && <Button size="sm" startIcon={<PlusIcon />} onClick={() => setEdit({ ...EMPTY })}>Ajouter du matériel</Button>}
+            {baseRole(user?.roleId) !== "assistant" && user?.roleId !== "confrere" && <Button size="sm" startIcon={<PlusIcon />} onClick={() => setEdit({ ...EMPTY })}>Ajouter du matériel</Button>}
           </>
         }
       />
@@ -160,7 +161,7 @@ export default function EquipmentPage() {
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap text-end">
                     {e.invoiceUrl && <a href={e.invoiceUrl} target="_blank" rel="noreferrer" className="me-2 text-theme-xs font-medium text-brand-600 hover:underline dark:text-brand-400">Facture</a>}
-                    {user?.roleId !== "assistant" && user?.roleId !== "confrere" && <Button size="xs" variant="ghost" onClick={() => setEdit({ ...e })}>Modifier</Button>}
+                    {baseRole(user?.roleId) !== "assistant" && user?.roleId !== "confrere" && <Button size="xs" variant="ghost" onClick={() => setEdit({ ...e })}>Modifier</Button>}
                     {user?.roleId === "dg" && <Button size="xs" variant="ghost" className="text-error-600" onClick={() => run(deleteEquipment, { id: e.id })}>Supprimer</Button>}
                   </td>
                 </tr>

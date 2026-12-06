@@ -26,6 +26,13 @@ import { migrateToV26 } from "../migrateV26";
 import { migrateToV27 } from "../migrateV27";
 import { migrateToV28 } from "../migrateV28";
 import { migrateToV29 } from "../migrateV29";
+import { migrateToV30 } from "../migrateV30";
+import { migrateToV31 } from "../migrateV31";
+import { migrateToV32 } from "../migrateV32";
+import { migrateToV33 } from "../migrateV33";
+import { migrateToV34 } from "../migrateV34";
+import { migrateToV35 } from "../migrateV35";
+import { migrateToV36 } from "../migrateV36";
 import { docTotal } from "../calc";
 import { addDays, isoDay, isoLocal } from "../format";
 import type {
@@ -56,8 +63,9 @@ import type {
   TrainingSession,
 } from "../types";
 import { ACCOUNTS, ESTABLISHMENTS, PRODUCTS, SETTINGS, SUPPLIERS, TEMPLATES, TRAININGS, USERS } from "./base";
+import { baseRole } from "../permissions";
 
-export const SCHEMA_VERSION = 29;
+export const SCHEMA_VERSION = 36;
 
 function rng(seed: number) {
   let a = seed;
@@ -910,11 +918,11 @@ export function createSeed(now: Date = new Date()): DemoDB {
   ];
   payN++;
   payments.push({ id: `pay-${pad(payN, 3)}`, code: `DEMO-ENC-${pad(payN)}`, date: D(-10), clientId: farms[1].clientId, amount: 120000, method: "virement", accountId: "acc-banque", kind: "ancienne_creance", allocations: [{ receivableId: "or-002", amount: 120000 }], reference: "VIR-SIM-5512", userId: "u-acc", opKey: "seed-or-pay", note: "Règlement partiel d'une créance antérieure — date réelle du paiement conservée." });
-  const salaries = USERS.filter((x) => x.active && x.roleId !== "confrere" && x.roleId !== "comptable").flatMap((x) =>
+  const salaries = USERS.filter((x) => x.active && x.roleId !== "confrere" && baseRole(x.roleId) !== "comptable").flatMap((x) =>
     [1, 2, 3].map((k) => {
       const d = new Date(now);
       d.setMonth(d.getMonth() - k);
-      const gross = x.roleId === "dg" ? 450000 : x.roleId === "vet" ? 350000 : 150000;
+      const gross = x.roleId === "dg" ? 450000 : baseRole(x.roleId) === "vet" ? 350000 : 150000;
       return { id: `sal-${x.id}-${k}`, userId: x.id, month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, gross, net: Math.round(gross * 0.82) };
     }),
   );
@@ -966,6 +974,28 @@ export function createSeed(now: Date = new Date()): DemoDB {
   // Facture formation terminée (via module financier commun)
   const trInv = addInvoice(FARM_CLIENTS[0], "est-yam", D(-19), [{ id: "il-t1", label: "Formation : Gestion d'une pharmacie vétérinaire (2 participants)", kind: "service", qty: 2, unitPrice: 50000, discountPct: 0, source: { kind: "formation", id: "ses-002", label: "SES-0002" } }], 1);
   sessions[1].participants.filter((p) => p.payerClientId === FARM_CLIENTS[0]).forEach((p) => (p.invoiceId = trInv.id));
+  // Session ouverte : inscriptions venues du formulaire, avances et soldes rattachés à chaque participant
+  {
+    const s1 = sessions[0];
+    const extra = [
+      { email: "kouame.aristide@exemple.ci", organization: "Ferme avicole de démonstration", profession: "Éleveur", consent: true },
+      { email: "", organization: "Cabinet vétérinaire (fictif)", profession: "Auxiliaire vétérinaire", consent: true },
+      { email: "ali.traore@exemple.ci", organization: "Coopérative fictive", profession: "Technicien d'élevage", consent: false },
+      { email: "grace.ehouman@exemple.ci", organization: "", profession: "Étudiante", consent: true },
+      { email: "", organization: "Ferme Issa (fictive)", profession: "Éleveur", consent: true },
+    ];
+    s1.participants.forEach((p, k) => Object.assign(p, extra[k] ?? {}, { source: k >= 3 ? "formulaire" : "saisie", status: k === 4 ? "preinscrit" : "confirme" }, k >= 3 ? { payerClientId: "" } : {}, k === 3 ? { amountDue: 50000, note: "Tarif étudiant (exemple)" } : {}));
+    const tp = (k: number, amount: number, method: Payment["method"], accountId: string, date: string, ref: string) => {
+      payN++;
+      payments.push({ id: `pay-${pad(payN, 3)}`, code: `DEMO-ENC-${pad(payN)}`, date, clientId: s1.participants[k].payerClientId, amount, method, accountId, kind: "acompte", allocations: [], reference: ref, userId: "u-acc", opKey: `seed-trn-${k}`, note: `Formation ${s1.code} — ${s1.participants[k].name}`, training: { sessionId: s1.id, participantId: s1.participants[k].id } });
+    };
+    tp(0, 75000, "mobile_money", "acc-wave", D(-6), "WAVE-SIM-2201");
+    tp(1, 40000, "mobile_money", "acc-om", D(-4), "OM-SIM-7781");
+    tp(2, 75000, "especes", "acc-caisse-abj", D(-3), "");
+    s1.resources = [{ id: "res-1", title: "Programme de la formation (exemple)", url: "https://example.com/programme-biosecurite", when: "avant" }, { id: "res-2", title: "Support de cours PDF (exemple)", url: "https://example.com/support-biosecurite.pdf", when: "apres" }];
+    s1.costs = [{ id: "cst-1", label: "Pauses-café (exemple)", amount: 30000 }, { id: "cst-2", label: "Supports imprimés (exemple)", amount: 12000 }];
+    sessions[1].costs = [{ id: "cst-3", label: "Location de salle (exemple)", amount: 60000 }, { id: "cst-4", label: "Déplacement du formateur (exemple)", amount: 25000 }];
+  }
 
   /* ---------------- Documents ---------------- */
   const docs: DocumentItem[] = [];
@@ -1172,5 +1202,5 @@ export function createSeed(now: Date = new Date()): DemoDB {
     },
   } as unknown as DemoDB;
   // Suivi client : parcours de relance et prospects construits à partir des données ci-dessus.
-  return migrateToV29(migrateToV28(migrateToV27(migrateToV26(migrateToV25(migrateToV24(migrateToV23(migrateToV22(migrateToV21(migrateToV20(migrateToV19(migrateToV18(migrateToV17(migrateToV16(migrateToV15(migrateToV14(migrateToV13(migrateToV12(migrateToV11(migrateToV10(migrateToV9(migrateToV8(migrateToV7(migrateToV6(base, today), isoLocal(now))), today), today), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now))))), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now), true), isoLocal(now), true);
+  return migrateToV36(migrateToV35(migrateToV34(migrateToV33(migrateToV32(migrateToV31(migrateToV30(migrateToV29(migrateToV28(migrateToV27(migrateToV26(migrateToV25(migrateToV24(migrateToV23(migrateToV22(migrateToV21(migrateToV20(migrateToV19(migrateToV18(migrateToV17(migrateToV16(migrateToV15(migrateToV14(migrateToV13(migrateToV12(migrateToV11(migrateToV10(migrateToV9(migrateToV8(migrateToV7(migrateToV6(base, today), isoLocal(now))), today), today), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now))))), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true);
 }

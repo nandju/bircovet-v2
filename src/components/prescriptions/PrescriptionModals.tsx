@@ -1,5 +1,6 @@
 "use client";
 
+import DoseFormatGuide from "@/components/pharma/DoseFormatGuide";
 import AppModal from "@/components/common/AppModal";
 import DemoNotice from "@/components/common/DemoNotice";
 import StatusBadge from "@/components/common/StatusBadge";
@@ -12,9 +13,13 @@ import { formatDate, uid } from "@/lib/format";
 import { createPrescriptionOrder, deliverPrescription, remaining, type OrderLineInput, type PrescriptionInput } from "@/lib/services/prescriptionsService";
 import BodyPortal from "@/components/common/BodyPortal";
 import { OrderPrint } from "./OrderSheet";
-import type { Prescription } from "@/lib/types";
+import AdviceEditor from "@/components/advice/AdviceEditor";
+import { FoodPickerModal, type FoodPick } from "@/components/nutrition/FoodDetail";
+import { isDogOrCat } from "@/components/nutrition/patientProfile";
+import type { AdviceNote, Prescription } from "@/lib/types";
 import { cn } from "@/utils";
 import { useEffect, useMemo, useState } from "react";
+import { baseRole } from "@/lib/permissions";
 
 export type RxLine = OrderLineInput;
 const EMPTY_LINE: RxLine = { productId: "", form: "", route: "", quantity: 1, dose: "", frequency: "", duration: "", instructions: "" };
@@ -23,21 +28,26 @@ const EMPTY_LINE: RxLine = { productId: "", form: "", route: "", quantity: 1, do
  * Ordonnance de un ou plusieurs médicaments (consultation, hospitalisation, calculateur, vente au comptoir).
  * `preset` = un médicament pré-rempli ; `presetLines` = plusieurs.
  */
-export function PrescriptionModal({ isOpen, onClose, patientId, clientId, consultationId, hospitalizationId, preset, presetLines, sale, onCreated }: { isOpen: boolean; onClose: () => void; patientId: string; clientId?: string; consultationId?: string; hospitalizationId?: string; preset?: Partial<PrescriptionInput>; presetLines?: Partial<RxLine>[]; sale?: { invoiceId: string }; onCreated?: (orderId: string) => void }) {
+export function PrescriptionModal({ isOpen, onClose, patientId, clientId, consultationId, hospitalizationId, preset, presetLines, presetAdvice, sale, onCreated }: { isOpen: boolean; onClose: () => void; patientId: string; clientId?: string; consultationId?: string; hospitalizationId?: string; preset?: Partial<PrescriptionInput>; presetLines?: Partial<RxLine>[]; presetAdvice?: AdviceNote[]; sale?: { invoiceId: string }; onCreated?: (orderId: string) => void }) {
   const { run, user, db } = useDemo();
   const opts = useOptions();
-  const defaultVet = user && ["dg", "vet"].includes(user.roleId) ? user.id : "";
+  const defaultVet = user && ["dg", "vet"].includes(baseRole(user.roleId)) ? user.id : "";
   const [pid, setPid] = useState(patientId);
   const [vetId, setVetId] = useState(preset?.vetId ?? defaultVet);
   const [note, setNote] = useState("");
+  const [advice, setAdvice] = useState<AdviceNote[]>([]);
   const [lines, setLines] = useState<RxLine[]>([{ ...EMPTY_LINE }]);
   const [printLines, setPrintLines] = useState<Prescription[] | null>(null);
   const [pending, setPending] = useState<string | null>(null);
+  const [foodOpen, setFoodOpen] = useState(false);
+  const [foodHint, setFoodHint] = useState("");
   useEffect(() => {
     if (!isOpen) return;
     setPid(patientId || preset?.patientId || "");
     setVetId(preset?.vetId ?? defaultVet);
     setNote("");
+    setAdvice(presetAdvice ?? []);
+    setFoodHint("");
     const base = presetLines?.length ? presetLines : preset ? [preset] : [{}];
     setLines(base.map((l) => {
       const p = db.products.find((x) => x.id === l.productId);
@@ -46,9 +56,24 @@ export function PrescriptionModal({ isOpen, onClose, patientId, clientId, consul
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
   const setLine = (i: number, patch: Partial<RxLine>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
-  const ready = !!pid && !!vetId && lines.length > 0 && lines.every((l) => l.productId && l.dose.trim() && l.quantity > 0);
+  const filled = lines.filter((l) => l.productId);
+  const ready = !!pid && !!vetId && filled.length > 0 && filled.every((l) => l.dose.trim() && l.quantity > 0);
+  const FOOD_CATS = ["aliment", "complement", "cmv"];
+  const isFood = (productId: string) => FOOD_CATS.includes(db.products.find((p) => p.id === productId)?.category ?? "");
+  const pt = db.patients.find((x) => x.id === pid);
+  /** Aliment choisi : une ligne s'il est vendu par la pharmacie, et toujours son conseil d'usage. */
+  const addFood = (f: FoodPick) => {
+    const name = `${f.food.brand} ${f.food.name}`.trim();
+    const product = f.food.productId ? db.products.find((p) => p.id === f.food.productId) : undefined;
+    if (product) {
+      const line: RxLine = { ...EMPTY_LINE, productId: product.id, form: product.form ?? "", route: "Voie orale", quantity: f.packs ?? 1, dose: `${Math.round(f.grams)} g par jour`, frequency: f.meals > 1 ? `en ${f.meals} repas` : "en un repas", duration: f.duration, instructions: "Voir le conseil d'alimentation joint." };
+      setLines((ls) => [...ls.filter((l) => l.productId), line]);
+      setFoodHint("");
+    } else setFoodHint(`${name} n'est pas relié à un article de la pharmacie : il figure dans les conseils imprimés avec l'ordonnance, pas dans les lignes délivrées. Pour le délivrer, reliez-le à un article dans la base des aliments.`);
+    setAdvice((a) => [...a.filter((x) => x.title !== f.advice.title), { id: uid("adn"), title: f.advice.title, body: f.advice.body }]);
+  };
   const save = (print: boolean) => {
-    const r = run(createPrescriptionOrder, { patientId: pid, consultationId, hospitalizationId, vetId, lines, note, sale });
+    const r = run(createPrescriptionOrder, { patientId: pid, consultationId, hospitalizationId, vetId, lines, note, advice, sale });
     if (!r.ok || !r.data) return;
     onClose();
     if (print && r.db) {
@@ -85,7 +110,7 @@ export function PrescriptionModal({ isOpen, onClose, patientId, clientId, consul
               return (
                 <li key={i} className="rounded-2xl border border-gray-200 p-3 dark:border-gray-800">
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <p className="text-sm font-semibold text-gray-800 dark:text-white/90">Médicament {i + 1}{product?.humanUse ? <span className="ms-2 rounded-full bg-warning-50 px-2 py-0.5 text-[11px] font-medium text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">usage humain</span> : null}</p>
+                    <p className="text-sm font-semibold text-gray-800 dark:text-white/90">{l.productId && isFood(l.productId) ? "Aliment ou complément" : "Médicament"} {i + 1}{product?.humanUse ? <span className="ms-2 rounded-full bg-warning-50 px-2 py-0.5 text-[11px] font-medium text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">usage humain</span> : null}</p>
                     {lines.length > 1 && <button type="button" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} className="rounded-lg px-2 py-1 text-theme-xs font-medium text-error-600 hover:bg-error-50 dark:hover:bg-error-500/10">Retirer</button>}
                   </div>
                   <FormGrid>
@@ -93,7 +118,7 @@ export function PrescriptionModal({ isOpen, onClose, patientId, clientId, consul
                     <TextField label="Forme" value={l.form} onChange={(x) => setLine(i, { form: x })} />
                     <TextField label="Voie d'administration" value={l.route} onChange={(x) => setLine(i, { route: x })} />
                     <NumberField label={`Quantité${product ? ` (${product.saleUnit})` : ""}`} required value={l.quantity} onChange={(x) => setLine(i, { quantity: x })} min={1} />
-                    <TextField label="Dose (saisie professionnelle)" required value={l.dose} onChange={(x) => setLine(i, { dose: x })} />
+                    <TextField label="Dose (saisie professionnelle)" required value={l.dose} onChange={(x) => setLine(i, { dose: x })} placeholder="Ex. 1 cp/10 kg · 0,5 mL · 2 g/kg d'aliment" />
                     <TextField label="Fréquence" value={l.frequency} onChange={(x) => setLine(i, { frequency: x })} placeholder="Ex. 2 fois par jour" />
                     <TextField label="Durée" value={l.duration} onChange={(x) => setLine(i, { duration: x })} placeholder="Ex. 7 jours" />
                     <TextAreaField label="Consignes pour ce médicament" value={l.instructions} onChange={(x) => setLine(i, { instructions: x })} rows={2} className="sm:col-span-2" />
@@ -102,13 +127,29 @@ export function PrescriptionModal({ isOpen, onClose, patientId, clientId, consul
               );
             })}
           </ol>
-          <Button size="sm" variant="soft" onClick={() => setLines((ls) => [...ls, { ...EMPTY_LINE }])}>Ajouter un médicament</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="soft" onClick={() => setLines((ls) => [...ls, { ...EMPTY_LINE }])}>Ajouter un médicament</Button>
+            {pt && isDogOrCat(pt) && <Button size="sm" variant="outline" onClick={() => setFoodOpen(true)}>Ajouter un aliment</Button>}
+          </div>
+          {foodHint && <p className="rounded-xl bg-warning-50 p-2.5 text-theme-xs text-warning-800 dark:bg-warning-500/10 dark:text-warning-300">{foodHint}</p>}
+          <DoseFormatGuide />
           <TextAreaField label="Consignes générales (facultatif)" value={note} onChange={setNote} rows={2} placeholder="Ex. revoir dans 7 jours, mettre une collerette…" />
+          <div className="sm:col-span-2">
+            <p className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-300">Conseils imprimés avec l&apos;ordonnance (facultatif)</p>
+            <AdviceEditor value={advice} onChange={setAdvice} species={pt?.species} context={consultationContext(db, consultationId)} />
+          </div>
         </div>
       </AppModal>
+      <FoodPickerModal isOpen={foodOpen} onClose={() => setFoodOpen(false)} patientId={pid} onPick={addFood} actionLabel="Ajouter à l'ordonnance" />
       <OrderPrint lines={printLines} onClose={() => { setPrintLines(null); if (pending) onCreated?.(pending); setPending(null); }} />
     </BodyPortal>
   );
+}
+
+/** Ce qui a été noté dans la consultation (pour proposer des conseils). */
+export function consultationContext(db: { consultations: { id: string; reason: string; anamnesis: string; exam: string; diagnosis?: string }[] }, id?: string) {
+  const c = id ? db.consultations.find((x) => x.id === id) : undefined;
+  return c ? [c.reason, c.anamnesis, c.exam, c.diagnosis].filter(Boolean).join(" \n ") : undefined;
 }
 
 /** Délivrance confirmée : FEFO par défaut, lots périmés / en quarantaine affichés mais bloqués. */

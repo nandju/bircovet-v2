@@ -6,7 +6,7 @@ Monolithe **modulaire** : un seul serveur, découpé en modules isolés. **Un bu
 
 ```bash
 npm install
-npm test          # 20 tests de résilience (PostgreSQL en mémoire, aucune installation)
+npm test          # 56 tests : résilience, paiements, serveur d'opérations, Mini Marc (PostgreSQL en mémoire, aucune installation)
 npm run dev       # serveur de développement sur :4000 (PostgreSQL en mémoire)
 DATABASE_URL=postgres://… CLIVA_SECRET=… npm start   # avec un vrai PostgreSQL
 ```
@@ -70,6 +70,30 @@ Deux modules, isolés comme les autres :
 
 Variables : `PUBLIC_URL` (adresse publique pour les webhooks).
 
-## Reprise de l'application existante
+## Serveur d'opérations : l'application multi-postes (module `synchro`)
 
-Les écrans actuels appellent des **services** (`src/lib/services/*.ts` côté application) avec la même forme que ces routes. Le passage au serveur se fait module par module : on remplace un service local par un appel `fetch` vers `/api/<module>`, les écrans ne changent pas.
+C'est ce qui rend l'application **fonctionnelle à plusieurs postes dès maintenant**, sans réécrire ses 320 opérations.
+
+- Le serveur garde la copie de référence de chaque clinique : une ligne par collection (`clinic_data`), une version (`clinic_head.rev`), le journal des opérations (`clinic_ops`), les comptes de connexion (`clinic_accounts`, mots de passe hachés scrypt). RLS sur toutes ces tables.
+- Un poste envoie une **opération** (`POST /api/synchro/operation` : nom du service, saisie, clé d'opération, heure, identifiants créés). Le serveur exécute **la même fonction** que l'application (`src/lib/services`, via `src/lib/serverEntry.ts`), sous le compte du jeton, sur sa copie verrouillée (`FOR UPDATE`) : deux postes ne vendent pas le même dernier flacon.
+- Droits : `src/lib/services/guard.ts` (matrice des droits + réglages du DG) puis les règles des services (`requireRole`). Le poste ne choisit jamais l'utilisateur.
+- Même clé d'opération renvoyée = une seule exécution (réseau coupé). Opération sans effet = pas de nouvelle version.
+- Le poste reçoit seulement les collections changées depuis sa version (`GET /api/synchro/etat?depuis=N`, interrogé toutes les 5 s). Les salaires ne quittent pas le serveur pour un autre rôle que le DG.
+- Hors ligne : le poste garde ses opérations et les envoie au retour ; une opération refusée ensuite (stock pris par un autre poste) est annulée à l'écran avec un message.
+- Installation : `POST /api/synchro/installer` (clé `CLIVA_SETUP_KEY`, une fois) avec les données du navigateur du DG ; connexion `POST /api/synchro/connexion` ; mots de passe de l'équipe `POST /api/synchro/comptes` (DG) ; `POST /api/synchro/mot-de-passe` ; journal `GET /api/synchro/journal` (DG).
+- Côté application : `src/context/useServerSync.ts`, `src/lib/serverClient.ts`, page **Administration → Serveur et postes**.
+
+Variables : `CLIVA_SECRET` (jetons), `CLIVA_SETUP_KEY` (installation), `CLIVA_ORIGINS` (adresses de l'application autorisées, CORS).
+
+Limites connues (étape suivante) : la copie de référence est chargée en mémoire par clinique (adapté à une clinique, quelques dizaines de Mo) ; les photos voyagent dans les données (à sortir vers un stockage de fichiers) ; chaque poste reçoit toutes les données de la clinique, sauf les salaires. La migration vers des tables par module (ci-dessous) reste la cible.
+
+## Mini Marc (module `assistant`)
+
+Conversation, rédaction et dictée par **DeepSeek** (`deepseek-flash`, transcription `POST /v1/tools/asr`), servies par le serveur Cliva :
+connexion obligatoire, rôle pris dans le jeton, clé `DEEPSEEK_API_KEY` seulement sur le serveur, limite de débit par personne.
+Seul le texte de la conversation (12 derniers messages) ou l'audio dicté part chez DeepSeek ; l'audio est converti en WAV 16 kHz
+sur l'appareil, découpé en morceaux de 110 s par le serveur, jamais conservé. Routes : `POST /api/assistant/chat`, `POST /api/assistant/transcription`, `GET /api/assistant/etat`.
+
+## Reprise module par module (cible)
+
+Les écrans appellent des **services** (`src/lib/services/*.ts` côté application). Pour aller plus loin que le serveur d'opérations, on remplace un service par un module à tables (`/api/<module>`), un par un ; les écrans ne changent pas.

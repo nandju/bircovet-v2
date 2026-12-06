@@ -10,10 +10,17 @@ export type ISODate = string; // "2026-10-11" ou ISO complet
 export type RoleId =
   | "editeur"
   | "dg"
+  | "associe"
+  | "gerant"
+  | "vet_consultant"
   | "vet"
-  | "assistant"
   | "accueil"
+  | "comptabilite"
+  | "assistant"
+  | "assistant_comptable"
+  | "consultant_technicien"
   | "comptable"
+  | "stagiaire"
   | "confrere";
 
 export type SyncStatus = "synchronise" | "en_attente" | "conflit";
@@ -35,6 +42,7 @@ export interface EntityRef {
     | "correction"
     | "transfert"
     | "reconditionnement"
+    | "trousse"
     | "autre";
   id: ID;
 }
@@ -134,6 +142,8 @@ export interface Vital {
   temperature?: number;
   heartRate?: number;
   respRate?: number;
+  /** Note d'état corporel sur 9. */
+  bcs?: number;
   authorId: ID;
 }
 
@@ -406,6 +416,32 @@ export interface DrugIndexState {
 
 export type ProphyKind = "vaccination" | "deparasitage" | "vitamines" | "anticoccidien" | "antibiotique" | "desinfection" | "pesee" | "autre";
 
+/**
+ * Comment se calcule la quantité d'un produit :
+ * par_sujet = quantité × nombre d'animaux ; pour_n = quantité pour chaque groupe de n animaux (1 flacon pour 1 000 poussins) ;
+ * forfait = quantité fixe, quel que soit l'effectif (désinfectant du bâtiment).
+ */
+export type ProphyQtyBasis = "par_sujet" | "pour_n" | "forfait";
+
+/** Produit associé à une action de prophylaxie. */
+export interface ProphyProduct {
+  id: ID;
+  /** Article de la pharmacie (prix et stock) ; absent pour un produit hors catalogue. */
+  productId?: ID;
+  name: string;
+  /** principal : montré au propriétaire et compté dans le coût ; equivalent : remplacement en cas de rupture, usage interne. */
+  role: "principal" | "equivalent";
+  basis: ProphyQtyBasis;
+  /** En unités de vente de l'article. */
+  qty: number;
+  /** Nombre d'animaux couverts (calcul « pour_n »). */
+  per?: number;
+  unit?: string;
+  /** Prix unitaire de vente. Dans un modèle : seulement pour un produit hors catalogue. Dans un programme appliqué : prix figé à l'application. */
+  unitPrice?: number;
+  note?: string;
+}
+
 /** Action d'un modèle de programme, placée en jours depuis le début (J0 ou J1 selon le modèle). */
 export interface ProphyStepTemplate {
   id: ID;
@@ -417,6 +453,8 @@ export interface ProphyStepTemplate {
   dose?: string;
   route?: string;
   note?: string;
+  /** Produits proposés (principaux et équivalents) avec quantités, pour chiffrer le programme. */
+  products?: ProphyProduct[];
 }
 
 /** Programme de prophylaxie pré-enregistré (modèle réutilisable). */
@@ -671,6 +709,305 @@ export interface BillableAct {
   label: string;
   qty: number;
   unitPrice: number;
+  /** Acte du tarif d'origine et son prix plancher unitaire (limite de négociation). */
+  tariffId?: ID;
+  floorUnit?: number;
+}
+
+/* ---------------- Trousses et caisses ---------------- */
+
+/** Où un produit de trousse a servi (pour relier les sorties aux interventions). */
+export interface KitUseLink {
+  kind: "patient" | "client" | "exploitation" | "consultation" | "mission" | "autre";
+  id?: ID;
+  label: string;
+}
+
+export interface KitLine {
+  id: ID;
+  productId: ID;
+  lotId: ID;
+  lotRef: string;
+  expiryDate: ISODate;
+  qty: number;
+  unitCost: number;
+}
+
+export type KitEventType = "dotation" | "utilisation" | "retour" | "perte" | "ecart";
+
+export interface KitEvent {
+  id: ID;
+  date: ISODate;
+  type: KitEventType;
+  productId: ID;
+  lotId?: ID;
+  /** Toujours positif ; le type dit le sens. */
+  qty: number;
+  userId: ID;
+  link?: KitUseLink;
+  note?: string;
+  /** Demande de réapprovisionnement servie par cette dotation. */
+  requestId?: ID;
+  /** Dotation issue du surplus d'un reconditionnement. */
+  repackId?: ID;
+}
+
+export interface KitRefillRequest {
+  id: ID;
+  code: string;
+  date: ISODate;
+  requestedBy: ID;
+  lines: { productId: ID; qty: number }[];
+  note?: string;
+  status: "en_attente" | "servie" | "refusee";
+  decidedAt?: ISODate;
+  decidedBy?: ID;
+  decisionNote?: string;
+}
+
+/**
+ * Trousse (confiée à une personne) ou caisse (boîte de soins, caisse terrain, caisse chirurgie).
+ * Les produits qui y entrent sortent du stock de la clinique comme « sortie clinique » (ce n'est pas une vente).
+ */
+export interface Kit {
+  id: ID;
+  code: string;
+  name: string;
+  kind: "trousse" | "caisse";
+  holderId?: ID;
+  establishmentId: ID;
+  /** Contenu type : quantités de référence pour proposer les réapprovisionnements. */
+  standard: { productId: ID; qty: number }[];
+  lines: KitLine[];
+  events: KitEvent[];
+  requests: KitRefillRequest[];
+  status: "active" | "fermee";
+  createdAt: ISODate;
+  note?: string;
+}
+
+/* ---------------- Tarifs des actes et forfaits ---------------- */
+
+/** Variante de prix d'un acte selon l'espèce et/ou le poids (castration chat, chien < 10 kg…). */
+export interface TariffVariant {
+  id: ID;
+  label: string;
+  /** Espèces concernées (vide = toutes). */
+  species: string[];
+  /** Poids maximal inclus, en kg (vide = sans limite). */
+  maxKg?: number;
+  price: number;
+  floorPrice: number;
+}
+
+/** Acte médical ou prestation au tarif de la clinique, avec son prix plancher de négociation. */
+export interface ActTariff {
+  id: ID;
+  code: string;
+  name: string;
+  category: string;
+  /** Unité de facturation : acte, jour, examen, cliché, km… */
+  unit: string;
+  price: number;
+  /** En dessous, seul le DG peut accorder le prix. Égal au prix = non négociable. */
+  floorPrice: number;
+  variants: TariffVariant[];
+  /** Ce qui est compris (affiché sur le devis). */
+  description?: string;
+  status: "actif" | "inactif";
+}
+
+export type CarePhase = "avant" | "pendant" | "apres";
+
+export interface CarePackageLine {
+  id: ID;
+  kind: "acte" | "produit";
+  refId: ID;
+  qty: number;
+  phase: CarePhase;
+  /** Proposé, à cocher au cas par cas (radio de contrôle, collerette…). */
+  optional?: boolean;
+  note?: string;
+}
+
+/** Forfait / protocole : tout ce qu'il faut avant, pendant et après un acte, pour un devis en un clic. */
+export interface CarePackage {
+  id: ID;
+  code: string;
+  name: string;
+  category: string;
+  description?: string;
+  lines: CarePackageLine[];
+  /** Texte remis au client avec le devis (préparation, jeûne, suites). */
+  clientNote?: string;
+  validDays: number;
+  status: "actif" | "inactif";
+}
+
+/** Photo prise pendant la consultation (lésion, examen clinique…). Réduite sur l'appareil (≈ 100 Ko). */
+export interface ConsultationPhoto {
+  id: ID;
+  dataUrl: string;
+  caption: string;
+  /** Partie de l'examen illustrée. */
+  section?: "examen" | "lesion" | "imagerie" | "autre";
+  takenAt: ISODate;
+  byId: ID;
+}
+
+export type AdviceCategory = "consultation" | "pathologie" | "adoption" | "avant_chirurgie" | "apres_chirurgie" | "alimentation" | "prevention" | "elevage" | "naissance" | "biosecurite" | "reproduction" | "ration" | "autre";
+
+/** Conseil prédéfini de la bibliothèque de la clinique, à rattacher à une consultation ou une ordonnance. */
+export interface AdviceTemplate {
+  id: ID;
+  title: string;
+  category: AdviceCategory;
+  /** Espèces concernées ; vide = toutes. */
+  species?: string[];
+  body: string;
+  active: boolean;
+  authorId: ID;
+  updatedAt: ISODate;
+  /** Texte d'exemple fourni avec Cliva, à relire et adapter. */
+  example?: boolean;
+  /** Mots-clés (signes, examens, problèmes) qui font proposer ce conseil. */
+  keywords?: string[];
+}
+
+/** Conseil rattaché (copie modifiable du modèle). */
+export interface AdviceNote {
+  id: ID;
+  templateId?: ID;
+  title: string;
+  body: string;
+}
+
+/* ---------------- Alimentation du chien et du chat ---------------- */
+
+/** Constituants analytiques d'un aliment, en % du produit tel quel (comme sur l'emballage). */
+export type PetFoodNutrient = "proteines" | "matieres_grasses" | "cellulose" | "cendres" | "humidite" | "calcium" | "phosphore" | "sodium" | "omega3" | "omega6" | "epa_dha";
+export type PetFoodStage = "croissance" | "adulte" | "senior" | "sterilise" | "light" | "reproduction" | "dietetique";
+
+/** Aliment industriel (ou ration ménagère type) de la base de la clinique. */
+export interface PetFood {
+  id: ID;
+  name: string;
+  brand: string;
+  species: "chien" | "chat";
+  form: "sec" | "humide" | "menager";
+  stages: PetFoodStage[];
+  /** Gabarit visé (mini, medium, maxi…), texte libre. */
+  sizes?: string;
+  values: Partial<Record<PetFoodNutrient, number>>;
+  /** Énergie métabolisable annoncée par le fabricant (kcal/kg), si connue. */
+  knownMe?: number;
+  /** Contenance d'un sac ou d'une boîte (kg) et son prix, pour le coût par jour. */
+  packKg?: number;
+  packPrice?: number;
+  /** Article du stock correspondant (vente, disponibilité). */
+  productId?: ID;
+  note?: string;
+  /** D'où viennent les valeurs (emballage, site du fabricant…). */
+  source?: string;
+  example?: boolean;
+  active: boolean;
+  authorId: ID;
+  updatedAt: ISODate;
+}
+
+/** Matière première pour l'alimentation du bétail (valeurs moyennes indicatives, modifiables). */
+export interface FeedIngredient {
+  id: ID;
+  name: string;
+  group: "cereale" | "son" | "tourteau" | "animal" | "fourrage" | "mineral" | "autre";
+  /** Matière sèche (% du brut). */
+  dm: number;
+  /** Ruminants : unités fourragères et matières azotées digestibles, par kg de matière sèche. */
+  uf?: number;
+  mad?: number;
+  /** % du brut. */
+  pb?: number;
+  cb?: number;
+  ca?: number;
+  p?: number;
+  /** Énergie métabolisable, kcal par kg brut. */
+  emVol?: number;
+  emPorc?: number;
+  /** Prix au kg (FCFA), saisi par la clinique. */
+  price?: number;
+  /** Taux maximal conseillé dans un aliment (%). */
+  maxVol?: number;
+  maxPorc?: number;
+  /** Ne pas donner aux monogastriques (volailles, porcs, lapins). */
+  ruminantOnly?: boolean;
+  note?: string;
+  example?: boolean;
+  active: boolean;
+  updatedAt: ISODate;
+}
+
+/** Ration ou formule d'aliment conseillée à un éleveur. */
+export interface FarmRation {
+  id: ID;
+  kind: "ruminant" | "melange";
+  title: string;
+  farmId?: ID;
+  /** Profil (espèce, poids, production) ou type d'aliment visé. */
+  target: string;
+  items: { ingredientId?: ID; name: string; qty: number }[];
+  /** Unité des quantités : kg brut par animal et par jour, ou % du mélange. */
+  unit: "kg/j" | "%";
+  summary: string;
+  note?: string;
+  date: ISODate;
+  byId: ID;
+}
+
+export type NutritionStage = "croissance" | "adulte" | "senior" | "gestation" | "lactation";
+
+/** Profil de l'animal pour le calcul du besoin énergétique. */
+export interface NutritionProfile {
+  species: "chien" | "chat";
+  stage: NutritionStage;
+  sterilised: boolean;
+  breed: string;
+  activity: string;
+  /** Note d'état corporel (1 à 9). */
+  bcs: number;
+  /** Poids actuel (kg). */
+  weight: number;
+  /** Poids optimal visé (kg) : par défaut, le poids maigre estimé d'après la note d'état corporel. */
+  targetWeight?: number;
+  /** Croissance : poids adulte attendu (kg) et âge (mois). */
+  adultWeight?: number;
+  ageMonths?: number;
+  /** Reproduction : semaine de gestation ou de lactation, taille de la portée. */
+  week?: number;
+  litter?: number;
+  /** Programme d'amaigrissement (k = 0,8). */
+  weightLoss?: boolean;
+  /** Prédisposé au surpoids (choix d'un aliment moins dense). */
+  overweightRisk?: boolean;
+}
+
+/** Ration enregistrée dans le dossier d'un animal. */
+export interface NutritionPlan {
+  id: ID;
+  patientId: ID;
+  consultationId?: ID;
+  date: ISODate;
+  byId: ID;
+  profile: NutritionProfile;
+  /** Besoin énergétique retenu (kcal EM par jour). */
+  energy: number;
+  method: string;
+  foods: { foodId?: ID; name: string; me: number; grams: number }[];
+  meals: number;
+  note?: string;
+  /** Conditionnement choisi par le propriétaire (pour estimer le rachat). */
+  pack?: { kg: number; productId?: ID };
+  /** Tâche de rappel de rachat créée dans la relation client. */
+  reminderTaskId?: ID;
 }
 
 export interface Consultation {
@@ -727,6 +1064,10 @@ export interface Consultation {
   invoiceId?: ID;
   euthanasiaRecorded?: boolean;
   syncStatus?: SyncStatus;
+  /** Photos de l'examen (5 au plus). */
+  photos?: ConsultationPhoto[];
+  /** Conseils donnés au propriétaire. */
+  advice?: AdviceNote[];
 }
 
 export type PrescriptionStatus =
@@ -782,6 +1123,8 @@ export interface Prescription {
   orderNote?: string;
   /** Médicaments déjà remis lors d'une vente au comptoir (pas de nouveau mouvement de stock). */
   saleInvoiceId?: ID;
+  /** Conseils imprimés avec l'ordonnance (repris sur chaque ligne, comme la consigne générale). */
+  orderAdvice?: AdviceNote[];
 }
 
 export interface CareAct {
@@ -1146,7 +1489,9 @@ export type MovementType =
   | "inventaire"
   | "reconditionnement_sortie"
   | "reconditionnement_entree"
-  | "stock_initial";
+  | "stock_initial"
+  | "trousse_sortie"
+  | "trousse_retour";
 
 export interface StockMovement {
   id: ID;
@@ -1307,6 +1652,11 @@ export interface InvoiceLine {
   unitPrice: number;
   discountPct: number;
   source?: { kind: SourceKind; id: ID; label: string };
+  /** Ligne issue du tarif des actes : prix plancher unitaire (limite de négociation, hors DG). */
+  tariffId?: ID;
+  floorUnit?: number;
+  /** Étape du forfait (avant, pendant, après l'intervention). */
+  phase?: CarePhase;
 }
 
 export type QuoteStatus = "brouillon" | "envoye" | "accepte" | "refuse" | "converti";
@@ -1324,6 +1674,8 @@ export interface Quote {
   authorId: ID;
   notes: string;
   invoiceId?: ID;
+  /** Forfait d'origine (devis rapide). */
+  packageId?: ID;
 }
 
 export type InvoiceStatus =
@@ -1441,6 +1793,8 @@ export interface Payment {
   userId: ID;
   opKey: string;
   note: string;
+  /** Paiement d'une formation : session et participant concernés. */
+  training?: { sessionId: ID; participantId: ID };
 }
 
 export interface Expense {
@@ -1771,10 +2125,64 @@ export interface Participant {
   id: ID;
   name: string;
   phone: string;
+  /** Client qui paie. Vide : le participant paie lui-même (sa fiche client est créée au premier paiement). */
   payerClientId: ID;
   registeredAt: ISODate;
   attendance: Record<string, boolean>;
   invoiceId?: ID;
+  email?: string;
+  /** Structure, clinique, ferme ou école. */
+  organization?: string;
+  profession?: string;
+  city?: string;
+  /** D'où vient l'inscription. */
+  source?: "saisie" | "formulaire";
+  /** Pré-inscrit (formulaire reçu), confirmé, ou désisté. */
+  status?: "preinscrit" | "confirme" | "desiste";
+  /** Montant dû par ce participant (tarif de la session par défaut : remise, bourse, prix early bird…). */
+  amountDue?: number;
+  /** Accepte de recevoir les messages de la clinique (ressources, prochaines formations). */
+  consent?: boolean;
+  contacts?: TrainingContact[];
+  note?: string;
+}
+
+/** Prise de contact avec un participant (appel, WhatsApp, e-mail, message groupé). */
+export interface TrainingContact {
+  id: ID;
+  date: ISODate;
+  channel: "appel" | "whatsapp" | "sms" | "email" | "visite";
+  note: string;
+  byId: ID;
+  /** Message groupé dont ce contact fait partie. */
+  campaignId?: ID;
+}
+
+/** Ressource partagée aux participants (support, enregistrement, dossier Drive, attestation…). */
+export interface TrainingResource {
+  id: ID;
+  title: string;
+  url: string;
+  /** Quand la partager. */
+  when: "avant" | "pendant" | "apres";
+  note?: string;
+}
+
+/** Dépense prévue ou engagée pour la session (salle, pauses, formateur, supports…). */
+export interface TrainingCost {
+  id: ID;
+  label: string;
+  amount: number;
+}
+
+/** Message groupé envoyé aux participants (trace). */
+export interface TrainingCampaign {
+  id: ID;
+  date: ISODate;
+  byId: ID;
+  audience: string;
+  template: string;
+  recipients: ID[];
 }
 
 export interface TrainingSession {
@@ -1793,6 +2201,13 @@ export interface TrainingSession {
   status: "planifiee" | "ouverte" | "complete" | "terminee" | "annulee";
   price: number;
   history: { date: ISODate; userId: ID; action: string }[];
+  /** Lien du formulaire d'inscription (Google Forms ou autre) à diffuser. */
+  formUrl?: string;
+  /** Lien de la feuille de réponses (Google Sheets), pour l'ouvrir en un clic. */
+  sheetUrl?: string;
+  resources?: TrainingResource[];
+  costs?: TrainingCost[];
+  campaigns?: TrainingCampaign[];
 }
 
 /* ---------------- Documents ---------------- */
@@ -2246,6 +2661,11 @@ export interface DemoDB {
   purchaseOrders: PurchaseOrder[];
   receptions: Reception[];
   quotes: Quote[];
+  /** Trousses et caisses (schéma v31). */
+  kits?: Kit[];
+  /** Tarifs des actes et forfaits (schéma v30). */
+  tariffs?: ActTariff[];
+  carePackages?: CarePackage[];
   invoices: Invoice[];
   payments: Payment[];
   accounts: Account[];
@@ -2305,6 +2725,12 @@ export interface DemoDB {
   prophylaxisPrograms?: ProphylaxisProgram[];
   /** Programmes de prophylaxie appliqués (élevages et animaux de compagnie). */
   prophylaxisPlans?: ProphylaxisPlan[];
+  /** Bibliothèque de conseils aux propriétaires (consultations, ordonnances). */
+  adviceTemplates?: AdviceTemplate[];
+  petFoods?: PetFood[];
+  nutritionPlans?: NutritionPlan[];
+  feedIngredients?: FeedIngredient[];
+  farmRations?: FarmRation[];
   /** Espace éditeur Cliva (en production : base séparée, hors des données des cliniques). */
   platform?: PlatformState;
   /** Tutoriels vidéo du Centre d'aide. */
@@ -2404,6 +2830,8 @@ export interface TreatmentCourse {
   doses: DoseLog[];
   evolution: EvolutionNote[];
   createdAt: ISODate;
+  /** Plan de traitement : les molécules prescrites ensemble pour le même animal partagent cet identifiant. */
+  planId?: ID;
 }
 
 /* ---------------- Personnel ---------------- */
@@ -2567,6 +2995,14 @@ export interface StaffObjective {
   reviews: { id: ID; date: ISODate; byId: ID; text: string; value?: number }[];
   createdById: ID;
   createdAt: ISODate;
+  /** Début de la période mesurée (par défaut : la date de création). */
+  startDate?: ISODate;
+  /** Mesure automatique à partir de l'activité dans Cliva (sinon : saisie aux points d'étape). */
+  auto?: string;
+  /** Importance dans le score global du collaborateur (1 = normale, 2 = forte, 3 = prioritaire). */
+  weight?: number;
+  /** Objectifs fixés ensemble (même lot). */
+  batchId?: ID;
 }
 
 /* ---------------- Alertes, avals, protocoles, liens ---------------- */

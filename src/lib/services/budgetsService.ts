@@ -2,6 +2,7 @@ import { budgetTotal } from "../budgets";
 import { uid } from "../format";
 import type { Budget } from "../types";
 import { audit, fail, must, nextCode, notify, produce, type Service } from "./core";
+import { baseRole } from "../permissions";
 
 export type BudgetInput = Pick<Budget, "title" | "period" | "lines" | "justification"> & { id?: string };
 
@@ -9,7 +10,7 @@ const PREPARERS = ["dg", "assistant", "accueil", "comptable", "vet"];
 
 export const saveBudget: Service<BudgetInput, string> = (db, ctx, input) =>
   produce(db, (d) => {
-    if (!PREPARERS.includes(ctx.user.roleId)) fail("Action non autorisée.");
+    if (!(PREPARERS.includes(ctx.user.roleId) || PREPARERS.includes(baseRole(ctx.user.roleId)))) fail("Action non autorisée.");
     if (!input.title.trim()) fail("Intitulé requis.");
     if (!/^\d{4}-\d{2}$/.test(input.period)) fail("Mois du budget requis.");
     const lines = input.lines.filter((l) => l.label.trim() || l.amount > 0);

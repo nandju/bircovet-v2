@@ -77,9 +77,33 @@ export function ageFrom(birth: string, now: string = isoDay()): string {
   return `${y} an${y > 1 ? "s" : ""}`;
 }
 
+/**
+ * Bande des identifiants : pendant une opération, l'appareil note les identifiants créés ;
+ * le serveur rejoue l'opération avec la même bande, donc les mêmes identifiants (un lien vers
+ * la facture qu'on vient de créer reste bon après la synchronisation).
+ */
+let idTape: { mode: "record" | "replay"; ids: string[]; i: number } | null = null;
+
+export function withIdTape<T>(mode: "record" | "replay", ids: string[], fn: () => T): { out: T; ids: string[] } {
+  const prev = idTape;
+  idTape = { mode, ids: mode === "replay" ? ids : [], i: 0 };
+  try {
+    const out = fn();
+    return { out, ids: idTape.ids };
+  } finally {
+    idTape = prev;
+  }
+}
+
 export function uid(prefix = "id"): string {
+  if (idTape?.mode === "replay") {
+    const next = idTape.ids[idTape.i++];
+    if (next && next.startsWith(`${prefix}-`)) return next;
+  }
   const rnd = Math.random().toString(36).slice(2, 8);
-  return `${prefix}-${Date.now().toString(36)}${rnd}`;
+  const id = `${prefix}-${Date.now().toString(36)}${rnd}`;
+  if (idTape?.mode === "record") idTape.ids.push(id);
+  return id;
 }
 
 export function initials(name: string): string {

@@ -4,6 +4,7 @@ import { uid } from "../format";
 import type { DemoDB, PurchaseOrder, PurchaseOrderLine, ReceptionLine, Supplier } from "../types";
 import { audit, fail, must, nextCode, notify, produce, requireRole, today, type Service } from "./core";
 import { applyMovement } from "./inventoryService";
+import { baseRole } from "../permissions";
 
 export type SupplierInput = Omit<Supplier, "id" | "code">;
 
@@ -37,7 +38,7 @@ export const createPurchaseOrder: Service<{ supplierId: string; expectedDate: st
     const code = nextCode(d, "po", "BC");
     d.purchaseOrders.unshift({ id, code, supplierId: input.supplierId, establishmentId: ctx.establishmentId, date: today(ctx), expectedDate: input.expectedDate, lines: input.lines.map((l) => ({ ...l, id: l.id || uid("pol") })), status: "brouillon", authorId: ctx.user.id, notes: input.notes, budgetLineId: input.budgetLineId || undefined });
     audit(d, ctx, { module: "Achats", action: "Création de commande", target: code });
-    return { message: `Commande ${code} créée en brouillon${ctx.user.roleId === "assistant" ? " — à valider par un responsable" : ""}.`, data: id };
+    return { message: `Commande ${code} créée en brouillon${baseRole(ctx.user.roleId) === "assistant" ? " — à valider par un responsable" : ""}.`, data: id };
   });
 
 /** Commentaire mensuel de revue des commandes (aide aux prévisions). */

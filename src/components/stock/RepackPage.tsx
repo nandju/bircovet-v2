@@ -14,6 +14,7 @@ import { BoxIcon, ChartBarIcon, DollarLineIcon, FlaskIcon } from "@/icons";
 import { userName } from "@/lib/calc";
 import { formatDate, formatDateTime, formatXOF, uid } from "@/lib/format";
 import { allRepackStats, repackProjection, repackTotals, type RepackStats } from "@/lib/repack";
+import { sendRepackSurplus } from "@/lib/services/kitService";
 import { createRepackItem, repackLot } from "@/lib/services/repackService";
 import { cn } from "@/utils";
 import { useMemo, useState } from "react";
@@ -41,8 +42,9 @@ function Bridge({ s }: { s: RepackStats }) {
   );
 }
 
-function OpCard({ s }: { s: RepackStats }) {
+function OpCard({ s, onSurplus }: { s: RepackStats; onSurplus: (lotId: string) => void }) {
   const { db } = useDemo();
+  const kits = (db.kits ?? []).filter((k) => k.status === "active");
   const unitPrice = s.child?.salePrice ?? s.op.childSalePrice;
   const toGo = s.reachedAt ? 0 : Math.max(0, Math.ceil((s.target - s.revenue) / (unitPrice || 1)));
   const parentLot = db.lots.find((l) => l.id === s.op.parentLotId);
@@ -63,7 +65,7 @@ function OpCard({ s }: { s: RepackStats }) {
       <div className="mt-3"><Bridge s={s} /></div>
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-theme-sm sm:grid-cols-4">
         <div><dt className="text-theme-xs text-gray-500">Vendues</dt><dd className="font-medium">{s.soldUnits} / {s.op.units}</dd></div>
-        <div><dt className="text-theme-xs text-gray-500">Reste en stock</dt><dd className="font-medium">{s.remaining}{s.otherUnits ? ` · ${s.otherUnits} en soins` : ""}{s.lostUnits ? ` · ${s.lostUnits} perdue(s)` : ""}</dd></div>
+        <div><dt className="text-theme-xs text-gray-500">Reste en stock</dt><dd className="font-medium">{s.remaining}{s.otherUnits ? ` · ${s.otherUnits} en soins ou trousses` : ""}{s.lostUnits ? ` · ${s.lostUnits} perdue(s)` : ""}</dd></div>
         <div><dt className="text-theme-xs text-gray-500">Coût d&apos;achat</dt><dd className="font-medium">{formatXOF(s.cost)}</dd></div>
         <div><dt className="text-theme-xs text-gray-500">Marge à ce jour</dt><dd className={cn("font-medium", s.margin >= 0 ? "text-success-700 dark:text-success-400" : "text-error-600")}>{formatXOF(s.margin)}</dd></div>
       </dl>
@@ -74,7 +76,46 @@ function OpCard({ s }: { s: RepackStats }) {
           <>Encore <strong>{toGo} unité(s)</strong> à vendre pour retrouver le prix du conditionnement entier ({formatXOF(s.target)}). Gain attendu si tout se vend : <strong>{s.potentialGain >= 0 ? "+" : ""}{formatXOF(s.potentialGain)}</strong>.</>
         )}
       </p>
+      {s.remaining > 0 && kits.length > 0 && (
+        <Can module="stock" action="update">
+          <div className="mt-2 flex justify-end">
+            <Button size="xs" variant="outline" onClick={() => onSurplus(s.op.childLotId)}>Envoyer le surplus vers une trousse ou caisse</Button>
+          </div>
+        </Can>
+      )}
     </li>
+  );
+}
+
+/** Surplus d'un article au détail envoyé dans une trousse ou une caisse (sortie clinique, plus à vendre). */
+function SurplusModal({ lotId, onClose }: { lotId: string | null; onClose: () => void }) {
+  const { db, run } = useDemo();
+  const lot = db.lots.find((l) => l.id === lotId);
+  const p = db.products.find((x) => x.id === lot?.productId);
+  const kits = (db.kits ?? []).filter((k) => k.status === "active" && (!lot || k.establishmentId === lot.establishmentId));
+  const [kitId, setKitId] = useState(kits[0]?.id ?? "");
+  const [qty, setQty] = useState(lot?.qtyAvailable ?? 1);
+  const [key] = useState(() => uid("op"));
+  return (
+    <AppModal
+      isOpen={!!lot}
+      onClose={onClose}
+      title="Envoyer le surplus"
+      description="Les unités quittent le stock de vente et entrent dans la trousse ou la caisse choisie, pour être utilisées en soins (sortie clinique)."
+      footer={
+        <>
+          <Button size="sm" variant="outline" onClick={onClose}>Annuler</Button>
+          <Button size="sm" disabled={!kitId || !(qty > 0)} onClick={() => lot && run(sendRepackSurplus, { kitId, lotId: lot.id, qty, opKey: key }).ok && onClose()}>Envoyer</Button>
+        </>
+      }
+    >
+      {lot && p && (
+        <FormGrid>
+          <SelectField label="Trousse ou caisse" value={kitId} onChange={setKitId} options={kits.map((k) => ({ value: k.id, label: `${k.name}${k.holderId ? ` — ${userName(db, k.holderId)}` : ""}` }))} />
+          <NumberField label={`Quantité (${p.repack?.sizeLabel ?? p.stockUnit})`} value={qty} onChange={setQty} min={1} max={lot.qtyAvailable} hint={`${lot.qtyAvailable} en stock · périme le ${formatDate(lot.expiryDate)}`} />
+        </FormGrid>
+      )}
+    </AppModal>
   );
 }
 
@@ -175,6 +216,7 @@ function RepackModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void
 export default function RepackPage() {
   const { db } = useDemo();
   const [open, setOpen] = useState(false);
+  const [surplus, setSurplus] = useState<string | null>(null);
   const stats = useMemo(() => allRepackStats(db), [db]);
   const t = repackTotals(stats);
   const items = db.products.filter((p) => p.repack);
@@ -201,7 +243,7 @@ export default function RepackPage() {
 
       <Panel title="Passerelle : du détail au prix entier">
         <div className="px-4">
-          {stats.length ? <ul className="space-y-3">{stats.map((s) => <OpCard key={s.op.id} s={s} />)}</ul> : <EmptyState title="Aucun reconditionnement" description="Ouvrez un flacon ou une boîte pour le vendre au détail : son suivi apparaîtra ici." />}
+          {stats.length ? <ul className="space-y-3">{stats.map((s) => <OpCard key={s.op.id} s={s} onSurplus={setSurplus} />)}</ul> : <EmptyState title="Aucun reconditionnement" description="Ouvrez un flacon ou une boîte pour le vendre au détail : son suivi apparaîtra ici." />}
         </div>
       </Panel>
 
@@ -240,6 +282,7 @@ export default function RepackPage() {
       </Panel>
 
       <RepackModal key={open ? "o" : "c"} isOpen={open} onClose={() => setOpen(false)} />
+      <SurplusModal key={surplus ?? "none"} lotId={surplus} onClose={() => setSurplus(null)} />
     </div>
   );
 }

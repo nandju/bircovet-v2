@@ -22,6 +22,7 @@ import { NutritionTable } from "./NutritionEditor";
 import { PillIcon } from "@/icons";
 import { ENTRY_ROLES } from "@/lib/services/stockEntryService";
 import { useState } from "react";
+import { baseRole } from "@/lib/permissions";
 
 export default function ProductDetail({ id }: { id: string }) {
   const { db, today, establishment, user } = useDemo();
@@ -39,7 +40,7 @@ export default function ProductDetail({ id }: { id: string }) {
         trail={[{ label: "Stock", href: "/stock" }, { label: "Catalogue", href: "/stock/catalogue" }]}
         actions={
           <>
-            {user && (ENTRY_ROLES as readonly string[]).includes(user.roleId) && (
+            {user && (ENTRY_ROLES as readonly string[]).includes(baseRole(user.roleId)) && (
               <Button size="sm" onClick={() => setEntry(true)}>
                 Entrer du stock
               </Button>

@@ -22,6 +22,7 @@ import { optionsOf } from "@/lib/labels";
 import { admitPatient, provisionalLines, stayDays, type AdmitInput } from "@/lib/services/hospitalizationsService";
 import { cn } from "@/utils";
 import { useEffect, useMemo, useState } from "react";
+import { baseRole } from "@/lib/permissions";
 
 export default function HospitalizationsList() {
   const { db, run, establishment, today, user } = useDemo();
@@ -39,7 +40,7 @@ export default function HospitalizationsList() {
   useEffect(() => {
     if (admit.isOpen) {
       setClient("");
-      setV({ patientId: "", reason: "", cage: "", vetId: user && ["dg", "vet"].includes(user.roleId) ? user.id : "", consentSigned: false, consentBy: "", dailyRate: 12000 });
+      setV({ patientId: "", reason: "", cage: "", vetId: user && ["dg", "vet"].includes(baseRole(user.roleId)) ? user.id : "", consentSigned: false, consentBy: "", dailyRate: 12000 });
     }
   }, [admit.isOpen, user]);
 

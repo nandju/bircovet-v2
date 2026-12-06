@@ -4,6 +4,7 @@
  */
 import type { DemoDB, DraftMolecule, MoleculeStatus, PharmaState, Product } from "../types";
 import { baseMolecules, type Molecule, type Posology, type SpeciesCode } from "./model";
+import { baseRole } from "../permissions";
 
 export const STATUS_LABELS: Record<MoleculeStatus, string> = {
   brouillon: "Brouillon",
@@ -148,6 +149,6 @@ export function migrateToV8(db: DemoDB): DemoDB {
     lots.push({ id: "lot-h01", ref: "PARA-DEMO-01", productId: "prd-h01", supplierId: "sup-1", establishmentId: est.id, location: est.locations[0] ?? "Réserve", receivedAt: day, expiryDate: exp, qtyReceived: 32, qtyAvailable: 32, unitCost: 50, status: "disponible" });
     movements.unshift({ id: "mvt-h01", date: `${day}T08:00:00`, productId: "prd-h01", lotId: "lot-h01", establishmentId: est.id, type: "reception", qty: 32, userId: db.users[0].id, note: "Stock initial de démonstration (spécialité humaine)", opKey: "seed-h01" });
   }
-  const referentIds = db.users.filter((u) => u.roleId === "dg" || u.roleId === "vet").map((u) => u.id).slice(0, 2);
+  const referentIds = db.users.filter((u) => u.roleId === "dg" || baseRole(u.roleId) === "vet").map((u) => u.id).slice(0, 2);
   return { ...db, schemaVersion: 8, products, suppliers, lots, movements, pharma: db.pharma ?? { states: {}, drafts: [], calcLog: [], referentIds } };
 }

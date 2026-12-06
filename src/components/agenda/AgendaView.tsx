@@ -30,7 +30,7 @@ import { WORLD_DAY_CATS, worldDaysBetween, worldDaysOn, type WorldDay } from "@/
 import AgendaGrid from "./AgendaGrid";
 import AgendaEventModal from "./AgendaEventModal";
 import { describeVisibility, EVENT_COLORS, EVENT_KIND_LABEL, isInternal, seesClinicalAgenda, visibleEvents } from "@/lib/agendaEvents";
-import { roleLabel } from "@/lib/permissions";
+import { roleLabel, baseRole } from "@/lib/permissions";
 import type { AgendaEvent } from "@/lib/types";
 import AppointmentModal from "./AppointmentModal";
 
@@ -137,7 +137,7 @@ export default function AgendaView() {
   };
 
   const openSlot = (iso: string) => {
-    if (user && !["dg", "vet", "assistant", "accueil"].includes(user.roleId)) {
+    if (user && !["dg", "vet", "assistant", "accueil"].includes(baseRole(user.roleId))) {
       // Sans droit de prise de rendez-vous (ex. comptable) : un clic sur un créneau crée un événement personnel.
       if (iso && isInternal(user)) openEvent(undefined, iso);
       return;
@@ -213,7 +213,15 @@ export default function AgendaView() {
             </button>
           ))}
         </div>
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-theme-xs text-gray-600 dark:text-gray-400" aria-label="Légende">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex cursor-pointer items-center gap-1.5 text-theme-xs text-gray-600 dark:text-gray-400">
+            <input type="checkbox" checked={showDays} onChange={(e) => setShowDays(e.target.checked)} className="size-3.5 accent-theme-purple-500" />
+            Journées mondiales et fêtes
+          </label>
+          <details className="group relative">
+            <summary className="cursor-pointer list-none rounded-full border border-gray-200 px-3 py-1.5 text-theme-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5">Légende</summary>
+            <div className="absolute end-0 z-20 mt-2 w-[min(32rem,90vw)] space-y-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-lg dark:border-gray-800 dark:bg-gray-900">
+              <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-theme-xs text-gray-600 dark:text-gray-400" aria-label="Légende">
           {(Object.keys(AGENDA_COLORS) as AgendaCat[]).map((k) => (
             <li key={k} className="flex items-center gap-1.5"><span className={cn("size-2.5 rounded-sm", AGENDA_COLORS[k].dot)} />{AGENDA_COLORS[k].label}</li>
           ))}
@@ -221,18 +229,16 @@ export default function AgendaView() {
           <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-[repeating-linear-gradient(135deg,var(--color-gray-200)_0_2px,var(--color-gray-400)_2px_4px)]" />Occupé (non partagé)</li>
           <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm border border-dashed border-gray-400" />Absent</li>
           <li className="flex items-center gap-1.5 line-through">Annulé</li>
-          <li>
-            <label className="flex cursor-pointer items-center gap-1.5">
-              <input type="checkbox" checked={showDays} onChange={(e) => setShowDays(e.target.checked)} className="size-3.5 accent-theme-purple-500" />
-              Journées mondiales et fêtes
-            </label>
-          </li>
+
         </ul>
-        <ul className="flex w-full flex-wrap gap-x-3 gap-y-1 text-theme-xs text-gray-600 dark:text-gray-400" aria-label="Icônes des activités">
+              <ul className="flex flex-wrap gap-x-3 gap-y-1.5 text-theme-xs text-gray-600 dark:text-gray-400" aria-label="Icônes des activités">
           {ACTIVITY_KINDS.map((k) => (
             <li key={k.key} className="flex items-center gap-1"><ActivityIcon kind={k.key} />{k.label}</li>
           ))}
         </ul>
+            </div>
+          </details>
+        </div>
       </div>
       <Panel>
         <div className="flex flex-col gap-3 px-4 pb-4 lg:flex-row lg:items-center lg:justify-between">

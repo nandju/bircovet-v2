@@ -7,7 +7,7 @@ import { addDays } from "./format";
 import { receivedForLine } from "./services/suppliersService";
 import type { DemoDB, Product } from "./types";
 
-const OUT = new Set(["delivrance", "administration", "mission_sortie"]);
+const OUT = new Set(["delivrance", "administration", "mission_sortie", "trousse_sortie"]);
 
 /** Quantité sortie (vendue / consommée) d'un produit entre deux dates incluses. */
 export function outflow(db: DemoDB, productId: string, from: string, to: string, est?: string) {

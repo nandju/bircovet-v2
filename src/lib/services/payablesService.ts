@@ -4,6 +4,7 @@ import { uid } from "../format";
 import { billState, dueFromTerms } from "../payables";
 import type { DemoDB, PaymentMethod, Reception, SupplierBill } from "../types";
 import { audit, fail, must, nextCode, notify, produce, type Service } from "./core";
+import { baseRole } from "../permissions";
 
 export type BillInput = Pick<SupplierBill, "supplierId" | "kind" | "ref" | "label" | "date" | "dueDate" | "amount" | "payAsSold" | "notes"> & { lines?: SupplierBill["lines"] };
 
@@ -37,7 +38,7 @@ export function billFromReception(d: DemoDB, ctx: { user: { id: string }; now: s
 
 export const payBill: Service<{ id: string; amount: number; accountId: string; method: PaymentMethod; reference: string; date?: string }> = (db, ctx, input) =>
   produce(db, (d) => {
-    if (!["dg", "comptable", "accueil"].includes(ctx.user.roleId)) fail("Paiement réservé au DG, à l'accueil-caisse ou au comptable.");
+    if (!["dg", "comptable", "accueil"].includes(baseRole(ctx.user.roleId))) fail("Paiement réservé au DG, à l'accueil-caisse ou au comptable.");
     const b = must((d.bills ?? []).find((x) => x.id === input.id));
     if (b.status !== "ouverte") fail("Facture soldée ou annulée.");
     const st = billState(d, b, ctx.now.slice(0, 10));

@@ -9,13 +9,14 @@ import { useRouter } from "@/i18n/navigation";
 import { createConsultation, submitConsultation, type ConsultationInput } from "@/lib/services/consultationsService";
 import { useEffect, useState } from "react";
 import ConsultationEditor, { emptyConsultation } from "./ConsultationEditor";
+import { baseRole } from "@/lib/permissions";
 
 export default function NewConsultation() {
   const { db, run, user } = useDemo();
   const router = useRouter();
   const patientParam = useQueryParam("patient");
   const rdvParam = useQueryParam("rdv");
-  const [v, setV] = useState<ConsultationInput>(() => emptyConsultation("", "", user && ["dg", "vet"].includes(user.roleId) ? user.id : ""));
+  const [v, setV] = useState<ConsultationInput>(() => emptyConsultation("", "", user && ["dg", "vet"].includes(baseRole(user.roleId)) ? user.id : ""));
 
   useEffect(() => {
     const appt = rdvParam ? db.appointments.find((a) => a.id === rdvParam) : undefined;
@@ -27,7 +28,7 @@ export default function NewConsultation() {
         patientId: patient?.id ?? "",
         reason: appt?.reason ?? s.reason,
         appointmentId: appt?.id,
-        vetId: appt && db.users.find((u) => u.id === appt.practitionerId && ["dg", "vet"].includes(u.roleId)) ? appt.practitionerId : s.vetId,
+        vetId: appt && db.users.find((u) => u.id === appt.practitionerId && ["dg", "vet"].includes(baseRole(u.roleId))) ? appt.practitionerId : s.vetId,
         financialStatus: appt?.queueStatus === "regle" || appt?.queueStatus === "en_consultation" ? "regle_avance" : "non_regle",
         ...(appt?.home
           ? {

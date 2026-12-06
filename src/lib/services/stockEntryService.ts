@@ -14,7 +14,7 @@ export type EntryReason = "reprise" | "don" | "autre";
 export const ENTRY_REASON_LABEL: Record<EntryReason, string> = { reprise: "Reprise du stock existant", don: "Don ou échantillon", autre: "Autre entrée" };
 
 /** Catégories pour lesquelles la péremption est obligatoire. */
-export const EXPIRY_REQUIRED: ProductCategory[] = ["medicament", "vaccin", "antiparasitaire", "aliment"];
+export const EXPIRY_REQUIRED: ProductCategory[] = ["medicament", "vaccin", "antiparasitaire", "aliment", "complement", "cmv"];
 /** Date retenue pour un article sans péremption (matériel, consommable). */
 export const NO_EXPIRY = "2099-12-31";
 
@@ -100,7 +100,7 @@ export interface SheetRow {
   error?: string;
 }
 
-const CATS: Record<string, ProductCategory> = { medicament: "medicament", medicaments: "medicament", vaccin: "vaccin", vaccins: "vaccin", antiparasitaire: "antiparasitaire", antiparasitaires: "antiparasitaire", consommable: "consommable", consommables: "consommable", aliment: "aliment", aliments: "aliment", alimentation: "aliment", materiel: "materiel" };
+const CATS: Record<string, ProductCategory> = { medicament: "medicament", medicaments: "medicament", vaccin: "vaccin", vaccins: "vaccin", antiparasitaire: "antiparasitaire", antiparasitaires: "antiparasitaire", consommable: "consommable", consommables: "consommable", aliment: "aliment", aliments: "aliment", alimentation: "aliment", complement: "complement", complements: "complement", "complement alimentaire": "complement", "complements alimentaires": "complement", cmv: "cmv", "complexe mineral vitamine": "cmv", "complexe mineral-vitamine": "cmv", "mineraux vitamines": "cmv", materiel: "materiel" };
 
 /** Lit une date de péremption : 31/12/2027, 2027-12-31, 12/2027 ou 12-2027 (fin du mois). */
 export function parseExpiry(raw: string): string | null {

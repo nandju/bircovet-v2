@@ -1,33 +1,27 @@
-import { GoogleGenAI } from "@google/genai";
 import { catalogForModel, isKnownActionKey } from "./actions";
 import type { RoleId } from "../types";
 
 /**
- * Accès serveur à Google Gemini pour Mini Marc.
+ * Accès serveur à DeepSeek pour Mini Marc (conversation, rédaction, dictée).
  * ⚠️ Serveur uniquement — la clé API ne quitte jamais ce module et n'est
  * jamais exposée dans les réponses, les erreurs ou les journaux.
+ * Utilisé par le serveur Cliva (module « assistant », avec connexion) et, en démonstration, par les routes /api/assistant.
  *
  * Configuration (variables d'environnement) :
- *   GEMINI_API_KEY           — requise (https://aistudio.google.com/apikey)
- *   GEMINI_MODEL             — défaut : gemini-3.5-flash-lite (offre gratuite)
- *   GEMINI_TRANSCRIBE_MODEL  — défaut : gemini-3.5-transcribe (STT dédié, offre
- *                              gratuite ; repli automatique sur GEMINI_MODEL si
- *                              le modèle STT est indisponible pour le compte).
+ *   DEEPSEEK_API_KEY   — requise (https://platform.deepseek.com/api_keys)
+ *   DEEPSEEK_MODEL     — défaut : deepseek-flash
+ *   DEEPSEEK_BASE_URL  — défaut : https://api.deepseek.com
+ *
+ * Données envoyées : uniquement le texte de la conversation (12 derniers messages au plus) ou l'audio dicté,
+ * jamais la base de la clinique. L'audio n'est pas conservé par Cliva.
  */
 
-export const CHAT_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-export const TRANSCRIBE_MODEL = process.env.GEMINI_TRANSCRIBE_MODEL || "gemini-3.5-transcribe";
+export const CHAT_MODEL = () => process.env.DEEPSEEK_MODEL?.trim() || "deepseek-flash";
+const BASE_URL = () => (process.env.DEEPSEEK_BASE_URL?.trim() || "https://api.deepseek.com").replace(/\/+$/, "");
+const apiKey = () => process.env.DEEPSEEK_API_KEY?.trim() ?? "";
 
 export function isConfigured(): boolean {
-  return Boolean(process.env.GEMINI_API_KEY?.trim());
-}
-
-let client: GoogleGenAI | null = null;
-function getClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) throw new AssistantError("not_configured");
-  client ??= new GoogleGenAI({ apiKey, httpOptions: { timeout: 30_000 } });
-  return client;
+  return Boolean(apiKey());
 }
 
 /* ----------------------------- Erreurs mappées ----------------------------- */
@@ -54,28 +48,87 @@ export class AssistantError extends Error {
   }
 }
 
-/** Traduit une erreur du SDK en code métier sans exposer de détail sensible. */
-function mapError(e: unknown): AssistantError {
-  if (e instanceof AssistantError) return e;
-  const msg = String((e as { message?: string })?.message ?? e);
-  const status = Number((e as { status?: number | string })?.status ?? 0) || (/(\d{3})/.exec(msg)?.[1] ? Number(/(\d{3})/.exec(msg)![1]) : 0);
-  if (status === 401 || status === 403 || /API_KEY_INVALID|PERMISSION_DENIED|invalid api key/i.test(msg)) return new AssistantError("invalid_key");
-  if (status === 429 || /RESOURCE_EXHAUSTED|quota|rate.?limit/i.test(msg)) return new AssistantError("quota");
-  if (status === 404 || /NOT_FOUND|not found|does not exist|unsupported/i.test(msg)) return new AssistantError("model_unavailable");
-  if (/timed? ?out|deadline|abort/i.test(msg)) return new AssistantError("timeout");
-  return new AssistantError("upstream");
+/** Messages montrés à l'équipe (mêmes textes pour le serveur Cliva et les routes de démonstration). */
+export const ASSISTANT_MESSAGES: Record<AssistantErrorCode, string> = {
+  not_configured: "Mini Marc n'est pas encore configuré : la clé DeepSeek est absente sur le serveur (variable DEEPSEEK_API_KEY). La navigation locale et la dictée du navigateur restent disponibles.",
+  invalid_key: "La clé DeepSeek configurée est invalide ou refusée. Vérifiez DEEPSEEK_API_KEY sur le serveur.",
+  model_unavailable: "Le modèle configuré n'est pas disponible pour ce compte. Ajustez DEEPSEEK_MODEL (ex. deepseek-flash).",
+  quota: "Le solde ou le quota DeepSeek est épuisé. Rechargez le compte DeepSeek ou réessayez plus tard.",
+  rate_limited: "Trop de demandes en peu de temps — patientez une minute avant de réessayer.",
+  timeout: "Le service a mis trop de temps à répondre. Réessayez (ou un enregistrement plus court).",
+  invalid_response: "La réponse du modèle est illisible. Réessayez ou reformulez votre demande.",
+  bad_input: "Le message est vide ou trop long (4 000 caractères au plus par message).",
+  no_speech: "Aucune voix détectée dans cet enregistrement. Parlez plus près du micro et réessayez.",
+  audio_too_large: "L'enregistrement est trop long : 10 minutes au plus.",
+  unsupported_format: "Format audio non pris en charge. L'application convertit l'audio automatiquement : réessayez depuis Cliva.",
+  upstream: "Le service IA est momentanément indisponible. Réessayez dans un instant.",
+};
+
+export const ASSISTANT_STATUS: Record<AssistantErrorCode, number> = {
+  not_configured: 503,
+  invalid_key: 502,
+  model_unavailable: 502,
+  quota: 429,
+  rate_limited: 429,
+  timeout: 504,
+  invalid_response: 502,
+  bad_input: 400,
+  no_speech: 422,
+  audio_too_large: 413,
+  unsupported_format: 415,
+  upstream: 502,
+};
+
+function codeFromStatus(status: number, body: string): AssistantErrorCode {
+  if (status === 401 || status === 403) return "invalid_key";
+  if (status === 402 || status === 429) return "quota";
+  if (status === 404 || (status === 400 && /model/i.test(body))) return "model_unavailable";
+  if (status === 408 || status === 504) return "timeout";
+  if (status === 400 || status === 422) return "bad_input";
+  return "upstream";
 }
 
 /** Journal serveur assaini : code + statut + extrait court, jamais la clé ni l'audio. */
-function logAssistantError(context: string, e: unknown): void {
-  const err = e instanceof AssistantError ? e : mapError(e);
-  const raw = String((e as { message?: string })?.message ?? "").replace(/AIza[\w-]{10,}/g, "***").slice(0, 300);
-  console.error(`[mini-marc] ${context}: ${err.code}${raw ? ` — ${raw}` : ""}`);
+function logAssistantError(context: string, code: AssistantErrorCode, detail = ""): void {
+  console.error(`[mini-marc] ${context}: ${code}${detail ? ` — ${detail.replace(/sk-[\w-]{8,}/g, "***").slice(0, 300)}` : ""}`);
+}
+
+/** Appel HTTP vers DeepSeek avec délai ; toute erreur devient un code métier. */
+async function callDeepSeek(path: string, init: { json?: unknown; form?: FormData; timeoutMs: number }): Promise<unknown> {
+  const key = apiKey();
+  if (!key) throw new AssistantError("not_configured");
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), init.timeoutMs);
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL()}${path}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, ...(init.json !== undefined ? { "content-type": "application/json" } : {}) },
+      body: init.json !== undefined ? JSON.stringify(init.json) : init.form,
+      signal: ctl.signal,
+    });
+  } catch (e) {
+    const code: AssistantErrorCode = (e as { name?: string })?.name === "AbortError" ? "timeout" : "upstream";
+    logAssistantError(path, code, String((e as Error)?.message ?? e));
+    throw new AssistantError(code, e);
+  } finally {
+    clearTimeout(timer);
+  }
+  const text = await res.text();
+  if (!res.ok) {
+    const code = codeFromStatus(res.status, text);
+    logAssistantError(path, code, `${res.status} ${text}`);
+    throw new AssistantError(code);
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new AssistantError("invalid_response");
+  }
 }
 
 /* --------------------------- Limitation de débit --------------------------- */
-/* File d'attente simple en mémoire (process) — adaptée à la démo ; à remplacer
-   par un vrai quota (ex. Redis) en production multi-instance. */
+/* En mémoire (par processus) : suffisant pour une clinique ; à remplacer par un quota partagé si plusieurs serveurs. */
 
 const buckets = new Map<string, { count: number; resetAt: number }>();
 const LIMITS: Record<string, { max: number; windowMs: number }> = {
@@ -93,7 +146,6 @@ export function rateLimit(kind: "chat" | "transcribe", key: string): void {
   } else {
     buckets.set(`${kind}:${key}`, { count: 1, resetAt: now + windowMs });
   }
-  // Nettoyage opportuniste pour éviter une croissance mémoire non bornée.
   if (buckets.size > 500) for (const [k, v] of buckets) if (now > v.resetAt) buckets.delete(k);
 }
 
@@ -106,16 +158,6 @@ export interface ChatReply {
   /** Clé du catalogue d'actions — validée côté serveur, jamais une URL libre. */
   actionKey: string | null;
 }
-
-const RESPONSE_SCHEMA = {
-  type: "object",
-  properties: {
-    type: { type: "string", enum: ["conversation", "redaction", "navigation", "clarification"] },
-    text: { type: "string" },
-    actionKey: { type: "string", nullable: true },
-  },
-  required: ["type", "text"],
-};
 
 const MAX_MESSAGES = 12;
 const MAX_MESSAGE_CHARS = 4_000;
@@ -141,7 +183,7 @@ ${catalog || "(aucune action disponible pour ce profil)"}
 Réponds UNIQUEMENT en JSON : {"type": "conversation|redaction|navigation|clarification", "text": "…", "actionKey": "clé_du_catalogue|null"}.`;
 }
 
-function parseReply(raw: string | undefined): ChatReply {
+export function parseReply(raw: string | undefined | null): ChatReply {
   if (!raw) throw new AssistantError("invalid_response");
   let parsed: { type?: string; text?: string; actionKey?: string | null };
   try {
@@ -172,87 +214,101 @@ export async function assistantChat(messages: ChatInputMessage[], roleId: RoleId
     .map((m) => ({ role: m.role, text: m.text.trim().slice(0, MAX_MESSAGE_CHARS) }));
   if (!clean.length || clean.reduce((s, m) => s + m.text.length, 0) > MAX_TOTAL_CHARS) throw new AssistantError("bad_input");
 
-  try {
-    const res = await getClient().models.generateContent({
-      model: CHAT_MODEL,
-      contents: clean.map((m) => ({ role: m.role === "user" ? ("user" as const) : ("model" as const), parts: [{ text: m.text }] })),
-      config: {
-        systemInstruction: systemPrompt(roleId),
-        responseMimeType: "application/json",
-        responseSchema: RESPONSE_SCHEMA,
-        temperature: 0.4,
-        maxOutputTokens: 1_500,
-      },
-    });
-    return parseReply(res.text);
-  } catch (e) {
-    const err = mapError(e);
-    if (!["bad_input", "invalid_response"].includes(err.code)) logAssistantError("chat", e);
-    throw err;
-  }
+  const res = (await callDeepSeek("/chat/completions", {
+    timeoutMs: 45_000,
+    json: {
+      model: CHAT_MODEL(),
+      messages: [{ role: "system", content: systemPrompt(roleId) }, ...clean.map((m) => ({ role: m.role, content: m.text }))],
+      response_format: { type: "json_object" },
+      // Réponses courtes et rapides : pas de phase de réflexion.
+      thinking: { type: "disabled" },
+      temperature: 0.4,
+      max_tokens: 1_500,
+    },
+  })) as { choices?: { message?: { content?: string | null } }[] };
+  return parseReply(res.choices?.[0]?.message?.content);
 }
 
 /* ------------------------------ Transcription ----------------------------- */
-
-export const AUDIO_MAX_BYTES = 15 * 1024 * 1024; // 15 Mo
-export const AUDIO_MIME_TYPES = ["audio/webm", "audio/ogg", "audio/mpeg", "audio/mp3", "audio/mp4", "audio/m4a", "audio/x-m4a", "audio/wav", "audio/x-wav", "audio/flac", "audio/aac", "audio/x-aac"];
-
-/** Consigne utilisée uniquement par le modèle de repli (modèle de conversation). */
-const TRANSCRIBE_PROMPT = `Transcris fidèlement ce message audio en français. Rends UNIQUEMENT le texte prononcé, sans commentaire, sans mise en forme, sans inventer ce qui n'est pas dit. Si un passage est inaudible ou incertain, note-le entre [crochets].`;
-
-/**
- * Extrait le texte d'une réponse de transcription.
- * `gemini-3.5-transcribe` renvoie la transcription dans des parts
- * `audioTranscription` (une part par énoncé) — `res.text` peut être vide.
- * Les modèles de conversation renvoient un part `text` classique.
+/*
+ * DeepSeek (POST /v1/tools/asr) accepte du WAV PCM 16 bits (ou Ogg Opus), 8 Mio et 120 s au plus par fichier,
+ * langue détectée automatiquement (le français est pris en charge). L'application convertit l'enregistrement en
+ * WAV mono 16 kHz ; ici, un enregistrement plus long est découpé en morceaux de 110 s, transcrits dans l'ordre.
  */
-function extractTranscript(res: { candidates?: { content?: { parts?: { text?: string; audioTranscription?: { text?: string } }[] } }[] }): string {
-  const parts = res.candidates?.flatMap((c) => c.content?.parts ?? []) ?? [];
-  return parts
-    .map((p) => (typeof p.audioTranscription?.text === "string" && p.audioTranscription.text.trim() ? p.audioTranscription.text.trim() : (p.text ?? "").trim()))
-    .filter(Boolean)
-    .join(" ")
-    .trim();
+
+export const AUDIO_MAX_SECONDS = 600;
+export const AUDIO_MAX_BYTES = 16_000 * 2 * AUDIO_MAX_SECONDS + 1_024;
+export const AUDIO_MIME_TYPES = ["audio/wav", "audio/x-wav", "audio/wave"];
+const CHUNK_SECONDS = 110;
+
+interface Pcm {
+  sampleRate: number;
+  channels: number;
+  data: Uint8Array;
 }
+
+/** Lit un WAV PCM 16 bits (en-tête RIFF) ; refuse tout autre contenu. */
+export function readWav(bytes: Uint8Array): Pcm {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const tag = (o: number) => String.fromCharCode(bytes[o]!, bytes[o + 1]!, bytes[o + 2]!, bytes[o + 3]!);
+  if (bytes.byteLength < 44 || tag(0) !== "RIFF" || tag(8) !== "WAVE") throw new AssistantError("unsupported_format");
+  let o = 12;
+  let fmt: { channels: number; sampleRate: number; bits: number; format: number } | null = null;
+  while (o + 8 <= bytes.byteLength) {
+    const id = tag(o);
+    const size = dv.getUint32(o + 4, true);
+    if (id === "fmt ") fmt = { format: dv.getUint16(o + 8, true), channels: dv.getUint16(o + 10, true), sampleRate: dv.getUint32(o + 12, true), bits: dv.getUint16(o + 22, true) };
+    if (id === "data") {
+      if (!fmt || fmt.format !== 1 || fmt.bits !== 16) throw new AssistantError("unsupported_format");
+      return { sampleRate: fmt.sampleRate, channels: fmt.channels, data: bytes.subarray(o + 8, Math.min(bytes.byteLength, o + 8 + size)) };
+    }
+    o += 8 + size + (size % 2);
+  }
+  throw new AssistantError("unsupported_format");
+}
+
+export function writeWav(p: Pcm): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(new ArrayBuffer(44 + p.data.byteLength));
+  const dv = new DataView(out.buffer);
+  const put = (o: number, s: string) => [...s].forEach((c, i) => (out[o + i] = c.charCodeAt(0)));
+  put(0, "RIFF");
+  dv.setUint32(4, 36 + p.data.byteLength, true);
+  put(8, "WAVE");
+  put(12, "fmt ");
+  dv.setUint32(16, 16, true);
+  dv.setUint16(20, 1, true);
+  dv.setUint16(22, p.channels, true);
+  dv.setUint32(24, p.sampleRate, true);
+  dv.setUint32(28, p.sampleRate * p.channels * 2, true);
+  dv.setUint16(32, p.channels * 2, true);
+  dv.setUint16(34, 16, true);
+  put(36, "data");
+  dv.setUint32(40, p.data.byteLength, true);
+  out.set(p.data, 44);
+  return out;
+}
+
+const ASR_RATES = [8000, 16000, 22050, 24000, 32000, 44100, 48000];
 
 export async function transcribeAudio(bytes: ArrayBuffer, mimeType: string): Promise<string> {
   if (!isConfigured()) throw new AssistantError("not_configured");
   if (!bytes.byteLength) throw new AssistantError("bad_input");
-  if (bytes.byteLength > AUDIO_MAX_BYTES) throw new AssistantError("audio_too_large");
   if (!AUDIO_MIME_TYPES.includes(mimeType)) throw new AssistantError("unsupported_format");
-
-  const data = Buffer.from(bytes).toString("base64");
-  // Modèle STT dédié : generateContent avec le contenu audio seul + config de
-  // transcription (format documenté). Détection de langue automatique.
-  const tryTranscribeModel = async () =>
-    getClient().models.generateContent({
-      model: TRANSCRIBE_MODEL,
-      contents: [{ role: "user", parts: [{ inlineData: { mimeType, data } }] }],
-      config: { temperature: 0, maxOutputTokens: 4_000 },
-    });
-  // Repli : modèle de conversation (compréhension audio des modèles Flash) avec
-  // une consigne textuelle, puisque ce modèle répond en texte libre.
-  const tryChatModel = async () =>
-    getClient().models.generateContent({
-      model: CHAT_MODEL,
-      contents: [{ role: "user", parts: [{ inlineData: { mimeType, data } }, { text: TRANSCRIBE_PROMPT }] }],
-      config: { temperature: 0, maxOutputTokens: 4_000 },
-    });
-
-  try {
-    let res;
-    try {
-      res = await tryTranscribeModel();
-    } catch (e) {
-      if (mapError(e).code !== "model_unavailable") throw e;
-      res = await tryChatModel();
-    }
-    const text = extractTranscript(res as Parameters<typeof extractTranscript>[0]);
-    if (!text || text === "[aucune voix détectée]") throw new AssistantError("no_speech");
-    return text.slice(0, 10_000);
-  } catch (e) {
-    const err = mapError(e);
-    if (!["no_speech", "bad_input"].includes(err.code)) logAssistantError("transcribe", e);
-    throw err;
+  const pcm = readWav(new Uint8Array(bytes));
+  if (!ASR_RATES.includes(pcm.sampleRate)) throw new AssistantError("unsupported_format");
+  const bytesPerSecond = pcm.sampleRate * pcm.channels * 2;
+  if (pcm.data.byteLength / bytesPerSecond > AUDIO_MAX_SECONDS + 1) throw new AssistantError("audio_too_large");
+  const step = CHUNK_SECONDS * bytesPerSecond;
+  const parts: string[] = [];
+  for (let at = 0; at < pcm.data.byteLength; at += step) {
+    const slice = pcm.data.subarray(at, Math.min(pcm.data.byteLength, at + step));
+    if (slice.byteLength < bytesPerSecond / 4) break; // reste de moins d'un quart de seconde
+    const form = new FormData();
+    form.append("file", new Blob([writeWav({ ...pcm, data: slice })], { type: "audio/wav" }), "dictee.wav");
+    const res = (await callDeepSeek("/v1/tools/asr", { form, timeoutMs: 90_000 })) as { text?: string };
+    if (typeof res.text === "string" && res.text.trim()) parts.push(res.text.trim());
   }
+  const text = parts.join(" ").trim();
+  if (!text) throw new AssistantError("no_speech");
+  return text.slice(0, 20_000);
 }

@@ -6,13 +6,14 @@ import { ADMIN_DIRECTORY, ADMIN_FILES, ADMIN_OBLIGATIONS } from "./adminSeed";
 import { STOCK_CATEGORY } from "./budgets";
 import { addDay } from "./treatments";
 import type { Budget, DemoDB, StaffEvaluation } from "./types";
+import { baseRole } from "./permissions";
 
 export function migrateToV15(db: DemoDB, nowLocal: string): DemoDB {
   const today = nowLocal.slice(0, 10);
   if (db.adminFiles && db.budgets && db.evaluations) return { ...db, schemaVersion: 15 };
   const dg = db.users.find((u) => u.roleId === "dg")?.id ?? db.users[0].id;
-  const asst = db.users.find((u) => u.roleId === "assistant")?.id ?? dg;
-  const acc = db.users.find((u) => u.roleId === "accueil")?.id ?? dg;
+  const asst = db.users.find((u) => baseRole(u.roleId) === "assistant")?.id ?? dg;
+  const acc = db.users.find((u) => baseRole(u.roleId) === "accueil")?.id ?? dg;
   const month = today.slice(0, 7);
   const est = db.establishments[0]?.id;
 
@@ -41,7 +42,7 @@ export function migrateToV15(db: DemoDB, nowLocal: string): DemoDB {
   ];
   const purchaseOrders = db.purchaseOrders.map((p) => (p.status !== "brouillon" && p.status !== "annulee" && p.date.startsWith(month) && !p.budgetLineId ? { ...p, budgetLineId: "bl-1" } : p));
 
-  const staff = db.users.filter((u) => u.active && !["dg", "confrere"].includes(u.roleId));
+  const staff = db.users.filter((u) => u.active && !["dg", "confrere"].includes(baseRole(u.roleId)));
   const evaluations: StaffEvaluation[] = db.evaluations ?? staff.flatMap((u, i) => {
     const base = [4, 5, 3, 4, 4, 3, 5];
     const mk = (k: number, period: string, date: string, bonus: number): StaffEvaluation => ({
