@@ -92,8 +92,8 @@ export function useServerSync(opts: { toast: Toast; refresh: (db: DemoDB, day: s
         const svc = serviceByName(op.service);
         if (!svc) continue;
         try {
-          const ctx: ActionCtx = { user, establishmentId: op.establishmentId, offline: false, now: op.at };
-          const r = withIdTape("replay", op.ids, () => svc(d, ctx, op.input)).out as ServiceResult<unknown>;
+          const ctx: ActionCtx = { user, establishmentId: op.establishmentId, offline: false, now: op.at, opKey: op.opKey };
+          const r = withIdTape("replay", op.ids, () => svc(d, ctx, op.input as never)).out as ServiceResult<unknown>;
           if (r.ok) d = r.db;
         } catch {
           /* le serveur tranchera */

@@ -23,7 +23,7 @@ export type { OperationDef, AnyService } from "../../../src/lib/services/registr
 // Migration automatique des états écrits par une version plus ancienne
 // (même chaîne que upgrade() du navigateur : migrateDb).
 export { migrateDb } from "../../../src/lib/migrations";
-export { migrateToV30, V30_NEW_ROLES } from "../../../src/lib/migrateV30";
+export { migrateToV37, V37_NEW_ROLES } from "../../../src/lib/migrateV37";
 
 // Mini Marc : accès Gemini (clé côté serveur) + catalogue d'actions/contexte
 // filtrés par les droits du rôle (état déjà passé par redactForRole).

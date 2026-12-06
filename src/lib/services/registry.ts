@@ -253,7 +253,7 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "agenda.indisponibilite.retirer": op(removeUnavailability, "agenda", "update"),
   "accueil.enregistrementRapide": op(quickRegister, "clients", "create"),
   "agenda.validationRdv": op(saveApptApproval, "admin", "admin"),
-  "notifications.lire": op(markNotificationsRead, "dashboard", "read"),
+  "notifications.lire": opT(markNotificationsRead),
   /* Agendas individuels : événements personnels/partagés (propriétaire vérifié dans le service). */
   "agenda.evenement.enregistrer": op(saveAgendaEvent, "agenda", "update"),
   "agenda.evenement.supprimer": op(deleteAgendaEvent, "agenda", "update"),
@@ -395,9 +395,9 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "stock.reconditionnement.lot": op(repackLot, "stock", "update"),
   "stock.reprise.directe": op(directStockEntry, "stock", "create"),
   "stock.reprise.import": op(importStockSheet, "stock", "create"),
-  "alertes.scanner": op(runAlertScan, "stock", "read"),
-  "alertes.regles": op(saveAlertRules, "stock", "update"),
-  "alertes.notificationTest": op(sendTestNotification, "admin", "admin"),
+  "alertes.scanner": opT(runAlertScan),
+  "alertes.regles": opW(saveAlertRules, ["admin"]),
+  "alertes.notificationTest": opT(sendTestNotification),
   "consignations.creer": op(createConsignment, "stock", "create"),
   "consignations.statut": op(setConsignmentStatus, "stock", "update"),
 
@@ -469,17 +469,17 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "budgets.decider": op(decideBudget, "dashboard", "read"),
   "materiel.enregistrer": op(saveEquipment, "dashboard", "read"),
   "materiel.supprimer": op(deleteEquipment, "dashboard", "read"),
-  "avals.demander": op(requestApproval, "dashboard", "read"),
-  "avals.decider": op(decideApproval, "dashboard", "read"),
+  "avals.demander": opT(requestApproval),
+  "avals.decider": opW(decideApproval, ["admin"]),
   "avals.completer": op(answerApproval, "dashboard", "read"),
 
   /* ---- Relation client : tâches, interactions, suivis, prospects, modèles ---- */
-  "relation.tache.creer": op(createTask, "relation", "create"),
-  "relation.tache.modifier": op(updateTask, "relation", "update"),
-  "relation.tache.statut": op(setTaskStatus, "relation", "update"),
-  "relation.tache.reporter": op(postponeTask, "relation", "update"),
-  "relation.interaction": op(logInteraction, "relation", "update"),
-  "relation.message": op(logSimulatedMessage, "relation", "update"),
+  "relation.tache.creer": opT(createTask),
+  "relation.tache.modifier": opT(updateTask),
+  "relation.tache.statut": opT(setTaskStatus),
+  "relation.tache.reporter": opT(postponeTask),
+  "relation.interaction": opT(logInteraction),
+  "relation.message": opT(logSimulatedMessage),
   "relation.suivi.demarrer": op(startFollowUp, "relation", "update"),
   "relation.suivi.arreter": op(stopPlan, "relation", "update"),
   "relation.suivi.contact": op(completeTouch, "relation", "update"),
@@ -519,30 +519,30 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "liens.retirer": op(removeExternalLink, "dashboard", "read"),
 
   /* ---- Équipe et personnel (contrôles fins DG / auteur dans les services) ---- */
-  "equipe.message": op(addStaffPost, "dashboard", "read"),
-  "equipe.commentaire": op(commentStaffPost, "dashboard", "read"),
-  "equipe.epingler": op(togglePinPost, "dashboard", "read"),
-  "equipe.reunion.creer": op(createMeeting, "dashboard", "read"),
-  "equipe.reunion.compteRendu": op(updateMeetingReport, "dashboard", "read"),
-  "equipe.reunion.valider": op(validateMeetingReport, "dashboard", "read"),
-  "equipe.reunion.action.ajouter": op(addMeetingAction, "dashboard", "read"),
-  "equipe.reunion.action.cocher": op(toggleMeetingAction, "dashboard", "read"),
-  "equipe.tache.confier": op(assignTeamTask, "dashboard", "read"),
-  "equipe.tache.faite": op(completeTeamTask, "dashboard", "read"),
-  "equipe.tache.verifier": op(reviewTeamTask, "dashboard", "read"),
-  "personnel.absence.demander": op(requestLeave, "dashboard", "read"),
+  "equipe.message": opT(addStaffPost),
+  "equipe.commentaire": opT(commentStaffPost),
+  "equipe.epingler": opT(togglePinPost),
+  "equipe.reunion.creer": opT(createMeeting),
+  "equipe.reunion.compteRendu": opT(updateMeetingReport),
+  "equipe.reunion.valider": opW(validateMeetingReport, ["admin"]),
+  "equipe.reunion.action.ajouter": opT(addMeetingAction),
+  "equipe.reunion.action.cocher": opT(toggleMeetingAction),
+  "equipe.tache.confier": opT(assignTeamTask),
+  "equipe.tache.faite": opT(completeTeamTask),
+  "equipe.tache.verifier": opT(reviewTeamTask),
+  "personnel.absence.demander": opT(requestLeave),
   "personnel.absence.decider": op(decideLeave, "dashboard", "read"),
-  "personnel.absence.annuler": op(cancelLeave, "dashboard", "read"),
+  "personnel.absence.annuler": opT(cancelLeave),
   "personnel.objectif.enregistrer": op(saveObjective, "dashboard", "read"),
-  "personnel.objectif.pointEtape": op(reviewObjective, "dashboard", "read"),
+  "personnel.objectif.pointEtape": opT(reviewObjective),
   "personnel.evaluation": op(saveEvaluation, "dashboard", "read"),
 
   /* ---- Assistant IA, centre d'aide ---- */
   "assistant.demander": op(askAssistant, "ia", "create"),
   "assistant.brouillon": op(setDraftStatus, "ia", "create"),
   "assistant.supprimer": op(deleteConversation, "ia", "create"),
-  "aide.tutorielVu": op(markTutorialSeen, "dashboard", "read"),
-  "aide.videoTutoriel": op(setTutorialVideo, "admin", "admin"),
+  "aide.tutorielVu": opT(markTutorialSeen),
+  "aide.videoTutoriel": opT(setTutorialVideo),
 
   /* ---- Équipe & réglages ---- */
   "admin.utilisateur.creer": op(createUser, "admin", "admin"),
@@ -561,7 +561,7 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "annonces.enregistrer": op(saveAnnouncement, "admin", "admin"),
   "annonces.deplacer": op(moveAnnouncement, "admin", "admin"),
   "annonces.supprimer": op(deleteAnnouncement, "admin", "admin"),
-  "annonces.suivi": op(trackAnnouncement, "dashboard", "read"),
+  "annonces.suivi": opT(trackAnnouncement),
   /* Organisation et processus (contrôles DG / auteur dans le service). */
   "organisation.poste.enregistrer": op(savePosition, "dashboard", "read"),
   "organisation.poste.supprimer": op(deletePosition, "dashboard", "read"),
@@ -572,7 +572,7 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "admin.sante.module": op(setModuleDisabled, "admin", "admin"),
 
   /* ---- Annonces (seule opération platformService autorisée) ---- */
-  "annonces.comptage": op(trackCampaign, "dashboard", "read"),
+  "annonces.comptage": opT(trackCampaign),
 
   /* ---- Nouveautés v50 — droits selon la garde du client (opW = écriture sur
      l'un des modules listés, comme guard.ts ; voir OperationDef.writeOn) ---- */

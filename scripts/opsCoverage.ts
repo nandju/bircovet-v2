@@ -134,7 +134,7 @@ function registryOpNames(): Map<string, string> {
   const reg = fs.readFileSync(path.join(SERVICES_DIR, "registry.ts"), "utf8");
   const byLocal = new Map(serviceImports(reg).map(([key, local]) => [local, key]));
   const out = new Map<string, string>();
-  for (const m of reg.matchAll(/"([\w.]+)":\s*(?:op|opW|opT)\(\s*(\w+)\s*,/g)) {
+  for (const m of reg.matchAll(/"([\w.]+)":\s*(?:op|opW|opT)\(\s*(\w+)\s*[,)]/g)) {
     const key = byLocal.get(m[2]);
     if (key) out.set(key, m[1]);
   }
