@@ -12,6 +12,7 @@ import {
 } from "@cliva/core";
 import type { Prisma } from "../generated/prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { GcalService } from "../gcal/gcal.service";
 import { PushService } from "../push/push.service";
 import { ClinicStateCache } from "../state/clinic-state-cache.service";
 import { persistNewState } from "../state/clinic-tables";
@@ -109,6 +110,7 @@ export class OpsService {
     @Inject(ClinicStateCache) private readonly cache: ClinicStateCache,
     @Inject(SchemaMigrationService) private readonly migration: SchemaMigrationService,
     @Inject(PushService) private readonly push: PushService,
+    @Inject(GcalService) private readonly gcal: GcalService,
   ) {}
 
   async execute(auth: AuthUser, dto: OpDto): Promise<OpResponse> {
@@ -259,8 +261,13 @@ export class OpsService {
     // Base distante : plusieurs requêtes séquentielles par transaction —
     // 5 s (défaut Prisma) est trop juste pour Neon.
     }, { timeout: 15_000 });
-    // Sans attendre : la réponse ne dépend pas des services push.
-    if (written.value) void this.push.dispatch(auth.clinicId, written.value.before, written.value.after);
+    // Sans attendre : la réponse ne dépend pas des services push
+    // ni de la synchronisation Google Agenda (les actions faites hors
+    // ligne arrivent ici comme les autres : même file, même statut).
+    if (written.value) {
+      void this.push.dispatch(auth.clinicId, written.value.before, written.value.after);
+      void this.gcal.afterWrite(auth.clinicId, auth.userId, dto.name, written.value.before, written.value.after);
+    }
     return response;
   }
 

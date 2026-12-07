@@ -2880,6 +2880,8 @@ export interface GcalSettings {
   /** Rappels proposés par défaut pour chaque événement envoyé. */
   defaults: GcalReminder[];
   syncAppointments: boolean;
+  /** Mes événements d'agenda individuels (créés par moi). */
+  syncEvents?: boolean;
   syncProphylaxis: boolean;
   syncVaccines: boolean;
   /** minimal : ni nom de client, ni note clinique dans Google. */

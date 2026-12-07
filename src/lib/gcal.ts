@@ -6,7 +6,7 @@
  * Limites de Google respectées ici : 5 rappels au plus par événement, 4 semaines avant au maximum.
  */
 import { clientName, patientName } from "./calc";
-import type { Appointment, DemoDB, GcalRecurrence, GcalReminder, ProphylaxisPlan, ProphyPlanStep } from "./types";
+import type { AgendaEvent, Appointment, DemoDB, GcalRecurrence, GcalReminder, ProphylaxisPlan, ProphyPlanStep } from "./types";
 
 export const GCAL_MAX_REMINDERS = 5;
 export const GCAL_MAX_MINUTES = 40320; // 4 semaines
@@ -114,14 +114,9 @@ export function googleTemplateUrl(e: GcalEvent, rec?: GcalRecurrence): string {
 
 const icsText = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 
-/** Fichier iCalendar (.ics) avec les rappels et la répétition. */
-export function buildIcs(e: GcalEvent, reminders: GcalReminder[], rec: GcalRecurrence | undefined, uid: string, stamp: string): string {
-  const lines = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Cliva//Agenda//FR",
-    "CALSCALE:GREGORIAN",
-    "METHOD:PUBLISH",
+/** Un VEVENT complet (dates, titre, rappels VALARM, répétition RRULE). */
+function veventLines(e: GcalEvent, reminders: GcalReminder[], rec: GcalRecurrence | undefined, uid: string, stamp: string): string[] {
+  return [
     "BEGIN:VEVENT",
     `UID:${uid}@cliva`,
     `DTSTAMP:${compact(stamp)}Z`,
@@ -133,6 +128,34 @@ export function buildIcs(e: GcalEvent, reminders: GcalReminder[], rec: GcalRecur
     ...(rec ? [rruleOf(rec)] : []),
     ...reminders.flatMap((r) => ["BEGIN:VALARM", `ACTION:${r.method === "email" ? "EMAIL" : "DISPLAY"}`, `TRIGGER:-PT${minutesOf(r)}M`, `DESCRIPTION:${icsText(e.title)}`, ...(r.method === "email" ? [`SUMMARY:${icsText(e.title)}`] : []), "END:VALARM"]),
     "END:VEVENT",
+  ];
+}
+
+/** Fichier iCalendar (.ics) avec les rappels et la répétition. */
+export function buildIcs(e: GcalEvent, reminders: GcalReminder[], rec: GcalRecurrence | undefined, uid: string, stamp: string): string {
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Cliva//Agenda//FR",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    ...veventLines(e, reminders, rec, uid, stamp),
+    "END:VCALENDAR",
+  ];
+  return lines.join("\r\n") + "\r\n";
+}
+
+/** Flux iCalendar d'abonnement : plusieurs événements dans un seul calendrier (côté serveur). */
+export function buildFeedIcs(name: string, items: { event: GcalEvent; reminders?: GcalReminder[]; recurrence?: GcalRecurrence; uid: string }[], stamp: string): string {
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Cliva//Agenda//FR",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    `X-WR-CALNAME:${icsText(name)}`,
+    `X-WR-TIMEZONE:${GCAL_TZ}`,
+    ...items.flatMap((i) => veventLines(i.event, i.reminders ?? [], i.recurrence, i.uid, stamp)),
     "END:VCALENDAR",
   ];
   return lines.join("\r\n") + "\r\n";
@@ -188,4 +211,15 @@ export function eventFromProphyStep(db: DemoDB, p: ProphylaxisPlan, s: ProphyPla
 export function eventFromVaccineRecall(db: DemoDB, patientId: string, vaccine: string, due: string): GcalEvent {
   const start = `${due}T09:00`;
   return { title: `Rappel vaccin ${vaccine} — ${patientName(db, patientId)}`, start, end: addMinutes(start, 30), description: "Rappel de vaccination créé depuis Cliva." };
+}
+
+/** Événement d'agenda individuel : tel quel dans l'agenda Google de son auteur. */
+export function eventFromAgendaEvent(ev: AgendaEvent): GcalEvent {
+  return {
+    title: ev.title,
+    start: ev.start.slice(0, 16),
+    end: ev.end.slice(0, 16),
+    location: ev.location,
+    description: [ev.notes, "Créé depuis Cliva."].filter(Boolean).join("\n"),
+  };
 }

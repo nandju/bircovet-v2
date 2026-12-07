@@ -5,6 +5,7 @@ import { FormGrid, TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
+import { apiMode } from "@/lib/api";
 import { formatDateTime, isoLocal } from "@/lib/format";
 import { apiPayload, buildIcs, describeRecurrence, describeReminder, googleTemplateUrl, occurrences, reminderTimes, validateGcal, type GcalEvent } from "@/lib/gcal";
 import { gcalSettingsOf, sendToGcal, sentFor } from "@/lib/services/gcalService";
@@ -98,7 +99,7 @@ export default function GcalModal({ target, onClose }: { target: GcalTarget | nu
         <div className="space-y-5">
           {!st.connected && (
             <p className="rounded-xl bg-warning-50 px-3 py-2 text-theme-sm text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">
-              Votre compte Google n&apos;est pas encore relié. <Link href="/agenda/google" className="font-medium underline">Relier Google Agenda</Link> (simulation), ou utilisez le lien direct plus bas.
+              Votre compte Google n&apos;est pas encore relié. <Link href="/agenda/google" className="font-medium underline">Relier Google Agenda</Link>{apiMode ? "" : " (simulation)"}, ou utilisez le lien direct plus bas.
             </p>
           )}
           <FormGrid>

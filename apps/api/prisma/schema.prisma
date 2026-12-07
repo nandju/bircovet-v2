@@ -36,6 +36,8 @@ model Clinic {
   operations    Operation[]
   snapshots     ClinicSnapshot[]
   backupLogs    BackupLog[]
+  googleLinks   GoogleLink[]
+  googleEvents  GoogleEvent[]
   // ==== RELATIONS TABLES D'ÉTAT (généré) ====
   dataEstablishment DataEstablishment[]
   dataUser DataUser[]
@@ -149,11 +151,15 @@ model Account {
   // Réglages de notification de la personne (son, volume, types reçus) —
   // null = réglages par défaut. Suivent la personne sur tous ses appareils.
   notificationPrefs  Json?          @map("notification_prefs")
+  // Jeton révocable du flux iCal privé (agenda personnel, sans connexion Google) —
+  // null = pas de flux. Régénérer le jeton révoque l'ancien lien d'abonnement.
+  icalToken          String?        @map("ical_token")
   createdAt          DateTime       @default(now()) @map("created_at")
 
   clinic             Clinic         @relation(fields: [clinicId], references: [id], onDelete: Cascade)
   refreshTokens      RefreshToken[]
   pushSubscriptions  PushSubscription[]
+  googleLinks        GoogleLink[]
 
   // Un utilisateur donné n'a qu'un compte par clinique (utile pour le seed idempotent).
   @@unique([clinicId, userId])
@@ -267,6 +273,65 @@ model PushSubscription {
 
   @@index([accountId])
   @@map("push_subscriptions")
+}
+
+// Liaison OAuth Google Agenda d'un utilisateur. Les jetons d'accès et de
+// renouvellement sont CHIFFRÉS (AES-256-GCM, clé TOKEN_ENC_KEY) — jamais en clair,
+// jamais envoyés au navigateur.
+model GoogleLink {
+  id              String    @id @default(uuid()) @db.Uuid
+  clinicId        String    @map("clinic_id") @db.Uuid
+  accountId       String    @map("account_id") @db.Uuid
+  userId          String    @map("user_id")
+  // Adresse du compte Google relié (affichage).
+  email           String
+  // Agenda de destination (ex. « primary » ou un agenda « Clinique »).
+  calendarId      String    @default("primary") @map("calendar_id")
+  accessTokenEnc  String    @map("access_token_enc")
+  refreshTokenEnc String    @map("refresh_token_enc")
+  tokenExpiry     DateTime? @map("token_expiry")
+  scope           String
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  clinic          Clinic    @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  account         Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  // Un seul compte Google relié par utilisateur.
+  @@unique([clinicId, userId])
+  @@index([accountId])
+  @@map("google_links")
+}
+
+// File d'envois vers Google Agenda + trace de synchronisation visible
+// (« synchronisé » / « en attente » / « en échec »). Une ligne par élément
+// Cliva envoyé (ref : rdv:<id>, evt:<id>, prophylaxie:<plan>:<étape>, vaccin:…).
+// L'identifiant Google mémorisé rend l'envoi idempotent : jamais de doublon.
+model GoogleEvent {
+  id            String    @id @default(uuid()) @db.Uuid
+  clinicId      String    @map("clinic_id") @db.Uuid
+  userId        String    @map("user_id")
+  ref           String
+  // Identifiant de l'événement dans Google (null tant que jamais créé).
+  googleId      String?   @map("google_id")
+  // upsert (création/mise à jour) ou delete (annulation/retrait).
+  action        String
+  // Corps prêt pour l'API Google Calendar (apiPayload) + titre affichable.
+  payload       Json?
+  title         String
+  // pending | synced | failed
+  status        String    @default("pending")
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at")
+  lastError     String?   @map("last_error")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  clinic        Clinic    @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@unique([clinicId, userId, ref])
+  @@index([status, nextAttemptAt])
+  @@map("google_events")
 }
 
 // ==== TABLES D'ÉTAT (généré — ne pas éditer à la main) ====

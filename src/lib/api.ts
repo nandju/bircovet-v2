@@ -278,4 +278,32 @@ export const apiGetNotificationPrefs = () => apiFetch<NotificationPrefs>("/notif
 export const apiSetNotificationPrefs = (prefs: NotificationPrefs) =>
   apiFetch<NotificationPrefs>("/notifications/prefs", { method: "PUT", body: JSON.stringify(prefs) });
 
+/* ---------- Google Agenda ---------- */
+
+export interface GcalStatusEvent {
+  ref: string;
+  title: string;
+  status: "pending" | "synced" | "failed" | string;
+  updatedAt: string;
+  lastError: string | null;
+}
+
+export interface GcalStatus {
+  /** false = OAuth non configuré sur le serveur (la page affiche « non configuré »). */
+  configured: boolean;
+  connected: boolean;
+  account?: string;
+  calendar?: string;
+  connectedAt?: string;
+  /** Jeton du lien iCal privé (null = aucun) ; l'URL = <origine>/api/gcal/ical/<jeton>. */
+  icalToken: string | null;
+  events: GcalStatusEvent[];
+}
+
+export const apiGcalConnect = () => apiFetch<{ configured: boolean; url?: string }>("/gcal/connect");
+export const apiGcalStatus = () => apiFetch<GcalStatus>("/gcal/status");
+export const apiGcalRetry = () => apiFetch<{ ok: true }>("/gcal/retry", { method: "POST" });
+export const apiGcalCreateIcalToken = () => apiFetch<{ token: string }>("/gcal/ical-token", { method: "POST" });
+export const apiGcalRevokeIcalToken = () => apiFetch<{ ok: true }>("/gcal/ical-token", { method: "DELETE" });
+
 

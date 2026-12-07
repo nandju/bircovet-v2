@@ -14,6 +14,10 @@ export type { EmptyClinicInput, ProdTeamMember } from "../../../src/lib/emptySta
 export * from "../../../src/lib/permissions";
 export * from "../../../src/lib/redact";
 export { isoLocal } from "../../../src/lib/format";
+// Google Agenda : construction des événements (rappels, répétitions, flux iCal).
+export { apiPayload, buildFeedIcs, eventFromAgendaEvent, eventFromAppointment, eventFromProphyStep, eventFromVaccineRecall } from "../../../src/lib/gcal";
+export type { GcalEvent } from "../../../src/lib/gcal";
+export { gcalSettingsOf, sentFor } from "../../../src/lib/services/gcalService";
 // Socle d'exécution des services métier (exécution déterministe par opKey).
 export { executeService, refreshDerived, ServiceError } from "../../../src/lib/services/core";
 export type { Service } from "../../../src/lib/services/core";
