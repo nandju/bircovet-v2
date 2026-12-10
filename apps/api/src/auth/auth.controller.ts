@@ -5,7 +5,8 @@ import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res, UnauthorizedEx
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import type { Request, Response } from "express";
 import { AuthService, REFRESH_COOKIE } from "./auth.service";
-import { ChangePasswordDto, LoginDto } from "./auth.dto";
+import { ChangePasswordDto, ForgotDto, LoginDto, ResetWithCodeDto } from "./auth.dto";
+import { RecoveryService } from "./recovery.service";
 import { CurrentUser, type AuthUser } from "./current-user.decorator";
 import { Public } from "./public.decorator";
 
@@ -20,7 +21,10 @@ const REFRESH_COOKIE_MS = 30 * 24 * 60 * 60 * 1000;
 @Controller("auth")
 export class AuthController {
   // @Inject() explicite : tsx/esbuild n'émettent pas les métadonnées de types.
-  constructor(@Inject(AuthService) private readonly auth: AuthService) {}
+  constructor(
+    @Inject(AuthService) private readonly auth: AuthService,
+    @Inject(RecoveryService) private readonly recovery: RecoveryService,
+  ) {}
 
   /** Pose le jeton de renouvellement dans un cookie httpOnly (invisible en JS). */
   private setRefreshCookie(res: Response, token: string): void {
@@ -66,6 +70,38 @@ export class AuthController {
     await this.auth.logout(token);
     res.clearCookie(REFRESH_COOKIE, { path: "/api/auth" });
     return { ok: true };
+  }
+
+  /** Mot de passe oublié : réponse identique que l'adresse existe ou non (5 demandes / minute / IP). */
+  @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @HttpCode(200)
+  @Post("forgot")
+  forgot(@Body(dtoPipe(ForgotDto)) dto: ForgotDto) {
+    return this.recovery.forgot(dto.email);
+  }
+
+  /** Nouveau mot de passe avec un code du DG ou un code de secours (10 essais / minute / IP, blocage après 5 codes faux). */
+  @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @HttpCode(200)
+  @Post("reset-with-code")
+  resetWithCode(@Body(dtoPipe(ResetWithCodeDto)) dto: ResetWithCodeDto) {
+    return this.recovery.resetWithCode(dto.email, dto.code, dto.nouveauMotDePasse);
+  }
+
+  /** Codes de secours personnels : génération (affichés une seule fois) et nombre restant. */
+  @HttpCode(200)
+  @Post("backup-codes")
+  createBackupCodes(@CurrentUser() user: AuthUser) {
+    return this.recovery.createBackupCodes(user);
+  }
+
+  @Get("backup-codes")
+  backupCodes(@CurrentUser() user: AuthUser) {
+    return this.recovery.backupCodesLeft(user);
   }
 
   @Get("me")

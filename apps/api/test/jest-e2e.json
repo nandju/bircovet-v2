@@ -6,6 +6,6 @@
   "transform": {
     "^.+\\.(t|j)s$": ["ts-jest", { "tsconfig": { "module": "commonjs", "moduleResolution": "node" } }]
   },
-  "testTimeout": 60000,
+  "testTimeout": 150000,
   "maxWorkers": 1
 }

@@ -1,6 +1,5 @@
 "use client";
 
-import ClivaLogo from "@/components/common/ClivaLogo";
 import { apiMode } from "@/lib/api";
 import { clinicContacts } from "@/lib/clinicContacts";
 import FollowUs from "@/components/print/FollowUs";

@@ -1,7 +1,8 @@
 "use client";
 
 import AvatarInitials from "@/components/common/AvatarInitials";
-import { apiMode } from "@/lib/api";
+import { apiBackupCodesLeft, apiCreateBackupCodes, apiMode } from "@/lib/api";
+import { useEffect, useState } from "react";
 import ComponentCard from "@/components/common/ComponentCard";
 import DemoNotice from "@/components/common/DemoNotice";
 import EntityHistory from "@/components/common/EntityHistory";
@@ -17,6 +18,12 @@ import { MODULE_LABELS, can, type ModuleId, roleLabel } from "@/lib/permissions"
 
 export default function ProfilePage() {
   const { db, user, session } = useDemo();
+  // Codes de secours personnels (mode connecté) : générés à la demande, affichés une seule fois.
+  const [left, setLeft] = useState<number | null>(null);
+  const [fresh, setFresh] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (apiMode) apiBackupCodesLeft().then((r) => setLeft(r.remaining)).catch(() => {});
+  }, []);
   if (!user) return null;
   const modules = (Object.keys(MODULE_LABELS) as ModuleId[]).filter((m) => can(user.roleId, m, "read"));
   const myTasks = db.tasks.filter((t) => t.assigneeId === user.id && t.status !== "termine").slice(0, 6);
@@ -30,6 +37,20 @@ export default function ProfilePage() {
         </DemoNotice>
       ) : (
         <DemoNotice>Ce poste n&apos;est pas relié à un serveur : les profils de démonstration n&apos;ont pas de vrai mot de passe. Avec le serveur de la clinique, chacun a le sien et peut le changer ou le récupérer.</DemoNotice>
+      )}
+      {apiMode && (
+        <ComponentCard title="Codes de secours" desc="Si vous oubliez votre mot de passe, un code de secours (usage unique) vous permet d'en choisir un nouveau sans attendre le DG.">
+          <p className="text-theme-sm text-gray-600 dark:text-gray-300">{left === null ? "…" : left > 0 ? `Il vous reste ${left} code(s) de secours.` : "Aucun code de secours actif."}</p>
+          {fresh && (
+            <div className="mt-3 rounded-xl bg-gray-50 p-3 dark:bg-white/5">
+              <p className="mb-2 text-theme-xs text-gray-500">Notez-les maintenant (papier, coffre) : ils ne seront plus affichés. Chaque code ne sert qu&apos;une fois.</p>
+              <ul className="grid grid-cols-2 gap-1 font-mono text-sm tracking-widest">{fresh.map((c) => <li key={c}>{c}</li>)}</ul>
+            </div>
+          )}
+          <button type="button" className="mt-3 text-theme-sm font-medium text-brand-600 hover:underline dark:text-brand-400" onClick={async () => { const r = await apiCreateBackupCodes(); setFresh(r.codes); setLeft(r.codes.length); }}>
+            {left ? "Générer de nouveaux codes (remplace les anciens)" : "Générer mes codes de secours"}
+          </button>
+        </ComponentCard>
       )}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-6">
         <ComponentCard className="lg:col-span-1" title="Identité">

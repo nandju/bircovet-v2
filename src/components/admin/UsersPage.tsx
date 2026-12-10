@@ -16,7 +16,7 @@ import { useToast } from "@/context/ToastContext";
 import { useModal } from "@/hooks/useModal";
 import { useOptions } from "@/hooks/useOptions";
 import { PlusIcon } from "@/icons";
-import { apiCreateAccount, apiResetPassword } from "@/lib/api";
+import { apiCreateAccount, apiCreateResetCode, apiResetPassword } from "@/lib/api";
 import { establishmentName } from "@/lib/calc";
 import { formatDate } from "@/lib/format";
 import { ROLE_LABELS, roleLabel, subRoles } from "@/lib/permissions";
@@ -44,6 +44,16 @@ export default function UsersPage() {
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
   const [resetTarget, setResetTarget] = useState<User | null>(null);
+  // Code à usage unique (30 min) pour un membre qui a oublié son mot de passe : affiché une seule fois.
+  const [oneTime, setOneTime] = useState<{ name: string; code: string; expiresAt: string } | null>(null);
+  const makeCode = async (u: User) => {
+    try {
+      const r = await apiCreateResetCode(u.id);
+      setOneTime({ name: u.name, code: r.code, expiresAt: r.expiresAt });
+    } catch (e) {
+      toast.show("error", e instanceof Error ? e.message : "Code impossible à générer.");
+    }
+  };
   const [resetPwd, setResetPwd] = useState("");
   const [resetError, setResetError] = useState("");
   const [resetting, setResetting] = useState(false);
@@ -104,6 +114,13 @@ export default function UsersPage() {
   return (
     <div className="space-y-4">
       <PageBreadcrumb pageTitle="Utilisateurs" trail={[{ label: "Administration", href: "/administration/utilisateurs" }]} actions={<Button size="sm" startIcon={<PlusIcon />} onClick={() => { setEditing(undefined); modal.openModal(); }}>Nouvel utilisateur</Button>} />
+      {oneTime && (
+        <div role="status" className="rounded-2xl border border-warning-200 bg-warning-25 px-4 py-3 text-theme-sm text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300">
+          Code pour <strong>{oneTime.name}</strong> : <code className="rounded bg-white px-2 py-0.5 font-mono text-base font-semibold tracking-widest dark:bg-gray-900">{oneTime.code}</code>
+          {" "}— valable jusqu&apos;à {new Date(oneTime.expiresAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}, à usage unique. Donnez-le de vive voix : il n&apos;est plus affiché ensuite.
+          <button type="button" className="ms-3 underline" onClick={() => setOneTime(null)}>Masquer</button>
+        </div>
+      )}
       {!apiMode && <DemoNotice>Comptes fictifs de démonstration. La désactivation n&apos;efface jamais l&apos;historique d&apos;un utilisateur. Aucune gestion réelle des mots de passe n&apos;est effectuée.</DemoNotice>}
       <Panel>
         <DataTable
@@ -125,6 +142,7 @@ export default function UsersPage() {
                   <Button size="xs" variant="ghost" onClick={() => setHistoryOf(u)}>Activité</Button>
                   {u.id !== me?.id && <Button size="xs" variant={u.active ? "ghost" : "soft"} className={u.active ? "text-error-600" : ""} onClick={() => setToggle(u)}>{u.active ? "Désactiver" : "Réactiver"}</Button>}
                   {apiMode && u.id !== me?.id && <Button size="xs" variant="ghost" onClick={() => { setResetTarget(u); setResetPwd(""); setResetError(""); }}>Réinitialiser le mot de passe</Button>}
+                  {apiMode && u.id !== me?.id && <Button size="xs" variant="ghost" onClick={() => void makeCode(u)}>Code à usage unique</Button>}
                 </span>
               ),
             },

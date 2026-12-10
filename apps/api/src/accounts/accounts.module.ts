@@ -3,6 +3,7 @@ import { Module } from "@nestjs/common";
 import { StateModule } from "../state/state.module";
 import { AccountsController } from "./accounts.controller";
 import { AccountsService } from "./accounts.service";
+import { AuthModule } from "../auth/auth.module";
 
-@Module({ imports: [StateModule], controllers: [AccountsController], providers: [AccountsService] })
+@Module({ imports: [StateModule, AuthModule], controllers: [AccountsController], providers: [AccountsService] })
 export class AccountsModule {}

@@ -10,6 +10,25 @@ export class LoginDto {
   password!: string;
 }
 
+export class ForgotDto {
+  @IsEmail()
+  email!: string;
+}
+
+export class ResetWithCodeDto {
+  @IsEmail()
+  email!: string;
+
+  @IsString()
+  @MinLength(8)
+  code!: string;
+
+  // 10 caractères minimum (même politique que le changement de mot de passe).
+  @IsString()
+  @MinLength(10)
+  nouveauMotDePasse!: string;
+}
+
 export class ChangePasswordDto {
   @IsString()
   oldPassword!: string;

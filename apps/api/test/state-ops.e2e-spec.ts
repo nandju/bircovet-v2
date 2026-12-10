@@ -617,7 +617,12 @@ describe("State & Ops (e2e)", () => {
     // … et la migration est journalisée comme une opération système.
     const op = await prisma.operation.findFirst({ where: { clinicId: CLINIC3, name: "systeme.migration" } });
     expect(op).not.toBeNull();
-    expect(op?.resultVersion).toBe(res.body.version);
+    // Puis l'opération système « systeme.roles » (sans numéro de schéma) complète la matrice : copie préalable + ligne Operation.
+    const roles = await prisma.operation.findFirst({ where: { clinicId: CLINIC3, name: "systeme.roles" } });
+    expect(roles).not.toBeNull();
+    expect(roles?.resultVersion).toBe(res.body.version);
+    expect(op!.resultVersion!).toBeLessThan(roles!.resultVersion!);
+    expect(await prisma.clinicSnapshot.findFirst({ where: { clinicId: CLINIC3, reason: "avant systeme.roles" } })).not.toBeNull();
   });
 
   it("opération système comptes-par-defaut : répare au chargement, aucun doublon, comptes existants intacts", async () => {

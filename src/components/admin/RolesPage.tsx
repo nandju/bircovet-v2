@@ -38,7 +38,6 @@ export default function RolesPage() {
   // Sous-rôle supprimé entre-temps : retour au rôle parent.
   const current: RoleId = isSubRole(role) && !sub ? "assistant" : role;
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- formulaire du rôle sélectionné
     setLab({ label: roleLabel(current), description: roleDescription(current) });
   }, [current, db.settings.roleLabels, db.settings.subRoles]);
 

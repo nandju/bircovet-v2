@@ -4,7 +4,6 @@
  * Point d'intégration futur : remplacer l'implémentation par des appels API
  * en conservant les mêmes signatures côté composants.
  */
-import { refreshObjectives } from "../objectives";
 import { roleLabel, withRoleSettings } from "../permissions";
 import { deriveInvoiceStatus } from "../calc";
 import { setUidFactory, uid } from "../format";

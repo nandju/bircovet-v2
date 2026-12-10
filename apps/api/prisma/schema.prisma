@@ -160,12 +160,18 @@ model Account {
   // Jeton révocable du flux iCal privé (agenda personnel, sans connexion Google) —
   // null = pas de flux. Régénérer le jeton révoque l'ancien lien d'abonnement.
   icalToken          String?        @map("ical_token")
+  // Mot de passe oublié : échecs de codes consécutifs (blocage après 5), fin du blocage,
+  // et dernière demande « oublié » (une alerte au DG par tranche de 10 minutes au plus).
+  resetFailures      Int            @default(0) @map("reset_failures")
+  resetLockedUntil   DateTime?      @map("reset_locked_until")
+  lastForgotAt       DateTime?      @map("last_forgot_at")
   createdAt          DateTime       @default(now()) @map("created_at")
 
   clinic             Clinic         @relation(fields: [clinicId], references: [id], onDelete: Cascade)
   refreshTokens      RefreshToken[]
   pushSubscriptions  PushSubscription[]
   googleLinks        GoogleLink[]
+  resetCodes         PasswordResetCode[]
 
   // Un utilisateur donné n'a qu'un compte par clinique (utile pour le seed idempotent).
   @@unique([clinicId, userId])
@@ -279,6 +285,25 @@ model PushSubscription {
 
   @@index([accountId])
   @@map("push_subscriptions")
+}
+
+// Codes de réinitialisation du mot de passe, JAMAIS stockés en clair (HMAC-SHA256 avec un secret du serveur).
+//  - kind « dg »      : généré par le DG pour un membre, valable 30 minutes, usage unique ;
+//  - kind « secours » : codes de secours personnels (générés à la demande), sans expiration, usage unique.
+model PasswordResetCode {
+  id          String    @id @default(uuid()) @db.Uuid
+  accountId   String    @map("account_id") @db.Uuid
+  kind        String
+  codeHash    String    @map("code_hash")
+  expiresAt   DateTime? @map("expires_at")
+  usedAt      DateTime? @map("used_at")
+  createdById String?   @map("created_by_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  account     Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, kind])
+  @@map("password_reset_codes")
 }
 
 // Liaison OAuth Google Agenda d'un utilisateur. Les jetons d'accès et de

@@ -6,6 +6,9 @@ import { JwtModule } from "@nestjs/jwt";
 import { ThrottlerModule } from "@nestjs/throttler";
 import { AuthController } from "./auth.controller";
 import { AuthService } from "./auth.service";
+import { RecoveryService } from "./recovery.service";
+import { PushModule } from "../push/push.module";
+import { StateModule } from "../state/state.module";
 import { JwtAuthGuard } from "./jwt-auth.guard";
 
 @Module({
@@ -14,10 +17,14 @@ import { JwtAuthGuard } from "./jwt-auth.guard";
     JwtModule.register({ global: true }),
     // Stockage mémoire des compteurs anti-force brute (par IP).
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 100 }] }),
+    StateModule,
+    PushModule,
   ],
+  exports: [RecoveryService],
   controllers: [AuthController],
   providers: [
     AuthService,
+    RecoveryService,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
   ],
 })

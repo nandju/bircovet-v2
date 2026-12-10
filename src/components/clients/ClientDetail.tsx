@@ -2,7 +2,6 @@
 
 import { PatientThumb } from "@/components/patients/PatientAvatar";
 import SpeciesIcon from "@/components/common/SpeciesIcon";
-import { apiMode } from "@/lib/api";
 import AvatarInitials from "@/components/common/AvatarInitials";
 import Can from "@/components/common/Can";
 import ComponentCard from "@/components/common/ComponentCard";
