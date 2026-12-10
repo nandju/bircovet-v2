@@ -12,7 +12,7 @@ import { GUARDED_FILES, guardOperation } from "../src/lib/services/guard";
 import { ROLE_LABELS, baseRole, can, hiddenPages, applyRoleSettings, can as canDo, canWith, MODULE_LABELS, ACTION_LETTER, roleAllows, type ModuleId, can as canRole2, CLINICAL_VALIDATORS, letters as lettersOf, roleIn, roleLabel } from "../src/lib/permissions";
 import { requireRole, executeService, refreshDerived, type Service, produce } from "../src/lib/services/core";
 import { equivalentsOf, lineUnits, planCost, stepsCost } from "../src/lib/prophylaxisCost";
-import { type CoreRoleId, type RoleId, type ActionCtx, type AppNotification, type DemoDB, type ServiceResult } from "../src/lib/types";
+import { type CoreRoleId, type RoleId, type User, type ActionCtx, type AppNotification, type DemoDB, type ServiceResult } from "../src/lib/types";
 import { addConsultationPhoto, removeConsultationPhoto, setConsultationAdvice, amendDiagnosis, createConsultation, submitConsultation, validateConsultation, recordEuthanasia, updateConsultation, recordExamResult, askAboutConsultation, createConsultation as createCons, submitConsultation as submitCons, validateConsultation as validateCons } from "../src/lib/services/consultationsService";
 import { cleanAdvice, loadAdviceExamples, saveAdvice } from "../src/lib/services/adviceService";
 import { setOrderAdvice, createPrescription, deliverPrescription, validatePrescription, remaining, createPrescriptionOrder, orderLines, validatePrescriptionOrder, rxDrugName } from "../src/lib/services/prescriptionsService";
@@ -3167,6 +3167,90 @@ test("S7 : la corbeille et deleted_at restent cohérents ; une disposition d'acc
   check(dr.id === "u-dg", "disposition d'accueil : identifiant = userId");
   const diff = diffEntities(spec("dashboardPrefs"), "00000000-0000-4000-8000-000000000001", [dp], [{ ...dp, charts: ["a"] }], new Map());
   check(diff.updates.length === 1 && diff.inserts.length === 0 && diff.deleteIds.length === 0, "disposition d'accueil : écriture par différence sur userId");
+});
+
+// ---------- Parcours quotidiens avec le droit « Chiffres » (f) : rien ne doit être cassé ----------
+
+test("Droit « Chiffres » : parcours quotidiens — Administration, Gérant, Comptabilité, Assistant, Vétérinaire", () => {
+  const d0 = createSeed(new Date());
+  applyRoleSettings(undefined);
+  const asRole = (roleId: RoleId) => {
+    const base = d0.users.find((u) => u.id === ACC)!;
+    const u: User = { ...base, id: `u-test-${roleId}`, roleId, active: true };
+    return { d: { ...d0, users: [...d0.users, u] } as DemoDB, u };
+  };
+  const cx = (u: User, d: DemoDB): ActionCtx => ({ user: u, establishmentId: u.establishmentId ?? d.establishments[0]!.id, offline: false, now, opKey: `t-f-${++opSeq}` });
+  const estId = d0.establishments[0]!.id;
+
+  // 1. Administration (accueil) : toutes les factures, encaisse n'importe laquelle, voit la caisse du jour.
+  {
+    const { d, u } = asRole("accueil");
+    const red = redactForRole(d, u);
+    check(red.invoices.length === d.invoices.length && red.quotes.length === d.quotes.length, "accueil : toutes les factures et tous les devis");
+    check(red.payments.length === d.payments.length && red.expenses.length === d.expenses.length, "accueil : tous les encaissements et dépenses");
+    check(receiptsOn(red, today, estId).total === receiptsOn(d, today, estId).total, "accueil : la caisse du jour est identique");
+    check(d.accounts.every((a) => accountBalance(red, a.id) === accountBalance(d, a.id)), "accueil : soldes des caisses identiques");
+    const inv = red.invoices.find((i) => i.authorId !== u.id && i.kind === "facture" && invoiceBalance(red, i) > 0 && i.status !== "annulee" && i.status !== "brouillon");
+    check(!!inv, "accueil : une facture d'un autre auteur à encaisser existe");
+    const amount = Math.min(invoiceBalance(red, inv!), 1000);
+    const cash = red.accounts.find((a) => a.type === "caisse" && a.establishmentId === inv!.establishmentId) ?? red.accounts[0]!;
+    const r = recordPayment(red, cx(u, red), { clientId: inv!.clientId, amount, method: "especes", accountId: cash.id, kind: "reglement", allocations: [{ invoiceId: inv!.id, amount }], reference: "", note: "", opKey: "f-acc-1" });
+    check(r.ok, `accueil : encaisse la facture d'un autre (${r.ok ? "" : r.error})`);
+    check(canRunOperation(d.settings.permissions, "accueil", OPERATIONS["paiements.encaisser"]!, d.settings.subRoles), "accueil : opération « encaisser » autorisée par le serveur");
+  }
+
+  // 2. Gérant et Comptabilité : toutes les factures, encaissements et dépenses (et les commandes d'achat avec leurs prix).
+  for (const role of ["gerant", "comptabilite"] as const) {
+    const { d, u } = asRole(role);
+    const red = redactForRole(d, u);
+    check(red.invoices.length === d.invoices.length && red.quotes.length === d.quotes.length, `${role} : toutes les factures et devis`);
+    check(red.payments.length === d.payments.length && red.expenses.length === d.expenses.length && red.closings.length === d.closings.length, `${role} : tous les encaissements, dépenses et clôtures`);
+    check(d.accounts.every((a) => accountBalance(red, a.id) === accountBalance(d, a.id)), `${role} : soldes identiques`);
+    check(JSON.stringify(red.purchaseOrders) === JSON.stringify(d.purchaseOrders), `${role} : commandes d'achat avec leurs prix`);
+    check(red.products.some((p) => p.purchasePrice > 0), `${role} : prix d'achat visibles`);
+  }
+
+  // 3. Assistant et Administration : prix de vente visibles au comptoir, ils peuvent vendre ; seuls les coûts sont masqués sans f.
+  for (const role of ["assistant", "accueil"] as const) {
+    const { d, u } = asRole(role);
+    const red = redactForRole(d, u);
+    check(red.products.every((p, i) => p.salePrice === d.products[i]!.salePrice && JSON.stringify(p.packPrices) === JSON.stringify(d.products[i]!.packPrices)), `${role} : prix de vente et prix forfaitaires intacts`);
+    const hidden = role === "assistant";
+    check(hidden ? red.products.every((p) => p.purchasePrice === 0) : red.products.some((p) => p.purchasePrice > 0), hidden ? "assistant : prix d'achat masqués (pas de f)" : "accueil : prix d'achat gardés (f)");
+    check(canRunOperation(d.settings.permissions, role, OPERATIONS["stock.venteComptoir"]!, d.settings.subRoles), `${role} : vente au comptoir autorisée par le serveur`);
+    const prod = red.products.find((p) => p.status === "actif" && !p.humanUse && productStock(red, p.id, estId, today) > 3 && p.salePrice > 0)!;
+    const cash = red.accounts.find((a) => a.type === "caisse")!;
+    const input = { lines: [{ productId: prod.id, qty: 2, unitPrice: prod.salePrice, discountPct: 0 }], payment: { method: "especes" as const, accountId: cash.id, amount: prod.salePrice * 2 }, walkIn: { name: "Client passage", phone: "0102030405" } };
+    // Exécution optimiste côté navigateur (état filtré) ET exécution de référence côté serveur (état complet).
+    const opt = counterSale(red, cx(u, red), { ...input, opKey: `f-cs-${role}-1` });
+    check(opt.ok, `${role} : vend au comptoir sur l'état filtré (${opt.ok ? "" : opt.error})`);
+    const srv = counterSale(d, cx(u, d), { ...input, opKey: `f-cs-${role}-1` });
+    check(srv.ok, `${role} : vend au comptoir sur l'état complet (${srv.ok ? "" : srv.error})`);
+    if (opt.ok && srv.ok) {
+      const inv = srv.db.invoices.find((i) => i.id === srv.data!.invoiceId)!;
+      check(invoiceTotal(inv) === prod.salePrice * 2, `${role} : total de la vente = prix de vente × quantité`);
+      const back = redactForRole(srv.db, u);
+      check(back.invoices.some((i) => i.id === inv.id), `${role} : retrouve sa propre vente après rechargement`);
+    }
+  }
+
+  // 4. Vétérinaire : voit les montants de ses consultations et ordonnances facturées.
+  {
+    const { d, u } = asRole("vet");
+    const red = redactForRole(d, u);
+    check(red.invoices.length === d.invoices.length, "vétérinaire : toutes les factures (droit Chiffres de facturation)");
+    const mine = d.consultations.filter((c) => c.invoiceId);
+    check(mine.length > 0, "jeu de données : des consultations facturées existent");
+    for (const c of mine.slice(0, 20)) {
+      const a = d.invoices.find((i) => i.id === c.invoiceId);
+      const b = red.invoices.find((i) => i.id === c.invoiceId);
+      if (!a) continue;
+      check(!!b && invoiceTotal(b) === invoiceTotal(a) && b.lines.every((l, k) => l.unitPrice === a.lines[k]!.unitPrice), `vétérinaire : montant de la consultation ${c.code} visible`);
+    }
+    const rxInv = d.invoices.find((i) => i.lines.some((l) => l.source?.kind === "consultation"));
+    check(!rxInv || invoiceTotal(redactForRole(d, u).invoices.find((i) => i.id === rxInv.id)!) === invoiceTotal(rxInv), "vétérinaire : montant des actes et ordonnances facturés visible");
+    check(red.products.every((p, i) => p.salePrice === d.products[i]!.salePrice), "vétérinaire : prix de vente des produits prescrits visibles");
+  }
 });
 
 console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);
