@@ -2,12 +2,14 @@
 
 import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
+import { canOpenPath } from "@/layout/navigation";
 import { AlertTriangleIcon, BedIcon, ChatIcon, ChevronLeftIcon, DocsIcon, ReceiptIcon, StethoscopeIcon, TaskIcon, TruckIcon, UsersIcon } from "@/icons";
 import { addDays, formatXOF } from "@/lib/format";
 import type { ModuleId } from "@/lib/permissions";
 import { cn } from "@/utils";
 import type { useDashboardData } from "./useDashboardData";
 import { repurchaseItems } from "@/lib/repurchase";
+import { dueFixedCharges } from "@/lib/fixedCharges";
 
 type Data = ReturnType<typeof useDashboardData>;
 type Level = "critique" | "attention" | "en_cours" | "ok";
@@ -62,7 +64,7 @@ export type DashScope = "clinique" | "rural" | "gestion";
 
 /** Ce qui demande une action maintenant, trié par gravité, pour une partie de l'activité. */
 export default function ActionCenter({ data, stacked = false, scope }: { data: Data; stacked?: boolean; scope: DashScope }) {
-  const { can, db, today } = useDemo();
+  const { can, db, today, user } = useDemo();
   const stockIssues = data.lowStock + data.expiring + data.alerts.expired.length;
   const ctx = scope === "rural" ? "rente" : "compagnie";
   const dueTouches = (db.followUps ?? []).filter((p) => p.status === "actif" && p.context === ctx && p.touches.some((x) => x.status === "a_faire" && x.dueDate <= today));
@@ -74,6 +76,7 @@ export default function ActionCenter({ data, stacked = false, scope }: { data: D
   const urgences = live.filter((m) => m.category === "urgence" || m.category === "hors_horaires");
   const todayMissions = live.filter((m) => m.category !== "urgence" && m.date.slice(0, 10) <= today && m.endDate.slice(0, 10) >= today);
   const reportsDue = live.filter((m) => m.status === "en_cours" && m.endDate.slice(0, 10) < today);
+  const dueFixed = can("finances", "figures") ? dueFixedCharges(db, today).filter((d) => user?.roleId === "dg" || d.charge.category !== "Salaires") : [];
   const openActions = db.missions.flatMap((m) => m.actionItems.filter((a) => !a.done && a.dueDate).map((a) => ({ m, a })));
   const lateActions = openActions.filter(({ a }) => a.dueDate! < today).length;
   const weekActions = openActions.filter(({ a }) => a.dueDate! >= today && a.dueDate! <= addDays(today, 7)).length;
@@ -189,8 +192,19 @@ export default function ActionCenter({ data, stacked = false, scope }: { data: D
       icon: <ReceiptIcon />,
       count: data.unpaidCount,
       label: "Factures impayées",
-      detail: data.unpaidCount ? `solde ${formatXOF(data.unpaidAmount)}` : "tout est réglé",
+      detail: data.unpaidCount ? (can("facturation", "figures") ? `solde ${formatXOF(data.unpaidAmount)}` : "à suivre") : "tout est réglé",
       level: data.unpaidCount > 0 ? "critique" : "ok",
+    },
+    {
+      key: "fixedCharges",
+      scopes: ["gestion"],
+      module: "finances",
+      href: "/finances/charges-fixes",
+      icon: <ReceiptIcon />,
+      count: dueFixed.length,
+      label: "Charges fixes à payer",
+      detail: dueFixed.length ? dueFixed.slice(0, 2).map((d) => `${d.charge.label} le ${d.dueDate.split("-").reverse().slice(0, 2).join("/")}`).join(" · ") + (dueFixed.length > 2 ? "…" : "") : "aucune échéance proche",
+      level: dueFixed.some((d) => d.state === "en_retard") ? "critique" : dueFixed.length ? "attention" : "ok",
     },
     {
       key: "stock",
@@ -218,7 +232,7 @@ export default function ActionCenter({ data, stacked = false, scope }: { data: D
     },
   ].filter((i) => i.scopes.includes(scope)) as (Item & { scopes: DashScope[] })[];
 
-  const visible = items.filter((i) => can(i.module)).sort((a, b) => RANK[a.level] - RANK[b.level]);
+  const visible = items.filter((i) => can(i.module) && canOpenPath(can, i.href)).sort((a, b) => RANK[a.level] - RANK[b.level]);
   if (!visible.length) return null;
   const urgent = visible.filter((i) => i.level === "critique").length;
 

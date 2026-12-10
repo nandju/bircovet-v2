@@ -1,5 +1,6 @@
 "use client";
 
+import { ExamFileList } from "@/components/consultations/ExamFiles";
 import ComponentCard from "@/components/common/ComponentCard";
 import EmptyState from "@/components/common/EmptyState";
 import StatusBadge from "@/components/common/StatusBadge";
@@ -9,10 +10,11 @@ import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useModal } from "@/hooks/useModal";
-import { PlusIcon, TrashBinIcon } from "@/icons";
+import { PencilIcon, PlusIcon, TrashBinIcon } from "@/icons";
 import { formatDate } from "@/lib/format";
 import { optionsOf } from "@/lib/labels";
-import { addPatientExam, addPatientPhoto, removePatientPhoto, setPatientAvatar } from "@/lib/services/patientsService";
+import { addPatientExam, addPatientPhoto, removePatientPhoto, setPatientAvatar, updatePatientPhoto } from "@/lib/services/patientsService";
+import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { compressImage } from "@/utils/image";
 import { userName } from "@/lib/calc";
 import type { ExamType, Patient } from "@/lib/types";
@@ -30,6 +32,8 @@ export default function PatientMedia({ patient, readOnly }: { patient: Patient; 
   const [fileError, setFileError] = useState("");
   const [exam, setExam] = useState({ type: "radiographie" as ExamType, label: "", result: "", fileName: "" });
   const canEdit = !readOnly && can("patients", "update") && patient.vitalStatus !== "decede";
+  const [toDelete, setToDelete] = useState<Patient["photos"][number] | null>(null);
+  const [editing, setEditing] = useState<{ id: string; caption: string } | null>(null);
 
   const onFile = (f: File | undefined) => {
     setFileError("");
@@ -62,17 +66,23 @@ export default function PatientMedia({ patient, readOnly }: { patient: Patient; 
               <figure key={ph.id} className="group relative overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
                 {/* eslint-disable-next-line @next/next/no-img-element -- photos du dossier (data URL locale) */}
                 <img src={ph.dataUrl} alt={ph.caption || patient.name} className="aspect-square w-full object-cover" />
-                <figcaption className="flex items-center justify-between gap-1 px-2 py-1.5">
-                  <span className="truncate text-theme-xs text-gray-500">{ph.caption || "Photo"} · {formatDate(ph.date)}</span>
-                  {canEdit && patient.avatar !== ph.dataUrl && (
-                    <button type="button" onClick={() => run(setPatientAvatar, { patientId: patient.id, dataUrl: ph.dataUrl })} className="shrink-0 rounded px-1 text-[10px] font-medium text-brand-600 hover:underline" title="Afficher cette photo en miniature partout">
-                      Photo de profil
-                    </button>
-                  )}
+                <figcaption className="px-2 py-1.5">
+                  <span className="block truncate text-theme-xs text-gray-500">{ph.caption || "Photo"} · {formatDate(ph.date)}</span>
+                  {patient.avatar === ph.dataUrl && <span className="text-[10px] font-medium text-brand-600 dark:text-brand-400">Photo de profil</span>}
                   {canEdit && (
-                    <button type="button" onClick={() => run(removePatientPhoto, { patientId: patient.id, photoId: ph.id })} className="rounded p-0.5 text-gray-400 opacity-0 transition group-hover:opacity-100 hover:text-error-500" aria-label="Supprimer">
-                      <TrashBinIcon className="size-3.5" />
-                    </button>
+                    <span className="mt-1 flex flex-wrap items-center gap-1">
+                      {patient.avatar !== ph.dataUrl && (
+                        <button type="button" onClick={() => run(setPatientAvatar, { patientId: patient.id, dataUrl: ph.dataUrl })} className="rounded-full border border-gray-200 px-2 py-1 text-[11px] font-medium text-brand-600 hover:bg-brand-25 dark:border-gray-700 dark:text-brand-400" title="Afficher cette photo en miniature partout">
+                          Profil
+                        </button>
+                      )}
+                      <button type="button" onClick={() => setEditing({ id: ph.id, caption: ph.caption })} className="ms-auto rounded-full p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-800 dark:hover:bg-white/10" aria-label={`Modifier la légende de ${ph.caption || "la photo"}`} title="Modifier la légende">
+                        <PencilIcon className="size-4" />
+                      </button>
+                      <button type="button" onClick={() => setToDelete(ph)} className="rounded-full p-1.5 text-gray-500 hover:bg-error-50 hover:text-error-600" aria-label={`Supprimer ${ph.caption || "la photo"}`} title="Supprimer">
+                        <TrashBinIcon className="size-4" />
+                      </button>
+                    </span>
                   )}
                 </figcaption>
               </figure>
@@ -80,6 +90,26 @@ export default function PatientMedia({ patient, readOnly }: { patient: Patient; 
           </div>
         )}
       </ComponentCard>
+
+      <ConfirmDialog
+        isOpen={!!toDelete}
+        onClose={() => setToDelete(null)}
+        tone="danger"
+        title="Supprimer cette photo ?"
+        confirmLabel="Supprimer"
+        message={toDelete ? `« ${toDelete.caption || "Photo"} » du ${formatDate(toDelete.date)} sera retirée du dossier de ${patient.name}${patient.avatar === toDelete.dataUrl ? " ; c'est aussi sa photo de profil, qui reviendra au pictogramme de l'espèce" : ""}. La suppression est notée dans le journal.` : ""}
+        onConfirm={() => (toDelete ? run(removePatientPhoto, { patientId: patient.id, photoId: toDelete.id }).ok : false)}
+      />
+      <Modal isOpen={!!editing} onClose={() => setEditing(null)} className="max-w-md p-6">
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">Légende de la photo</h3>
+        <div className="mt-4">
+          <TextField label="Légende" value={editing?.caption ?? ""} onChange={(x) => editing && setEditing({ ...editing, caption: x })} placeholder="Ex. Plaie à J7, en voie de cicatrisation" />
+        </div>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button size="sm" variant="outline" onClick={() => setEditing(null)}>Annuler</Button>
+          <Button size="sm" onClick={() => { if (editing && run(updatePatientPhoto, { patientId: patient.id, photoId: editing.id, caption: editing.caption }).ok) setEditing(null); }}>Enregistrer</Button>
+        </div>
+      </Modal>
 
       <ComponentCard
         title="Examens complémentaires"
@@ -101,7 +131,7 @@ export default function PatientMedia({ patient, readOnly }: { patient: Patient; 
             { key: "d", header: "Date", primary: true, render: (e) => formatDate(e.date) },
             { key: "t", header: "Type", render: (e) => <StatusBadge kind="examType" value={e.type} /> },
             { key: "l", header: "Examen", render: (e) => <span>{e.label}{e.fileName ? <span className="block text-theme-xs text-gray-400">Pièce : {e.fileName}</span> : null}</span> },
-            { key: "r", header: "Résultat", render: (e) => <span className="line-clamp-2">{e.result || "—"}</span> },
+            { key: "r", header: "Résultat", render: (e) => <span className="block"><span className="line-clamp-2">{e.result || "—"}</span>{e.files?.length ? <ExamFileList files={e.files} /> : null}</span> },
             { key: "a", header: "Par", render: (e) => userName(db, e.authorId), hideOnMobile: true },
           ]}
           emptyTitle="Aucun examen consigné"

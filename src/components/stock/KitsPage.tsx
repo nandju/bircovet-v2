@@ -6,10 +6,11 @@ import { TextField } from "@/components/form/Field";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import Button from "@/components/ui/button/Button";
 import Tabs from "@/components/ui/tabs/Tabs";
+import { useMoney } from "@/components/common/Figures";
 import { useDemo } from "@/context/DemoStoreContext";
 import { PlusIcon } from "@/icons";
 import { userName } from "@/lib/calc";
-import { formatDate, formatXOF } from "@/lib/format";
+import { formatDate, formatExpiry } from "@/lib/format";
 import { KIT_EVENT_LABEL, kitExpiring, kitInterventions, kitQty, kitStats, kitValue } from "@/lib/kits";
 import { refuseRefill } from "@/lib/services/kitService";
 import type { Kit, KitRefillRequest } from "@/lib/types";
@@ -34,6 +35,7 @@ function Stat({ label, value, sub, tone }: { label: string; value: React.ReactNo
 /** Trousses et caisses : stock confié, utilisations, réapprovisionnements, rythme d'utilisation. */
 export default function KitsPage() {
   const { db, user, today, run } = useDemo();
+  const money = useMoney("stock");
   const manager = user?.roleId === "dg" || baseRole(user?.roleId) === "accueil";
   const isDg = user?.roleId === "dg";
   const kits = (db.kits ?? []).filter((k) => manager || k.holderId === user?.id).sort((a, b) => Number(b.status === "active") - Number(a.status === "active") || a.name.localeCompare(b.name));
@@ -89,7 +91,7 @@ export default function KitsPage() {
                   <span className="block font-medium text-gray-800 dark:text-white/90">{x.name}</span>
                   <span className="block text-theme-xs text-gray-500">{x.kind === "trousse" ? `Trousse · ${userName(db, x.holderId)}` : "Caisse"}{x.status !== "active" ? " · fermée" : ""}</span>
                   <span className="mt-1.5 flex flex-wrap gap-1 text-[11px]">
-                    <span className="rounded-full bg-gray-100 px-2 py-0.5 dark:bg-white/10">{kitQty(x)} unité(s) · {formatXOF(Math.round(kitValue(x)))}</span>
+                    <span className="rounded-full bg-gray-100 px-2 py-0.5 dark:bg-white/10">{kitQty(x)} unité(s) · {money(Math.round(kitValue(x)))}</span>
                     {wait && <span className="rounded-full bg-warning-100 px-2 py-0.5 text-warning-700 dark:bg-warning-500/20 dark:text-warning-300">demande en attente</span>}
                     {exp > 0 && <span className="rounded-full bg-error-50 px-2 py-0.5 text-error-700 dark:bg-error-500/15 dark:text-error-300">{exp} lot(s) à surveiller</span>}
                   </span>
@@ -211,7 +213,7 @@ function KitContent({ kit, canUse, manager, onUse, onReturn }: { kit: Kit; canUs
             <span className="min-w-0">
               <span className="font-medium text-gray-800 dark:text-white/90">{p?.name}</span>
               <span className="block text-theme-xs text-gray-500">
-                {lines.map((l) => `lot ${l.lotRef} · périme le ${formatDate(l.expiryDate)}${l.expiryDate <= today ? " (périmé)" : ""}`).join(" ; ") || "aucun en trousse"}
+                {lines.map((l) => `lot ${l.lotRef} · périme le ${formatExpiry(l.expiryDate)}${l.expiryDate <= today ? " (périmé)" : ""}`).join(" ; ") || "aucun en trousse"}
               </span>
             </span>
             <span className="flex items-center gap-3">

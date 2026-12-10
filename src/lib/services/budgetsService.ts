@@ -1,16 +1,16 @@
 import { budgetTotal } from "../budgets";
 import { uid } from "../format";
-import type { Budget } from "../types";
+import type { Budget, RoleId } from "../types";
 import { audit, fail, must, nextCode, notify, produce, type Service } from "./core";
-import { baseRole } from "../permissions";
+import { roleIn } from "../permissions";
 
 export type BudgetInput = Pick<Budget, "title" | "period" | "lines" | "justification"> & { id?: string };
 
-const PREPARERS = ["dg", "assistant", "accueil", "comptable", "vet"];
+const PREPARERS: RoleId[] = ["dg", "assistant", "accueil", "comptable", "vet"];
 
 export const saveBudget: Service<BudgetInput, string> = (db, ctx, input) =>
   produce(db, (d) => {
-    if (!(PREPARERS.includes(ctx.user.roleId) || PREPARERS.includes(baseRole(ctx.user.roleId)))) fail("Action non autorisée.");
+    if (!roleIn(ctx.user.roleId, PREPARERS)) fail("Action non autorisée.");
     if (!input.title.trim()) fail("Intitulé requis.");
     if (!/^\d{4}-\d{2}$/.test(input.period)) fail("Mois du budget requis.");
     const lines = input.lines.filter((l) => l.label.trim() || l.amount > 0);
@@ -73,4 +73,28 @@ export const setPOBudgetLine: Service<{ poId: string; lineId?: string }> = (db, 
     if (!["brouillon"].includes(po.status)) fail("Imputation modifiable uniquement sur un brouillon.");
     po.budgetLineId = input.lineId || undefined;
     return { message: "Ligne de budget imputée." };
+  });
+
+/** Supprimer un budget (DG). Les dépenses et commandes qui y étaient imputées restent, sans ligne de budget. */
+export const deleteBudget: Service<{ id: string }> = (db, ctx, { id }) =>
+  produce(db, (d) => {
+    const b = must((d.budgets ?? []).find((x) => x.id === id));
+    if (ctx.user.roleId !== "dg" && !(b.preparedById === ctx.user.id && b.status !== "valide")) fail("Seul le DG supprime un budget validé ; un brouillon se supprime par celui qui l'a préparé.");
+    const lineIds = new Set(b.lines.map((l) => l.id));
+    let n = 0;
+    for (const e of d.expenses) if (e.budgetLineId && lineIds.has(e.budgetLineId)) { e.budgetLineId = undefined; n++; }
+    for (const po of d.purchaseOrders) if (po.budgetLineId && lineIds.has(po.budgetLineId)) { po.budgetLineId = undefined; n++; }
+    d.budgets = (d.budgets ?? []).filter((x) => x.id !== id);
+    audit(d, ctx, { module: "Finances", action: "Suppression de budget", target: `${b.code} — ${b.title}`, newValue: n ? `${n} imputation(s) retirée(s)` : undefined });
+    return { message: n ? `Budget supprimé ; ${n} dépense(s) ou commande(s) ne sont plus imputées.` : "Budget supprimé." };
+  });
+
+/** Imputer une dépense déjà saisie à une ligne de budget (ou la retirer). */
+export const setExpenseBudgetLine: Service<{ id: string; budgetLineId?: string }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    const e = must(d.expenses.find((x) => x.id === input.id), "Dépense introuvable.");
+    if (input.budgetLineId && !(d.budgets ?? []).some((b) => b.lines.some((l) => l.id === input.budgetLineId))) fail("Ligne de budget introuvable.");
+    e.budgetLineId = input.budgetLineId || undefined;
+    audit(d, ctx, { module: "Finances", action: "Imputation budgétaire", target: e.label, newValue: input.budgetLineId ?? "aucune" });
+    return { message: input.budgetLineId ? "Dépense imputée au budget." : "Dépense retirée du budget." };
   });

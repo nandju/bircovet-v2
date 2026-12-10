@@ -2,7 +2,7 @@
  * Génération du jeu de données initial (100 % fictif) relatif à la date du jour,
  * afin que l'agenda, les échéances et les péremptions restent cohérents.
  */
-import { migrateDb } from "../migrations";
+import { migrateDbWithRoles } from "../migrations";
 import { docTotal } from "../calc";
 import { addDays, isoDay, isoLocal } from "../format";
 import type {
@@ -35,7 +35,7 @@ import type {
 import { ACCOUNTS, ESTABLISHMENTS, PRODUCTS, ROLE_DEMO_USERS, SETTINGS, SUPPLIERS, TEMPLATES, TRAININGS, USERS } from "./base";
 import { baseRole } from "../permissions";
 
-export const SCHEMA_VERSION = 37;
+export const SCHEMA_VERSION = 42;
 
 function rng(seed: number) {
   let a = seed;
@@ -1177,5 +1177,5 @@ export function createSeed(now: Date = new Date()): DemoDB {
   // Chaîne complète v6 → v30 en mode démo : tout le contenu fictif des
   // migrations du client (comparateur, organigramme, agendas, reconditionnement,
   // caisse de dépenses, injectables) + les rôles (v30).
-  return migrateDb(base, now, true);
+  return migrateDbWithRoles(base, now, true);
 }

@@ -6,14 +6,14 @@ import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useOptions } from "@/hooks/useOptions";
 import { PROJECT_STATUS } from "@/lib/projects";
-import { saveProject, type ProjectInput } from "@/lib/services/projectsService";
+import { deleteProject, saveProject, type ProjectInput } from "@/lib/services/projectsService";
 import type { ProjectStatus } from "@/lib/types";
 import { useEffect, useState } from "react";
 
 export const EMPTY_PROJECT: ProjectInput = { name: "", description: "", budget: undefined, startDate: "", endDate: "", status: "en_cours", ownerId: "", driveUrl: "" };
 
 export default function ProjectModal({ value, onClose, onSaved }: { value: ProjectInput | null; onClose: () => void; onSaved?: (id: string) => void }) {
-  const { run } = useDemo();
+  const { run, user } = useDemo();
   const opts = useOptions();
   const [v, setV] = useState<ProjectInput>(EMPTY_PROJECT);
   useEffect(() => {
@@ -36,6 +36,7 @@ export default function ProjectModal({ value, onClose, onSaved }: { value: Proje
       description="Travaux, campagne, achat d'équipement, ouverture d'un site… Les dépenses rattachées s'additionnent ici."
       footer={
         <>
+          {v.id && user?.roleId === "dg" && <Button size="sm" variant="ghost" className="me-auto" onClick={() => { if (window.confirm(`Supprimer le projet « ${v.name} » ? Ses dépenses restent, sans projet.`) && run(deleteProject, { id: v.id! }).ok) onClose(); }}>Supprimer</Button>}
           <Button size="sm" variant="outline" onClick={onClose}>Annuler</Button>
           <Button size="sm" onClick={save} disabled={!v.name.trim()}>Enregistrer</Button>
         </>

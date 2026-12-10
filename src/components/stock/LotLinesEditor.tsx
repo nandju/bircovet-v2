@@ -2,9 +2,10 @@
 
 import Thumb from "@/components/common/Thumb";
 import Button from "@/components/ui/button/Button";
+import { useMoney } from "@/components/common/Figures";
 import { useDemo } from "@/context/DemoStoreContext";
 import { PillIcon } from "@/icons";
-import { formatXOF, normalize } from "@/lib/format";
+import { normalize } from "@/lib/format";
 import { EXPIRY_REQUIRED, type EntryLine } from "@/lib/services/stockEntryService";
 import type { Product } from "@/lib/types";
 import { cn } from "@/utils";
@@ -35,6 +36,7 @@ export function findProduct(products: Product[], text: string): Product | undefi
  */
 export default function LotLinesEditor({ lines, onChange, product, category, unit }: { lines: DraftLine[]; onChange: (l: DraftLine[]) => void; product?: Product; category?: Product["category"]; unit?: string }) {
   const { db, establishment } = useDemo();
+  const money = useMoney("stock");
   const listId = useId();
   const locId = useId();
   const products = db.products.filter((p) => p.status === "actif");
@@ -80,10 +82,10 @@ export default function LotLinesEditor({ lines, onChange, product, category, uni
                 )}
                 <div>
                   <label className={lbl} htmlFor={`${l.key}-lot`}>N° de lot</label>
-                  <input id={`${l.key}-lot`} className={ctl} value={l.lotRef} placeholder="Sur la boîte" onChange={(e) => set(l.key, { lotRef: e.target.value })} />
+                  <input id={`${l.key}-lot`} className={ctl} value={l.lotRef} placeholder="Facultatif" onChange={(e) => set(l.key, { lotRef: e.target.value })} />
                 </div>
                 <div>
-                  <label className={lbl} htmlFor={`${l.key}-exp`}>Péremption{needExp ? " *" : ""}</label>
+                  <label className={lbl} htmlFor={`${l.key}-exp`}>Péremption{needExp ? " (conseillée)" : " (facultatif)"}</label>
                   <input id={`${l.key}-exp`} type="date" className={ctl} value={l.expiryDate} onChange={(e) => set(l.key, { expiryDate: e.target.value })} />
                 </div>
                 <div>
@@ -115,7 +117,7 @@ export default function LotLinesEditor({ lines, onChange, product, category, uni
           {product ? "Ajouter un autre lot" : "Ajouter une ligne"}
         </Button>
         <span className="text-theme-xs text-gray-500">
-          {counted.reduce((s, l) => s + (l.qty > 0 ? l.qty : 0), 0)} unité(s) · valeur {formatXOF(total)}
+          {counted.reduce((s, l) => s + (l.qty > 0 ? l.qty : 0), 0)} unité(s) · valeur {money(total)}
         </span>
       </div>
     </div>

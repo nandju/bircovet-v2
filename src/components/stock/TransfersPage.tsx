@@ -11,7 +11,7 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { useOptions } from "@/hooks/useOptions";
 import { PrinterIcon } from "@/icons";
 import { establishmentName, lotBlockReason, lotRef, productName, userName } from "@/lib/calc";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime, formatExpiry } from "@/lib/format";
 import { receiveTransfer, transferStock } from "@/lib/services/inventoryService";
 import type { StockTransfer } from "@/lib/types";
 import { cn } from "@/utils";
@@ -138,7 +138,7 @@ export default function TransfersPage() {
       {editable && (
         <ComponentCard title={`Nouveau transfert depuis ${short(establishment?.name ?? "")}`}>
           <FormGrid cols={3}>
-            <SelectField label="Lot" required value={v.lotId} onChange={(lotId) => setV({ ...v, lotId })} options={lots.map((l) => ({ value: l.id, label: `${productName(db, l.productId)} — ${l.ref} (dispo ${l.qtyAvailable}, pér. ${formatDate(l.expiryDate)})` }))} className="sm:col-span-2" />
+            <SelectField label="Lot" required value={v.lotId} onChange={(lotId) => setV({ ...v, lotId })} options={lots.map((l) => ({ value: l.id, label: `${productName(db, l.productId)} — ${l.ref} (dispo ${l.qtyAvailable}, pér. ${formatExpiry(l.expiryDate)})` }))} className="sm:col-span-2" />
             <NumberField label="Quantité" required value={v.qty} onChange={(qty) => setV({ ...v, qty })} min={1} />
             <SelectField label="Destination" required value={v.to} onChange={(to) => setV({ ...v, to, location: db.establishments.find((e) => e.id === to)?.locations[0] ?? "" })} options={opts.establishments.filter((e) => e.value !== establishment?.id)} />
             <SelectField label="Rangement prévu" value={v.location} onChange={(location) => setV({ ...v, location })} options={(dest?.locations ?? []).map((l) => ({ value: l, label: l }))} />

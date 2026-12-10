@@ -1,6 +1,7 @@
-import { CLINICAL_VALIDATORS, RESPONSIBLE_VET_ROLES } from "../permissions";
+import { CLINICAL_VALIDATORS, RESPONSIBLE_VET_ROLES, roleIn } from "../permissions";
+import { activatePlannedFor, daysFromDuration, slotsFromFrequency } from "../treatments";
 import { lotBlockReason, pickLotsFEFO } from "../calc";
-import { uid } from "../format";
+import { addDays, uid } from "../format";
 import type { AdviceNote, DemoDB, LotAllocation, Prescription } from "../types";
 import { cleanAdvice } from "./adviceService";
 import { audit, fail, must, nextCode, positive, produce, requireRole, today, type Service } from "./core";
@@ -12,7 +13,15 @@ export type PrescriptionInput = Pick<
 >;
 
 export const delivered = (p: Prescription) => p.deliveries.reduce((s, x) => s + x.qty, 0);
-export const remaining = (p: Prescription) => p.quantity - delivered(p);
+export const remaining = (p: Prescription) => (p.external ? 0 : p.quantity - delivered(p));
+
+/** Nom imprimé d'une ligne d'ordonnance : molécule seule, molécule + dosage (sans marque) ou nom commercial. */
+export function rxDrugName(db: DemoDB, p: Pick<Prescription, "productId" | "molecule" | "genericOnly">): string {
+  const prod = db.products.find((x) => x.id === p.productId);
+  if (!prod) return p.molecule?.trim() || "Médicament";
+  if (p.genericOnly) return [prod.activeIngredient || p.molecule || prod.name, prod.concentration ? `${String(prod.concentration.value).replace(".", ",")} ${prod.concentration.unit}` : ""].filter(Boolean).join(" ");
+  return prod.brandName ?? prod.name;
+}
 
 /** Une prescription ne crée JAMAIS de mouvement de stock. */
 export const createPrescription: Service<PrescriptionInput, string> = (db, ctx, input) =>
@@ -21,7 +30,7 @@ export const createPrescription: Service<PrescriptionInput, string> = (db, ctx, 
     positive(input.quantity, "La quantité prescrite");
     if (!input.dose.trim()) fail("La dose doit être saisie par le professionnel (aucune dose n'est proposée automatiquement).");
     const vet = must(d.users.find((u) => u.id === input.vetId), "Responsable clinique requis.");
-    if (!RESPONSIBLE_VET_ROLES.includes(vet.roleId)) fail("Le responsable clinique doit être un vétérinaire habilité.");
+    if (!roleIn(vet.roleId, RESPONSIBLE_VET_ROLES)) fail("Le responsable clinique doit être un vétérinaire habilité.");
     const patient = must(d.patients.find((p) => p.id === input.patientId));
     if (patient.vitalStatus === "decede") fail("Animal décédé.");
     must(d.products.find((p) => p.id === input.productId), "Produit introuvable.");
@@ -32,7 +41,10 @@ export const createPrescription: Service<PrescriptionInput, string> = (db, ctx, 
     return { message: `Prescription ${code} créée en brouillon. Le stock n'est pas modifié.`, data: id };
   });
 
-export type OrderLineInput = Pick<Prescription, "productId" | "form" | "route" | "quantity" | "dose" | "frequency" | "duration" | "instructions">;
+export type OrderLineInput = Pick<Prescription, "productId" | "form" | "route" | "quantity" | "dose" | "frequency" | "duration" | "instructions"> & Partial<Pick<Prescription, "care" | "repeat" | "external" | "molecule" | "genericOnly">>;
+
+/** Ligne remplie : un produit du catalogue ou une molécule écrite (achetée en pharmacie). */
+export const rxLineFilled = (l: Pick<OrderLineInput, "productId" | "molecule">) => !!l.productId || !!l.molecule?.trim();
 
 export interface OrderInput {
   patientId: string;
@@ -55,15 +67,17 @@ export const orderLines = (db: DemoDB, p: Prescription): Prescription[] =>
 export const createPrescriptionOrder: Service<OrderInput, string> = (db, ctx, input) =>
   produce(db, (d) => {
     requireRole(ctx, ["dg", "vet"], "prescription");
-    const lines = input.lines.filter((l) => l.productId);
+    // Une molécule sans produit du catalogue s'achète forcément en pharmacie.
+    const lines = input.lines.filter(rxLineFilled).map((l) => (l.productId ? l : { ...l, productId: "", molecule: l.molecule!.trim(), external: true }));
     if (!lines.length) fail("Ajoutez au moins un médicament.");
     lines.forEach((l, i) => {
       positive(l.quantity, `La quantité du médicament ${i + 1}`);
+      if (l.repeat && !(l.repeat.afterDays >= 1 && l.repeat.afterDays <= 365 && l.repeat.times >= 1 && l.repeat.times <= 12)) fail(`Médicament ${i + 1} : reprise entre 1 et 365 jours, 12 fois au plus.`);
       if (!l.dose.trim()) fail(`Médicament ${i + 1} : la dose doit être saisie par le professionnel.`);
-      must(d.products.find((p) => p.id === l.productId), `Médicament ${i + 1} : produit introuvable.`);
+      if (l.productId) must(d.products.find((p) => p.id === l.productId), `Médicament ${i + 1} : produit introuvable.`);
     });
     const vet = must(d.users.find((u) => u.id === input.vetId), "Responsable clinique requis.");
-    if (!RESPONSIBLE_VET_ROLES.includes(vet.roleId)) fail("Le responsable clinique doit être un vétérinaire habilité.");
+    if (!roleIn(vet.roleId, RESPONSIBLE_VET_ROLES)) fail("Le responsable clinique doit être un vétérinaire habilité.");
     const patient = must(d.patients.find((p) => p.id === input.patientId), "Choisissez l'animal.");
     if (patient.vitalStatus === "decede") fail("Animal décédé.");
     const orderId = uid("ord");
@@ -71,7 +85,7 @@ export const createPrescriptionOrder: Service<OrderInput, string> = (db, ctx, in
     const note = input.note?.trim() || undefined;
     const advice = cleanAdvice(input.advice);
     const rows: Prescription[] = lines.map((l, i) => {
-      const sold = !!input.sale;
+      const sold = !!input.sale && !l.external;
       return {
         ...l,
         patientId: patient.id,
@@ -95,8 +109,81 @@ export const createPrescriptionOrder: Service<OrderInput, string> = (db, ctx, in
       };
     });
     d.prescriptions.unshift(...rows);
+    // Suivi des traitements : chaque médicament « à domicile » ou « en clinique » y entre tout de suite.
+    // En clinique, l'équipe le fait : il démarre. À domicile, il attend que le propriétaire ait les produits (vente ou délivrance).
+    const planned = rows.filter((r) => r.care);
+    const repeats = rows.filter((r) => r.repeat);
+    if (planned.length || repeats.length) {
+      const planId = uid("plan");
+      d.treatments = d.treatments ?? [];
+      const day = ctx.now.slice(0, 10);
+      // Reprises programmées : une ligne par reprise, à la date prévue (ivermectine à J14, antiparasitaire du mois suivant…).
+      for (const r of repeats) {
+        const prod = d.products.find((p) => p.id === r.productId);
+        for (let k = 1; k <= r.repeat!.times; k++) {
+          d.treatments.unshift({
+            id: uid("trt"),
+            code: nextCode(d, "trt", "TRT"),
+            patientId: patient.id,
+            clientId: patient.ownerId,
+            setting: r.care === "clinique" ? "hospitalisation" : "domicile",
+            consultationId: input.consultationId,
+            label: `${prod?.name ?? "Médicament"} — reprise ${k}/${r.repeat!.times}`,
+            productId: r.productId,
+            dose: r.dose,
+            route: r.route || "Voie orale",
+            slots: ["08:00"],
+            startDate: addDays(day, r.repeat!.afterDays * k),
+            days: 1,
+            vetId: vet.id,
+            instructions: [`Reprise prévue ${r.repeat!.afterDays} jours après`, r.instructions].filter(Boolean).join(" · "),
+            status: "prevu",
+            doses: [],
+            evolution: [],
+            createdAt: ctx.now,
+            planId,
+            prescriptionId: r.id,
+            repeatIndex: k,
+          });
+        }
+      }
+      for (const r of planned) {
+        const prod = d.products.find((p) => p.id === r.productId);
+        const days = daysFromDuration(r.duration);
+        const code = nextCode(d, "trt", "TRT");
+        const active = r.care === "clinique" || r.status === "delivree";
+        d.treatments.unshift({
+          id: uid("trt"),
+          code,
+          patientId: patient.id,
+          clientId: patient.ownerId,
+          setting: r.care === "clinique" ? "hospitalisation" : "domicile",
+          hospitalizationId: input.hospitalizationId,
+          consultationId: input.consultationId,
+          label: prod?.name ?? "Médicament",
+          productId: r.productId,
+          dose: r.dose,
+          route: r.route || "Voie orale",
+          slots: slotsFromFrequency(r.frequency),
+          startDate: day,
+          days: days ?? 5,
+          vetId: vet.id,
+          instructions: [r.frequency, r.duration, r.instructions, days ? "" : "Durée non précisée sur l'ordonnance : 5 jours par défaut, à ajuster."].filter(Boolean).join(" · ") || undefined,
+          status: active ? "actif" : "prevu",
+          doses: [],
+          evolution: [],
+          createdAt: ctx.now,
+          planId,
+          prescriptionId: r.id,
+        });
+      }
+    }
     audit(d, ctx, { module: "Prescriptions", action: input.sale ? "Ordonnance après vente" : "Création (brouillon)", target: `${orderCode} — ${patient.name} — ${rows.length} médicament(s)` });
-    return { message: `Ordonnance ${orderCode} créée : ${rows.length} médicament(s)${input.sale ? ", déjà remis à la vente" : " en brouillon. Le stock n'est pas modifié"}.`, data: orderId };
+    const home = planned.filter((r) => r.care === "domicile" && r.status !== "delivree").length;
+    const clinic = planned.filter((r) => r.care === "clinique").length;
+    const nRep = repeats.reduce((t, r) => t + r.repeat!.times, 0);
+    const follow = planned.length || nRep ? ` Suivi des traitements : ${[clinic && `${clinic} en clinique (démarré)`, home && `${home} à domicile (démarrera quand le propriétaire aura les produits)`, nRep && `${nRep} reprise(s) programmée(s)`].filter(Boolean).join(", ")}.` : "";
+    return { message: `Ordonnance ${orderCode} créée : ${rows.length} médicament(s)${input.sale ? ", déjà remis à la vente" : " en brouillon. Le stock n'est pas modifié"}.${follow}`, data: orderId };
   });
 
 /** Valider d'un coup toutes les lignes encore à valider d'une ordonnance. */
@@ -155,6 +242,7 @@ export const deliverPrescription: Service<{ id: string; qty: number; opKey: stri
     requireRole(ctx, ["dg", "vet", "assistant", "accueil"], "délivrance");
     const p = must(d.prescriptions.find((x) => x.id === input.id));
     if (p.deliveries.some((x) => x.opKey === input.opKey)) return { message: "Opération déjà enregistrée — aucun double mouvement." };
+    if (p.external) fail("Médicament à acheter en pharmacie : il n'est pas délivré par la clinique.");
     if (p.status !== "validee" && p.status !== "partiellement_delivree") fail("Seule une prescription validée peut être délivrée.");
     positive(input.qty, "La quantité délivrée");
     const rest = remaining(p);
@@ -178,6 +266,7 @@ export const deliverPrescription: Service<{ id: string; qty: number; opKey: stri
     );
     p.deliveries.push({ id: uid("dl"), date: ctx.now, qty: input.qty, allocations, userId: ctx.user.id, movementIds, opKey: input.opKey, kind });
     p.status = remaining(p) === 0 ? "delivree" : "partiellement_delivree";
+    activatePlannedFor(d, p.id, ctx.now.slice(0, 10));
     audit(d, ctx, { module: "Prescriptions", action: kind === "delivrance" ? "Délivrance confirmée" : "Administration confirmée", target: p.code, newValue: `${input.qty} (reliquat : ${remaining(p)})` });
     return { message: `${input.qty} unité(s) délivrée(s). Reliquat : ${remaining(p)}.` };
   });

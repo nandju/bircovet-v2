@@ -6,7 +6,7 @@
  * - Ceux qui n'y ont pas accès voient au plus un créneau « Occupé », sans titre ni détail.
  */
 import type { AgendaEvent, AgendaEventKind, AgendaVisibility, DemoDB, RoleId, User } from "./types";
-import { baseRole } from "./permissions";
+import { baseRole, roleIn } from "./permissions";
 
 export type EventAccess = "complet" | "occupe" | "aucun";
 
@@ -41,7 +41,7 @@ export function eventAccess(ev: AgendaEvent, user?: Pick<User, "id" | "roleId"> 
   if (!isInternal(user)) return "aucun";
   const allowed =
     ev.visibility === "equipe" ||
-    (ev.visibility === "roles" && ((ev.roles ?? []).includes(user.roleId) || (ev.roles ?? []).includes(baseRole(user.roleId)))) ||
+    (ev.visibility === "roles" && roleIn(user.roleId, ev.roles ?? [])) ||
     (ev.visibility === "personnes" && (ev.userIds ?? []).includes(user.id));
   if (allowed) return "complet";
   return ev.othersSee === "occupe" ? "occupe" : "aucun";

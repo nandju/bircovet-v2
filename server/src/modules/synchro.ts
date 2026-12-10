@@ -58,6 +58,31 @@ function checkStrength(pw: unknown): string {
   return pw;
 }
 
+/* ───── Mot de passe oublié ─────
+ * Pas d'envoi d'e-mail ni de SMS (aucun service extérieur) : le DG crée un code à usage unique, valable 30 minutes,
+ * qu'il donne à la personne de vive voix ou par message ; elle choisit elle-même son nouveau mot de passe.
+ * Le DG, lui, garde des codes de secours (à imprimer) ; en dernier recours, le propriétaire du serveur lance
+ * « npm run code-secours -- adresse@e-mail » sur le serveur.
+ */
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // sans 0/O, 1/I/L
+const RESET_MINUTES = 30;
+export function newResetCode(): string {
+  const b = randomBytes(10);
+  const c = Array.from(b, (x) => CODE_ALPHABET[x % CODE_ALPHABET.length]).join("");
+  return `${c.slice(0, 5)}-${c.slice(5)}`;
+}
+const normCode = (c: unknown) => String(c ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const codeId = () => `rc-${randomBytes(9).toString("base64url")}`;
+
+/** Code de réinitialisation pour un compte (remplace les précédents non utilisés du même type). */
+export async function issueResetCode(sql: Sql, clinicId: string, userId: string, by: string, kind: "reinit" | "secours" = "reinit"): Promise<{ code: string; expiresAt: string | null }> {
+  const code = newResetCode();
+  const expires = kind === "reinit" ? new Date(Date.now() + RESET_MINUTES * 60_000).toISOString() : null;
+  if (kind === "reinit") await sql.query("UPDATE clinic_reset_codes SET used_at = now() WHERE clinic_id = $1 AND user_id = $2 AND kind = 'reinit' AND used_at IS NULL", [clinicId, userId]);
+  await sql.query("INSERT INTO clinic_reset_codes (id, clinic_id, user_id, kind, code_hash, created_by, expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7)", [codeId(), clinicId, userId, kind, await hashPassword(normCode(code)), by, expires]);
+  return { code, expiresAt: expires };
+}
+
 // Trop d'essais : 5 échecs → 15 minutes d'attente pour cette adresse.
 const failures = new Map<string, { n: number; until: number }>();
 function throttle(email: string) {
@@ -192,6 +217,20 @@ CREATE TABLE clinic_accounts (
 CREATE UNIQUE INDEX clinic_accounts_email ON clinic_accounts (lower(email));
 ${rls("clinic_head")}${rls("clinic_data")}${rls("clinic_ops")}${rls("clinic_accounts")}`,
     },
+    {
+      // Mot de passe oublié : codes à usage unique (donnés par le DG, ou codes de secours) et demandes en attente.
+      name: "002_reinitialisation",
+      sql: `
+CREATE TABLE clinic_reset_codes (
+  id text PRIMARY KEY, clinic_id text NOT NULL, user_id text NOT NULL, kind text NOT NULL, code_hash text NOT NULL,
+  created_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz, used_at timestamptz
+);
+CREATE INDEX clinic_reset_codes_user ON clinic_reset_codes (clinic_id, user_id) WHERE used_at IS NULL;
+CREATE TABLE clinic_reset_requests (
+  id text PRIMARY KEY, clinic_id text NOT NULL, user_id text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), handled_at timestamptz
+);
+${rls("clinic_reset_codes")}${rls("clinic_reset_requests")}`,
+    },
   ],
   routes(r) {
     /**
@@ -290,7 +329,7 @@ ${rls("clinic_head")}${rls("clinic_data")}${rls("clinic_ops")}${rls("clinic_acco
 
       let result: { ok: boolean; error?: string; message?: string; data?: unknown; db?: DemoDB };
       // Droits du compte connecté, avec les réglages de droits choisis par le DG de cette clinique.
-      applyRoleSettings(cur.db.settings?.permissions, cur.db.settings?.roleLabels);
+      applyRoleSettings(cur.db.settings?.permissions, cur.db.settings?.roleLabels, cur.db.settings?.subRoles);
       const refusal = guardOperation(user.roleId, name);
       if (refusal) result = { ok: false, error: refusal };
       else {
@@ -354,6 +393,88 @@ ${rls("clinic_head")}${rls("clinic_data")}${rls("clinic_ops")}${rls("clinic_acco
       if (!acc || !(await checkPassword(String(b.ancien ?? ""), acc.password_hash))) throw new DomainError("Mot de passe actuel incorrect.");
       await t.sql.query("UPDATE clinic_accounts SET password_hash = $3, updated_at = now() WHERE clinic_id = $1 AND user_id = $2", [t.ctx.clinicId, t.ctx.userId, await hashPassword(checkStrength(b.nouveau))]);
       return { ok: true };
+    });
+
+    /**
+     * Mot de passe oublié (public) : la demande arrive chez le DG. Même réponse que le compte existe ou non,
+     * pour ne rien révéler des adresses inscrites.
+     */
+    r.post(
+      "/mot-de-passe-oublie",
+      async ({ body }, t) => {
+        const email = asString((body as { email?: string } | null)?.email, "Adresse e-mail").toLowerCase();
+        throttle(`oubli:${email}`);
+        noteFailure(`oubli:${email}`); // au plus 5 demandes par quart d'heure et par adresse
+        const acc = (await t.sql.query<{ clinic_id: string; user_id: string }>("SELECT clinic_id, user_id FROM clinic_accounts WHERE lower(email) = $1", [email]))[0];
+        if (acc) {
+          const recent = await t.sql.query("SELECT 1 FROM clinic_reset_requests WHERE clinic_id = $1 AND user_id = $2 AND handled_at IS NULL AND created_at > now() - interval '1 hour'", [acc.clinic_id, acc.user_id]);
+          if (!recent[0]) await t.sql.query("INSERT INTO clinic_reset_requests (id, clinic_id, user_id) VALUES ($1,$2,$3)", [codeId(), acc.clinic_id, acc.user_id]);
+        }
+        return { ok: true, message: "Demande transmise. Le DG de votre clinique vous donnera un code de réinitialisation (valable 30 minutes). Si vous êtes le DG, utilisez un de vos codes de secours." };
+      },
+      { public: true },
+    );
+
+    /** Nouveau mot de passe avec un code (public) : code donné par le DG ou code de secours. */
+    r.post(
+      "/reinitialiser",
+      async ({ body }, t) => {
+        const b = (body ?? {}) as { email?: string; code?: string; nouveau?: string };
+        const email = asString(b.email, "Adresse e-mail").toLowerCase();
+        throttle(email);
+        const password = checkStrength(b.nouveau);
+        const code = normCode(b.code);
+        const acc = (await t.sql.query<{ clinic_id: string; user_id: string }>("SELECT clinic_id, user_id FROM clinic_accounts WHERE lower(email) = $1", [email]))[0];
+        const codes = acc && code.length === 10
+          ? await t.sql.query<{ id: string; kind: string; code_hash: string }>("SELECT id, kind, code_hash FROM clinic_reset_codes WHERE clinic_id = $1 AND user_id = $2 AND used_at IS NULL AND (expires_at IS NULL OR expires_at > now())", [acc.clinic_id, acc.user_id])
+          : [];
+        let hit: { id: string; kind: string } | undefined;
+        for (const c of codes) if (await checkPassword(code, c.code_hash)) hit = c;
+        if (!acc || !hit) {
+          noteFailure(email);
+          throw new DomainError("Code incorrect, déjà utilisé ou expiré. Demandez un nouveau code au DG.", "CODE_INVALIDE");
+        }
+        failures.delete(email);
+        // La requête entière tourne dans une transaction : tout est écrit, ou rien.
+        await t.sql.query("UPDATE clinic_reset_codes SET used_at = now() WHERE id = $1", [hit.id]);
+        await t.sql.query("UPDATE clinic_accounts SET password_hash = $3, updated_at = now() WHERE clinic_id = $1 AND user_id = $2", [acc.clinic_id, acc.user_id, await hashPassword(password)]);
+        await t.sql.query("UPDATE clinic_reset_requests SET handled_at = now() WHERE clinic_id = $1 AND user_id = $2 AND handled_at IS NULL", [acc.clinic_id, acc.user_id]);
+        await t.sql.query("INSERT INTO audit_log (clinic_id, user_id, module, action, target, detail) VALUES ($1,$2,'synchro','mot_de_passe_reinitialise',$2,$3)", [acc.clinic_id, acc.user_id, JSON.stringify({ par: hit.kind === "secours" ? "code de secours" : "code du DG" })]);
+        const left = hit.kind === "secours" ? Number((await t.sql.query<{ n: number }>("SELECT count(*)::int AS n FROM clinic_reset_codes WHERE clinic_id = $1 AND user_id = $2 AND kind = 'secours' AND used_at IS NULL", [acc.clinic_id, acc.user_id]))[0]?.n ?? 0) : null;
+        return { ok: true, message: "Mot de passe changé. Connectez-vous avec le nouveau.", codesSecoursRestants: left };
+      },
+      { public: true },
+    );
+
+    /** Demandes « mot de passe oublié » en attente (DG). */
+    r.get("/comptes/demandes", async (_i, t) => {
+      t.requireRole("dg");
+      const rows = await t.sql.query<{ user_id: string; created_at: string }>("SELECT user_id, max(created_at) AS created_at FROM clinic_reset_requests WHERE clinic_id = $1 AND handled_at IS NULL GROUP BY user_id", [t.ctx.clinicId]);
+      return { demandes: rows.map((x) => ({ userId: x.user_id, depuis: x.created_at })) };
+    });
+
+    /** Le DG crée un code de réinitialisation (30 minutes, une seule fois) pour un membre qui a oublié son mot de passe. */
+    r.post("/comptes/code", async ({ body }, t) => {
+      t.requireRole("dg");
+      const userId = asString((body as { userId?: string } | null)?.userId, "Membre");
+      const acc = (await t.sql.query("SELECT 1 FROM clinic_accounts WHERE clinic_id = $1 AND user_id = $2", [t.ctx.clinicId, userId]))[0];
+      if (!acc) throw new DomainError("Ce membre n'a pas encore de mot de passe : donnez-lui-en un directement.");
+      const r1 = await issueResetCode(t.sql, t.ctx.clinicId, userId, t.ctx.userId);
+      await t.audit("code_reinitialisation_cree", userId);
+      return { ok: true, ...r1 };
+    });
+
+    /** Codes de secours : chacun peut en générer pour son propre compte (8 codes, remplacent les anciens). */
+    r.get("/secours", async (_i, t) => {
+      const n = (await t.sql.query<{ n: number }>("SELECT count(*)::int AS n FROM clinic_reset_codes WHERE clinic_id = $1 AND user_id = $2 AND kind = 'secours' AND used_at IS NULL", [t.ctx.clinicId, t.ctx.userId]))[0]?.n ?? 0;
+      return { restants: Number(n) };
+    });
+    r.post("/secours", async (_i, t) => {
+      await t.sql.query("UPDATE clinic_reset_codes SET used_at = now() WHERE clinic_id = $1 AND user_id = $2 AND kind = 'secours' AND used_at IS NULL", [t.ctx.clinicId, t.ctx.userId]);
+      const codes: string[] = [];
+      for (let i = 0; i < 8; i++) codes.push((await issueResetCode(t.sql, t.ctx.clinicId, t.ctx.userId, t.ctx.userId, "secours")).code);
+      await t.audit("codes_secours_generes", t.ctx.userId);
+      return { ok: true, codes };
     });
 
     /** Journal des opérations (DG) : qui a fait quoi, d'où, accepté ou refusé. */

@@ -96,7 +96,7 @@ export function ReportPrintButton({ m }: { m: Mission }) {
     <>
       <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Imprimer le rapport</Button>
       <PrintFrame open={open} onClose={() => setOpen(false)} title={`Rapport ${m.code}`}>
-        <PrintHeader title={type === "visite" ? "Rapport de visite de ferme" : type === "urgence" ? "Rapport d'intervention d'urgence" : "Rapport de mission"} sub={<p>{m.code} · {formatDate(m.date)}</p>} />
+        <PrintHeader forClient title={type === "visite" ? "Rapport de visite de ferme" : type === "urgence" ? "Rapport d'intervention d'urgence" : "Rapport de mission"} sub={<p>{m.code} · {formatDate(m.date)}</p>} />
         <table className="mt-3 w-full text-[11px]">
           <tbody>
             <tr><td className="w-36 py-0.5 text-gray-600">Éleveur</td><td className="py-0.5 font-medium">{client}</td></tr>

@@ -2,6 +2,7 @@
 
 import AppModal from "@/components/common/AppModal";
 import BodyPortal from "@/components/common/BodyPortal";
+import { canOpenPath } from "@/layout/navigation";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useRouter } from "@/i18n/navigation";
 import { normalize } from "@/lib/format";
@@ -14,6 +15,8 @@ interface Task {
   href: string;
   module: ModuleId;
   action?: "create";
+  /** Demande le droit « Chiffres » du module. */
+  figures?: boolean;
   emoji: string;
 }
 
@@ -42,7 +45,7 @@ const GROUPS: { title: string; tasks: Task[] }[] = [
     tasks: [
       { label: "Vendre un produit", hint: "Comptoir pharmacie", href: "/stock/vente", module: "stock", emoji: "🛒" },
       { label: "Encaisser un paiement", hint: "Facture réglée", href: "/finances/encaissements?nouveau=1", module: "finances", action: "create", emoji: "💵" },
-      { label: "Voir l'argent du jour", hint: "Recettes et caisse", href: "/?vue=gestion", module: "dashboard", emoji: "📊" },
+      { label: "Voir l'argent du jour", hint: "Recettes et caisse", href: "/?vue=gestion", module: "dashboard", figures: true, emoji: "📊" },
       { label: "Voir les factures impayées", hint: "Créances", href: "/finances/creances", module: "finances", emoji: "🧾" },
     ],
   },
@@ -73,7 +76,7 @@ export default function TaskLauncher() {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const t = normalize(q);
-  const groups = GROUPS.map((g) => ({ ...g, tasks: g.tasks.filter((x) => can(x.module, x.action) && (!t || normalize(`${x.label} ${x.hint}`).includes(t))) })).filter((g) => g.tasks.length);
+  const groups = GROUPS.map((g) => ({ ...g, tasks: g.tasks.filter((x) => can(x.module, x.action) && canOpenPath(can, x.href) && (!x.figures || can(x.module, "figures")) && (!t || normalize(`${x.label} ${x.hint}`).includes(t))) })).filter((g) => g.tasks.length);
   const go = (href: string) => {
     setOpen(false);
     setQ("");

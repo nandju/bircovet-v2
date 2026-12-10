@@ -10,7 +10,7 @@ import { PlusIcon } from "@/icons";
 import { BUDGET_STATUS, budgetTotal, budgetUsage, lineUsage, STOCK_CATEGORY } from "@/lib/budgets";
 import { userName } from "@/lib/calc";
 import { formatDateTime, formatXOF, uid } from "@/lib/format";
-import { decideBudget, saveBudget, submitBudget, type BudgetInput } from "@/lib/services/budgetsService";
+import { decideBudget, deleteBudget, saveBudget, submitBudget, type BudgetInput } from "@/lib/services/budgetsService";
 import type { Budget } from "@/lib/types";
 import { cn } from "@/utils";
 import { useState } from "react";
@@ -70,6 +70,7 @@ function BudgetCard({ b, onEdit, onDecide }: { b: Budget; onEdit: () => void; on
         {(b.status !== "valide" || isDG) && (b.preparedById === user?.id || isDG) && <Button size="xs" variant="outline" onClick={onEdit}>Modifier</Button>}
         {["brouillon", "refuse"].includes(b.status) && b.preparedById === user?.id && !isDG && <Button size="xs" onClick={() => run(submitBudget, { id: b.id })}>Présenter au DG</Button>}
         {isDG && b.status === "soumis" && <Button size="xs" onClick={onDecide}>Examiner et valider</Button>}
+        {(isDG || (b.preparedById === user?.id && b.status !== "valide")) && <Button size="xs" variant="ghost" onClick={() => { if (window.confirm(`Supprimer le budget « ${b.title} » ? Les dépenses imputées restent, sans budget.`)) run(deleteBudget, { id: b.id }); }}>Supprimer</Button>}
       </div>
     </article>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import ComponentCard from "@/components/common/ComponentCard";
+import { useMoney } from "@/components/common/Figures";
 import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
 import { productStock } from "@/lib/calc";
@@ -13,6 +14,7 @@ import { cn } from "@/utils";
 /** Produits qui contiennent la même molécule, avec prix, marge et stock, pour choisir ou substituer. */
 export default function ProductAlternatives({ product }: { product: Product }) {
   const { db, today } = useDemo();
+  const money = useMoney("stock");
   const alts = alternativesOf(db, product);
   const mols = allMolecules(db);
   const names = (product.composition ?? []).map((c) => mols.find((m) => m.id === c.moleculeId)?.name).filter(Boolean) as string[];
@@ -50,10 +52,10 @@ export default function ProductAlternatives({ product }: { product: Product }) {
                       <span className="block text-theme-xs text-gray-500">{[p.laboratory, p.form].filter(Boolean).join(" · ")}</span>
                     </td>
                     <td className={cn("py-2 pe-3 text-end tabular-nums", stock <= 0 && "text-error-600")}>{stock <= 0 ? "Rupture" : stock}</td>
-                    <td className="py-2 pe-3 text-end tabular-nums">{formatXOF(eco.purchase)}</td>
+                    <td className="py-2 pe-3 text-end tabular-nums">{money(eco.purchase)}</td>
                     <td className="py-2 pe-3 text-end tabular-nums">{eco.sale ? formatXOF(eco.sale) : "—"}</td>
                     <td className="py-2 text-end tabular-nums">
-                      {eco.margin == null ? "—" : <span className={cn(better && "font-medium text-success-600")}>{formatXOF(eco.margin)} <span className="text-theme-xs text-gray-500">({Math.round((eco.marginPct ?? 0) * 100)} %)</span></span>}
+                      {eco.margin == null ? "—" : <span className={cn(better && "font-medium text-success-600")}>{money(eco.margin)} <span className="text-theme-xs text-gray-500">({Math.round((eco.marginPct ?? 0) * 100)} %)</span></span>}
                     </td>
                   </tr>
                 );

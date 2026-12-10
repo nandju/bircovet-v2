@@ -1,5 +1,6 @@
 "use client";
 
+import { FOOD_CATEGORIES } from "@/lib/labels";
 import AppModal from "@/components/common/AppModal";
 import ComponentCard from "@/components/common/ComponentCard";
 import { FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
@@ -119,7 +120,7 @@ export default function FoodLibrary({ onUse }: { onUse?: (foodId: string) => voi
 function FoodModal({ value, onClose }: { value: PetFoodInput; onClose: () => void }) {
   const { db, run } = useDemo();
   const [v, setV] = useState<PetFoodInput>(value);
-  const stockFoods = useMemo(() => db.products.filter((p) => p.status === "actif" && ["aliment", "complement", "cmv"].includes(p.category)), [db.products]);
+  const stockFoods = useMemo(() => db.products.filter((p) => p.status === "actif" && FOOD_CATEGORIES.includes(p.category)), [db.products]);
   const a = useMemo(() => (v.values.proteines !== undefined && v.values.matieres_grasses !== undefined ? analyzeFood(v) : undefined), [v]);
   const setVal = (k: PetFoodNutrient, x: number) => setV({ ...v, values: { ...v.values, [k]: Number.isFinite(x) ? x : undefined } });
   const toggleStage = (s: PetFoodStage) => setV({ ...v, stages: v.stages.includes(s) ? v.stages.filter((x) => x !== s) : [...v.stages, s] });

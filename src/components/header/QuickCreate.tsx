@@ -1,5 +1,6 @@
 "use client";
 
+import { canOpenPath } from "@/layout/navigation";
 import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
 import { BedIcon, CalenderIcon, CartIcon, PawIcon, PlusIcon, ReceiptIcon, StethoscopeIcon, TaskIcon, UsersIcon, WalletIcon } from "@/icons";
@@ -21,7 +22,7 @@ const ITEMS: { label: string; href: string; module: ModuleId; icon: React.ReactN
 
 export default function QuickCreate() {
   const { can } = useDemo();
-  const items = ITEMS.filter((i) => can(i.module, "create"));
+  const items = ITEMS.filter((i) => can(i.module, "create") && canOpenPath(can, i.href));
   if (!items.length) return null;
   return (
     <HeaderPopover

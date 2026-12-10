@@ -2,11 +2,13 @@
 
 import ClivaLogo from "@/components/common/ClivaLogo";
 import { apiMode } from "@/lib/api";
+import { clinicContacts } from "@/lib/clinicContacts";
+import FollowUs from "@/components/print/FollowUs";
 import { useDemo } from "@/context/DemoStoreContext";
-import { docGross, docTotal, lineTotal } from "@/lib/calc";
+import { docGross, docTotal, invoiceTotal, lineTotal, taxAmounts, taxLabel } from "@/lib/calc";
 import { formatDate, formatXOF } from "@/lib/format";
 import { phaseLabel } from "@/lib/tariffs";
-import type { InvoiceLine } from "@/lib/types";
+import type { InvoiceLine, InvoiceTax } from "@/lib/types";
 import { Fragment } from "react";
 
 /** Remise affichée : au plus une décimale, virgule française. */
@@ -19,11 +21,16 @@ interface Props {
   date: string;
   secondDate?: { label: string; value: string };
   clientName: string;
-  payerName: string;
+  /** Ancien champ « payeur » : n'est plus imprimé (seul le n° de contribuable du client l'est). */
+  payerName?: string;
+  /** N° de compte contribuable du client (s'il en a un). */
+  taxId?: string;
   lines: InvoiceLine[];
   footerRows?: { label: string; value: string; strong?: boolean }[];
   notes?: string;
   meta?: { label: string; value: string }[];
+  /** Taxes de la facture (TVA ou autres). */
+  taxes?: InvoiceTax[];
 }
 
 /** Document imprimable (facture, devis, avoir) portant la mention « DÉMONSTRATION — SANS VALEUR FISCALE ». */
@@ -33,13 +40,15 @@ export default function BillingDocument({
   date,
   secondDate,
   clientName,
-  payerName,
+  taxId,
   lines,
   footerRows = [],
   notes,
   meta = [],
+  taxes = [],
 }: Props) {
   const { db, establishment } = useDemo();
+  const cc = clinicContacts(db, establishment);
   const total = docTotal(lines);
   const discount = docGross(lines) - total;
   return (
@@ -57,16 +66,21 @@ export default function BillingDocument({
       <div className="relative">
         <div className="flex flex-col justify-between gap-4 sm:flex-row">
           <div>
-            <ClivaLogo />
+            <div className="flex items-center gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element -- logo de la clinique, local */}
+              {db.settings.branding?.logoDataUrl && <img src={db.settings.branding.logoDataUrl} alt="" className="h-12 w-auto max-w-[35mm] object-contain" />}
+              <p className="text-lg font-bold text-gray-800 dark:text-white/90 print:text-gray-900">{db.settings.clinicName || db.settings.legalName}</p>
+            </div>
             <p className="mt-2 text-theme-xs text-gray-500">
               {db.settings.legalName}
             </p>
             <p className="text-theme-xs text-gray-500">
-              {establishment?.address}
+              {cc.name}{cc.address ? ` · ${cc.address}` : ""}
             </p>
             <p className="text-theme-xs text-gray-500">
-              {db.settings.phone} · {db.settings.email}
+              {[cc.phone, cc.email].filter(Boolean).join(" · ")}
             </p>
+            {cc.others.length > 0 && <p className="text-[11px] text-gray-500">Autres sites : {cc.others.map((o) => `${o.name} ${o.phone}`).join(" · ")}</p>}
           </div>
           <div className="sm:text-end">
             <p className="text-xl font-semibold text-gray-800 uppercase dark:text-white/90 print:text-gray-900">
@@ -92,12 +106,12 @@ export default function BillingDocument({
               {clientName}
             </p>
           </div>
-          <div>
-            <p className="text-theme-xs text-gray-500 uppercase">Payeur</p>
-            <p className="font-medium text-gray-800 dark:text-white/90 print:text-gray-900">
-              {payerName}
-            </p>
-          </div>
+          {taxId?.trim() && (
+            <div>
+              <p className="text-theme-xs text-gray-500 uppercase">N° contribuable du client</p>
+              <p className="font-medium text-gray-800 dark:text-white/90 print:text-gray-900">{taxId}</p>
+            </div>
+          )}
           {meta.map((m) => (
             <div key={m.label}>
               <p className="text-theme-xs text-gray-500 uppercase">{m.label}</p>
@@ -161,9 +175,23 @@ export default function BillingDocument({
               <span>− {formatXOF(discount)}</span>
             </div>
           )}
+          {taxes.length > 0 && (
+            <>
+              <div className="flex justify-between border-t border-gray-200 pt-1 text-gray-700 dark:border-gray-800 dark:text-gray-300">
+                <span>Total hors taxes</span>
+                <span>{formatXOF(total)}</span>
+              </div>
+              {taxAmounts({ lines, taxes }).map((t) => (
+                <div key={t.id} className="flex justify-between text-gray-600 dark:text-gray-400">
+                  <span>{taxLabel(t)}</span>
+                  <span>{formatXOF(t.amount)}</span>
+                </div>
+              ))}
+            </>
+          )}
           <div className="flex justify-between border-t border-gray-200 pt-1 text-base font-semibold text-gray-800 dark:border-gray-800 dark:text-white/90 print:text-gray-900">
-            <span>Total (XOF)</span>
-            <span>{formatXOF(total)}</span>
+            <span>{taxes.length ? "Total TTC (XOF)" : "Total (XOF)"}</span>
+            <span>{formatXOF(invoiceTotal({ lines, taxes }))}</span>
           </div>
           {footerRows.map((r) => (
             <div
@@ -180,6 +208,7 @@ export default function BillingDocument({
             {notes}
           </p>
         )}
+        <FollowUs />
         <p className="mt-6 border-t border-dashed border-gray-200 pt-3 text-center text-theme-xs font-semibold tracking-wide text-error-600 dark:border-gray-800">
           {db.settings.documentFooter}
         </p>

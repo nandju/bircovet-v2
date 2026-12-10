@@ -1,4 +1,4 @@
-import type { RoleId } from "./types";
+import type { CoreRoleId, RoleId, SubRole } from "./types";
 
 /**
  * Matrice de permissions SIMULÉE côté frontend.
@@ -29,7 +29,7 @@ export type ModuleId =
   | "admin"
   | "plateforme";
 
-export type PermAction = "read" | "create" | "update" | "validate" | "export" | "admin";
+export type PermAction = "read" | "figures" | "create" | "update" | "validate" | "delete" | "export" | "admin";
 
 export const MODULE_LABELS: Record<ModuleId, string> = {
   dashboard: "Vue d'ensemble",
@@ -57,15 +57,17 @@ export const MODULE_LABELS: Record<ModuleId, string> = {
 
 export const ACTION_LABELS: Record<PermAction, string> = {
   read: "Lecture",
+  figures: "Chiffres",
   create: "Création",
   update: "Modification",
   validate: "Validation",
+  delete: "Suppression",
   export: "Export",
   admin: "Administration",
 };
 
 /** Libellés des rôles (l'ordre est celui des listes : formulaire, onglets, profils de démo). */
-export const ROLE_LABELS: Record<RoleId, string> = {
+export const ROLE_LABELS: Record<CoreRoleId, string> = {
   editeur: "Éditeur Cliva",
   dg: "Directeur Général",
   associe: "Associé",
@@ -82,7 +84,7 @@ export const ROLE_LABELS: Record<RoleId, string> = {
   confrere: "Confrère référent",
 };
 
-export const ROLE_DESCRIPTIONS: Record<RoleId, string> = {
+export const ROLE_DESCRIPTIONS: Record<CoreRoleId, string> = {
   editeur: "Console de la plateforme : cliniques clientes, licences, statistiques d'usage anonymisées et campagnes publicitaires. Aucun accès aux données des cliniques.",
   dg: "Direction, administration, validation financière et données confidentielles.",
   associe: "Lecture de toute l'activité, y compris rapports, finances et résultats. Pas d'administration des utilisateurs ni des droits, pas de salaires, aucune validation à la place du DG.",
@@ -99,11 +101,36 @@ export const ROLE_DESCRIPTIONS: Record<RoleId, string> = {
   confrere: "Consultation des seuls dossiers et documents explicitement partagés.",
 };
 
-type Perms = Partial<Record<ModuleId, string>>; // lettres : r c u v e a
+/** Rôle de base d'un rôle (un sous-rôle renvoie son rôle parent). */
+export function coreRole(r: RoleId): CoreRoleId | undefined {
+  if (isSubRole(r)) return SUBS[r]?.parent;
+  return r as CoreRoleId;
+}
+export const isSubRole = (r: RoleId | string | undefined): r is `sr-${string}` => typeof r === "string" && r.startsWith("sr-");
+/** Rôles de base qui peuvent recevoir des sous-rôles (pas le DG, l'éditeur ni le confrère externe). */
+export const SUBROLE_PARENTS: CoreRoleId[] = ["associe", "gerant", "vet_consultant", "vet", "accueil", "comptabilite", "assistant", "assistant_comptable", "consultant_tech", "comptable", "stagiaire"];
 
-const ALL = "rcuvea";
+type Perms = Partial<Record<ModuleId, string>>; // lettres : r f c u v d e a
 
-const MATRIX: Record<RoleId, Perms> = {
+/** Ordre d'affichage et d'enregistrement des lettres de droits (f = voir les chiffres). */
+export const LETTER_ORDER = "rfcuvdea";
+const ALL = LETTER_ORDER;
+
+/**
+ * Modules où le droit « Chiffres » a un effet. Sans lui, la personne travaille dans le module (entrer du stock, faire un devis,
+ * encaisser) sans voir les chiffres du cabinet : ventes des autres, totaux, coûts d'achat, marges, valeur du stock, soldes.
+ */
+export const FIGURE_MODULES: Partial<Record<ModuleId, string>> = {
+  dashboard: "Recettes du jour, chiffre d'affaires, paiements reçus, soldes et graphiques financiers de l'accueil.",
+  clients: "Total facturé, réglé et dû sur la fiche client.",
+  stock: "Coût d'achat, marge, valeur du stock, valeur des entrées et des écarts d'inventaire, gains du reconditionnement, comparateur.",
+  achats: "Montants des commandes et des réceptions, dettes fournisseurs, volume d'achat, prévisions.",
+  facturation: "Factures, devis et avoirs des autres, encours et retards : la personne ne voit que les documents qu'elle a faits.",
+  finances: "Soldes des caisses et comptes, recettes, banque, crédits, créances : la personne ne voit que ses encaissements et ses dépenses.",
+  rapports: "Tous les rapports (marges, recettes, statistiques).",
+};
+
+const MATRIX: Record<CoreRoleId, Perms> = {
   editeur: { plateforme: ALL },
   dg: Object.fromEntries(
     (Object.keys(MODULE_LABELS) as ModuleId[]).filter((m) => m !== "plateforme").map((m) => [m, ALL]),
@@ -309,7 +336,7 @@ const FINANCE_ACTIONS = [
   "validation de réception",
 ];
 
-export const ROLE_BASE: Partial<Record<RoleId, RoleBase>> = {
+export const ROLE_BASE: Partial<Record<CoreRoleId, RoleBase>> = {
   associe: { base: [], validate: false },
   gerant: { base: ["accueil"], validate: true, extra: ["validation de correction de stock", "validation d'inventaire"] },
   vet_consultant: { base: ["vet"], validate: false, deny: ["facturation", "préfacturation", "vente au comptoir"] },
@@ -324,29 +351,56 @@ export const ROLE_BASE: Partial<Record<RoleId, RoleBase>> = {
  * écrans du client pour les tests « agit comme » (ex. baseRole(r) === "vet").
  * Sans base (associé, stagiaire), le rôle est retourné tel quel.
  */
-export function baseRole(r: RoleId): RoleId;
-export function baseRole(r: RoleId | null | undefined): RoleId | undefined;
-export function baseRole(r: RoleId | null | undefined): RoleId | undefined {
-  return r ? (ROLE_BASE[r]?.base[0] ?? r) : undefined;
+export function baseRole(r: RoleId): CoreRoleId;
+export function baseRole(r: RoleId | null | undefined): CoreRoleId | undefined;
+export function baseRole(r: RoleId | null | undefined): CoreRoleId | undefined {
+  const core = r ? coreRole(r) : undefined;
+  return core ? ((ROLE_BASE[core]?.base[0] as CoreRoleId | undefined) ?? core) : undefined;
 }
 
 /** Le rôle peut-il réaliser l'action `what`, réservée par un service aux rôles `roles` ? */
 export function roleAllows(role: RoleId, roles: readonly RoleId[], what: string): boolean {
   if (roles.includes(role)) return true;
-  const m = ROLE_BASE[role];
+  // Sous-rôle : il suit exactement les règles de son rôle de base (seuls ses droits par module diffèrent).
+  const core = coreRole(role);
+  if (!core) return false;
+  if (core !== role && roles.includes(core)) return true;
+  const m = ROLE_BASE[core];
   if (!m || m.deny?.includes(what)) return false;
   if (!m.validate && isValidationAction(what)) return false;
   return m.base.some((b) => roles.includes(b)) || !!m.extra?.includes(what);
 }
 
 /** Le rôle appartient-il (directement ou par son rôle de base) à l'un des rôles listés ? */
-export const roleIsOneOf = (role: RoleId | undefined, roles: readonly RoleId[]) => !!role && (roles.includes(role) || !!ROLE_BASE[role]?.base.some((b) => roles.includes(b)));
+export const roleIsOneOf = (role: RoleId | undefined, roles: readonly RoleId[]) => {
+  const core = role ? coreRole(role) : undefined;
+  return !!role && !!core && (roles.includes(role) || roles.includes(core) || !!ROLE_BASE[core]?.base.some((b) => roles.includes(b)));
+};
+
+/**
+ * Droit « Chiffres » par défaut : partout où le rôle lit un module chiffré, sauf pour les rôles d'exécution
+ * (assistant, stagiaire, technicien) et le confrère externe, qui travaillent sans voir les chiffres du cabinet.
+ */
+const NO_FIGURES: CoreRoleId[] = ["assistant", "stagiaire", "consultant_tech", "confrere"];
+for (const r of Object.keys(MATRIX) as CoreRoleId[]) {
+  if (r === "dg" || r === "editeur" || NO_FIGURES.includes(r)) continue;
+  for (const m of Object.keys(MATRIX[r]) as ModuleId[]) {
+    const l = MATRIX[r][m]!;
+    if (FIGURE_MODULES[m] && l.includes("r") && !l.includes("f")) MATRIX[r][m] = sortLetters(l + "f");
+  }
+}
+
+export function sortLetters(l: string): string {
+  return LETTER_ORDER.split("").filter((c) => l.includes(c)).join("");
+}
 
 const LETTER: Record<PermAction, string> = {
   read: "r",
+  figures: "f",
   create: "c",
   update: "u",
   validate: "v",
+  delete: "d",
   export: "e",
   admin: "a",
 };
@@ -354,45 +408,126 @@ const LETTER: Record<PermAction, string> = {
 /* Réglages du DG (paramètres) appliqués par-dessus la matrice par défaut. */
 let OVERRIDES: Partial<Record<RoleId, Perms>> = {};
 let LABELS: Partial<Record<RoleId, { label?: string; description?: string }>> = {};
-export function applyRoleSettings(perms?: Partial<Record<RoleId, Partial<Record<string, string>>>>, labels?: Partial<Record<RoleId, { label?: string; description?: string }>>) {
+let SUBS: Record<string, SubRole> = {};
+let HIDDEN: Partial<Record<RoleId, string[]>> = {};
+let CURRENT: RoleId | undefined;
+export function applyRoleSettings(perms?: Partial<Record<RoleId, Partial<Record<string, string>>>>, labels?: Partial<Record<RoleId, { label?: string; description?: string }>>, subRoles?: SubRole[], hiddenPages?: Partial<Record<RoleId, string[]>>, currentRole?: RoleId) {
   OVERRIDES = (perms ?? {}) as Partial<Record<RoleId, Perms>>;
   LABELS = labels ?? {};
+  SUBS = Object.fromEntries((subRoles ?? []).map((s) => [s.id, s]));
+  HIDDEN = hiddenPages ?? {};
+  CURRENT = currentRole;
 }
 
-export const defaultLetters = (role: RoleId, module: ModuleId) => MATRIX[role]?.[module] ?? "";
+/**
+ * Exécute `fn` avec les réglages de droits de CET état (droits modifiés par le DG, sous-rôles, pages masquées), puis
+ * restaure les précédents. Indispensable côté serveur : les services (requireRole → roleAllows → sous-rôles) et le
+ * filtrage par rôle s'appuient sur ces réglages, et le serveur n'a pas de « personne connectée » globale.
+ * Synchrone par construction : aucun await entre la mise en place et la restauration.
+ */
+export function withRoleSettings<T>(
+  settings: { permissions?: Partial<Record<RoleId, Partial<Record<string, string>>>>; roleLabels?: Partial<Record<RoleId, { label?: string; description?: string }>>; subRoles?: SubRole[]; hiddenPages?: Partial<Record<RoleId, string[]>> } | undefined,
+  fn: () => T,
+): T {
+  const prev = { o: OVERRIDES, l: LABELS, s: SUBS, h: HIDDEN };
+  OVERRIDES = (settings?.permissions ?? {}) as Partial<Record<RoleId, Perms>>;
+  LABELS = settings?.roleLabels ?? {};
+  SUBS = Object.fromEntries((settings?.subRoles ?? []).map((x) => [x.id, x]));
+  HIDDEN = settings?.hiddenPages ?? {};
+  try {
+    return fn();
+  } finally {
+    OVERRIDES = prev.o;
+    LABELS = prev.l;
+    SUBS = prev.s;
+    HIDDEN = prev.h;
+  }
+}
 
-export function letters(role: RoleId, module: ModuleId): string {
+/** Rôle de la personne connectée (pour masquer les sous-modules sans repasser le rôle partout). */
+export const currentRole = () => CURRENT;
+
+/**
+ * Pages (sous-modules du menu) masquées pour un rôle. Le DG voit tout. Un sous-rôle sans réglage propre
+ * reprend les pages masquées de son rôle parent.
+ */
+export function hiddenPages(role: RoleId | undefined): string[] {
+  if (!role || role === "dg") return [];
+  const own = HIDDEN[role];
+  if (own) return own;
+  const parent = isSubRole(role) ? SUBS[role]?.parent : undefined;
+  return parent ? (HIDDEN[parent] ?? []) : [];
+}
+
+/** Sous-rôles connus (dans l'ordre de création). */
+export const subRoles = (): SubRole[] => Object.values(SUBS);
+export const subRole = (id: RoleId | string | undefined) => (id ? SUBS[id] : undefined);
+
+/** Droits par défaut : la matrice de Cliva pour un rôle de base, les droits actuels du rôle parent pour un sous-rôle. */
+export function defaultLetters(role: RoleId, module: ModuleId): string {
+  if (isSubRole(role)) {
+    const parent = SUBS[role]?.parent;
+    return parent ? letters(parent, module) : "";
+  }
+  return MATRIX[role as CoreRoleId]?.[module] ?? "";
+}
+
+/**
+ * Lettres de droits d'un rôle sur un module — fonction PURE (réglages du DG et sous-rôles passés en paramètres).
+ * Un sous-rôle part des droits de son rôle de base et le DG les ajuste, mais il ne peut JAMAIS dépasser son rôle de base :
+ * le résultat est l'intersection de ses lettres et de celles du parent (aussi vrai côté serveur).
+ */
+export function resolveLetters(
+  perms: Partial<Record<RoleId, Partial<Record<string, string>>>> | undefined,
+  subs: Record<string, SubRole> | undefined,
+  role: RoleId,
+  module: ModuleId,
+): string {
   // Cloison éditeur / clinique : l'éditeur ne voit que la plateforme, les cliniques jamais la console.
   if (module === "plateforme") return role === "editeur" ? ALL : "";
   if (role === "editeur") return "";
   // Le DG garde toujours l'administration (pas de verrouillage possible).
   if (role === "dg" && module === "admin") return ALL;
-  return OVERRIDES[role]?.[module] ?? MATRIX[role]?.[module] ?? "";
+  if (isSubRole(role)) {
+    // Sous-rôle inconnu (supprimé) : aucun droit.
+    const parent = subs?.[role]?.parent;
+    if (!parent) return "";
+    const cap = resolveLetters(perms, subs, parent, module);
+    const own = perms?.[role]?.[module] ?? cap;
+    return LETTER_ORDER.split("").filter((c) => own.includes(c) && cap.includes(c)).join("");
+  }
+  return perms?.[role]?.[module] ?? MATRIX[role]?.[module] ?? "";
 }
+
+export function letters(role: RoleId, module: ModuleId): string {
+  return resolveLetters(OVERRIDES, SUBS, role, module);
+}
+
+const allows = (l: string, module: ModuleId, action: PermAction) =>
+  // « Chiffres » n'existe que pour les modules chiffrés : ailleurs, lire suffit.
+  action === "figures" && !FIGURE_MODULES[module] ? l.includes("r") : l.includes(LETTER[action]);
 
 export function can(role: RoleId | undefined, module: ModuleId, action: PermAction = "read"): boolean {
   if (!role) return false;
-  return letters(role, module).includes(LETTER[action]);
+  return allows(letters(role, module), module, action);
 }
 
 /**
  * Version PURE de can() : mêmes règles (cloison éditeur/clinique, admin DG
- * inviolable, réglages du DG par-dessus la matrice), mais sans AUCUN état de
- * module — le serveur l'appelle avec db.settings.permissions.
+ * inviolable, réglages du DG par-dessus la matrice, droit « Chiffres », plafond
+ * des sous-rôles), mais sans AUCUN état de module — le serveur l'appelle avec
+ * db.settings.permissions et db.settings.subRoles.
  */
 export function canWith(
   settingsPermissions: Partial<Record<RoleId, Partial<Record<string, string>>>> | undefined,
   roleId: RoleId | undefined,
   module: ModuleId,
   action: PermAction = "read",
+  subRoleList?: readonly SubRole[],
 ): boolean {
   if (!roleId) return false;
-  let l: string;
-  if (module === "plateforme") l = roleId === "editeur" ? ALL : "";
-  else if (roleId === "editeur") l = "";
-  else if (roleId === "dg" && module === "admin") l = ALL;
-  else l = settingsPermissions?.[roleId]?.[module] ?? MATRIX[roleId]?.[module] ?? "";
-  return l.includes(LETTER[action]);
+  const subs = subRoleList ? Object.fromEntries(subRoleList.map((x) => [x.id, x])) : undefined;
+  return allows(resolveLetters(settingsPermissions, subs, roleId, module), module, action);
 }
 
 export const ACTION_LETTER = LETTER;
@@ -401,8 +536,22 @@ export function rolePermissions(role: RoleId): Perms {
   return Object.fromEntries((Object.keys(MODULE_LABELS) as ModuleId[]).map((m) => [m, letters(role, m)])) as Perms;
 }
 
-export const roleLabel = (r: RoleId) => LABELS[r]?.label || ROLE_LABELS[r] || r;
-export const roleDescription = (r: RoleId) => LABELS[r]?.description || ROLE_DESCRIPTIONS[r] || "";
+export function roleLabel(r: RoleId | undefined): string {
+  if (!r) return "";
+  if (isSubRole(r)) return SUBS[r]?.label || "Sous-rôle supprimé";
+  return LABELS[r]?.label || ROLE_LABELS[r as CoreRoleId] || r;
+}
+export function roleDescription(r: RoleId): string {
+  if (isSubRole(r)) return SUBS[r]?.description ?? "";
+  return LABELS[r]?.description || ROLE_DESCRIPTIONS[r as CoreRoleId];
+}
+
+/** Le rôle (ou son rôle parent, ou son rôle de référence) figure-t-il dans la liste ? */
+export function roleIn(role: RoleId | undefined, list: readonly RoleId[]): boolean {
+  if (!role) return false;
+  const core = coreRole(role);
+  return list.includes(role) || (!!core && list.includes(core)) || list.includes(baseRole(role));
+}
 
 /** Rôles autorisés à valider un acte clinique. */
 export const CLINICAL_VALIDATORS: RoleId[] = ["dg", "vet", "vet_consultant"];

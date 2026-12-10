@@ -27,6 +27,8 @@ import { AGENDA_COLORS, apptCategory, missionCategory, missionsOn, type AgendaCa
 import ActivityIcon from "@/components/common/ActivityIcon";
 import { ACTIVITY_KINDS, apptKind, kindMeta } from "@/lib/activityKinds";
 import { WORLD_DAY_CATS, worldDaysBetween, worldDaysOn, type WorldDay } from "@/lib/worldDays";
+import { agendaReminders, REMINDER_KINDS, remindersOn, type AgendaReminder } from "@/lib/agendaReminders";
+import ReminderModal from "./ReminderModal";
 import AgendaGrid from "./AgendaGrid";
 import AgendaEventModal from "./AgendaEventModal";
 import { describeVisibility, EVENT_COLORS, EVENT_KIND_LABEL, isInternal, seesClinicalAgenda, visibleEvents } from "@/lib/agendaEvents";
@@ -45,7 +47,7 @@ function startOfWeek(d: Date) {
 }
 
 export default function AgendaView() {
-  const { db, run, establishment, user, today } = useDemo();
+  const { db, run, establishment, user, today, can } = useDemo();
   const opts = useOptions();
   const nouveau = useQueryParam("nouveau");
   const [view, setView] = useState<View>("semaine");
@@ -70,6 +72,8 @@ export default function AgendaView() {
     }
   };
   const [showDays, setShowDays] = useState(true);
+  const [showReminders, setShowReminders] = useState(true);
+  const [reminder, setReminder] = useState<AgendaReminder | null>(null);
   const [scope, setScope] = useState<"equipe" | "moi">("equipe");
   const [evtSel, setEvtSel] = useState<AgendaEvent | undefined>();
   const [evtStart, setEvtStart] = useState<string | undefined>();
@@ -159,6 +163,8 @@ export default function AgendaView() {
     return [isoDay(days[0]), isoDay(days[days.length - 1])] as const;
   }, [view, cursor, days]);
   const worldDays = useMemo(() => (showDays ? worldDaysBetween(range[0], range[1]) : []), [showDays, range]);
+  const canReminders = can("patients", "read") || can("exploitations", "read");
+  const reminders = useMemo(() => (showReminders && canReminders ? agendaReminders(db, range[0], range[1], today) : []), [showReminders, canReminders, db, range, today]);
 
   const title = view === "jour" ? formatDateLong(cursor) : view === "semaine" ? `Semaine du ${formatDate(days[0])} au ${formatDate(days[6])}` : cursor.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
   const visibleUna = db.unavailabilities.filter((u) => seesClinicalAgenda(user) && (!filters.practitioner || u.userId === filters.practitioner) && (scope === "equipe" || u.userId === user?.id));
@@ -218,6 +224,12 @@ export default function AgendaView() {
             <input type="checkbox" checked={showDays} onChange={(e) => setShowDays(e.target.checked)} className="size-3.5 accent-theme-purple-500" />
             Journées mondiales et fêtes
           </label>
+          {canReminders && (
+            <label className="flex cursor-pointer items-center gap-1.5 text-theme-xs text-gray-600 dark:text-gray-400">
+              <input type="checkbox" checked={showReminders} onChange={(e) => setShowReminders(e.target.checked)} className="size-3.5 accent-pink-500" />
+              Rappels : anniversaires, prophylaxie, vaccins
+            </label>
+          )}
           <details className="group relative">
             <summary className="cursor-pointer list-none rounded-full border border-gray-200 px-3 py-1.5 text-theme-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5">Légende</summary>
             <div className="absolute end-0 z-20 mt-2 w-[min(32rem,90vw)] space-y-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-lg dark:border-gray-800 dark:bg-gray-900">
@@ -264,9 +276,9 @@ export default function AgendaView() {
         </div>
         {conflictIds.size > 0 && <p className="mx-4 mb-3 rounded-lg bg-error-25 px-3 py-2 text-theme-xs text-error-700 dark:bg-error-500/10 dark:text-error-300">{conflictIds.size} rendez-vous en conflit de créneau (cerclés de rouge).</p>}
 
-        {(view === "jour" || view === "semaine") && <AgendaGrid days={days} appointments={filtered} unavailabilities={visibleUna} conflictIds={conflictIds} onSlot={openSlot} onOpen={openExisting} missions={missions} worldDays={worldDays} events={events} onOpenEvent={(e) => openEvent(e)} />}
+        {(view === "jour" || view === "semaine") && <AgendaGrid days={days} appointments={filtered} unavailabilities={visibleUna} conflictIds={conflictIds} onSlot={openSlot} onOpen={openExisting} missions={missions} worldDays={worldDays} events={events} onOpenEvent={(e) => openEvent(e)} reminders={reminders} onOpenReminder={setReminder} />}
 
-        {view === "mois" && <MonthGrid cursor={cursor} appointments={filtered} missions={missions} worldDays={worldDays} eventCount={(k) => events.filter(({ ev }) => ev.start.slice(0, 10) === k).length} onDay={(d) => { setCursor(d); setView("jour"); }} />}
+        {view === "mois" && <MonthGrid cursor={cursor} appointments={filtered} missions={missions} worldDays={worldDays} reminders={reminders} eventCount={(k) => events.filter(({ ev }) => ev.start.slice(0, 10) === k).length} onDay={(d) => { setCursor(d); setView("jour"); }} />}
 
         {view === "liste" && (
           <DataTable
@@ -286,6 +298,22 @@ export default function AgendaView() {
               { key: "s", header: "Statut", render: (a) => <StatusBadge kind="appointment" value={a.status} /> },
             ]}
           />
+        )}
+        {view === "liste" && canReminders && showReminders && (
+          <div className="px-4 pt-4">
+            <p className="mb-2 text-sm font-semibold text-gray-800 dark:text-white/90">Rappels des 30 prochains jours</p>
+            <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+              {agendaReminders(db, today, addDays(today, 30), today).map((r) => (
+                <li key={r.id}>
+                  <button type="button" onClick={() => setReminder(r)} className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2 text-start text-sm hover:bg-gray-50 dark:hover:bg-white/3">
+                    <span className="w-24 shrink-0 tabular-nums text-gray-500">{formatDate(r.date)}</span>
+                    <span className={cn("rounded-full px-2 py-0.5 text-[11px]", REMINDER_KINDS[r.kind].chip)}>{REMINDER_KINDS[r.kind].label}{r.late ? " · en retard" : ""}</span>
+                    <span className="font-medium text-gray-800 dark:text-white/90">{r.title}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </Panel>
 
@@ -355,11 +383,12 @@ export default function AgendaView() {
           <TextField label="Fin" type="datetime-local" value={una.end} onChange={(end) => setUna({ ...una, end })} />
         </FormGrid>
       </AppModal>
+      <ReminderModal reminder={reminder} onClose={() => setReminder(null)} />
     </div>
   );
 }
 
-function MonthGrid({ cursor, appointments, missions, worldDays, onDay, eventCount }: { cursor: Date; appointments: Appointment[]; missions: import("@/lib/types").Mission[]; worldDays: WorldDay[]; onDay: (d: Date) => void; eventCount: (day: string) => number }) {
+function MonthGrid({ cursor, appointments, missions, worldDays, reminders, onDay, eventCount }: { cursor: Date; appointments: Appointment[]; missions: import("@/lib/types").Mission[]; worldDays: WorldDay[]; reminders: AgendaReminder[]; onDay: (d: Date) => void; eventCount: (day: string) => number }) {
   const { db, today } = useDemo();
   const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
   const start = startOfWeek(first);
@@ -390,6 +419,15 @@ function MonthGrid({ cursor, appointments, missions, worldDays, onDay, eventCoun
                     <span className="hidden truncate sm:inline">{w.title}</span>
                   </span>
                 ))}
+                {(Object.keys(REMINDER_KINDS) as (keyof typeof REMINDER_KINDS)[]).map((k) => {
+                  const n = remindersOn(reminders, key).filter((r) => r.kind === k).length;
+                  return n ? (
+                    <span key={k} title={remindersOn(reminders, key).filter((r) => r.kind === k).map((r) => r.title).join(", ")} className={cn("flex items-center gap-1 truncate rounded-md px-1 py-0.5 text-[10px]", REMINDER_KINDS[k].chip)}>
+                      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", REMINDER_KINDS[k].dot)} />
+                      {n}<span className="hidden truncate sm:inline"> {k === "anniversaire" ? "anniv." : k === "prophylaxie" ? "prophylaxie" : "vaccin(s)"}</span>
+                    </span>
+                  ) : null;
+                })}
                 {(Object.keys(counts) as AgendaCat[]).filter((k) => counts[k]).map((k) => (
                   <span key={k} className={cn("flex items-center gap-1 rounded-md px-1 py-0.5 text-[10px] font-medium sm:text-theme-xs", AGENDA_COLORS[k].chip)}>
                     <span className={cn("size-1.5 rounded-full", AGENDA_COLORS[k].dot)} />

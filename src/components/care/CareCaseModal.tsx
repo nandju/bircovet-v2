@@ -1,5 +1,9 @@
 "use client";
 
+import PhotoStrip from "@/components/common/PhotoStrip";
+import type { AttachedPhoto } from "@/lib/types";
+
+import VitalField, { useVitalNorm } from "@/components/common/VitalField";
 import AppModal from "@/components/common/AppModal";
 import SpeciesIcon from "@/components/common/SpeciesIcon";
 import { FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
@@ -57,6 +61,7 @@ export default function CareCaseModal({ prefill, onClose, onSaved }: { prefill: 
   const [scope, setScope] = useState<CareScope>("animal");
   const [reason, setReason] = useState<CareReason>("appel");
   const [sp, setSp] = useState("");
+  const vnorm = useVitalNorm(sp);
   const [animalId, setAnimalId] = useState("");
   const [newA, setNewA] = useState({ tag: "", name: "", sex: "" as "" | "male" | "femelle", ageText: "", lotId: "" });
   const [lotId, setLotId] = useState("");
@@ -64,6 +69,7 @@ export default function CareCaseModal({ prefill, onClose, onSaved }: { prefill: 
   const [pickAdvice, setPickAdvice] = useState(false);
   const [saveNote, setSaveNote] = useState<AdviceNote | null>(null);
   const adviceWriter = useAdviceWriter();
+  const [photos, setPhotos] = useState<AttachedPhoto[]>([]);
   const [v, setV] = useState({ date: today, vetId: "", missionId: "", complaint: "", temperature: NaN, heartRate: NaN, respRate: NaN, findings: "", diagnosis: "", advice: "", nextDays: 2, addToVisit: true });
   const [lines, setLines] = useState<Line[]>([{ ...LINE }]);
   useEffect(() => {
@@ -80,6 +86,7 @@ export default function CareCaseModal({ prefill, onClose, onSaved }: { prefill: 
     setNewA({ tag: "", name: "", sex: "", ageText: "", lotId: "" });
     setLotId(prefill.lotId ?? "");
     setCount(sc === "cheptel" ? speciesHeadcount(f, s0, speciesOf) || 1 : 1);
+    setPhotos(p?.photos ?? []);
     setV({ date: today, vetId: user && (baseRole(user.roleId) === "vet" || user.roleId === "dg") ? user.id : "", missionId: prefill.missionId ?? "", complaint: p ? `Suite au diagnostic sur ${p.code}` : "", temperature: NaN, heartRate: NaN, respRate: NaN, findings: "", diagnosis: p?.diagnosis ?? "", advice: p?.advice ?? "", nextDays: CARE_REASON[rs].days, addToVisit: true });
     setLines(p?.treatments.length ? p.treatments.map((t) => ({ product: t.product, dose: t.dose ?? "", route: t.route ?? "", duration: t.duration ?? "", count: 1 })) : [{ ...LINE }]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -106,7 +113,7 @@ export default function CareCaseModal({ prefill, onClose, onSaved }: { prefill: 
       newAnimal: scope === "animal" && animalId === "__new" ? { tag: newA.tag, name: newA.name || undefined, species: sp, sex: newA.sex || undefined, ageText: newA.ageText || undefined, lotId: newA.lotId || undefined } : undefined,
       lotId: scope === "lot" ? lotId : scope === "animal" ? (animalId === "__new" ? newA.lotId : f.animals?.find((a) => a.id === animalId)?.lotId) || undefined : undefined,
       complaint: v.complaint, exam: { temperature: Number.isFinite(v.temperature) ? v.temperature : undefined, heartRate: Number.isFinite(v.heartRate) ? v.heartRate : undefined, respRate: Number.isFinite(v.respRate) ? v.respRate : undefined, findings: v.findings },
-      diagnosis: v.diagnosis, advice: v.advice, nextCheckDays: v.nextDays, addToVisit: v.addToVisit, parentId: prefill.parent?.id,
+      diagnosis: v.diagnosis, advice: v.advice, nextCheckDays: v.nextDays, addToVisit: v.addToVisit, parentId: prefill.parent?.id, photos,
       treatments: lines.map((l) => ({ product: l.product, productId: db.products.find((p) => p.name.toLowerCase() === l.product.trim().toLowerCase())?.id, dose: l.dose || undefined, route: l.route || undefined, duration: l.duration || undefined, count: scope === "animal" ? 1 : l.count || total })),
     };
     const r = run(openCareCase, input);
@@ -168,11 +175,12 @@ export default function CareCaseModal({ prefill, onClose, onSaved }: { prefill: 
           <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">3. Examen et diagnostic</h4>
           <TextAreaField label={reason === "appel" ? "Motif de l'appel / symptômes" : "Motif"} value={v.complaint} onChange={(x) => setV({ ...v, complaint: x })} rows={2} placeholder="Ex. : ne mange plus depuis 2 jours, boiterie, diarrhée, toux…" />
           <FormGrid cols={3}>
-            <NumberField label="Température" suffix="°C" value={v.temperature} onChange={(x) => setV({ ...v, temperature: x })} step={0.1} />
-            <NumberField label="Fréq. cardiaque" suffix="/min" value={v.heartRate} onChange={(x) => setV({ ...v, heartRate: x })} />
-            <NumberField label="Fréq. respiratoire" suffix="/min" value={v.respRate} onChange={(x) => setV({ ...v, respRate: x })} />
+            <VitalField field="temperature" norm={vnorm} value={Number.isFinite(v.temperature) ? v.temperature : undefined} onChange={(x) => setV({ ...v, temperature: x ?? NaN })} />
+            <VitalField field="heartRate" norm={vnorm} value={Number.isFinite(v.heartRate) ? v.heartRate : undefined} onChange={(x) => setV({ ...v, heartRate: x ?? NaN })} />
+            <VitalField field="respRate" norm={vnorm} value={Number.isFinite(v.respRate) ? v.respRate : undefined} onChange={(x) => setV({ ...v, respRate: x ?? NaN })} />
           </FormGrid>
           <TextAreaField label="Constatations à l'examen" value={v.findings} onChange={(x) => setV({ ...v, findings: x })} rows={2} />
+          <PhotoStrip label="Photos des signes observés" hint={scope === "animal" ? "Photographiez l'animal examiné : elles serviront aussi si vous étendez la prise en charge à tout le cheptel." : "Quelques photos des signes observés sur les animaux."} photos={photos} onChange={setPhotos} />
           <TextField label="Diagnostic (ou suspicion)" value={v.diagnosis} onChange={(x) => setV({ ...v, diagnosis: x })} />
         </section>
 

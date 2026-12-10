@@ -9,6 +9,7 @@ import StatusBadge from "@/components/common/StatusBadge";
 import { TextAreaField } from "@/components/form/Field";
 import DataTable from "@/components/tables/DataTable";
 import Button from "@/components/ui/button/Button";
+import { useMoney } from "@/components/common/Figures";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useModal } from "@/hooks/useModal";
 import { useOptions } from "@/hooks/useOptions";
@@ -16,7 +17,7 @@ import { useQueryParam } from "@/hooks/useQueryFlag";
 import { useRouter } from "@/i18n/navigation";
 import { PlusIcon } from "@/icons";
 import { productName, supplierName, userName } from "@/lib/calc";
-import { formatDate, formatDateTime, formatXOF } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { optionsOf } from "@/lib/labels";
 import { saveOrderReview } from "@/lib/services/suppliersService";
 import { useEffect, useMemo, useState } from "react";
@@ -24,6 +25,7 @@ import { PurchaseOrderModal } from "./PurchaseModals";
 
 export default function PurchaseOrdersPage() {
   const { db } = useDemo();
+  const money = useMoney("achats");
   const opts = useOptions();
   const router = useRouter();
   const create = useModal();
@@ -60,7 +62,7 @@ export default function PurchaseOrdersPage() {
             { key: "d", header: "Date", sortValue: (p) => p.date, render: (p) => formatDate(p.date) },
             { key: "e", header: "Livraison attendue", render: (p) => formatDate(p.expectedDate), hideOnMobile: true },
             { key: "l", header: "Lignes", align: "center", render: (p) => p.lines.length },
-            { key: "t", header: "Montant", align: "end", render: (p) => formatXOF(p.lines.reduce((s, l) => s + l.qtyOrdered * l.unitPrice, 0)) },
+            { key: "t", header: "Montant", align: "end", render: (p) => money(p.lines.reduce((s, l) => s + l.qtyOrdered * l.unitPrice, 0)) },
             { key: "st", header: "Statut", render: (p) => <StatusBadge kind="po" value={p.status} /> },
           ]}
           emptyTitle="Aucune commande"
@@ -75,6 +77,7 @@ export default function PurchaseOrdersPage() {
 /** Consultation par mois : volumes commandés, produits les plus demandés, commentaires de prévision. */
 function MonthlyReview() {
   const { db, run, can, today } = useDemo();
+  const money = useMoney("achats");
   const [month, setMonth] = useState(today.slice(0, 7));
   const [comment, setComment] = useState("");
   const pos = db.purchaseOrders.filter((p) => p.date.startsWith(month) && p.status !== "annulee");
@@ -94,7 +97,7 @@ function MonthlyReview() {
         <div className="rounded-xl bg-gray-50 p-3 dark:bg-white/3">
           <p className="text-theme-xs text-gray-500">Commandes du mois</p>
           <p className="text-xl font-semibold text-gray-800 dark:text-white/90">{pos.length}</p>
-          <p className="text-theme-xs text-gray-500">{formatXOF(total)} au total</p>
+          <p className="text-theme-xs text-gray-500">{money(total)} au total</p>
         </div>
         <div className="md:col-span-2">
           <p className="mb-1.5 text-theme-xs font-medium text-gray-500">Produits les plus commandés</p>

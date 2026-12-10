@@ -18,7 +18,7 @@
  *  - restoreBackup, simulateReminder (outils de démonstration locale).
  */
 import { canWith, type ModuleId, type PermAction } from "../permissions";
-import type { RoleId } from "../types";
+import type { RoleId, SubRole } from "../types";
 import { saveAdminFile, setAdminFileStatus, setDirectoryLink, toggleObligation } from "./adminFilesService";
 import { askAssistant, deleteConversation, setDraftStatus } from "./aiService";
 import { answerApproval, decideApproval, requestApproval } from "./approvalsService";
@@ -138,6 +138,14 @@ import {
 import * as adminFilesService from "./adminFilesService";
 import * as adminService from "./adminService";
 import * as adviceService from "./adviceService";
+import * as trashService from "./trashService";
+import * as quickRxService from "./quickRxService";
+import * as campaignsService from "./campaignsService";
+import * as libraryService from "./libraryService";
+import * as crmService from "./crmService";
+import * as normsService from "./normsService";
+import * as fixedChargesService from "./fixedChargesService";
+import * as dashboardService from "./dashboardService";
 import * as agendaEventService from "./agendaEventService";
 import * as aiService from "./aiService";
 import * as alertsService from "./alertsService";
@@ -193,7 +201,30 @@ import * as trainingsService from "./trainingsService";
 import * as treasuryService from "./treasuryService";
 import * as treatmentsService from "./treatmentsService";
 import * as tutorialsService from "./tutorialsService";
-const MODULES: Record<string, Record<string, unknown>> = { adminFilesService, adminService, adviceService, agendaEventService, aiService, alertsService, appointmentsService, approvalsService, budgetsService, careService, cashBoxService, clientsService, clinicUseService, consignmentsService, consultationsService, counterSaleService, documentsService, drugIndexService, equipmentService, farmFeedService, farmsService, financesService, followUpService, fundingService, gcalService, healthService, hospitalizationsService, inventoryService, invoicesService, kitService, missionsService, notificationsService, nutritionService, organisationService, patientsService, payablesService, paymentsService, pharmaService, platformService, prescriptionsService, projectsService, prophylaxisService, protocolsService, quickRegisterService, repackService, reportsService, staffService, stockEntryService, suppliersService, syncService, tariffService, tasksService, teamService, teamTasksService, trainingsService, treasuryService, treatmentsService, tutorialsService };
+/* Services v37-v42 du client : opérations ajoutées (les noms existants ne changent pas). */
+import { createSubRole, deleteSubRole, setRoleHiddenPages } from "./adminService";
+import { deleteBudget, setExpenseBudgetLine } from "./budgetsService";
+import { campaignEntry, closeCampaign, saveCampaign } from "./campaignsService";
+import { invoiceCareCase, setCarePhotos } from "./careService";
+import { moveToClinic, returnToPharmacy } from "./clinicUseService";
+import { amendDiagnosis, askAboutConsultation, recordExamResult, updateConsultationPhoto } from "./consultationsService";
+import { deleteWrittenReport, followUpUntaken, logBirthdayAction, saveBirthdaySettings, saveWrittenReport, setBirthdayConsent } from "./crmService";
+import { saveDashboardPrefs } from "./dashboardService";
+import { setFarmPhotos } from "./farmsService";
+import { deleteFixedCharge, payFixedCharge, saveFixedCharge } from "./fixedChargesService";
+import { editFollowUpSchedule } from "./followUpService";
+import { saveTaxSettings, setInvoiceTaxes } from "./invoicesService";
+import { deleteLibraryItem, saveLibraryItem } from "./libraryService";
+import { saveQuickPreset, saveVitalNorm } from "./normsService";
+import { updatePatientPhoto } from "./patientsService";
+import { deleteProject } from "./projectsService";
+import { quickPrescription } from "./quickRxService";
+import { pushDailyReport } from "./reportsService";
+import { decidePO, recordSupplierQuote, reorderElsewhere, submitPOToDG } from "./suppliersService";
+import { adjustProductStock, deleteConsultation, deleteProduct, restoreTrashItem } from "./trashService";
+import { dropPlannedTreatments, startPlannedTreatments } from "./treatmentsService";
+
+const MODULES: Record<string, Record<string, unknown>> = { adminFilesService, adminService, adviceService, agendaEventService, aiService, alertsService, appointmentsService, approvalsService, budgetsService, campaignsService, crmService, dashboardService, fixedChargesService, libraryService, normsService, quickRxService, trashService, careService, cashBoxService, clientsService, clinicUseService, consignmentsService, consultationsService, counterSaleService, documentsService, drugIndexService, equipmentService, farmFeedService, farmsService, financesService, followUpService, fundingService, gcalService, healthService, hospitalizationsService, inventoryService, invoicesService, kitService, missionsService, notificationsService, nutritionService, organisationService, patientsService, payablesService, paymentsService, pharmaService, platformService, prescriptionsService, projectsService, prophylaxisService, protocolsService, quickRegisterService, repackService, reportsService, staffService, stockEntryService, suppliersService, syncService, tariffService, tasksService, teamService, teamTasksService, trainingsService, treasuryService, treatmentsService, tutorialsService };
 
 /** N'importe quel service (contravariance : accepte tout Service<I, T>). */
 export type AnyService = Service<never, unknown>;
@@ -227,13 +258,14 @@ export function canRunOperation(
   settingsPermissions: Partial<Record<RoleId, Partial<Record<string, string>>>> | undefined,
   roleId: RoleId | undefined,
   def: OperationDef,
+  subRoles?: readonly SubRole[],
 ): boolean {
   if (!roleId) return false;
   // Règle « * » de la garde : toute l'équipe interne (ni confrère référent ni éditeur).
   if (def.teamOnly) return roleId !== "confrere" && roleId !== "editeur";
   // Garde « écriture sur l'un des modules » (port de guard.ts).
-  if (def.writeOn) return def.writeOn.some((m) => WRITE_ACTIONS.some((a) => canWith(settingsPermissions, roleId, m, a)));
-  return [[def.module, def.action] as [ModuleId, PermAction], ...(def.or ?? [])].some(([m, a]) => canWith(settingsPermissions, roleId, m, a));
+  if (def.writeOn) return def.writeOn.some((m) => WRITE_ACTIONS.some((a) => canWith(settingsPermissions, roleId, m, a, subRoles)));
+  return [[def.module, def.action] as [ModuleId, PermAction], ...(def.or ?? [])].some(([m, a]) => canWith(settingsPermissions, roleId, m, a, subRoles));
 }
 
 /** Traitements : ouverts depuis l'hospitalisation comme depuis la consultation. */
@@ -265,6 +297,57 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "gcal.envoyer": op(sendToGcal, "agenda", "update"),
   "gcal.envoyerPlusieurs": op(sendManyToGcal, "agenda", "update"),
   "gcal.retirer": op(removeFromGcal, "agenda", "update"),
+
+  /* ---- v37 → v42 du client : sous-rôles, corbeille, campagnes, comptes rendus, charges fixes… ---- */
+  "admin.sousRole.creer": op(createSubRole, "admin", "admin"),
+  "admin.sousRole.supprimer": op(deleteSubRole, "admin", "admin"),
+  "admin.pagesMasquees": op(setRoleHiddenPages, "admin", "admin"),
+  "budgets.supprimer": op(deleteBudget, "dashboard", "read"),
+  "depenses.ligneBudget": op(setExpenseBudgetLine, "finances", "create"),
+  "campagnes.enregistrer": op(saveCampaign, "consultations", "create"),
+  "campagnes.cloturer": op(closeCampaign, "consultations", "update"),
+  "campagnes.saisie": op(campaignEntry, "consultations", "create"),
+  "priseEnCharge.facturer": op(invoiceCareCase, "facturation", "create"),
+  "priseEnCharge.photos": opW(setCarePhotos, ["patients", "exploitations", "consultations"]),
+  "stock.clinique.mettre": opW(moveToClinic, ["stock", "consultations", "hospitalisation"]),
+  "stock.clinique.retourPharmacie": opW(returnToPharmacy, ["stock", "consultations", "hospitalisation"]),
+  "consultations.corrigerDiagnostic": op(amendDiagnosis, "consultations", "validate"),
+  "consultations.question": op(askAboutConsultation, "consultations", "update", [["relation", "update"]]),
+  "consultations.resultatExamen": op(recordExamResult, "consultations", "update"),
+  "consultations.photo.modifier": op(updateConsultationPhoto, "consultations", "update"),
+  "relation.compteRendu.enregistrer": opW(saveWrittenReport, ["documents", "relation", "exploitations"]),
+  "relation.compteRendu.supprimer": opW(deleteWrittenReport, ["documents", "relation", "exploitations"]),
+  "relation.nonPris.suivi": opW(followUpUntaken, ["relation", "stock", "facturation"]),
+  "relation.anniversaire.action": op(logBirthdayAction, "relation", "update"),
+  "relation.anniversaire.reglages": op(saveBirthdaySettings, "relation", "update"),
+  "patients.accordAnniversaire": opW(setBirthdayConsent, ["patients", "relation"]),
+  "relation.suivi.calendrier": opW(editFollowUpSchedule, ["relation", "clients"]),
+  "accueil.disposition": opT(saveDashboardPrefs),
+  "exploitations.photos": op(setFarmPhotos, "exploitations", "update"),
+  "finances.chargesFixes.enregistrer": op(saveFixedCharge, "finances", "create"),
+  "finances.chargesFixes.supprimer": op(deleteFixedCharge, "finances", "update"),
+  "finances.chargesFixes.payer": op(payFixedCharge, "finances", "create"),
+  "factures.taxes.reglages": op(saveTaxSettings, "admin", "admin"),
+  "factures.taxes": op(setInvoiceTaxes, "facturation", "update"),
+  "bibliotheque.enregistrer": op(saveLibraryItem, "documents", "create"),
+  "bibliotheque.supprimer": op(deleteLibraryItem, "documents", "update"),
+  "consultations.normes": opW(saveVitalNorm, ["consultations", "exploitations"]),
+  "consultations.phrasesRapides": opW(saveQuickPreset, ["consultations", "exploitations"]),
+  "patients.photo.modifier": op(updatePatientPhoto, "patients", "update"),
+  "projets.supprimer": op(deleteProject, "finances", "update"),
+  "ordonnances.rapide": op(quickPrescription, "prescriptions", "create"),
+  "rapports.journee.envoyer": opT(pushDailyReport),
+  "achats.commande.decider": op(decidePO, "achats", "validate"),
+  "achats.devisFournisseur": op(recordSupplierQuote, "achats", "update"),
+  "achats.commande.autreFournisseur": op(reorderElsewhere, "achats", "create"),
+  "achats.commande.soumettre": op(submitPOToDG, "achats", "update"),
+  /* Corbeille : suppression avec motif = droit « Suppression » (lettre d) du module ; rétablir = DG (administration). */
+  "corbeille.article.supprimer": op(deleteProduct, "stock", "delete"),
+  "corbeille.consultation.supprimer": op(deleteConsultation, "consultations", "delete"),
+  "corbeille.restaurer": op(restoreTrashItem, "admin", "admin"),
+  "stock.ajuster": op(adjustProductStock, "stock", "update"),
+  "traitements.programmes.abandonner": op(dropPlannedTreatments, "hospitalisation", "update", [["consultations", "update"]]),
+  "traitements.programmes.demarrer": op(startPlannedTreatments, "hospitalisation", "update", [["consultations", "update"]]),
 
   /* ---- Clients ---- */
   "clients.creer": op(createClient, "clients", "create"),

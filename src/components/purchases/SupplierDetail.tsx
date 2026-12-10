@@ -10,15 +10,18 @@ import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import StatusBadge from "@/components/common/StatusBadge";
 import DataTable from "@/components/tables/DataTable";
 import Button from "@/components/ui/button/Button";
+import { useFigures, useMoney } from "@/components/common/Figures";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useModal } from "@/hooks/useModal";
 import { useRouter } from "@/i18n/navigation";
 import { PencilIcon, PlusIcon } from "@/icons";
-import { formatDate, formatXOF } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { SupplierModal } from "./PurchaseModals";
 
 export default function SupplierDetail({ id }: { id: string }) {
   const { db, today } = useDemo();
+  const money = useMoney("achats");
+  const fig = useFigures("achats");
   const router = useRouter();
   const edit = useModal();
   const [pay, setPay] = useState<BillState | null>(null);
@@ -74,9 +77,11 @@ export default function SupplierDetail({ id }: { id: string }) {
           </div>
         )}
       </ComponentCard>
+      {fig && (
+        <>
       <ComponentCard
         title="Dettes et paiements"
-        desc={debt ? `Reste à payer ${formatXOF(debt.remaining)}${debt.overdue ? ` · dont ${formatXOF(debt.overdue)} échus` : ""}${debt.payableNow ? ` · ${formatXOF(debt.payableNow)} couverts par les ventes` : ""}` : "Aucune dette en cours."}
+        desc={debt ? `Reste à payer ${money(debt.remaining)}${debt.overdue ? ` · dont ${money(debt.overdue)} échus` : ""}${debt.payableNow ? ` · ${money(debt.payableNow)} couverts par les ventes` : ""}` : "Aucune dette en cours."}
         actions={<Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => setNewBill(true)}>Nouvelle dette</Button>}
       >
         <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -86,6 +91,8 @@ export default function SupplierDetail({ id }: { id: string }) {
       </ComponentCard>
       <PayBillModal state={pay} onClose={() => setPay(null)} />
       <BillFormModal isOpen={newBill} onClose={() => setNewBill(false)} supplierId={s.id} />
+        </>
+      )}
       <ComponentCard title="Historique des achats">
         <DataTable
           rows={pos}
@@ -95,13 +102,13 @@ export default function SupplierDetail({ id }: { id: string }) {
           columns={[
             { key: "c", header: "Commande", primary: true, render: (p) => p.code },
             { key: "d", header: "Date", render: (p) => formatDate(p.date) },
-            { key: "t", header: "Montant", align: "end", render: (p) => formatXOF(p.lines.reduce((x, l) => x + l.qtyOrdered * l.unitPrice, 0)) },
+            { key: "t", header: "Montant", align: "end", render: (p) => money(p.lines.reduce((x, l) => x + l.qtyOrdered * l.unitPrice, 0)) },
             { key: "s", header: "Statut", render: (p) => <StatusBadge kind="po" value={p.status} /> },
           ]}
         />
       </ComponentCard>
       <ComponentCard title="Articles référencés">
-        <DataTable rows={db.products.filter((p) => p.supplierId === s.id)} rowKey={(p) => p.id} onRowClick={(p) => router.push(`/stock/articles/${p.id}`)} columns={[{ key: "n", header: "Article", primary: true, render: (p) => p.name }, { key: "c", header: "Code", render: (p) => p.code }, { key: "pa", header: "Prix d'achat", align: "end", render: (p) => formatXOF(p.purchasePrice) }]} emptyTitle="Aucun article" />
+        <DataTable rows={db.products.filter((p) => p.supplierId === s.id)} rowKey={(p) => p.id} onRowClick={(p) => router.push(`/stock/articles/${p.id}`)} columns={[{ key: "n", header: "Article", primary: true, render: (p) => p.name }, { key: "c", header: "Code", render: (p) => p.code }, { key: "pa", header: "Prix d'achat", align: "end", render: (p) => money(p.purchasePrice) }]} emptyTitle="Aucun article" />
       </ComponentCard>
       <SupplierModal isOpen={edit.isOpen} onClose={edit.closeModal} supplier={s} />
     </div>

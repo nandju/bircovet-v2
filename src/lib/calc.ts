@@ -1,10 +1,25 @@
 /** Calculs métier purs (aucun effet de bord). */
-import type { DemoDB, Invoice, Patient, InvoiceLine, InvoiceStatus, LotAllocation, StockLot } from "./types";
+import type { InvoiceTax, DemoDB, Invoice, Patient, InvoiceLine, InvoiceStatus, LotAllocation, StockLot } from "./types";
 
 export const lineTotal = (l: Pick<InvoiceLine, "qty" | "unitPrice" | "discountPct">) =>
   Math.round(l.qty * l.unitPrice * (1 - (l.discountPct || 0) / 100));
 
 export const docTotal = (lines: InvoiceLine[]) => lines.reduce((s, l) => s + lineTotal(l), 0);
+
+/** Montant de chaque taxe d'une facture (arrondi au franc), calculé sur le total hors taxes. */
+/** Droit fixe d'une taxe par tranches (timbre) pour un montant hors taxes. */
+export const bracketAmount = (base: number, brackets: { upTo: number | null; amount: number }[]) => {
+  if (base <= 0) return 0;
+  const sorted = [...brackets].sort((a, b) => (a.upTo ?? Infinity) - (b.upTo ?? Infinity));
+  return (sorted.find((b) => b.upTo == null || base <= b.upTo) ?? sorted[sorted.length - 1])?.amount ?? 0;
+};
+export const taxAmountFor = (base: number, t: Pick<InvoiceTax, "ratePct" | "brackets">) => (t.brackets?.length ? bracketAmount(base, t.brackets) : Math.round((base * t.ratePct) / 100));
+/** Libellé d'une taxe : « TVA (18 %) » ou « Timbre fiscal (par tranche) ». */
+export const taxLabel = (t: Pick<InvoiceTax, "label" | "ratePct" | "brackets">) => `${t.label} (${t.brackets?.length ? "par tranche" : `${t.ratePct.toLocaleString("fr-FR")} %`})`;
+export const taxAmounts = (inv: Pick<Invoice, "lines" | "taxes">) => (inv.taxes ?? []).map((t) => ({ ...t, amount: taxAmountFor(docTotal(inv.lines), t) }));
+
+/** Total à payer d'une facture : hors taxes + taxes. Le chiffre d'affaires reste calculé hors taxes (docTotal). */
+export const invoiceTotal = (inv: Pick<Invoice, "lines" | "taxes">) => docTotal(inv.lines) + taxAmounts(inv).reduce((s, t) => s + t.amount, 0);
 
 export const docGross = (lines: InvoiceLine[]) => lines.reduce((s, l) => s + l.qty * l.unitPrice, 0);
 
@@ -22,12 +37,19 @@ export function invoicePaid(db: DemoDB, invoiceId: string): number {
 export function invoiceCredited(db: DemoDB, invoiceId: string): number {
   return db.invoices
     .filter((i) => i.kind === "avoir" && i.originalInvoiceId === invoiceId && isActiveInvoice(i))
+    .reduce((s, i) => s + invoiceTotal(i), 0);
+}
+
+/** Avoirs d'une facture, hors taxes (pour le chiffre d'affaires). */
+export function invoiceCreditedHT(db: DemoDB, invoiceId: string): number {
+  return db.invoices
+    .filter((i) => i.kind === "avoir" && i.originalInvoiceId === invoiceId && isActiveInvoice(i))
     .reduce((s, i) => s + docTotal(i.lines), 0);
 }
 
 export function invoiceBalance(db: DemoDB, inv: Invoice): number {
   if (inv.kind === "avoir") return 0;
-  return docTotal(inv.lines) - invoicePaid(db, inv.id) - invoiceCredited(db, inv.id);
+  return invoiceTotal(inv) - invoicePaid(db, inv.id) - invoiceCredited(db, inv.id);
 }
 
 /** Recalcule le statut de paiement d'une facture validée. */

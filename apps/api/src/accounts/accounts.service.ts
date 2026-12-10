@@ -68,7 +68,7 @@ export class AccountsService {
       if (!lockedUser) throw new ForbiddenException("Utilisateur absent de l'état de la clinique");
 
       const def = OPERATIONS[CREATE_USER_OP];
-      if (!canRunOperation(lockedData.settings?.permissions, lockedUser.roleId, def)) {
+      if (!canRunOperation(lockedData.settings?.permissions, lockedUser.roleId, def, lockedData.settings?.subRoles)) {
         throw new ForbiddenException("Action non autorisée pour votre rôle");
       }
 
@@ -148,7 +148,7 @@ export class AccountsService {
     await this.migration.ensureCurrent(auth.clinicId);
     const { data } = await this.cache.forRead(this.prisma, auth.clinicId);
     const caller = data.users.find((u: User) => u.id === auth.userId);
-    if (!caller || !canWith(data.settings?.permissions, caller.roleId, "admin", "admin")) {
+    if (!caller || !canWith(data.settings?.permissions, caller.roleId, "admin", "admin", data.settings?.subRoles)) {
       throw new ForbiddenException("Action non autorisée pour votre rôle");
     }
 

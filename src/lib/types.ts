@@ -7,7 +7,8 @@
 export type ID = string;
 export type ISODate = string; // "2026-10-11" ou ISO complet
 
-export type RoleId =
+/** Rôles de base de Cliva. */
+export type CoreRoleId =
   | "editeur"
   | "dg"
   | "associe"
@@ -22,6 +23,19 @@ export type RoleId =
   | "comptable"
   | "stagiaire"
   | "confrere";
+
+/** Rôle d'un membre : un rôle de base ou un sous-rôle créé par le DG (« sr-… »). */
+export type RoleId = CoreRoleId | `sr-${string}`;
+
+/** Sous-rôle : un rôle de base dont le DG a ajusté les droits (ex. « Assistant pharmacie »). */
+export interface SubRole {
+  id: `sr-${string}`;
+  parent: CoreRoleId;
+  label: string;
+  description: string;
+  createdAt: ISODate;
+  createdById: ID;
+}
 
 export type SyncStatus = "synchronise" | "en_attente" | "conflit";
 
@@ -87,6 +101,15 @@ export interface Establishment {
 /* ---------------- Clients & patients ---------------- */
 
 export type ClientType = "particulier" | "entreprise";
+export type BirthPrecision = "jour" | "mois" | "annee" | "age";
+
+/** Photo jointe (signe observé, exploitation…), compressée dans le navigateur. */
+export interface AttachedPhoto {
+  id: ID;
+  dataUrl: string;
+  caption?: string;
+  at: ISODate;
+}
 export type ClientSegment = "standard" | "premium" | "eleveur" | "professionnel";
 
 export interface ClientContact {
@@ -113,6 +136,8 @@ export interface Client {
   email: string;
   address: string;
   city: string;
+  /** Lien Google Maps du domicile ou du lieu de rendez-vous. */
+  mapsUrl?: string;
   contacts: ClientContact[];
   commPrefs: CommPrefs;
   segment: ClientSegment;
@@ -133,6 +158,8 @@ export interface Client {
   acquisition?: string;
   /** Compte générique « client de passage » de la pharmacie. */
   isWalkIn?: boolean;
+  /** Client venu par une campagne (vaccination, déparasitage…). */
+  campaignId?: ID;
 }
 
 export interface Vital {
@@ -182,6 +209,8 @@ export interface PatientExam {
   consultationId?: ID;
   /** Nom de fichier joint (contenu non persisté en démo). */
   fileName?: string;
+  /** Images, PDF et liens du résultat (repris de la consultation). */
+  files?: ExamFile[];
   authorId: ID;
 }
 
@@ -204,6 +233,10 @@ export interface Patient {
   sex: "male" | "femelle" | "male_castre" | "femelle_sterilisee" | "inconnu";
   birthDate: ISODate;
   birthDateEstimated: boolean;
+  /** Ce qui est connu de la naissance : le jour exact, le mois, l'année, ou un âge donné par le propriétaire. */
+  birthPrecision?: BirthPrecision;
+  /** Lien Google Maps du lieu où vit l'animal (domicile, élevage). */
+  mapsUrl?: string;
   chip: string;
   passport: string;
   insurance: string;
@@ -223,6 +256,12 @@ export interface Patient {
   archived: boolean;
   /** Enregistré rapidement : informations à compléter. */
   incomplete?: boolean;
+  /** Dernier mode de vie connu (repris de la dernière consultation qui l'a renseigné). */
+  lifestyle?: Lifestyle & { updatedAt?: ISODate; consultationId?: ID };
+  /** Le propriétaire accepte qu'on souhaite l'anniversaire de l'animal (message, offre). */
+  birthdayWish?: boolean;
+  /** Le propriétaire accepte que la photo de l'animal soit publiée sur les réseaux de la clinique. */
+  socialConsent?: boolean;
   createdAt: ISODate;
 }
 
@@ -365,6 +404,8 @@ export interface CareCase {
   missionId?: ID;
   complaint: string;
   exam: { temperature?: number; heartRate?: number; respRate?: number; findings: string };
+  /** Photos des signes observés à l'examen. */
+  photos?: AttachedPhoto[];
   diagnosis: string;
   treatments: CareTreatment[];
   advice: string;
@@ -376,6 +417,8 @@ export interface CareCase {
   followUps: CareFollowUp[];
   closedAt?: ISODate;
   outcome?: string;
+  /** Facture créée depuis la prise en charge. */
+  invoiceId?: ID;
 }
 
 /* ---------------- Index thérapeutique de la clinique ---------------- */
@@ -547,6 +590,8 @@ export interface Farm {
   animals?: FarmAnimal[];
   /** Lien Google Maps de l'exploitation. */
   mapsUrl?: string;
+  /** Photos de l'exploitation (bâtiments, accès, installations). */
+  photos?: AttachedPhoto[];
   /** Catégorie fixée manuellement (prioritaire sur le calcul). */
   scaleOverride?: { scale: "petit" | "moyen" | "gros"; reason: string; byId: ID; at: ISODate };
   createdAt: ISODate;
@@ -1041,11 +1086,18 @@ export interface Consultation {
   glycemia?: number;
   hypotheses: string;
   diagnosis: string;
+  /** Diagnostic proposé par un assistant, tel qu'il l'a écrit (le validateur peut le corriger). */
+  diagnosisProposed?: string;
+  diagnosisProposedById?: ID;
+  /** Corrections du diagnostic après validation (DG ou vétérinaire responsable). */
+  diagnosisAmends?: { at: ISODate; byId: ID; from: string; to: string; reason: string }[];
   complementaryExams: string;
   carePlan: string;
   observations: string;
   followUpDate?: ISODate;
   vetId: ID; // vétérinaire responsable
+  /** Membre de l'équipe qui a reçu et examiné l'animal (souvent un assistant), sous la responsabilité de vetId. Absent : le responsable. */
+  seenById?: ID;
   authorId: ID; // auteur de la saisie
   status: ClinicalStatus;
   validatedById?: ID;
@@ -1068,6 +1120,140 @@ export interface Consultation {
   photos?: ConsultationPhoto[];
   /** Conseils donnés au propriétaire. */
   advice?: AdviceNote[];
+  /** Cadre de la consultation : au cabinet, urgence, à domicile ou à distance. */
+  context?: ConsultationContext;
+  /** Volets d'examen ajoutés à l'examen général (peau, nutrition, digestif…). */
+  examModules?: ExamModuleEntry[];
+  /** Examens complémentaires demandés, avec leur résultat quand il arrive. */
+  examRequests?: ExamRequest[];
+  /** Mise en observation (en attendant des résultats, par exemple). */
+  watchNote?: string;
+  /** Traitement proposé par un assistant : le vétérinaire rédige l'ordonnance en relisant. */
+  rxProposal?: string;
+  /** Ouverte depuis une ordonnance rapide (appel, vidéo) : fiche et examen à compléter. */
+  fromQuickRx?: boolean;
+  /** Saisie faite pendant une campagne. */
+  campaignId?: ID;
+  /** Campagne : comment le propriétaire a entendu parler de la campagne. */
+  heardVia?: string;
+  /** Suite d'une consultation précédente (même problème) : continuité du dossier. */
+  followsId?: ID;
+  /** Plan de consignes datées (repérées dans les consignes, relues par le vétérinaire). */
+  careSteps?: CareStep[];
+  /** Mode de vie, hygiène, alimentation et comportement rapportés à cette consultation. */
+  lifestyle?: Lifestyle;
+}
+
+/** Ce que le propriétaire rapporte de la vie de l'animal : bains, produits, alimentation, comportement, avec photos. */
+export interface Lifestyle {
+  /** Bains : fréquence et produits utilisés (shampooing, savon, antiparasitaire…). */
+  bathFrequency?: string;
+  bathProducts?: string;
+  /** Autres produits appliqués ou donnés à la maison (antiparasitaires, compléments, remèdes…). */
+  homeProducts?: string;
+  /** Alimentation : aliment ou ration, marque, quantité, nombre de repas, friandises, eau. */
+  foodName?: string;
+  /** Article du catalogue (aliment vendu par la clinique) ou aliment de la base nutritionnelle. */
+  foodProductId?: ID;
+  petFoodId?: ID;
+  foodQuantity?: string;
+  mealsPerDay?: number;
+  foodNotes?: string;
+  /** Milieu de vie. */
+  housing?: string[];
+  /** Comportement à la maison. */
+  behaviorHome?: string[];
+  behaviorIssues?: string[];
+  behaviorNotes?: string;
+  /** Éducation ou dressage : souhaité, en cours, déjà fait, non. */
+  training?: "non" | "souhaite" | "en_cours" | "fait";
+  /** Photos : produits, étiquette et composition de l'aliment, milieu de vie… */
+  photos?: LifestylePhoto[];
+}
+
+export interface LifestylePhoto {
+  id: ID;
+  kind: "produit" | "aliment" | "composition" | "milieu" | "autre";
+  caption?: string;
+  dataUrl: string;
+  addedAt: ISODate;
+}
+
+export interface CareStep {
+  id: ID;
+  /** Jour après la consultation (0 : le jour même). */
+  day: number;
+  /** Nombre de jours de l'étape. */
+  days: number;
+  text: string;
+  kind: "consigne" | "controle";
+  /** Ligne créée dans le suivi des traitements à domicile. */
+  treatmentId?: ID;
+}
+
+export type ConsultationContext = "clinique" | "urgence" | "domicile" | "teleconsultation" | "campagne";
+
+/** Campagne (vaccination, déparasitage…) : saisie rapide sur le terrain, bilan par campagne. */
+export interface Campaign {
+  id: ID;
+  code: string;
+  name: string;
+  kind: "vaccination" | "deparasitage" | "sterilisation" | "identification" | "mixte";
+  place: string;
+  startDate: ISODate;
+  endDate?: ISODate;
+  status: "en_cours" | "terminee";
+  /** Actes proposés pendant la campagne, avec leur prix. */
+  acts: CampaignAct[];
+  /** Vétérinaire responsable des actes de la campagne. */
+  vetId: ID;
+  note?: string;
+  createdAt: ISODate;
+  createdById: ID;
+}
+
+export interface CampaignAct {
+  id: ID;
+  label: string;
+  price: number;
+  /** Vaccin : inscrit au carnet de l'animal, avec le rappel. */
+  vaccine?: boolean;
+  /** Rappel dans N jours (vaccin, déparasitage). */
+  nextDueDays?: number;
+}
+
+export interface ExamModuleEntry {
+  key: string;
+  values: Record<string, string>;
+}
+
+export interface ExamRequest {
+  id: ID;
+  /** Clé du catalogue d'examens (absente pour un examen saisi librement). */
+  key?: string;
+  label: string;
+  type: ExamType;
+  requestedAt: ISODate;
+  status: "demande" | "resultat";
+  result?: string;
+  resultAt?: ISODate;
+  resultById?: ID;
+  /** Examen reporté dans le dossier du patient. */
+  patientExamId?: ID;
+  /** Résultat en image, en PDF, ou lien vers le document ou le dossier (Drive, laboratoire…). */
+  files?: ExamFile[];
+}
+
+export interface ExamFile {
+  id: ID;
+  kind: "image" | "pdf" | "lien";
+  name: string;
+  /** Image ou PDF joint (data URL, taille limitée en démonstration). */
+  dataUrl?: string;
+  /** Lien https vers l'image, le PDF ou le dossier. */
+  url?: string;
+  addedAt: ISODate;
+  addedById: ID;
 }
 
 export type PrescriptionStatus =
@@ -1125,6 +1311,23 @@ export interface Prescription {
   saleInvoiceId?: ID;
   /** Conseils imprimés avec l'ordonnance (repris sur chaque ligne, comme la consigne générale). */
   orderAdvice?: AdviceNote[];
+  /** Où le traitement est fait : à domicile par le propriétaire, ou en clinique (soins sur place, passages). */
+  care?: "domicile" | "clinique";
+  /** À reprendre plus tard (ex. ivermectine à J14, antiparasitaire mensuel) : intervalle en jours et nombre de reprises. */
+  repeat?: { afterDays: number; times: number };
+  /** À acheter en pharmacie (hors clinique) : ni délivré, ni facturé, ni sorti du stock ici. */
+  external?: boolean;
+  /** Prescription par molécule (DCI) ou effet recherché, sans produit du catalogue. */
+  molecule?: string;
+  /** Imprimer la molécule et le dosage, sans le nom commercial. */
+  genericOnly?: boolean;
+  /** Non pris au comptoir : à rappeler au client (effacé dès qu'il est servi). */
+  counterSkippedAt?: ISODate;
+  counterSkippedById?: ID;
+  /** Suivi du « non pris » : relancé, pris ailleurs, abandonné… */
+  skipFollowUp?: { at: ISODate; byId: ID; outcome: "relance" | "pris_ailleurs" | "abandon" | "autre"; note?: string }[];
+  /** Rappel clos (pris ailleurs, abandonné). */
+  skipClosedAt?: ISODate;
 }
 
 export interface CareAct {
@@ -1142,6 +1345,8 @@ export interface CareAct {
 export interface Hospitalization {
   id: ID;
   code: string;
+  /** Consultation qui a conduit à l'hospitalisation. */
+  consultationId?: ID;
   patientId: ID;
   clientId: ID;
   establishmentId: ID;
@@ -1288,6 +1493,10 @@ export interface OpenContainer {
   lotId: ID;
   lotRef: string;
   establishmentId: ID;
+  /** Flacon plein mis en clinique depuis la pharmacie, pas encore entamé. */
+  sealed?: boolean;
+  /** Première utilisation (pour un flacon mis en clinique à l'avance). */
+  firstUseAt?: ISODate;
   openedAt: ISODate;
   openedById: ID;
   capacity: number;
@@ -1332,6 +1541,8 @@ export interface Product {
   alertThreshold: number;
   purchasePrice: number;
   salePrice: number;
+  /** Prix forfaitaires (traitement complet, cure) : « 3 unités pour 1 500 F ». */
+  packPrices?: { qty: number; price: number; label?: string }[];
   supplierId: ID;
   /** Précision de la catégorie (ex. vaccins → volaille). */
   subCategory?: string;
@@ -1355,18 +1566,35 @@ export interface Product {
   excipients?: string;
   indications?: string;
   /** Concentration réelle du produit : remplace la valeur par défaut de la molécule dans le calculateur. */
-  concentration?: { value: number; unit: "mg/mL" | "µg/mL" | "%" | "mg/comprimé" | "UI/mL" };
+  concentration?: { value: number; unit: "mg/mL" | "µg/mL" | "%" | "mg/comprimé" | "UI/mL" | "mg/g" | "g/kg" };
   /** Composition : un ou plusieurs principes actifs de l'Index des molécules. */
   composition?: { moleculeId: string; amount?: number; unit?: string }[];
   /** Voies d'administration autorisées pour ce produit (ex. ["IV"] pour une forme IV uniquement). */
   routes?: string[];
   /** Poudre à reconstituer (flacon) : contenu en principes actifs et volume final après reconstitution. */
-  vial?: { volumeMl: number; components: { name: string; mg: number }[]; note?: string };
+  vial?: {
+    /** Quantité finale, dans l'unité « unit » (mL par défaut ; g pour une poudre pesée ; kg pour un sac d'aliment ou un prémélange). */
+    volumeMl: number;
+    unit?: "mL" | "g" | "kg";
+    components: { name: string; mg: number }[];
+    note?: string;
+  };
   /** Délais d'attente de l'étiquette (animaux de rente), en jours. */
   withdrawalMeatDays?: number;
   withdrawalMilkDays?: number;
   /** Rayon de la vue générale (vaccins par espèce, antiparasitaires canins…). */
   shelf?: string;
+  /** Autres rayons où le produit apparaît aussi (ex. antiparasitaire canin et félin). */
+  shelves?: string[];
+  /** Posologies par espèce (notice) pour le calculateur de dose. */
+  speciesDoses?: ProductDose[];
+  /** Traçabilité : qui a enregistré l'article, qui l'a modifié en dernier. */
+  createdById?: ID;
+  createdAt?: ISODate;
+  updatedById?: ID;
+  updatedAt?: ISODate;
+  /** Article supprimé du catalogue (masqué partout, historique conservé). */
+  deleted?: { at: ISODate; byId: ID; reason: string };
   /**
    * Article vendu au détail, tiré d'un conditionnement d'origine (ex. flacon de 100 ml → 10 × 10 ml).
    * Sur les factures, il porte le nom du produit d'origine et sa contenance, sans mention « reconditionné ».
@@ -1590,9 +1818,14 @@ export type POStatus =
 
 export interface PurchaseOrderLine {
   id: ID;
+  /** Produit du catalogue ; vide pour une molécule demandée en cotation (« label »). */
   productId: ID;
+  /** Molécule ou produit hors catalogue (demande de cotation). */
+  label?: string;
   qtyOrdered: number; // en unité de stock
   unitPrice: number;
+  /** Réponse du fournisseur à son devis. */
+  quote?: { status: "meme_prix" | "nouveau_prix" | "indisponible"; previousPrice: number; at: ISODate };
 }
 
 export interface PurchaseOrder {
@@ -1608,6 +1841,13 @@ export interface PurchaseOrder {
   notes: string;
   /** Ligne de budget imputée. */
   budgetLineId?: ID;
+  /** Présentée au DG pour validation ; validée (montant approuvé). */
+  submittedAt?: ISODate;
+  approval?: { byId: ID; at: ISODate; amount: number; note?: string };
+  /** Devis du fournisseur reçu (référence, date). */
+  supplierQuote?: { ref: string; at: ISODate; byId: ID };
+  /** Commande créée pour remplacer des lignes indisponibles chez un autre fournisseur. */
+  fromPoId?: ID;
 }
 
 export interface ReceptionLine {
@@ -1659,6 +1899,27 @@ export interface InvoiceLine {
   phase?: CarePhase;
 }
 
+/** Taxe appliquée à une facture (TVA ou autre), en % du total hors taxes après remises. */
+export interface InvoiceTax {
+  id: ID;
+  label: string;
+  ratePct: number;
+  /**
+   * Droit fixe par tranche de montant (ex. timbre fiscal) au lieu d'un pourcentage :
+   * la première tranche dont le plafond couvre le total hors taxes donne le montant ; plafond vide = au-delà.
+   */
+  brackets?: { upTo: number | null; amount: number }[];
+}
+
+/** Régime fiscal de la clinique : taxes disponibles et celles appliquées par défaut aux nouvelles factures. */
+export interface TaxSettings {
+  /** Libellé du régime (ex. « Réel normal », « Synthétique » ; à confirmer avec le comptable). */
+  regime: string;
+  taxes: InvoiceTax[];
+  /** Taxes cochées par défaut sur une nouvelle facture. */
+  defaultIds: ID[];
+}
+
 export type QuoteStatus = "brouillon" | "envoye" | "accepte" | "refuse" | "converti";
 
 export interface Quote {
@@ -1676,6 +1937,8 @@ export interface Quote {
   invoiceId?: ID;
   /** Forfait d'origine (devis rapide). */
   packageId?: ID;
+  /** Devis pour une personne sans fiche (nom libre) : la fiche client est créée quand le devis est accepté et facturé. */
+  prospect?: { name: string; phone?: string; animal?: string; species?: string };
 }
 
 export type InvoiceStatus =
@@ -1690,6 +1953,8 @@ export type InvoiceStatus =
 export interface Invoice {
   id: ID;
   code: string;
+  /** Facture d'une saisie de campagne. */
+  campaignId?: ID;
   /** "proforma" : document commercial non engageant, hors balance et sans règlement. */
   kind: "facture" | "avoir" | "proforma";
   clientId: ID;
@@ -1698,6 +1963,8 @@ export interface Invoice {
   date: ISODate;
   dueDate: ISODate;
   lines: InvoiceLine[];
+  /** Taxes appliquées à cette vente (copiées du régime au moment de la facture, modifiables tant qu'elle est en brouillon). */
+  taxes?: InvoiceTax[];
   status: InvoiceStatus;
   authorId: ID;
   validatedById?: ID;
@@ -1783,6 +2050,8 @@ export interface Payment {
   id: ID;
   code: string;
   date: ISODate;
+  /** Encaissement fait pendant une campagne. */
+  campaignId?: ID;
   clientId: ID;
   amount: number;
   method: PaymentMethod;
@@ -1829,6 +2098,31 @@ export interface Expense {
   reference?: string;
   /** Chèque ou virement passé sur le relevé bancaire. */
   cleared?: boolean;
+  /** Charge fixe (loyer, salaires, abonnements…) ou variable (achats, déplacements…). Déduite de la catégorie si absente. */
+  nature?: "fixe" | "variable";
+  /** Échéance de charge fixe réglée par cette dépense, et sa période (AAAA-MM). */
+  fixedChargeId?: ID;
+  fixedPeriod?: string;
+}
+
+/** Charge fixe à payer à date régulière : rappelée à la direction avant l'échéance. */
+export interface FixedCharge {
+  id: ID;
+  label: string;
+  category: string;
+  /** Montant habituel (modifiable au paiement). */
+  amount: number;
+  frequency: "mensuel" | "trimestriel" | "semestriel" | "annuel";
+  /** Jour du mois de l'échéance (1 à 28). */
+  dueDay: number;
+  /** Premier mois concerné (AAAA-MM). */
+  startMonth: string;
+  /** Rappel autant de jours avant. */
+  remindDays: number;
+  accountId?: ID;
+  active: boolean;
+  note?: string;
+  createdAt: ISODate;
 }
 
 export interface ProofLink {
@@ -2016,7 +2310,7 @@ export interface MessageTemplate {
 /* ---------------- Suivi client (relances) ---------------- */
 
 export type FollowUpContext = "compagnie" | "rente";
-export type FollowUpSource = "consultation" | "hospitalisation" | "mission" | "prospect" | "manuel";
+export type FollowUpSource = "consultation" | "hospitalisation" | "mission" | "prospect" | "manuel" | "prise_en_charge" | "prophylaxie" | "vente";
 export type TouchOutcome = "rassure" | "a_revoir" | "besoin" | "injoignable" | "rdv_pris";
 
 export interface FollowUpStep {
@@ -2065,6 +2359,10 @@ export interface FollowUpPlan {
   status: "actif" | "termine" | "arrete";
   stopReason?: string;
   touches: FollowUpTouch[];
+  /** Calendrier propre à ce suivi (jours après le départ), quand il diffère du modèle. */
+  customDays?: number[];
+  /** Prises de nouvelles périodiques propres à ce suivi (jours ; 0 : aucune). */
+  recurringDays?: number;
 }
 
 /* ---------------- Prospects (entonnoir) ---------------- */
@@ -2486,6 +2784,53 @@ export interface AuditEntry {
   newValue?: string;
   reason?: string;
   decision?: string;
+  /** Fonction de l'auteur au moment de l'action (Vétérinaire, Assistant…). */
+  role?: string;
+}
+
+/** Élément supprimé : qui, quand, pourquoi, et une copie pour pouvoir le rétablir. */
+export interface TrashItem {
+  id: ID;
+  kind: "produit" | "consultation";
+  refId: ID;
+  /** Libellé lisible (code et nom). */
+  label: string;
+  deletedAt: ISODate;
+  deletedById: ID;
+  deletedByRole: string;
+  reason: string;
+  /** Qui avait enregistré l'élément, et quand. */
+  createdById?: ID;
+  createdAt?: ISODate;
+  /** Copie complète (JSON) quand l'élément est retiré de la base ; absente quand il est seulement masqué. */
+  snapshot?: string;
+  /** Ce qui a été fait en même temps (stock remis à zéro, ordonnances non délivrées retirées…). */
+  effects?: string;
+  restoredAt?: ISODate;
+  restoredById?: ID;
+}
+
+/** Disposition de l'accueil propre à chaque personne. */
+export type DashboardSpan = 4 | 6 | 8 | 12;
+export interface DashboardPrefs {
+  userId: ID;
+  views: Partial<Record<"clinique" | "rural" | "gestion", { id: string; span: DashboardSpan; hidden?: boolean }[]>>;
+  /** Graphiques épinglés depuis le module Graphiques. */
+  charts: string[];
+  updatedAt: ISODate;
+}
+
+/** Posologie d'un produit pour une espèce (notice), utilisée par le calculateur de dose. */
+export interface ProductDose {
+  species: "ch" | "ca" | "la" | "bo" | "ov" | "cp" | "eq" | "po";
+  min: number;
+  max?: number;
+  /** mg/kg, µg/kg, g/kg, mL/kg, UI/kg, mg/L, g/L */
+  unit: string;
+  route?: string;
+  frequency?: string;
+  duration?: string;
+  note?: string;
 }
 
 export interface AppNotification {
@@ -2615,7 +2960,19 @@ export interface Settings {
   notifyOverdueInvoices: boolean;
   notifyTasks: boolean;
   documentFooter: string;
+  /** Pages et réseaux sociaux du cabinet, rappelés au pied des documents imprimés. */
+  social?: SocialLinks;
+  /** Phrases préenregistrées ajoutées par la clinique pour la saisie rapide (motif, constat, échange). */
+  quickPresets?: Partial<Record<"motif" | "constat" | "discussion", string[]>>;
+  /** Normes des constantes ajustées par la clinique (par espèce). */
+  vitalNorms?: Record<string, Partial<{ tMin: number; tMax: number; hrMin: number; hrMax: number; rrMin: number; rrMax: number }>>;
+  /** Anniversaires des animaux : délai, offre et message. */
+  birthday?: BirthdaySettings;
   invoicePrefix: string;
+  /** Facture : les produits injectés ou administrés au cabinet sont-ils détaillés ? Par défaut, une seule ligne « Soins » ; le détail reste dans le dossier médical. */
+  careInvoiceDetail?: boolean;
+  /** Régime fiscal et taxes (TVA ou autres) ; absent : factures sans taxe. */
+  tax?: TaxSettings;
   quotePrefix: string;
   branding: Branding;
   /** Encart publicitaire optionnel du tableau de bord. */
@@ -2631,8 +2988,12 @@ export interface Settings {
   /** Précisions (sous-catégories) par catégorie : produits et dépenses. */
   categoryDetails?: Record<string, string[]>;
   expenseDetails?: Record<string, string[]>;
-  /** Matrice des droits modifiée par le DG (lettres r c u v e a par module). */
+  /** Sous-rôles créés par le DG à partir d'un rôle de base. */
+  subRoles?: SubRole[];
+  /** Matrice des droits modifiée par le DG (lettres r f c u v d e a par module ; f = voir les chiffres). */
   permissions?: Partial<Record<RoleId, Partial<Record<string, string>>>>;
+  /** Sous-modules (pages du menu) masqués pour un rôle, même s'il a le droit sur le module : chemins des pages. */
+  hiddenPages?: Partial<Record<RoleId, string[]>>;
   /** Libellés et descriptions des rôles modifiés. */
   roleLabels?: Partial<Record<RoleId, { label?: string; description?: string }>>;
 }
@@ -2693,6 +3054,15 @@ export interface DemoDB {
   protocols?: Protocol[];
   /** Liens externes (Google Drive, Docs, Sheets, Maps…) rattachés aux dossiers. */
   links?: ExternalLink[];
+  campaigns?: Campaign[];
+  /** Bibliothèque : documents de référence rangés ailleurs (Drive…), internes ou à partager aux clients. */
+  library?: LibraryItem[];
+  /** Charges fixes et leurs échéances. */
+  fixedCharges?: FixedCharge[];
+  /** Actions d'anniversaire déjà faites (vœux, offre, publication). */
+  birthdayActions?: BirthdayAction[];
+  /** Registre des comptes rendus (réunions, visites, missions, rendez-vous extérieurs…). */
+  writtenReports?: WrittenReport[];
   /** Alertes déjà envoyées (clé de déduplication → date). */
   alertLog?: Record<string, string>;
   /** Traitements suivis (hospitalisation ou domicile). */
@@ -2731,6 +3101,8 @@ export interface DemoDB {
   nutritionPlans?: NutritionPlan[];
   feedIngredients?: FeedIngredient[];
   farmRations?: FarmRation[];
+  trash?: TrashItem[];
+  dashboardPrefs?: DashboardPrefs[];
   /** Espace éditeur Cliva (en production : base séparée, hors des données des cliniques). */
   platform?: PlatformState;
   /** Tutoriels vidéo du Centre d'aide. */
@@ -2827,13 +3199,18 @@ export interface TreatmentCourse {
   /** Assistant responsable (clinique) ou contact du propriétaire (domicile). */
   responsibleId?: ID;
   instructions?: string;
-  status: "actif" | "termine" | "arrete";
+  /** « prevu » : prescrit à la consultation, à démarrer (le propriétaire n'a pas encore les produits). */
+  status: "prevu" | "actif" | "termine" | "arrete";
   stopReason?: string;
   doses: DoseLog[];
   evolution: EvolutionNote[];
   createdAt: ISODate;
   /** Plan de traitement : les molécules prescrites ensemble pour le même animal partagent cet identifiant. */
   planId?: ID;
+  /** Ligne d'ordonnance d'origine (traitement créé depuis la prescription). */
+  prescriptionId?: ID;
+  /** Reprise programmée (1, 2…) d'un médicament de l'ordonnance : date fixée, à faire ce jour-là. */
+  repeatIndex?: number;
 }
 
 /* ---------------- Personnel ---------------- */
@@ -3062,6 +3439,86 @@ export interface Protocol {
   authorId: ID;
   validatedById?: ID;
   updatedAt: ISODate;
+}
+
+export interface BirthdaySettings {
+  /** Afficher l'anniversaire autant de jours avant. */
+  daysBefore: number;
+  /** Remise offerte (0 : aucune). */
+  discountPct: number;
+  /** Offre en clair (ex. « contrôle de santé offert »). */
+  offer: string;
+  /** Validité de l'offre après l'anniversaire, en jours. */
+  validDays: number;
+  /** Message : {client}, {animal}, {age}, {offre}, {jusquau}, {clinique}. */
+  message: string;
+  /** Proposer la publication de la photo (si le propriétaire l'a accepté). */
+  postPhoto: boolean;
+}
+
+export interface BirthdayAction {
+  id: ID;
+  patientId: ID;
+  /** Année de l'anniversaire concerné. */
+  year: number;
+  kind: "voeux" | "offre" | "publication" | "appel";
+  at: ISODate;
+  byId: ID;
+  note?: string;
+  /** Offre : valable jusqu'au. */
+  until?: ISODate;
+}
+
+export type WrittenReportType = "interne" | "externe" | "mission" | "reunion" | "visite" | "formation" | "autre";
+
+export interface WrittenReport {
+  id: ID;
+  code: string;
+  type: WrittenReportType;
+  title: string;
+  date: ISODate;
+  authorId: ID;
+  /** Participants (noms libres, membres de l'équipe ou extérieurs). */
+  participants: string;
+  /** Texte du compte rendu, ou lien vers le document (Google Doc, Drive…), ou les deux. */
+  body?: string;
+  url?: string;
+  /** Décisions et suites à donner. */
+  decisions?: string;
+  tags: string[];
+  clientId?: ID;
+  farmId?: ID;
+  missionId?: ID;
+  createdAt: ISODate;
+  updatedAt?: ISODate;
+}
+
+export interface SocialLinks {
+  facebook?: string;
+  instagram?: string;
+  tiktok?: string;
+  youtube?: string;
+  linkedin?: string;
+  whatsapp?: string;
+  website?: string;
+  /** Phrase d'invitation imprimée (ex. « Suivez-nous pour les conseils et les campagnes »). */
+  invite?: string;
+  /** Imprimer l'invitation et les réseaux au pied des documents. */
+  onDocuments?: boolean;
+}
+
+export interface LibraryItem {
+  id: ID;
+  title: string;
+  url: string;
+  category: string;
+  /** « interne » : formation et documents techniques de l'équipe ; « client » : peut être envoyé aux clients. */
+  audience: "interne" | "client";
+  description?: string;
+  tags?: string[];
+  createdAt: ISODate;
+  createdById: ID;
+  updatedAt?: ISODate;
 }
 
 export interface ExternalLink {

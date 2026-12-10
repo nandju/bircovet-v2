@@ -1,5 +1,8 @@
 "use client";
 
+import { rxDrugName } from "@/lib/services/prescriptionsService";
+import { clinicSignature } from "@/lib/messageSignature";
+
 import AppModal from "@/components/common/AppModal";
 import StatusBadge from "@/components/common/StatusBadge";
 import AdviceEditor, { adviceText } from "@/components/advice/AdviceEditor";
@@ -53,7 +56,7 @@ export default function OrdersView({ q, status }: { q: string; status?: string }
         (!status || g.lines.some((l) => l.status === status)) &&
         (!vet || g.lines.some((l) => l.vetId === vet || l.authorId === vet)) &&
         (!from || g.date.slice(0, 10) >= from) &&
-        (!t || normalize(`${g.code} ${patientName(db, g.lines[0].patientId)} ${g.lines.map((l) => productName(db, l.productId)).join(" ")} ${g.lines[0].orderNote ?? ""} ${adviceText(g.lines[0].orderAdvice)}`).includes(t)),
+        (!t || normalize(`${g.code} ${patientName(db, g.lines[0].patientId)} ${g.lines.map((l) => rxDrugName(db, l)).join(" ")} ${g.lines[0].orderNote ?? ""} ${adviceText(g.lines[0].orderAdvice)}`).includes(t)),
     );
   }, [db, q, status, vet, period, today]);
   const prescribers = useMemo(() => {
@@ -84,7 +87,7 @@ export default function OrdersView({ q, status }: { q: string; status?: string }
                   <span className="w-24 shrink-0 text-theme-sm text-gray-500">{formatDate(g.date.slice(0, 10))}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium text-gray-900 dark:text-white">{g.code} · {patientName(db, f.patientId)}</span>
-                    <span className="block truncate text-theme-xs text-gray-600 dark:text-gray-400">{g.lines.map((l) => productName(db, l.productId)).join(" · ")}</span>
+                    <span className="block truncate text-theme-xs text-gray-600 dark:text-gray-400">{g.lines.map((l) => rxDrugName(db, l)).join(" · ")}</span>
                   </span>
                   <span className="text-theme-xs text-gray-600 dark:text-gray-400">
                     {userName(db, f.vetId)}
@@ -123,8 +126,8 @@ function OrderReader({ g, onClose }: { g: OrderGroup; onClose: () => void }) {
   const pt = db.patients.find((p) => p.id === f.patientId);
   const owner = db.clients.find((c) => c.id === (pt?.ownerId ?? f.clientId));
   const n = owner ? waNumber(owner.phoneCode, owner.phone) : "";
-  const meds = g.lines.map((l, i) => `${i + 1}. ${productName(db, l.productId)} : ${[l.dose, l.frequency, l.duration && `pendant ${l.duration}`].filter(Boolean).join(", ")}${l.instructions ? ` (${l.instructions})` : ""}`).join("\n");
-  const text = `Bonjour ${owner?.name ?? ""}, voici l'ordonnance ${g.code} du ${formatDate(g.date.slice(0, 10))} pour ${pt?.name ?? "votre animal"} :\n\n${meds}${f.orderNote ? `\n\nConsignes : ${f.orderNote}` : ""}${(f.orderAdvice ?? []).length ? `\n\nConseils :\n${adviceText(f.orderAdvice)}` : ""}\n\n${db.settings.clinicName || "Votre cabinet vétérinaire"}`;
+  const meds = g.lines.map((l, i) => `${i + 1}. ${rxDrugName(db, l)} : ${[l.dose, l.frequency, l.duration && `pendant ${l.duration}`].filter(Boolean).join(", ")}${l.instructions ? ` (${l.instructions})` : ""}`).join("\n");
+  const text = `Bonjour ${owner?.name ?? ""}, voici l'ordonnance ${g.code} du ${formatDate(g.date.slice(0, 10))} pour ${pt?.name ?? "votre animal"} :\n\n${meds}${f.orderNote ? `\n\nConsignes : ${f.orderNote}` : ""}${(f.orderAdvice ?? []).length ? `\n\nConseils :\n${adviceText(f.orderAdvice)}` : ""}\n\n${clinicSignature(db)}`;
   const canEdit = can("prescriptions", "update") || can("prescriptions", "create");
   const consult = f.consultationId ? db.consultations.find((c) => c.id === f.consultationId) : undefined;
   return (
@@ -162,7 +165,7 @@ function OrderReader({ g, onClose }: { g: OrderGroup; onClose: () => void }) {
             return (
               <li key={l.id} className="rounded-xl border border-gray-200 p-3 dark:border-gray-800">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <p className="font-medium text-gray-900 dark:text-white">{i + 1}. {productName(db, l.productId)}{l.form ? ` — ${l.form}` : ""}</p>
+                  <p className="font-medium text-gray-900 dark:text-white">{i + 1}. {rxDrugName(db, l)}{l.form ? ` — ${l.form}` : ""}</p>
                   <StatusBadge kind="prescription" value={l.status} />
                 </div>
                 <p className="text-theme-sm text-gray-700 dark:text-gray-300"><strong>{l.dose}</strong>{l.route ? ` · voie ${l.route}` : ""}{l.frequency ? ` · ${l.frequency}` : ""}{l.duration ? ` · pendant ${l.duration}` : ""}</p>

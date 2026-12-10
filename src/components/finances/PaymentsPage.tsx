@@ -9,6 +9,7 @@ import StatusBadge from "@/components/common/StatusBadge";
 import { NumberField, SelectField } from "@/components/form/Field";
 import DataTable from "@/components/tables/DataTable";
 import Button from "@/components/ui/button/Button";
+import { useFigures } from "@/components/common/Figures";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useModal } from "@/hooks/useModal";
 import { useQueryParam } from "@/hooks/useQueryFlag";
@@ -25,7 +26,8 @@ import TrainingPaymentModal from "@/components/trainings/TrainingPaymentModal";
 import { useState as useStateT } from "react";
 
 export default function PaymentsPage() {
-  const { db, run, today } = useDemo();
+  const { db, run, today, user } = useDemo();
+  const fig = useFigures("finances");
   const create = useModal();
   const [trainingPay, setTrainingPay] = useStateT(false);
   const nouveau = useQueryParam("nouveau");
@@ -39,8 +41,9 @@ export default function PaymentsPage() {
   const [allocAmt, setAllocAmt] = useState(NaN);
   const rows = useMemo(() => {
     const from = f.period ? addDays(today, -Number(f.period)) : "";
-    return db.payments.filter((p) => p.date >= from && (!f.method || p.method === f.method) && (!f.kind || p.kind === f.kind) && (!f.account || p.accountId === f.account));
-  }, [db, f, today]);
+    // Sans le droit « Chiffres » : seulement les encaissements faits par la personne.
+    return db.payments.filter((p) => (fig || p.userId === user?.id) && p.date >= from && (!f.method || p.method === f.method) && (!f.kind || p.kind === f.kind) && (!f.account || p.accountId === f.account));
+  }, [db, f, today, fig, user?.id]);
   const total = rows.reduce((s, p) => s + p.amount, 0);
   const allocTargets = alloc ? db.invoices.filter((i) => i.clientId === alloc.clientId && i.kind === "facture" && isActiveInvoice(i) && invoiceBalance(db, i) > 0) : [];
 

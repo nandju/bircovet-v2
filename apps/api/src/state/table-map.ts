@@ -52,6 +52,9 @@ const pickText = (entity: Record<string, unknown>, names: string[]): string | nu
   return null;
 };
 
+/** Identifiant d'une entité (« id » ou le champ idField de la collection). */
+export const idOf = (spec: CollectionSpec, e: unknown): string => String((e as Record<string, unknown>)[spec.idField ?? "id"]);
+
 /** Ensembles d'identifiants des collections du NOUVEL état (résolution des FK). */
 export type RefSets = ReadonlyMap<string, ReadonlySet<string>>;
 
@@ -59,7 +62,7 @@ export function buildRefSets(db: Record<string, unknown>): RefSets {
   const sets = new Map<string, Set<string>>();
   for (const spec of COLLECTIONS) {
     const arr = db[spec.key];
-    sets.set(spec.table, new Set(Array.isArray(arr) ? arr.map((e) => String((e as { id: unknown }).id)) : []));
+    sets.set(spec.table, new Set(Array.isArray(arr) ? arr.map((e) => idOf(spec, e)) : []));
   }
   return sets;
 }
@@ -74,15 +77,16 @@ export function entityToRow(
 ): Record<string, unknown> {
   const row: Record<string, unknown> = {
     clinicId,
-    id: entity.id,
+    id: idOf(spec, entity),
     position,
     createdAt: toDate(entity.createdAt),
     createdBy: pickText(entity, CREATED_BY_CANDIDATES),
     updatedAt: toDate(entity.updatedAt),
     updatedBy: pickText(entity, ["updatedById"]),
-    // deletedAt : suppression logique quand le métier la prévoit (closedAt
-    // des comptes de trésorerie en fait office).
-    deletedAt: toDate(entity.deletedAt ?? entity.closedAt),
+    // deletedAt : suppression logique quand le métier la prévoit : closedAt des comptes de trésorerie, deletedAt de la
+    // corbeille (moment où l'élément a été supprimé), deleted.at d'un article masqué (supprimé mais déjà utilisé :
+    // la ligne reste dans « products », seul deleted_at la distingue — NULL = article vivant).
+    deletedAt: toDate(entity.deletedAt ?? entity.closedAt ?? dig(entity, "deleted.at")),
     data: entity,
   };
   for (const s of spec.scalars) row[snakeToCamel(s.column)] = scalarValue(s.kind, dig(entity, s.field));
@@ -99,7 +103,7 @@ export interface CollectionDiff {
   deleteIds: string[];
 }
 
-type Entity = Record<string, unknown> & { id: string };
+type Entity = Record<string, unknown>;
 
 const asEntities = (v: unknown): Entity[] =>
   Array.isArray(v) ? (v as Entity[]) : [];
@@ -114,17 +118,17 @@ export function diffEntities(
 ): CollectionDiff {
   const before = asEntities(oldArr);
   const after = asEntities(newArr);
-  const oldById = new Map(before.map((e, i) => [e.id, { e, i }]));
+  const oldById = new Map(before.map((e, i) => [idOf(spec, e), { e, i }]));
   const inserts: Record<string, unknown>[] = [];
   const updates: Record<string, unknown>[] = [];
   after.forEach((e, position) => {
-    const prev = oldById.get(e.id);
+    const prev = oldById.get(idOf(spec, e));
     const changed = !prev || prev.i !== position || JSON.stringify(prev.e) !== JSON.stringify(e);
     if (!prev) inserts.push(entityToRow(spec, clinicId, e, position, refSets));
     else if (changed) updates.push(entityToRow(spec, clinicId, e, position, refSets));
   });
-  const newIds = new Set(after.map((e) => e.id));
-  const deleteIds = before.filter((e) => !newIds.has(e.id)).map((e) => e.id);
+  const newIds = new Set(after.map((e) => idOf(spec, e)));
+  const deleteIds = before.filter((e) => !newIds.has(idOf(spec, e))).map((e) => idOf(spec, e));
   return { inserts, updates, deleteIds };
 }
 

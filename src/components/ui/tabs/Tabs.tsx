@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/utils";
+import { useEffect, useRef, useState } from "react";
 
 export interface TabItem {
   key: string;
@@ -15,9 +16,32 @@ interface TabsProps {
   className?: string;
 }
 
+/**
+ * Onglets en pilule. Sur téléphone, la barre défile : un fondu à droite signale les onglets cachés,
+ * et l'onglet actif est ramené dans le champ.
+ */
 export default function Tabs({ tabs, active, onChange, className }: TabsProps) {
+  const box = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const check = () => setMore(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+    check();
+    el.addEventListener("scroll", check, { passive: true });
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(check) : null;
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", check);
+      ro?.disconnect();
+    };
+  }, [tabs.length]);
+  useEffect(() => {
+    const el = box.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    el?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [active]);
   return (
-    <div className={cn("no-scrollbar -mx-1 overflow-x-auto px-1 print:hidden", className)}>
+    <div ref={box} className={cn("no-scrollbar -mx-1 overflow-x-auto px-1 print:hidden", more && "cliva-scroll-hint", className)}>
       <div role="tablist" className="inline-flex min-w-full gap-1 rounded-full border border-gray-200/70 bg-white p-1 shadow-cliva sm:min-w-0 dark:border-gray-800 dark:bg-gray-900">
         {tabs.map((t) => (
           <button

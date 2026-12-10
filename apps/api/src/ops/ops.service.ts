@@ -149,7 +149,7 @@ export class OpsService {
     // 3) Droits : canRunOperation s'appuie sur canWith, version pure (sans
     //    état global) de can() — elle lit la matrice depuis l'état lui-même
     //    (module/action du registre, ou l'un de ses droits alternatifs).
-    if (!canRunOperation(data.settings?.permissions, user.roleId, def)) {
+    if (!canRunOperation(data.settings?.permissions, user.roleId, def, data.settings?.subRoles)) {
       throw new ForbiddenException("Action non autorisée pour votre rôle");
     }
 
@@ -165,7 +165,7 @@ export class OpsService {
       const lockedUser = lockedData.users.find((u: User) => u.id === auth.userId);
       if (!lockedUser) throw new ForbiddenException("Utilisateur absent de l'état de la clinique");
       // Le contrôle de droits est refait sur l'état VERROUILLÉ (il a pu changer).
-      if (!canRunOperation(lockedData.settings?.permissions, lockedUser.roleId, def)) {
+      if (!canRunOperation(lockedData.settings?.permissions, lockedUser.roleId, def, lockedData.settings?.subRoles)) {
         throw new ForbiddenException("Action non autorisée pour votre rôle");
       }
 

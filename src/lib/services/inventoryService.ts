@@ -1,3 +1,4 @@
+import { cleanPacks } from "../packPrice";
 import { lotBlockReason } from "../calc";
 import { uid } from "../format";
 import type { ActionCtx, DemoDB, EntityRef, LotStatus, MovementType, Product, StockCorrection } from "../types";
@@ -41,11 +42,12 @@ export const createProduct: Service<ProductInput, string> = (db, ctx, input) =>
     if (!input.name.trim()) fail("Nom requis.");
     if (!(input.conversion > 0)) fail("Conversion d'unités invalide.");
     if (input.salePrice < 0 || input.purchasePrice < 0) fail("Prix invalides.");
+    if (d.products.some((p) => !p.deleted && p.name.trim().toLowerCase() === input.name.trim().toLowerCase())) fail(`Un article « ${input.name.trim()} » existe déjà dans le catalogue.`);
     const id = uid("prd");
-    const prefix = { medicament: "MED", vaccin: "VAC", antiparasitaire: "APR", consommable: "CON", aliment: "ALI", materiel: "MAT" }[input.category];
+    const prefix = ({ medicament: "MED", vaccin: "VAC", antiparasitaire: "APR", consommable: "CON", aliment: "ALI", materiel: "MAT", complement: "CPL", cmv: "CMV" } as Record<string, string>)[input.category] ?? "ART";
     const max = d.products.filter((p) => p.code.startsWith(`${prefix}-`)).reduce((m, p) => Math.max(m, Number(p.code.split("-")[1]) || 0), 0);
     const finalCode = `${prefix}-${String(max + 1).padStart(3, "0")}`;
-    d.products.unshift({ ...input, id, code: finalCode });
+    d.products.unshift({ ...input, packPrices: cleanPacks(input.packPrices), id, code: finalCode, createdById: ctx.user.id, createdAt: ctx.now });
     audit(d, ctx, { module: "Stock", action: "Création d'article", target: `${finalCode} — ${input.name}` });
     return { message: `Article ${finalCode} créé.`, data: id };
   });
@@ -53,8 +55,12 @@ export const createProduct: Service<ProductInput, string> = (db, ctx, input) =>
 export const updateProduct: Service<{ id: string; patch: Partial<ProductInput> }> = (db, ctx, { id, patch }) =>
   produce(db, (d) => {
     const p = must(d.products.find((x) => x.id === id));
+    if (p.deleted) fail("Cet article a été supprimé : rétablissez-le depuis la corbeille pour le modifier.");
     const before = `${p.salePrice} / seuil ${p.alertThreshold}`;
-    Object.assign(p, patch);
+    const { deleted: _d, createdById: _c, createdAt: _a, ...safe } = patch as Partial<Product>;
+    void _d; void _c; void _a;
+    if ("packPrices" in safe) safe.packPrices = cleanPacks(safe.packPrices);
+    Object.assign(p, safe, { updatedById: ctx.user.id, updatedAt: ctx.now });
     audit(d, ctx, { module: "Stock", action: "Modification d'article", target: p.code, oldValue: before, newValue: `${p.salePrice} / seuil ${p.alertThreshold}` });
     return { message: "Article mis à jour." };
   });

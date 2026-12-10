@@ -18,7 +18,7 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { useModal } from "@/hooks/useModal";
 import { Link, useRouter } from "@/i18n/navigation";
 import { clientName, lotBlockReason, lotRef, productName, userName } from "@/lib/calc";
-import { formatDate, formatDateTime, uid } from "@/lib/format";
+import { formatDate, formatDateTime, uid, formatExpiry } from "@/lib/format";
 import { labelOf } from "@/lib/labels";
 import { addMissionAction, invoiceMission, recordArrival, missionTransitions, reconcileMission, recordMissionUsage, saveMissionReport, setMissionStatus, toggleMissionAction, transferToMission } from "@/lib/services/missionsService";
 import type { AdviceTemplate, MissionStatus } from "@/lib/types";
@@ -126,7 +126,7 @@ export default function MissionDetail({ id }: { id: string }) {
               </dl>
             </section>
           )}
-          <ComponentCard title="Mission">
+          <ComponentCard collapsible="open" foldKey="missiondetail-mission" title="Mission">
             <InfoGrid
               items={[
                 { label: "Référence", value: m.code },
@@ -140,7 +140,7 @@ export default function MissionDetail({ id }: { id: string }) {
               ]}
             />
           </ComponentCard>
-          <ComponentCard title="Interventions prévues">
+          <ComponentCard collapsible="open" foldKey="missiondetail-interventions-prevues" title="Interventions prévues">
             <ul className="space-y-1 text-sm">
               {m.plannedInterventions.map((p) => (
                 <li key={p} className="flex items-center gap-2">
@@ -151,7 +151,7 @@ export default function MissionDetail({ id }: { id: string }) {
               {!m.plannedInterventions.length && <li className="text-gray-500">Aucune intervention planifiée.</li>}
             </ul>
           </ComponentCard>
-          <ComponentCard title="Actions à mener" desc="Échéancier issu de la mission — responsable, échéance, état" className="lg:col-span-2">
+          <ComponentCard collapsible="open" foldKey="missiondetail-actions-a-mener" title="Actions à mener" desc="Échéancier issu de la mission — responsable, échéance, état" className="lg:col-span-2">
             <ul className="divide-y divide-gray-100 text-sm dark:divide-gray-800">
               {m.actionItems.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center gap-3 py-2">
@@ -190,10 +190,10 @@ export default function MissionDetail({ id }: { id: string }) {
       )}
 
       {tab === "stock" && (
-        <ComponentCard title="Stock transféré par lot" desc="Le transfert vers une mission n'est pas une vente : il sort le stock du dépôt et sera rapproché au retour">
+        <ComponentCard collapsible="open" foldKey="missiondetail-stock-transfere-par-lot" title="Stock transféré par lot" desc="Le transfert vers une mission n'est pas une vente : il sort le stock du dépôt et sera rapproché au retour">
           {(m.status === "planifiee" || m.status === "en_cours") && can("missions", "update") && (
             <div className="grid grid-cols-1 items-end gap-2 sm:grid-cols-[1fr_8rem_auto]">
-              <SelectField label="Lot (utilisable)" value={tr.lotId} onChange={(lotId) => setTr({ ...tr, lotId })} options={lots.map((l) => ({ value: l.id, label: `${productName(db, l.productId)} — ${l.ref} (dispo ${l.qtyAvailable}, pér. ${formatDate(l.expiryDate)})` }))} />
+              <SelectField label="Lot (utilisable)" value={tr.lotId} onChange={(lotId) => setTr({ ...tr, lotId })} options={lots.map((l) => ({ value: l.id, label: `${productName(db, l.productId)} — ${l.ref} (dispo ${l.qtyAvailable}, pér. ${formatExpiry(l.expiryDate)})` }))} />
               <NumberField label="Quantité" value={tr.qty} onChange={(qty) => setTr({ ...tr, qty })} min={1} />
               <Button size="sm" disabled={!tr.lotId || !(tr.qty > 0)} onClick={() => run(transferToMission, { id: m.id, lotId: tr.lotId, qty: tr.qty, opKey: uid("mt") }).ok && setTr({ lotId: "", qty: 1 })}>Transférer</Button>
             </div>
@@ -212,7 +212,7 @@ export default function MissionDetail({ id }: { id: string }) {
       )}
 
       {tab === "report" && (
-        <ComponentCard title="Rapport de mission" desc={apiMode ? "Saisie possible hors ligne : le rapport sera synchronisé au retour de la connexion" : "Saisie possible en mode hors ligne simulé : le rapport sera marqué « en attente de synchronisation »"} actions={m.reportSyncStatus && m.reportSyncStatus !== "synchronise" && <StatusBadge kind="sync" value={m.reportSyncStatus} />}>
+        <ComponentCard collapsible="open" foldKey="missiondetail-rapport-de-mission" title="Rapport de mission" desc={apiMode ? "Saisie possible hors ligne : le rapport sera synchronisé au retour de la connexion" : "Saisie possible en mode hors ligne simulé : le rapport sera marqué « en attente de synchronisation »"} actions={m.reportSyncStatus && m.reportSyncStatus !== "synchronise" && <StatusBadge kind="sync" value={m.reportSyncStatus} />}>
           <div>
             <p className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-400">Interventions réalisées</p>
             {m.plannedInterventions.map((p) => (
@@ -268,7 +268,7 @@ export default function MissionDetail({ id }: { id: string }) {
       )}
 
       {tab === "reco" && (
-        <ComponentCard title="Rapprochement après mission" desc="Consommé + délivré + perdu + retourné doit égaler le transféré. Seuls les retours réintègrent le stock, une seule fois.">
+        <ComponentCard collapsible="open" foldKey="missiondetail-rapprochement-apres-mission" title="Rapprochement après mission" desc="Consommé + délivré + perdu + retourné doit égaler le transféré. Seuls les retours réintègrent le stock, une seule fois.">
           {m.stock.length === 0 ? (
             <p className="text-sm text-gray-500">Aucun stock à rapprocher.</p>
           ) : (
@@ -303,7 +303,7 @@ export default function MissionDetail({ id }: { id: string }) {
       )}
 
       {tab === "billing" && (
-        <ComponentCard title="Facturation de la mission" desc="Facture l'intervention et les seuls produits délivrés (jamais les transferts)">
+        <ComponentCard collapsible="open" foldKey="missiondetail-facturation-de-la-mission" title="Facturation de la mission" desc="Facture l'intervention et les seuls produits délivrés (jamais les transferts)">
           {!canBill ? (
             <p className="text-sm text-gray-500">{rtype === "urgence" ? "Disponible dès que l'urgence est en cours." : "Disponible une fois la mission terminée."}</p>
           ) : (
@@ -334,7 +334,7 @@ export default function MissionDetail({ id }: { id: string }) {
       )}
 
       {tab === "docs" && (
-        <ComponentCard title="Documents de mission">
+        <ComponentCard collapsible="open" foldKey="missiondetail-documents-de-mission" title="Documents de mission">
           <LinkedDocuments refs={[{ kind: "mission", id: m.id }]} addTo={{ kind: "mission", id: m.id }} />
         </ComponentCard>
       )}

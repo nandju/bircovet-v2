@@ -13,12 +13,14 @@ import { baseRole } from "@/lib/permissions";
 import { saveAdvice } from "@/lib/services/adviceService";
 import type { AdviceCategory, AdviceNote, AdviceTemplate } from "@/lib/types";
 import { cn } from "@/utils";
+import { adviceTextOf } from "@/lib/adviceFormat";
+import AdviceBlocks from "./AdviceBlocks";
 import { useMemo, useState } from "react";
 
 const field = "w-full rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 focus:border-brand-300 focus:ring-3 focus:ring-brand-500/10 focus:outline-hidden dark:border-gray-700 dark:text-white/90";
 
 /** Texte d'une liste de conseils (impression, WhatsApp). */
-export const adviceText = (list: AdviceNote[] | undefined) => (list ?? []).map((a) => `${a.title ? `${a.title}\n` : ""}${a.body}`).join("\n\n");
+export const adviceText = (list: AdviceNote[] | undefined) => adviceTextOf(list);
 
 /** Le vétérinaire ou le DG peut enrichir la bibliothèque. */
 export function useAdviceWriter() {
@@ -49,14 +51,7 @@ export default function AdviceEditor({ value, onChange, species, readOnly = fals
   const canFood = !!patientId && /^(chien|chat)/i.test(species ?? "");
   if (readOnly)
     return value.length ? (
-      <div className="space-y-3">
-        {value.map((a) => (
-          <div key={a.id}>
-            {a.title && <p className="text-sm font-semibold text-gray-800 dark:text-white/90">{a.title}</p>}
-            <p className="whitespace-pre-line text-sm text-gray-700 dark:text-gray-300">{a.body}</p>
-          </div>
-        ))}
-      </div>
+      <AdviceBlocks list={value} />
     ) : (
       <p className="text-sm text-gray-500">Aucun conseil.</p>
     );

@@ -1,5 +1,7 @@
 "use client";
 
+import { shelvesOf } from "./ProductDoseEditors";
+
 import { PharmacyRevenueCard } from "@/components/margins/MarginsParts";
 import { BarChart } from "@/components/charts/AppCharts";
 import ComponentCard from "@/components/common/ComponentCard";
@@ -11,6 +13,7 @@ import { Link, useRouter } from "@/i18n/navigation";
 import { AlertTriangleIcon, BoxIcon, LayersIcon, LockIcon, WalletIcon } from "@/icons";
 import { isLowStock, productStock } from "@/lib/calc";
 import { formatXOF } from "@/lib/format";
+import { useFigures } from "@/components/common/Figures";
 import { labelOf } from "@/lib/labels";
 import { defaultShelf, SHELVES } from "@/lib/pharma/shelves";
 import { stockAlerts } from "@/lib/services/reportsService";
@@ -19,6 +22,7 @@ import { useMemo, useState } from "react";
 
 export default function StockOverview() {
   const { db, today, establishment } = useDemo();
+  const fig = useFigures("stock");
   const router = useRouter();
   const alerts = useMemo(() => stockAlerts(db, today, establishment?.id), [db, today, establishment]);
   const value = db.lots.filter((l) => l.establishmentId === establishment?.id && l.status !== "perime").reduce((s, l) => s + l.qtyAvailable * l.unitCost, 0);
@@ -27,27 +31,27 @@ export default function StockOverview() {
     return { labels: cats.map((c) => labelOf("category", c)), values: cats.map((c) => db.lots.filter((l) => l.establishmentId === establishment?.id && l.status !== "perime" && db.products.find((p) => p.id === l.productId)?.category === c).reduce((s, l) => s + l.qtyAvailable * l.unitCost, 0)) };
   }, [db, establishment]);
   const [shelf, setShelf] = useState<string | null>(null);
-  const shelfOfProduct = (p: (typeof db.products)[number]) => p.shelf ?? defaultShelf(p.category) ?? "autre";
+  const inShelf = (p: (typeof db.products)[number], key: string) => (shelvesOf(p).length ? shelvesOf(p) : [defaultShelf(p.category) ?? "autre"]).includes(key);
   const groups = useMemo(() => {
     const active = db.products.filter((p) => p.status === "actif");
     const g = new Map<string, { group: string; shelves: { key: string; label: string; products: typeof active; low: number }[] }>();
     for (const s of [...SHELVES, { key: "autre", group: "Autres articles", label: "Non classés" }]) {
-      const products = active.filter((p) => shelfOfProduct(p) === s.key);
+      const products = active.filter((p) => inShelf(p, s.key));
       if (!g.has(s.group)) g.set(s.group, { group: s.group, shelves: [] });
       g.get(s.group)!.shelves.push({ key: s.key, label: s.label, products, low: products.filter((p) => isLowStock(db, p.id, establishment?.id, today)).length });
     }
     return Array.from(g.values()).filter((x) => x.shelves.some((s) => s.products.length));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [db, establishment, today]);
-  const shelfProducts = shelf ? db.products.filter((p) => p.status === "actif" && shelfOfProduct(p) === shelf) : db.products.filter((p) => p.status === "actif");
+  const shelfProducts = shelf ? db.products.filter((p) => p.status === "actif" && inShelf(p, shelf)) : db.products.filter((p) => p.status === "actif");
 
   return (
     <div className="space-y-4 md:space-y-6">
       <PageBreadcrumb pageTitle="Pharmacie et stock" subtitle={`Vue générale — ${establishment?.name}`} />
-      <PharmacyRevenueCard est={establishment?.id} />
+      {fig && <PharmacyRevenueCard est={establishment?.id} />}
       <div className="grid grid-cols-1 gap-3 2xsm:grid-cols-2 md:gap-4 xl:grid-cols-5">
         <StatCard label="Articles actifs" value={db.products.filter((p) => p.status === "actif").length} icon={<BoxIcon />} href="/stock/catalogue" />
-        <StatCard label="Valeur du stock (coût)" value={formatXOF(value)} icon={<WalletIcon />} tone="tertiary" hint="Lots non périmés, établissement actif" />
+        {fig && <StatCard label="Valeur du stock (coût)" value={formatXOF(value)} icon={<WalletIcon />} tone="tertiary" hint="Lots non périmés, établissement actif" />}
         <StatCard label="Stock faible" value={alerts.low.length} icon={<AlertTriangleIcon />} tone="warning" href="/stock/alertes" />
         <StatCard label="Péremptions proches" value={alerts.expiring.length} icon={<LayersIcon />} tone="warning" href="/stock/alertes" hint={`Horizon ${db.settings.expiryAlertDays} jours`} />
         <StatCard label="Lots bloqués" value={alerts.expired.length + alerts.quarantine.length} icon={<LockIcon />} tone="error" href="/stock/lots" hint="Périmés ou en quarantaine" />

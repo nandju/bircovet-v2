@@ -1,5 +1,7 @@
 "use client";
 
+import { clinicSignature } from "@/lib/messageSignature";
+
 import AdviceEditor, { adviceText } from "@/components/advice/AdviceEditor";
 import ComponentCard from "@/components/common/ComponentCard";
 import Button from "@/components/ui/button/Button";
@@ -8,7 +10,10 @@ import { useToast } from "@/context/ToastContext";
 import { patientName, userName } from "@/lib/calc";
 import { waNumber } from "@/lib/followup";
 import { formatDateTime } from "@/lib/format";
-import { addConsultationPhoto, MAX_CONSULT_PHOTOS, removeConsultationPhoto, setConsultationAdvice } from "@/lib/services/consultationsService";
+import { addConsultationPhoto, MAX_CONSULT_PHOTOS, removeConsultationPhoto, setConsultationAdvice, updateConsultationPhoto } from "@/lib/services/consultationsService";
+import ConfirmDialog from "@/components/common/ConfirmDialog";
+import { TextField } from "@/components/form/Field";
+import { Modal } from "@/components/ui/modal";
 import type { AdviceNote, Consultation, ConsultationPhoto } from "@/lib/types";
 import { compressImage } from "@/utils/image";
 import { useEffect, useRef, useState } from "react";
@@ -24,6 +29,8 @@ export function ConsultationPhotos({ c }: { c: Consultation }) {
   const [section, setSection] = useState<ConsultationPhoto["section"]>("examen");
   const [busy, setBusy] = useState(false);
   const [zoom, setZoom] = useState<ConsultationPhoto | null>(null);
+  const [toDelete, setToDelete] = useState<ConsultationPhoto | null>(null);
+  const [editing, setEditing] = useState<{ id: string; caption: string } | null>(null);
   const photos = c.photos ?? [];
   const canEdit = can("consultations", "update") || can("consultations", "create");
   const full = photos.length >= MAX_CONSULT_PHOTOS;
@@ -58,14 +65,34 @@ export function ConsultationPhotos({ c }: { c: Consultation }) {
                 <span className="block truncate text-gray-400">{formatDateTime(p.takenAt)}</span>
               </figcaption>
               {canEdit && c.status !== "valide" && (
-                <button type="button" onClick={() => run(removeConsultationPhoto, { consultationId: c.id, photoId: p.id })} className="absolute end-1 top-1 rounded-full bg-white/90 px-2 py-0.5 text-[11px] text-error-600 opacity-0 shadow transition group-hover:opacity-100 focus:opacity-100 print:hidden" aria-label="Retirer la photo">
-                  Retirer
-                </button>
+                <span className="flex items-center justify-end gap-1 px-1 pb-1 print:hidden">
+                  <button type="button" onClick={() => setEditing({ id: p.id, caption: p.caption })} className="rounded-full px-2 py-1 text-[11px] font-medium text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/10">Légende</button>
+                  <button type="button" onClick={() => setToDelete(p)} className="rounded-full px-2 py-1 text-[11px] font-medium text-error-600 hover:bg-error-50" aria-label={`Retirer ${p.caption || "la photo"}`}>Retirer</button>
+                </span>
               )}
             </figure>
           ))}
         </div>
       )}
+      <ConfirmDialog
+        isOpen={!!toDelete}
+        onClose={() => setToDelete(null)}
+        tone="danger"
+        title="Retirer cette photo ?"
+        confirmLabel="Retirer"
+        message={`« ${toDelete?.caption || SECTIONS[toDelete?.section ?? "examen"]} » sera retirée de la consultation ${c.code}. Le retrait est noté dans le journal.`}
+        onConfirm={() => (toDelete ? run(removeConsultationPhoto, { consultationId: c.id, photoId: toDelete.id }).ok : false)}
+      />
+      <Modal isOpen={!!editing} onClose={() => setEditing(null)} className="max-w-md p-6">
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">Légende de la photo</h3>
+        <div className="mt-4">
+          <TextField label="Légende" value={editing?.caption ?? ""} onChange={(x) => editing && setEditing({ ...editing, caption: x })} placeholder="Ex. Otite, oreille gauche" />
+        </div>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button size="sm" variant="outline" onClick={() => setEditing(null)}>Annuler</Button>
+          <Button size="sm" onClick={() => { if (editing && run(updateConsultationPhoto, { consultationId: c.id, photoId: editing.id, caption: editing.caption }).ok) setEditing(null); }}>Enregistrer</Button>
+        </div>
+      </Modal>
       {canEdit && !full && (
         <div className="mt-3 flex flex-wrap items-end gap-2 print:hidden">
           <label className="text-theme-xs text-gray-600 dark:text-gray-400">
@@ -105,7 +132,7 @@ export function ConsultationAdvice({ c, live }: { c: Consultation; live?: string
   const owner = db.clients.find((x) => x.id === c.clientId);
   const pt = db.patients.find((x) => x.id === c.patientId);
   const n = owner ? waNumber(owner.phoneCode, owner.phone) : "";
-  const text = `Bonjour ${owner?.name ?? ""}, voici nos conseils pour ${patientName(db, c.patientId)} après la consultation du ${formatDateTime(c.date).slice(0, 10)} :\n\n${adviceText(c.advice)}\n\n${db.settings.clinicName || "Votre cabinet vétérinaire"}`;
+  const text = `Bonjour ${owner?.name ?? ""}, voici nos conseils pour ${patientName(db, c.patientId)} après la consultation du ${formatDateTime(c.date).slice(0, 10)} :\n\n${adviceText(c.advice)}\n\n${clinicSignature(db)}`;
   if (!canEdit && !(c.advice ?? []).length) return null;
   return (
     <ComponentCard

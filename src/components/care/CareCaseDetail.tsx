@@ -1,5 +1,7 @@
 "use client";
 
+import { signed } from "@/lib/messageSignature";
+
 import AppModal from "@/components/common/AppModal";
 import { PrintFrame, PrintHeader } from "@/components/print/PrintSheet";
 import Button from "@/components/ui/button/Button";
@@ -7,7 +9,11 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { clientName, userName } from "@/lib/calc";
 import { careTarget, CARE_REASON, CARE_STATUS, FOLLOW_STATE } from "@/lib/care";
 import { formatDate } from "@/lib/format";
-import { closeCareCase, logCareFollowUp } from "@/lib/services/careService";
+import { closeCareCase, logCareFollowUp, setCarePhotos } from "@/lib/services/careService";
+import AdviceBlocks from "@/components/advice/AdviceBlocks";
+import PhotoStrip from "@/components/common/PhotoStrip";
+import { withdrawalRows } from "@/lib/withdrawal";
+import CareInvoicePanel from "./CareInvoicePanel";
 import type { CareCase, CareFollowUp } from "@/lib/types";
 import { cn } from "@/utils";
 import { useState } from "react";
@@ -20,7 +26,7 @@ export function CareSheet({ c }: { c: CareCase }) {
   const f = db.farms.find((x) => x.id === c.farmId);
   return (
     <>
-      <PrintHeader title="Fiche de prise en charge" sub={<p>{c.code} · {formatDate(c.openedAt)}</p>} />
+      <PrintHeader forClient title="Fiche de prise en charge" sub={<p>{c.code} · {formatDate(c.openedAt)}</p>} />
       <table className="mt-3 w-full text-[11px]"><tbody>
         <tr><td className="w-40 py-0.5 text-gray-600">Éleveur / exploitation</td><td className="py-0.5 font-medium">{f ? `${clientName(db, f.clientId)} — ${f.name} (${f.location})` : ""}</td></tr>
         <tr><td className="py-0.5 text-gray-600">Objet</td><td className="py-0.5">{CARE_REASON[c.reason].label}</td></tr>
@@ -36,7 +42,19 @@ export function CareSheet({ c }: { c: CareCase }) {
             <tbody>{c.treatments.map((t) => <tr key={t.id}><td className="py-0.5">{t.product}</td><td>{t.dose}</td><td>{t.route}</td><td>{t.duration}</td><td>{t.count}</td></tr>)}</tbody></table>
         </section>
       )}
-      {c.advice && <section className="mt-3"><h2 className="mb-1 border-b border-gray-300 text-[12px] font-bold">Conseils et recommandations</h2><p className="whitespace-pre-line">{c.advice}</p></section>}
+      <WithdrawalBlock c={c} print />
+      {c.advice && <section className="mt-3"><h2 className="mb-1 border-b border-gray-300 text-[12px] font-bold">Conseils et recommandations</h2><AdviceBlocks list={[{ body: c.advice }]} print /></section>}
+      {(c.photos ?? []).length > 0 && (
+        <section className="mt-3 break-inside-avoid"><h2 className="mb-1 border-b border-gray-300 text-[12px] font-bold">Signes observés (photos)</h2>
+          <div className="flex flex-wrap gap-2">{c.photos!.map((ph) => (
+            <figure key={ph.id} className="w-[38mm]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={ph.dataUrl} alt={ph.caption || "Photo"} className="h-[30mm] w-[38mm] rounded object-cover" />
+              {ph.caption && <figcaption className="text-[10px]">{ph.caption}</figcaption>}
+            </figure>
+          ))}</div>
+        </section>
+      )}
       {c.followUps.length > 0 && (
         <section className="mt-3"><h2 className="mb-1 border-b border-gray-300 text-[12px] font-bold">Suivi</h2>
           <ul>{c.followUps.map((u) => <li key={u.id}>{formatDate(u.date)} · {FOLLOW_STATE[u.state].label}{u.sick ? ` · ${u.sick} malade(s)` : ""}{u.dead ? ` · ${u.dead} mort(s)` : ""} — {u.note}</li>)}</ul>
@@ -56,7 +74,7 @@ export default function CareCaseDetail({ id, onClose, onExtend }: { id: string |
   if (!c) return null;
   const f = db.farms.find((x) => x.id === c.farmId);
   const phone = (f?.managerPhone ?? "").replace(/[^\d+]/g, "");
-  const wa = phone ? `https://wa.me/${phone.replace(/^\+/, "").replace(/^0/, "225")}?text=${encodeURIComponent(`Bonjour ${f?.managerName ?? ""}, c'est le cabinet vétérinaire. Comment vont les animaux depuis notre passage (${careTarget(db, c)}) ?`)}` : "";
+  const wa = phone ? `https://wa.me/${phone.replace(/^\+/, "").replace(/^0/, "225")}?text=${encodeURIComponent(signed(db, `Bonjour ${f?.managerName ?? ""}, c'est ${db.settings.clinicName || "le cabinet vétérinaire"}. Comment vont les animaux depuis notre passage (${careTarget(db, c)}) ?`))}` : "";
   const parent = c.parentId ? db.careCases?.find((x) => x.id === c.parentId) : undefined;
   const children = (db.careCases ?? []).filter((x) => x.parentId === c.id);
   const open = c.status === "en_cours";
@@ -86,9 +104,12 @@ export default function CareCaseDetail({ id, onClose, onExtend }: { id: string |
             <div className="space-y-1.5 rounded-2xl bg-gray-50 p-3 text-sm dark:bg-white/5">
               <p className="text-gray-500">Traitement</p>
               <ul className="space-y-0.5">{c.treatments.map((t) => <li key={t.id}>• {[t.product, t.dose, t.route, t.duration && `${t.duration}`].filter(Boolean).join(" · ")} <span className="text-gray-500">({t.count})</span></li>)}{!c.treatments.length && <li className="text-gray-400">—</li>}</ul>
-              {c.advice && <p className="pt-1"><span className="text-gray-500">Conseils : </span>{c.advice}</p>}
+              {c.advice && <div className="pt-1"><p className="text-gray-500">Conseils</p><AdviceBlocks list={[{ body: c.advice }]} /></div>}
             </div>
           </div>
+          <WithdrawalBlock c={c} />
+          <PhotoStrip label="Photos des signes observés" hint="Lésions, fientes, animal couché… Elles figurent sur la fiche imprimée." photos={c.photos ?? []} onChange={(photos) => run(setCarePhotos, { caseId: c.id, photos })} />
+          <CareInvoicePanel c={c} />
           {(parent || children.length > 0) && (
             <p className="rounded-xl bg-orange-25 px-3 py-2 text-theme-sm text-orange-800 dark:bg-orange-500/10 dark:text-orange-300">
               {parent && <>Fait suite à <strong>{parent.code}</strong> ({careTarget(db, parent)}). </>}
@@ -144,5 +165,37 @@ export default function CareCaseDetail({ id, onClose, onExtend }: { id: string |
         <CareSheet c={c} />
       </PrintFrame>
     </>
+  );
+}
+
+/** Délais d'attente des produits utilisés : ce que l'éleveur ne doit pas faire avec les animaux traités, et jusqu'à quand. */
+function WithdrawalBlock({ c, print }: { c: CareCase; print?: boolean }) {
+  const { db } = useDemo();
+  const rows = withdrawalRows(db, c.treatments, c.openedAt, c.species);
+  if (!rows.length) return null;
+  const egg = /volaille|poule|pondeuse/i.test(c.species);
+  const body = (
+    <>
+      <ul className={cn("space-y-0.5", !print && "text-sm")}>
+        {rows.map((r) => (
+          <li key={r.product}>
+            <strong>{r.product}</strong> (dernier jour de traitement le {formatDate(r.endDate)}) :{" "}
+            {r.formularyText
+              ? <span>{r.formularyText} <em>— délai du formulaire, à vérifier sur la notice du produit vendu.</em></span>
+              : <>
+                  {r.meatUntil && <>{r.meatDays === 0 ? "viande : pas de délai" : <>ne pas abattre ni vendre pour la viande avant le <strong>{formatDate(r.meatUntil)}</strong></>}</>}
+                  {r.meatUntil && r.milkUntil && " ; "}
+                  {r.milkUntil && <>{r.milkDays === 0 ? `${egg ? "œufs" : "lait"} : pas de délai` : <>{egg ? "œufs" : "lait"} à jeter, ni consommé ni vendu, jusqu&apos;au <strong>{formatDate(r.milkUntil)}</strong> inclus</>}</>}
+                </>}
+          </li>
+        ))}
+      </ul>
+      <p className={cn("mt-1", print ? "text-[10.5px]" : "text-theme-xs text-gray-500")}>Ces délais protègent la santé des consommateurs. Les animaux traités restent identifiés jusqu&apos;à la fin du délai.</p>
+    </>
+  );
+  return print ? (
+    <section className="mt-3 break-inside-avoid rounded border-2 border-gray-900 p-2"><h2 className="mb-1 text-[12px] font-bold">Délais d&apos;attente : à respecter</h2>{body}</section>
+  ) : (
+    <div className="rounded-2xl border border-warning-300 bg-warning-25 p-3 dark:border-warning-500/30 dark:bg-warning-500/10"><p className="mb-1 text-sm font-semibold text-warning-800 dark:text-warning-300">Délais d&apos;attente à expliquer à l&apos;éleveur</p>{body}</div>
   );
 }

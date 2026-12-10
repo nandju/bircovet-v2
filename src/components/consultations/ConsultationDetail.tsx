@@ -1,5 +1,7 @@
 "use client";
 
+import ConsentButton from "@/components/patients/ConsentForms";
+import { lifestyleText } from "@/lib/lifestyle";
 import PatientNutritionCard from "@/components/nutrition/PatientNutritionCard";
 import { PatientThumb } from "@/components/patients/PatientAvatar";
 import { vitalsText } from "@/lib/vitals";
@@ -27,6 +29,7 @@ import {
   requestPaymentException,
   returnToDraft,
   submitConsultation,
+  amendDiagnosis,
   updateConsultation,
   validateConsultation,
   type ConsultationInput,
@@ -34,10 +37,22 @@ import {
 import { createGroupedInvoice } from "@/lib/services/invoicesService";
 import type { Prescription } from "@/lib/types";
 import { printPage } from "@/utils/export";
+import ConsultationSheet from "./ConsultationSheet";
+import { PrintFrame } from "@/components/print/PrintSheet";
 import { useEffect, useState } from "react";
+import { ConsultationChainCard } from "./ContinuityCard";
 import ConsultationEditor from "./ConsultationEditor";
+import ConsultationTeamCard from "./ConsultationTeamCard";
+import { seenByOf } from "@/lib/consultationTeam";
 import { ConsultationAdvice, ConsultationPhotos } from "./ConsultationExtras";
+import ExamRequestsCard from "./ExamRequestsCard";
+import { createPrescriptionOrder } from "@/lib/services/prescriptionsService";
+import { emptyRx, rxFilled, rxProblem, type RxDraft } from "./RxDraftEditor";
+import { CONTEXT_LABELS, examModule, moduleText } from "@/lib/consultationExam";
+import { useToast } from "@/context/ToastContext";
 import { baseRole } from "@/lib/permissions";
+import DeleteWithReason from "@/components/common/DeleteWithReason";
+import { deleteConsultation } from "@/lib/services/trashService";
 
 export default function ConsultationDetail({ id }: { id: string }) {
   const { db, run, user, can } = useDemo();
@@ -49,6 +64,11 @@ export default function ConsultationDetail({ id }: { id: string }) {
   const ret = useModal();
   const exc = useModal();
   const euth = useModal();
+  const [del, setDel] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const [amend, setAmend] = useState<{ diagnosis: string; reason: string } | null>(null);
+  const [rxDraft, setRxDraft] = useState<RxDraft>(emptyRx);
+  const toast = useToast();
   useEffect(() => {
     if (c && c.status !== "valide") setDraft({ ...c });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -60,32 +80,57 @@ export default function ConsultationDetail({ id }: { id: string }) {
   const isVetResp = user?.roleId === "dg" || (!!user && baseRole(user.roleId) === "vet" && user.id === c.vetId);
   const editing = c.status !== "valide" && draft && can("consultations", "create");
   const total = c.acts.reduce((s, a) => s + a.qty * a.unitPrice, 0);
+  /** Enregistre le brouillon et l'ordonnance rédigée avec lui. */
+  const saveDraft = (silent = false) => {
+    if (!draft) return false;
+    const problem = rxProblem(rxDraft);
+    if (problem) {
+      toast.show("error", problem);
+      return false;
+    }
+    if (!run(updateConsultation, { id: c.id, patch: draft }, { silent }).ok) return false;
+    if (rxFilled(rxDraft).length && run(createPrescriptionOrder, { patientId: c.patientId, consultationId: c.id, vetId: draft.vetId, lines: rxFilled(rxDraft), note: rxDraft.note, advice: draft.advice }).ok) setRxDraft(emptyRx());
+    return true;
+  };
 
   return (
     <div className="space-y-4 md:space-y-6">
+      <PrintFrame open={sheet} onClose={() => setSheet(false)} title={`Consultation ${c.code}`}>
+        <ConsultationSheet c={c} />
+      </PrintFrame>
       <PageBreadcrumb
         pageTitle={`${c.code} — ${patientName(db, c.patientId)}`}
         subtitle={`${formatDateTime(c.date)} · ${c.reason}`}
         trail={[{ label: "Consultations", href: "/consultations" }]}
         actions={
           <>
-            <Button size="sm" variant="outline" startIcon={<PrinterIcon />} onClick={printPage}>
-              Imprimer
+            <Button size="sm" variant="outline" startIcon={<PrinterIcon />} onClick={() => setSheet(true)}>
+              Fiche (1 page)
             </Button>
+            <Button size="sm" variant="ghost" onClick={printPage}>
+              Imprimer l&apos;écran
+            </Button>
+            <ConsentButton patientId={c.patientId} act={c.diagnosis ? `prise en charge de : ${c.diagnosis}` : ""} />
+            {(() => {
+              const stay = db.hospitalizations.find((x) => x.consultationId === c.id) ?? db.hospitalizations.find((x) => x.patientId === c.patientId && x.status === "en_cours");
+              if (stay && can("hospitalisation")) return <Link href={`/hospitalisation/${stay.id}`} className="inline-flex items-center rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300">Séjour {stay.code}</Link>;
+              if (can("hospitalisation", "create") && db.patients.find((p) => p.id === c.patientId)?.vitalStatus !== "decede") return <Link href={`/hospitalisation?consultation=${c.id}`} className="inline-flex items-center rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300">Hospitaliser</Link>;
+              return null;
+            })()}
             {editing && (
               <>
-                <Button size="sm" variant="outline" onClick={() => draft && run(updateConsultation, { id: c.id, patch: draft })}>
+                <Button size="sm" variant="outline" onClick={() => saveDraft()}>
                   Enregistrer le brouillon
                 </Button>
                 {c.status === "brouillon" && (
-                  <Button size="sm" variant="secondary" onClick={() => { if (draft && run(updateConsultation, { id: c.id, patch: draft }, { silent: true }).ok) run(submitConsultation, { id: c.id }); }}>
+                  <Button size="sm" variant="secondary" onClick={() => { if (saveDraft(true)) run(submitConsultation, { id: c.id }); }}>
                     Soumettre à validation
                   </Button>
                 )}
               </>
             )}
             {c.status !== "valide" && isVetResp && (
-              <Button size="sm" onClick={() => { if (draft && run(updateConsultation, { id: c.id, patch: draft }, { silent: true }).ok) run(validateConsultation, { id: c.id }); }}>
+              <Button size="sm" onClick={() => { if (saveDraft(true)) run(validateConsultation, { id: c.id }); }}>
                 Valider (vétérinaire responsable)
               </Button>
             )}
@@ -94,9 +139,29 @@ export default function ConsultationDetail({ id }: { id: string }) {
                 Renvoyer en brouillon
               </Button>
             )}
+            {can("consultations", "delete") && (
+              <Button size="sm" variant="danger" onClick={() => setDel(true)}>
+                Supprimer
+              </Button>
+            )}
           </>
         }
       />
+      <DeleteWithReason
+        isOpen={del}
+        title={`Supprimer la consultation ${c.code}`}
+        onClose={() => setDel(false)}
+        onConfirm={(reason) => {
+          const r = run(deleteConsultation, { id: c.id, reason });
+          if (r.ok) router.push("/consultations");
+          return r.ok;
+        }}
+      >
+        <p className="text-sm text-gray-700 dark:text-gray-300">
+          Reçue par {userName(db, seenByOf(c))}, saisie par {userName(db, c.authorId)}{c.status === "valide" ? `, validée par ${userName(db, c.validatedById ?? c.vetId)}` : ""}. Une consultation facturée ou dont une ordonnance a été délivrée ne peut pas être supprimée.
+          {prescriptions.length > 0 && ` Ses ${prescriptions.length} ordonnance(s) non délivrée(s) seront retirées avec elle.`}
+        </p>
+      </DeleteWithReason>
 
       <div className="flex flex-wrap items-center gap-2 print:hidden">
         <span className="text-sm text-gray-500">Statut clinique :</span>
@@ -106,25 +171,54 @@ export default function ConsultationDetail({ id }: { id: string }) {
         {c.syncStatus && <StatusBadge kind="sync" value={c.syncStatus} />}
       </div>
 
+      <ConsultationTeamCard c={c} />
+      {!editing && <ConsultationChainCard c={c} />}
+
       {editing && draft ? (
-        <ConsultationEditor value={draft} onChange={setDraft} lockParties actsLocked={!!c.invoiceId} />
+        <ConsultationEditor value={draft} onChange={setDraft} lockParties actsLocked={!!c.invoiceId} rx={rxDraft} onRx={setRxDraft} existingRx={prescriptions} selfId={c.id} />
       ) : (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-3 xl:gap-6">
           <div className="space-y-4 xl:col-span-2">
-            <ComponentCard title="Compte rendu de consultation" desc={c.status === "valide" ? `Validé par ${userName(db, c.validatedById)} le ${formatDateTime(c.validatedAt)}` : undefined}>
+            <ComponentCard title="Compte rendu de consultation" desc={c.status === "valide" ? <span className="print:hidden">Validé par {userName(db, c.validatedById)} le {formatDateTime(c.validatedAt)}</span> : undefined}>
               <InfoGrid
                 items={[
                   { label: "Client", value: clientName(db, c.clientId) },
                   { label: "Patient", value: <Link className="inline-flex items-center gap-2 text-brand-600 hover:underline" href={`/patients/${c.patientId}`}><PatientThumb patient={db.patients.find((x) => x.id === c.patientId)} size="md" />{patientName(db, c.patientId)}</Link> },
+                  { label: "Reçu par", value: <span className="print:hidden">{userName(db, seenByOf(c))}</span> },
                   { label: "Vétérinaire responsable", value: userName(db, c.vetId) },
-                  { label: "Auteur de la saisie", value: userName(db, c.authorId) },
                   { label: "Constantes", value: vitalsText(c) || "—", wide: true },
                   { label: "Contrôle recommandé", value: c.followUpDate ? formatDate(c.followUpDate) : "—" },
                   { label: "Anamnèse", value: c.anamnesis, wide: true },
+                  { label: "Cadre", value: CONTEXT_LABELS[c.context ?? "clinique"] },
                   { label: "Examen clinique", value: c.exam, wide: true },
+                  ...(c.examModules ?? []).map((m) => ({ label: `Volet ${examModule(m.key)?.label ?? m.key}`, value: moduleText(m).replace(/^[^—]+— /, ""), wide: true })),
                   { label: "Hypothèses", value: c.hypotheses, wide: true },
-                  { label: "Diagnostic retenu", value: c.diagnosis, wide: true },
+                  {
+                    label: c.status !== "valide" && c.diagnosisProposed && c.diagnosis === c.diagnosisProposed ? "Diagnostic proposé (à confirmer)" : "Diagnostic retenu",
+                    value: (
+                      <span className="block space-y-1">
+                        <span className="block">{c.diagnosis || "—"}</span>
+                        {c.diagnosisProposed && c.diagnosisProposed !== c.diagnosis && <span className="block text-theme-xs text-gray-500 print:hidden">Proposé par {userName(db, c.diagnosisProposedById)} : « {c.diagnosisProposed} »</span>}
+                        {(c.diagnosisAmends ?? []).map((a) => <span key={a.at} className="block text-theme-xs text-gray-500 print:hidden">Corrigé le {formatDateTime(a.at)} par {userName(db, a.byId)} (avant : « {a.from} ») — {a.reason}</span>)}
+                        {c.status === "valide" && isVetResp && !amend && <button type="button" className="text-theme-xs font-medium text-brand-600 hover:underline print:hidden" onClick={() => setAmend({ diagnosis: c.diagnosis, reason: "" })}>Corriger le diagnostic</button>}
+                        {amend && (
+                          <span className="block space-y-1.5 rounded-lg border border-gray-200 p-2 print:hidden dark:border-gray-700">
+                            <textarea aria-label="Nouveau diagnostic" value={amend.diagnosis} onChange={(e) => setAmend({ ...amend, diagnosis: e.target.value })} rows={2} className="w-full rounded-md border border-gray-300 bg-transparent p-1.5 text-sm dark:border-gray-700" />
+                            <input aria-label="Motif de la correction" value={amend.reason} onChange={(e) => setAmend({ ...amend, reason: e.target.value })} placeholder="Pourquoi (résultat d'examen, évolution…)" className="h-8 w-full rounded-md border border-gray-300 bg-transparent px-1.5 text-sm dark:border-gray-700" />
+                            <span className="flex gap-2"><Button size="xs" onClick={() => run(amendDiagnosis, { id: c.id, ...amend }).ok && setAmend(null)}>Enregistrer</Button><Button size="xs" variant="ghost" onClick={() => setAmend(null)}>Annuler</Button></span>
+                          </span>
+                        )}
+                      </span>
+                    ),
+                    wide: true,
+                  },
                   { label: "Examens complémentaires", value: c.complementaryExams, wide: true },
+                  ...(c.watchNote ? [{ label: "Mise en observation", value: c.watchNote, wide: true }] : []),
+                  ...(lifestyleText(c.lifestyle).length ? [{ label: "Mode de vie, alimentation, comportement", value: <span className="block space-y-0.5">{lifestyleText(c.lifestyle).map((t) => <span key={t} className="block">{t}</span>)}{c.lifestyle?.photos?.length ? <span className="mt-1 flex flex-wrap gap-1.5">{c.lifestyle.photos.map((ph) => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img key={ph.id} src={ph.dataUrl} alt={ph.caption ?? "Photo"} title={ph.caption} className="size-20 rounded-lg object-cover" />
+                  ))}</span> : null}</span>, wide: true }] : []),
+                  ...(c.rxProposal ? [{ label: "Traitement proposé (assistant)", value: c.rxProposal, wide: true }] : []),
                   { label: "Plan de soins", value: <span className="whitespace-pre-wrap">{c.carePlan}</span>, wide: true },
                   { label: "Observations", value: c.observations, wide: true },
                 ]}
@@ -158,8 +252,9 @@ export default function ConsultationDetail({ id }: { id: string }) {
         </div>
       )}
 
+      {!editing && <ExamRequestsCard c={c} />}
       <ConsultationPhotos c={c} />
-      <ConsultationAdvice c={c} live={draft ? [draft.reason, draft.anamnesis, draft.exam, draft.diagnosis].filter(Boolean).join(" \n ") : undefined} />
+      {!editing && <ConsultationAdvice c={c} live={draft ? [draft.reason, draft.anamnesis, draft.exam, draft.diagnosis].filter(Boolean).join(" \n ") : undefined} />}
       {(() => {
         const pt = db.patients.find((x) => x.id === c.patientId);
         return pt && /^(chien|chat)/i.test(pt.species) ? <PatientNutritionCard patient={pt} /> : null;

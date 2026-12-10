@@ -12,6 +12,7 @@ import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useModal } from "@/hooks/useModal";
 import { Link } from "@/i18n/navigation";
+import { canOpenPath } from "@/layout/navigation";
 import { ArchiveIcon, DownloadIcon, EyeIcon, PlusIcon, UploadIcon } from "@/icons";
 import { clientName, patientName, userName } from "@/lib/calc";
 import { formatDate, normalize } from "@/lib/format";
@@ -111,7 +112,7 @@ export default function DocumentsPage() {
           columns={[
             { key: "t", header: "Document", primary: true, render: (d) => <span className="flex flex-col"><span className="font-medium">{d.title}</span><span className="text-theme-xs text-gray-500">{d.fileName} · {formatSize(d.size)}{d.localOnly && " · fichier local temporaire"}</span></span> },
             { key: "c", header: "Catégorie", render: (d) => <StatusBadge kind="docCategory" value={d.category} /> },
-            { key: "l", header: "Dossier associé", render: (d) => { const l = linkOf(db, d.linked); return <span className="text-theme-xs"><span className="text-gray-500">{KIND_LABEL[d.linked.kind]} · </span>{l.href ? <Link href={l.href} className="text-brand-600 hover:underline">{l.label}</Link> : l.label}</span>; } },
+            { key: "l", header: "Dossier associé", render: (d) => { const l = linkOf(db, d.linked); return <span className="text-theme-xs"><span className="text-gray-500">{KIND_LABEL[d.linked.kind]} · </span>{l.href && canOpenPath(can, l.href) ? <Link href={l.href} className="text-brand-600 hover:underline">{l.label}</Link> : l.label}</span>; } },
             { key: "d", header: "Date", sortValue: (d) => d.date, render: (d) => formatDate(d.date) },
             { key: "v", header: "Version", align: "center", render: (d) => `v${d.version}` },
             { key: "a", header: "Auteur", hideOnMobile: true, render: (d) => userName(db, d.authorId) },

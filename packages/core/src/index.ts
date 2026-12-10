@@ -26,8 +26,9 @@ export { OPERATIONS, canRunOperation } from "../../../src/lib/services/registry"
 export type { OperationDef, AnyService } from "../../../src/lib/services/registry";
 // Migration automatique des états écrits par une version plus ancienne
 // (même chaîne que upgrade() du navigateur : migrateDb).
-export { migrateDb } from "../../../src/lib/migrations";
-export { migrateToV37, V37_NEW_ROLES } from "../../../src/lib/migrateV37";
+export { migrateDb, migrateDbWithRoles } from "../../../src/lib/migrations";
+// Rôles de clinique : opération système idempotente (« systeme.roles »), sans numéro de schéma.
+export { applySystemRoles, missingSystemRoles, SYSTEM_ROLES } from "../../../src/lib/systemRoles";
 
 // Mini Marc : accès Gemini (clé côté serveur) + catalogue d'actions/contexte
 // filtrés par les droits du rôle (état déjà passé par redactForRole).

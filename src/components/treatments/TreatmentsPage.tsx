@@ -14,6 +14,7 @@ import PatientTreatmentBoard from "./PatientTreatmentBoard";
 import TreatmentCard from "./TreatmentCard";
 import TreatmentFormModal from "./TreatmentFormModal";
 import TreatmentsSummary from "./TreatmentsSummary";
+import PlannedTreatments from "./PlannedTreatments";
 
 export default function TreatmentsPage() {
   const { db, can, today } = useDemo();
@@ -26,7 +27,8 @@ export default function TreatmentsPage() {
   const all = db.treatments ?? [];
   const isActive = (c: (typeof all)[number]) => c.status === "actif" && courseEnd(c) >= today;
   const onDay = (c: (typeof all)[number]) => c.startDate <= day && courseEnd(c) >= day;
-  const list = all.filter((c) => (tab === "termines" ? !isActive(c) : period === "jour" ? onDay(c) && c.setting === tab && (c.status === "actif" || day < today) : isActive(c) && c.setting === tab));
+  const planned = all.filter((c) => c.status === "prevu");
+  const list = all.filter((c) => (tab === "prevus" ? false : tab === "termines" ? !isActive(c) && c.status !== "prevu" : period === "jour" ? onDay(c) && c.setting === tab && (c.status === "actif" || day < today) : isActive(c) && c.setting === tab));
   const yesterday = addDay(today, -1);
   const pick = (p: "duree" | "jour", d = today) => {
     setPeriod(p);
@@ -47,10 +49,11 @@ export default function TreatmentsPage() {
         tabs={[
           { key: "hospitalisation", label: "En clinique", count: all.filter((c) => isActive(c) && c.setting === "hospitalisation").length },
           { key: "domicile", label: "À domicile", count: all.filter((c) => isActive(c) && c.setting === "domicile").length },
-          { key: "termines", label: "Terminés / arrêtés", count: all.filter((c) => !isActive(c)).length },
+          { key: "prevus", label: "À mettre en place", count: planned.length },
+          { key: "termines", label: "Terminés / arrêtés", count: all.filter((c) => !isActive(c) && c.status !== "prevu").length },
         ]}
       />
-      {tab !== "termines" && (
+      {tab !== "termines" && tab !== "prevus" && (
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Période affichée">
           <button type="button" className={chip(period === "duree")} onClick={() => pick("duree")}>Toute la durée</button>
           <button type="button" className={chip(period === "jour" && day === today)} onClick={() => pick("jour", today)}>Aujourd&apos;hui</button>
@@ -62,7 +65,9 @@ export default function TreatmentsPage() {
           <span className="text-theme-xs text-gray-500">{period === "duree" ? "Traitements en cours, sur toute leur durée" : "Seulement les molécules prévues ce jour-là"}</span>
         </div>
       )}
-      {tab === "termines" ? (
+      {tab === "prevus" ? (
+        <PlannedTreatments list={planned} />
+      ) : tab === "termines" ? (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           {list.map((c) => <TreatmentCard key={c.id} c={c} now={now} />)}
         </div>
@@ -71,7 +76,7 @@ export default function TreatmentsPage() {
           {[...new Set(list.map((c) => c.patientId))].map((pid) => <PatientTreatmentBoard key={pid} courses={list.filter((c) => c.patientId === pid)} now={now} overview={period === "duree"} fixedDay={period === "jour" ? day : undefined} />)}
         </div>
       )}
-      {list.length === 0 && <p className="rounded-2xl border border-dashed border-gray-200 px-5 py-10 text-center text-sm text-gray-500 dark:border-gray-700">{period === "jour" && tab !== "termines" ? "Aucun traitement prévu ce jour-là." : "Aucun traitement dans cette liste."}</p>}
+      {list.length === 0 && !(tab === "prevus" && planned.length) && <p className="rounded-2xl border border-dashed border-gray-200 px-5 py-10 text-center text-sm text-gray-500 dark:border-gray-700">{period === "jour" && tab !== "termines" ? "Aucun traitement prévu ce jour-là." : "Aucun traitement dans cette liste."}</p>}
       <TreatmentFormModal isOpen={create.isOpen} onClose={create.closeModal} preset={tab === "domicile" ? { setting: "domicile" } : tab === "hospitalisation" ? { setting: "hospitalisation" } : undefined} />
     </div>
   );

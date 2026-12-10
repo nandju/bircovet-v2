@@ -1,8 +1,9 @@
-import { migrateDb } from "../migrations";
+import { migrateDbWithRoles } from "../migrations";
 import { SCHEMA_VERSION } from "../seed";
-import { uid } from "../format";
+import { normalize, uid } from "../format";
+import { isSubRole, letters, MODULE_LABELS, resolveLetters, ROLE_LABELS, roleLabel, SUBROLE_PARENTS, type ModuleId } from "../permissions";
 import { DEMO_PASSWORD } from "../seed/base";
-import type { Announcement, DemoDB, Establishment, RoleId, Settings, User } from "../types";
+import type { Announcement, CoreRoleId, DemoDB, Establishment, RoleId, Settings, User } from "../types";
 import { audit, fail, must, produce, requireOnline, requireRole, type Service } from "./core";
 
 export type UserInput = Pick<User, "name" | "email" | "roleId" | "establishmentId" | "title" | "phone">;
@@ -82,11 +83,11 @@ export const restoreBackup: Service<{ json: string }> = (db, ctx, { json }) => {
     return { ok: false, error: "Fichier de sauvegarde illisible (JSON invalide)." };
   }
   if (typeof parsed.schemaVersion !== "number" || parsed.schemaVersion < 23 || parsed.schemaVersion > SCHEMA_VERSION || !Array.isArray(parsed.clients) || !Array.isArray(parsed.invoices)) {
-    return { ok: false, error: "Sauvegarde invalide ou créée avec une autre version de la démonstration (versions acceptées : 23 à 37)." };
+    return { ok: false, error: "Sauvegarde invalide ou créée avec une autre version de la démonstration (versions acceptées : 23 à 42)." };
   }
   // Même chaîne partagée que le chargement local et le serveur, en mode démo
   // (le contenu fictif des migrations est attendu dans une sauvegarde de démo).
-  parsed = migrateDb(parsed, new Date(ctx.now), true);
+  parsed = migrateDbWithRoles(parsed, new Date(ctx.now), true);
   parsed.audit.unshift({ id: uid("aud"), date: ctx.now, userId: ctx.user.id, module: "Démonstration", action: "Restauration d'une sauvegarde", target: "Environnement complet" });
   return { ok: true, db: parsed, message: "Sauvegarde de démonstration restaurée." };
 };
@@ -171,12 +172,33 @@ export const setRolePermission: Service<{ role: RoleId; module: string; letters:
   produce(db, (d) => {
     if (ctx.user.roleId !== "dg") fail("Seul le DG modifie les autorisations.");
     if (input.role === "dg" && input.module === "admin") fail("Le DG conserve toujours l'administration.");
-    if (!/^[rcuvea]*$/.test(input.letters)) fail("Droits invalides.");
+    if (!/^[rfcuvdea]*$/.test(input.letters)) fail("Droits invalides.");
+    if (isSubRole(input.role) && !(d.settings.subRoles ?? []).some((x) => x.id === input.role)) fail("Sous-rôle introuvable.");
     // Toute action suppose la lecture.
     const l = input.letters && !input.letters.includes("r") ? `r${input.letters}` : input.letters;
+    // Un sous-rôle ne peut rien faire que son rôle de base ne puisse pas faire (appliqué aussi à l'usage, côté serveur).
+    if (isSubRole(input.role)) {
+      const subs = Object.fromEntries((d.settings.subRoles ?? []).map((x) => [x.id, x]));
+      const parent = subs[input.role]!.parent;
+      const cap = resolveLetters(d.settings.permissions, subs, parent, input.module as ModuleId);
+      const beyond = l.split("").filter((c) => !cap.includes(c));
+      if (beyond.length) fail(`Un sous-rôle ne peut pas dépasser les droits de son rôle de base (${roleLabel(parent)}) sur ce module.`);
+    }
     d.settings.permissions = { ...(d.settings.permissions ?? {}), [input.role]: { ...(d.settings.permissions?.[input.role] ?? {}), [input.module]: l } };
-    audit(d, ctx, { module: "Administration", action: "Autorisations", target: `${input.role} · ${input.module} = ${l || "aucun"}` });
+    audit(d, ctx, { module: "Administration", action: "Autorisations", target: `${roleLabel(input.role)} · ${input.module} = ${l || "aucun"}` });
     return { message: "Autorisation mise à jour." };
+  });
+
+/** Masquer ou montrer des sous-modules (pages du menu) pour un rôle, en plus des droits par module. */
+export const setRoleHiddenPages: Service<{ role: RoleId; paths: string[] }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    if (ctx.user.roleId !== "dg") fail("Seul le DG règle les pages visibles.");
+    if (input.role === "dg") fail("Le DG voit toujours toutes les pages.");
+    if (isSubRole(input.role) && !(d.settings.subRoles ?? []).some((x) => x.id === input.role)) fail("Sous-rôle introuvable.");
+    const paths = [...new Set(input.paths.filter((p) => /^\/[a-z0-9/-]*$/.test(p) && p !== "/" && !p.startsWith("/profil")))].slice(0, 200);
+    d.settings.hiddenPages = { ...(d.settings.hiddenPages ?? {}), [input.role]: paths };
+    audit(d, ctx, { module: "Administration", action: "Pages masquées", target: roleLabel(input.role), newValue: paths.join(", ") || "aucune" });
+    return { message: paths.length ? `${paths.length} page(s) masquée(s) pour ${roleLabel(input.role)}.` : `Toutes les pages autorisées sont visibles pour ${roleLabel(input.role)}.` };
   });
 
 export const resetRolePermissions: Service<{ role: RoleId }> = (db, ctx, { role }) =>
@@ -192,6 +214,12 @@ export const setRoleLabel: Service<{ role: RoleId; label: string; description: s
   produce(db, (d) => {
     if (ctx.user.roleId !== "dg") fail("Seul le DG renomme les rôles.");
     if (!input.label.trim()) fail("Nom du rôle requis.");
+    if (isSubRole(input.role)) {
+      const sr = must((d.settings.subRoles ?? []).find((x) => x.id === input.role), "Sous-rôle introuvable.");
+      sr.label = input.label.trim();
+      sr.description = input.description.trim();
+      return { message: "Sous-rôle mis à jour." };
+    }
     d.settings.roleLabels = { ...(d.settings.roleLabels ?? {}), [input.role]: { label: input.label.trim(), description: input.description.trim() } };
     return { message: "Rôle mis à jour." };
   });
@@ -201,10 +229,52 @@ export const setUserRole: Service<{ userId: string; roleId: RoleId; title?: stri
     if (ctx.user.roleId !== "dg") fail("Seul le DG attribue les rôles.");
     const u = must(d.users.find((x) => x.id === input.userId));
     if (u.id === ctx.user.id && input.roleId !== "dg") fail("Vous ne pouvez pas retirer votre propre rôle de DG.");
+    if (input.roleId === "editeur") fail("Rôle réservé à l'éditeur de Cliva.");
+    if (isSubRole(input.roleId) && !(d.settings.subRoles ?? []).some((x) => x.id === input.roleId)) fail("Sous-rôle introuvable.");
     u.roleId = input.roleId;
     if (input.title?.trim()) u.title = input.title.trim();
-    audit(d, ctx, { module: "Administration", action: "Changement de rôle", target: `${u.name} → ${input.roleId}` });
+    audit(d, ctx, { module: "Administration", action: "Changement de rôle", target: `${u.name} → ${roleLabel(input.roleId)}` });
     return { message: `${u.name} : rôle mis à jour.` };
+  });
+
+/**
+ * Sous-rôle : le DG part d'un rôle de base (ex. Assistant technique) et en ajuste les droits pour une partie de l'équipe
+ * (ex. « Assistant pharmacie » : entre le stock et fait des devis sans voir les chiffres). Il garde les règles du rôle parent
+ * (ce qu'un assistant peut ou non valider) ; seuls les droits par module changent.
+ */
+export const createSubRole: Service<{ parent: CoreRoleId; label: string; description?: string }, { id: RoleId }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    if (ctx.user.roleId !== "dg") fail("Seul le DG crée des sous-rôles.");
+    if (!SUBROLE_PARENTS.includes(input.parent)) fail("Ce rôle ne peut pas recevoir de sous-rôle.");
+    const label = input.label.trim();
+    if (!label) fail("Nom du sous-rôle requis.");
+    const list = (d.settings.subRoles = d.settings.subRoles ?? []);
+    if (list.some((x) => normalize(x.label) === normalize(label)) || (Object.keys(ROLE_LABELS) as CoreRoleId[]).some((r) => normalize(roleLabel(r)) === normalize(label))) fail("Un rôle porte déjà ce nom.");
+    if (list.length >= 30) fail("30 sous-rôles au plus.");
+    const id = `sr-${uid("r").slice(2)}` as `sr-${string}`;
+    list.push({ id, parent: input.parent, label, description: input.description?.trim() ?? "", createdAt: ctx.now, createdById: ctx.user.id });
+    // Point de départ : les droits actuels du rôle parent, que le DG ajuste ensuite case par case.
+    const start: Record<string, string> = {};
+    for (const m of Object.keys(MODULE_LABELS) as ModuleId[]) if (m !== "plateforme") start[m] = letters(input.parent, m);
+    d.settings.permissions = { ...(d.settings.permissions ?? {}), [id]: start };
+    audit(d, ctx, { module: "Administration", action: "Sous-rôle créé", target: `${label} (à partir de ${roleLabel(input.parent)})` });
+    return { message: `Sous-rôle « ${label} » créé : ajustez ses droits.`, data: { id } };
+  });
+
+export const deleteSubRole: Service<{ id: RoleId }> = (db, ctx, { id }) =>
+  produce(db, (d) => {
+    if (ctx.user.roleId !== "dg") fail("Seul le DG supprime des sous-rôles.");
+    const sr = must((d.settings.subRoles ?? []).find((x) => x.id === id), "Sous-rôle introuvable.");
+    const members = d.users.filter((u) => u.roleId === id);
+    if (members.some((u) => u.active)) fail(`Ce sous-rôle a encore ${members.filter((u) => u.active).length} membre(s) : attribuez-leur un autre rôle d'abord.`);
+    // Comptes désactivés : ils retrouvent le rôle parent.
+    for (const u of members) u.roleId = sr.parent;
+    d.settings.subRoles = (d.settings.subRoles ?? []).filter((x) => x.id !== id);
+    const p = { ...(d.settings.permissions ?? {}) };
+    delete p[id];
+    d.settings.permissions = p;
+    audit(d, ctx, { module: "Administration", action: "Sous-rôle supprimé", target: sr.label, reason: "Plus de membre actif" });
+    return { message: `Sous-rôle « ${sr.label} » supprimé.` };
   });
 
 export const saveCategories: Service<{ labels: Record<string, string>; details: Record<string, string[]>; expenseCategories: string[]; expenseDetails: Record<string, string[]>; productCategories?: string[]; reassign?: Record<string, string> }> = (db, ctx, input) =>
@@ -223,7 +293,7 @@ export const saveCategories: Service<{ labels: Record<string, string>; details: 
         if (p.subCategory && !(input.details[to] ?? []).includes(p.subCategory)) p.subCategory = undefined;
         moved++;
       }
-      for (const c of list) if (!input.labels[c]?.trim() && !/^(medicament|vaccin|antiparasitaire|consommable|aliment|materiel)$/.test(c)) fail("Donnez un nom à chaque nouvelle catégorie.");
+      for (const c of list) if (!input.labels[c]?.trim() && !/^(medicament|vaccin|antiparasitaire|consommable|aliment|materiel|complement|cmv|aliment_physiologique|aliment_entretien|aliment_dietetique)$/.test(c)) fail("Donnez un nom à chaque nouvelle catégorie.");
       d.settings.productCategories = list;
       if (moved) audit(d, ctx, { module: "Stock", action: "Catégories fusionnées", target: `${moved} produit(s) déplacé(s)` });
     }

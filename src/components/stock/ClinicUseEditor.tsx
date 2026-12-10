@@ -31,7 +31,8 @@ export default function ClinicUseEditor({ value, onChange, stockUnit }: { value?
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <label className="text-[11px] font-medium text-gray-500">
               Unité utilisée
-              <input className={cn(ctl, "mt-1")} value={v.unit} onChange={(e) => set({ unit: e.target.value })} placeholder="ml, dose…" />
+              <input className={cn(ctl, "mt-1")} value={v.unit} onChange={(e) => set({ unit: e.target.value })} placeholder="ml, g, kg, dose…" list="clinic-use-units" />
+              <datalist id="clinic-use-units">{["ml", "g", "kg", "dose", "comprimé", "sachet", "mesure", "pipette"].map((u) => <option key={u} value={u} />)}</datalist>
             </label>
             <label className="text-[11px] font-medium text-gray-500">
               Contenu d&apos;un {stockUnit.toLowerCase()} ({v.unit})

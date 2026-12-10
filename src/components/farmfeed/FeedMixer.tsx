@@ -91,7 +91,7 @@ export default function FeedMixer() {
     : "";
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
-      <ComponentCard title="Aliment à fabriquer" desc="Repères courants en élevage tropical, à adapter à la souche et au complément minéral (CMV) utilisé." className="xl:col-span-2">
+      <ComponentCard collapsible="open" foldKey="feedmixer-aliment-a-fabriquer" title="Aliment à fabriquer" desc="Repères courants en élevage tropical, à adapter à la souche et au complément minéral (CMV) utilisé." className="xl:col-span-2">
         <FormGrid>
           <SelectField label="Pour" value={key} onChange={(x) => { setKey(x); setPb(NaN); }} options={MIX_TARGETS.map((x) => ({ value: x.key, label: x.label }))} className="sm:col-span-2" />
           <NumberField label="Quantité à préparer" suffix="kg" value={batch} onChange={setBatch} min={1} step={10} />
@@ -111,7 +111,7 @@ export default function FeedMixer() {
       </ComponentCard>
 
       <div className="space-y-4 xl:col-span-3">
-        <ComponentCard title="Formule" desc={`En % du mélange · total ${n1(an.total, 1)} %`}>
+        <ComponentCard collapsible="open" foldKey="feedmixer-formule" title="Formule" desc={`En % du mélange · total ${n1(an.total, 1)} %`}>
           <div className="space-y-2">
             {lines.map((l, i) => {
               const ing = all.find((x) => x.id === l.id);

@@ -8,6 +8,7 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { accountName, userName } from "@/lib/calc";
 import { formatDate, formatXOF } from "@/lib/format";
 import { addExpenseProof, removeExpenseProof, setExpenseProject } from "@/lib/services/projectsService";
+import { setExpenseBudgetLine } from "@/lib/services/budgetsService";
 import { LinkAdder, LinkList, PhotoButtons, PhotoStrip, useProofInputs } from "./ProofPicker";
 
 /** Fiche d'une dépense : preuves (photos, liens Drive, fichier) et projet, modifiables après coup. */
@@ -30,7 +31,10 @@ export default function ExpenseDetailModal({ id, onClose, onNewProject }: { id: 
         </div>
 
         <section>
-          <h4 className="mb-2 text-sm font-semibold text-gray-800 dark:text-white/90">Projet</h4>
+          <h4 className="mb-2 text-sm font-semibold text-gray-800 dark:text-white/90">Budget et projet</h4>
+          <div className="mb-2 min-w-60">
+            <SelectField label="Ligne de budget" value={e.budgetLineId ?? ""} onChange={(x) => run(setExpenseBudgetLine, { id: e.id, budgetLineId: x || undefined })} options={(db.budgets ?? []).filter((b) => b.status !== "refuse").flatMap((b) => b.lines.map((l) => ({ value: l.id, label: `${b.title} (${b.period}) · ${l.label}` })))} allowEmpty placeholder="Hors budget" disabled={!edit} />
+          </div>
           <div className="flex flex-wrap items-end gap-2">
             <div className="min-w-60 flex-1">
               <SelectField label="Rattacher à un projet" value={e.projectId ?? ""} onChange={(x) => run(setExpenseProject, { id: e.id, projectId: x || undefined })} options={projects.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))} allowEmpty placeholder="Aucun projet" disabled={!edit} />

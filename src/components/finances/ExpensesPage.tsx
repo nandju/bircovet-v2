@@ -12,6 +12,7 @@ import StatusBadge from "@/components/common/StatusBadge";
 import { FormGrid, NumberField, SelectField, TextField } from "@/components/form/Field";
 import DataTable from "@/components/tables/DataTable";
 import Button from "@/components/ui/button/Button";
+import { useFigures } from "@/components/common/Figures";
 import { useDemo } from "@/context/DemoStoreContext";
 import { activeLines } from "@/lib/budgets";
 import { useModal } from "@/hooks/useModal";
@@ -29,15 +30,19 @@ import { useQueryParam } from "@/hooks/useQueryFlag";
 import ExpenseDetailModal from "./ExpenseDetailModal";
 import { LinkAdder, LinkList, PhotoButtons, PhotoStrip, useProofInputs, type DraftLink, type DraftPhoto } from "./ProofPicker";
 import { useMemo, useState } from "react";
+import { dueFixedCharges, natureOf, natureOfCategory } from "@/lib/fixedCharges";
+import { Link } from "@/i18n/navigation";
+import { cn } from "@/utils";
 
 export default function ExpensesPage() {
   const { db, run, user, today } = useDemo();
   const opts = useOptions();
   const create = useModal();
   const isDG = user?.roleId === "dg";
+  const fig = useFigures("finances");
   const [f, setF] = useState<Record<string, string>>({});
   const projectParam = useQueryParam("projet") ?? "";
-  const [v, setV] = useState({ accountId: "", category: "Fournitures", detail: "", budgetLineId: "", projectId: "", label: "", amount: NaN, date: today, method: "" as "" | "cheque" | "virement" | "carte", reference: "" });
+  const [v, setV] = useState({ accountId: "", category: "Fournitures", detail: "", budgetLineId: "", projectId: "", label: "", amount: NaN, date: today, method: "" as "" | "cheque" | "virement" | "carte", reference: "", nature: "" as "" | "fixe" | "variable" });
   const isBank = db.accounts.find((a) => a.id === v.accountId)?.type === "banque";
   const [links, setLinks] = useState<DraftLink[]>([]);
   const [photos, setPhotos] = useState<DraftPhoto[]>([]);
@@ -63,16 +68,19 @@ export default function ExpensesPage() {
       db.expenses.filter(
         (e) =>
           (isDG || !e.confidential) &&
+          (fig || e.requestedById === user?.id) &&
           (!f.status || e.status === f.status) &&
           (!f.category || e.category === f.category) &&
           (!pf || (pf === "aucun" ? !e.projectId : e.projectId === pf)) &&
-          (!f.proof || (f.proof === "sans" ? proofCount(e) === 0 : proofCount(e) > 0)),
+          (!f.proof || (f.proof === "sans" ? proofCount(e) === 0 : proofCount(e) > 0)) &&
+          (!f.nature || natureOf(e) === f.nature),
       ),
-    [db, f, isDG, pf],
+    [db, f, isDG, pf, fig, user?.id],
   );
+  const dueFixed = fig ? dueFixedCharges(db, today).filter((d) => isDG || d.charge.category !== "Salaires") : [];
   const noProof = db.expenses.filter((e) => (isDG || !e.confidential) && e.status !== "rejetee" && proofCount(e) === 0).length;
   const reset = () => {
-    setV({ accountId: opts.accounts[0]?.value ?? "", category: "Fournitures", detail: "", budgetLineId: "", projectId: pf && pf !== "aucun" ? pf : "", label: "", amount: NaN, date: today, method: "", reference: "" });
+    setV({ accountId: opts.accounts[0]?.value ?? "", category: "Fournitures", detail: "", budgetLineId: "", projectId: pf && pf !== "aucun" ? pf : "", label: "", amount: NaN, date: today, method: "", reference: "", nature: "" });
     setLinks([]);
     setPhotos([]);
     setAttachment(null);
@@ -90,6 +98,11 @@ export default function ExpensesPage() {
           </Can>
         }
       />
+      {dueFixed.length > 0 && (
+        <Link href="/finances/charges-fixes" className="block w-full rounded-2xl border border-brand-200 bg-brand-25 px-4 py-2.5 text-theme-sm text-brand-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200">
+          <strong>{dueFixed.length} charge(s) fixe(s) à payer</strong>{dueFixed.some((d) => d.state === "en_retard") ? " dont en retard" : ""} : {dueFixed.slice(0, 3).map((d) => `${d.charge.label} (${formatDate(d.dueDate)})`).join(", ")}{dueFixed.length > 3 ? "…" : ""}. Ouvrir l&apos;échéancier.
+        </Link>
+      )}
       {noProof > 0 && (
         <button type="button" onClick={() => setF((s) => ({ ...s, proof: "sans" }))} className="w-full rounded-2xl border border-warning-200 bg-warning-50 px-4 py-2.5 text-start text-theme-sm text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300">
           <strong>{noProof} dépense(s) sans preuve</strong> : ouvrez-les pour photographier la facture ou coller le lien Drive. Cliquez pour les afficher.
@@ -97,7 +110,12 @@ export default function ExpensesPage() {
       )}
       <DemoNotice>Délégation de dépense : {formatXOF(db.settings.expenseDelegationAmount)}. Au-delà, la dépense passe par un circuit de validation DG. {!isDG && "Les dépenses confidentielles (salaires) sont masquées pour ce profil."}</DemoNotice>
       <Panel>
-        <FilterBar values={{ ...f, project: pf }} onChange={(k, val) => setF((s) => ({ ...s, [k]: val }))} filters={[{ key: "status", label: "Tous statuts", options: optionsOf("expense") }, { key: "category", label: "Toutes catégories", options: db.settings.expenseCategories.filter((c) => isDG || c !== "Salaires").map((c) => ({ value: c, label: c })) }, { key: "project", label: "Tous les projets", options: [{ value: "aucun", label: "Sans projet" }, ...(db.projects ?? []).map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))] }, { key: "proof", label: "Preuves : toutes", options: [{ value: "sans", label: "Sans preuve" }, { value: "avec", label: "Avec preuve" }] }]} />
+        <FilterBar values={{ ...f, project: pf }} onChange={(k, val) => setF((s) => ({ ...s, [k]: val }))} filters={[{ key: "status", label: "Tous statuts", options: optionsOf("expense") }, { key: "category", label: "Toutes catégories", options: db.settings.expenseCategories.filter((c) => isDG || c !== "Salaires").map((c) => ({ value: c, label: c })) }, { key: "project", label: "Tous les projets", options: [{ value: "aucun", label: "Sans projet" }, ...(db.projects ?? []).map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))] }, { key: "proof", label: "Preuves : toutes", options: [{ value: "sans", label: "Sans preuve" }, { value: "avec", label: "Avec preuve" }] }, { key: "nature", label: "Charges fixes et variables", options: [{ value: "fixe", label: "Charges fixes" }, { value: "variable", label: "Charges variables" }] }]} />
+        {fig && rows.length > 0 && (
+          <p className="px-1 pb-2 text-theme-xs text-gray-500">
+            Sur cette sélection : charges fixes {formatXOF(rows.filter((e) => e.status !== "rejetee" && natureOf(e) === "fixe").reduce((t, e) => t + e.amount, 0))} · charges variables {formatXOF(rows.filter((e) => e.status !== "rejetee" && natureOf(e) === "variable").reduce((t, e) => t + e.amount, 0))}
+          </p>
+        )}
         <DataTable
           rows={rows}
           rowKey={(e) => e.id}
@@ -107,7 +125,7 @@ export default function ExpensesPage() {
             { key: "c", header: "Réf.", primary: true, render: (e) => <span className="font-medium">{e.code}</span> },
             { key: "d", header: "Date", sortValue: (e) => e.date, render: (e) => formatDate(e.date) },
             { key: "l", header: "Libellé", render: (e) => e.label },
-            { key: "cat", header: "Catégorie", render: (e) => (e.detail ? `${e.category} · ${e.detail}` : e.category) },
+            { key: "cat", header: "Catégorie", render: (e) => <span className="flex flex-col items-start gap-0.5"><span>{e.detail ? `${e.category} · ${e.detail}` : e.category}</span><span className={cn("rounded-full px-1.5 py-0.5 text-[10px] font-medium", natureOf(e) === "fixe" ? "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300" : "bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300")}>{natureOf(e) === "fixe" ? "Fixe" : "Variable"}</span></span> },
             { key: "p", header: "Projet", hideOnMobile: true, render: (e) => { const p = (db.projects ?? []).find((x) => x.id === e.projectId); return p ? <span title={p.name} className="inline-block max-w-40 truncate rounded-full bg-theme-purple-500/10 px-2 py-0.5 align-middle text-theme-xs font-medium whitespace-nowrap text-theme-purple-500">{p.name}</span> : <span className="text-gray-400">—</span>; } },
             { key: "ac", header: "Compte", hideOnMobile: true, render: (e) => accountName(db, e.accountId) },
             { key: "a", header: "Montant", align: "end", sortValue: (e) => e.amount, render: (e) => formatXOF(e.amount) },
@@ -154,15 +172,16 @@ export default function ExpensesPage() {
         footer={
           <>
             <Button size="sm" variant="outline" onClick={create.closeModal}>Annuler</Button>
-            <Button size="sm" disabled={!v.label.trim() || !(v.amount > 0) || !v.accountId} onClick={() => { if (run(createExpense, { ...v, method: isBank && v.method ? v.method : undefined, reference: isBank ? v.reference : undefined, projectId: v.projectId || undefined, attachmentName: attachment?.name, attachmentDataUrl: attachment?.dataUrl, proofLinks: links, photos }).ok) { create.closeModal(); reset(); } }}>Enregistrer</Button>
+            <Button size="sm" disabled={!v.label.trim() || !(v.amount > 0) || !v.accountId} onClick={() => { if (run(createExpense, { ...v, nature: v.nature || natureOfCategory(v.category), method: isBank && v.method ? v.method : undefined, reference: isBank ? v.reference : undefined, projectId: v.projectId || undefined, attachmentName: attachment?.name, attachmentDataUrl: attachment?.dataUrl, proofLinks: links, photos }).ok) { create.closeModal(); reset(); } }}>Enregistrer</Button>
           </>
         }
       >
         <FormGrid>
           <TextField label="Libellé" required value={v.label} onChange={(label) => setV({ ...v, label })} className="sm:col-span-2" />
           <SelectField label="Catégorie" value={v.category} onChange={(category) => setV({ ...v, category, detail: "" })} options={db.settings.expenseCategories.filter((c) => isDG || c !== "Salaires").map((c) => ({ value: c, label: c }))} />
+          <SelectField label="Nature" value={v.nature || natureOfCategory(v.category)} onChange={(x) => setV({ ...v, nature: x as "fixe" | "variable" })} options={[{ value: "fixe", label: "Charge fixe (revient régulièrement)" }, { value: "variable", label: "Charge variable" }]} hint="Proposée d'après la catégorie, modifiable." />
           {(db.settings.expenseDetails?.[v.category]?.length ?? 0) > 0 && <SelectField label="Précision" value={v.detail} onChange={(detail) => setV({ ...v, detail })} options={(db.settings.expenseDetails?.[v.category] ?? []).map((d) => ({ value: d, label: d }))} allowEmpty placeholder="—" />}
-          <SelectField label="Ligne de budget" value={v.budgetLineId} onChange={(budgetLineId) => setV({ ...v, budgetLineId })} options={activeLines(db, v.date || today).map((x) => ({ value: x.line.id, label: `${x.line.label} — reste ${formatXOF(x.left)}` }))} allowEmpty placeholder="Hors budget (validation DG)" />
+          <SelectField label="Ligne de budget" value={v.budgetLineId} onChange={(budgetLineId) => setV({ ...v, budgetLineId })} options={activeLines(db, v.date || today).map((x) => ({ value: x.line.id, label: fig ? `${x.line.label} — reste ${formatXOF(x.left)}` : x.line.label }))} allowEmpty placeholder="Hors budget (validation DG)" />
           <NumberField label="Montant" required suffix="FCFA" value={v.amount} onChange={(amount) => setV({ ...v, amount })} min={0} step={500} hint={v.amount > db.settings.expenseDelegationAmount ? "Hors délégation : validation DG requise" : undefined} />
           <SelectField label="Compte" required value={v.accountId} onChange={(accountId) => setV({ ...v, accountId })} options={opts.accounts} />
           {isBank && <SelectField label="Payé par" value={v.method} onChange={(x) => setV({ ...v, method: x as typeof v.method })} options={[{ value: "cheque", label: "Chèque" }, { value: "virement", label: "Virement" }, { value: "carte", label: "Carte bancaire" }]} allowEmpty placeholder="—" />}

@@ -12,7 +12,9 @@ import { Link } from "@/i18n/navigation";
 import { PillIcon } from "@/icons";
 import { clinicProducts, clinicStock, fmtQty, injectionPrice, type ClinicStock } from "@/lib/clinicUse";
 import { formatDate, formatDateTime, formatXOF } from "@/lib/format";
-import { closeContainer } from "@/lib/services/clinicUseService";
+import { closeContainer, moveToClinic, returnToPharmacy } from "@/lib/services/clinicUseService";
+import { productStock } from "@/lib/calc";
+import { vialAverages, vialForecast, vialResults } from "@/lib/vialMargin";
 import type { OpenContainer } from "@/lib/types";
 import { cn } from "@/utils";
 import { useMemo, useState } from "react";
@@ -31,6 +33,8 @@ export default function ClinicUsePage() {
   const { db, run, establishment, today } = useDemo();
   const [closing, setClosing] = useState<OpenContainer | null>(null);
   const [reason, setReason] = useState("");
+  const [moving, setMoving] = useState<{ id: string; units: number } | null>(null);
+  const [margins, setMargins] = useState<string | null>(null);
   const rows: ClinicStock[] = useMemo(
     () => (establishment ? clinicProducts(db).map((p) => clinicStock(db, p, establishment.id, today)) : []).sort((a, b) => ["rupture", "critique", "bas", "ok"].indexOf(a.status) - ["rupture", "critique", "bas", "ok"].indexOf(b.status) || a.daysLeft - b.daysLeft),
     [db, establishment, today],
@@ -74,7 +78,39 @@ export default function ClinicUsePage() {
                   <div><dt className="text-theme-xs text-gray-500">Utilisé sur 30 j</dt><dd className="text-lg font-semibold tabular-nums">{fmtQty(r.usedLast30)} {unit}</dd></div>
                   <div><dt className="text-theme-xs text-gray-500">Rupture prévue dans</dt><dd className={cn("text-lg font-semibold tabular-nums", r.status !== "ok" && "text-error-600")}>{days(r.daysLeft)}</dd></div>
                 </dl>
-                {r.open.map((c) => (
+                {(() => {
+                  const sealed = r.open.filter((c) => c.sealed);
+                  const pharma = establishment ? productStock(db, r.p.id, establishment.id, today) : 0;
+                  const f = vialForecast(r.p, r.perDay);
+                  return (
+                    <div className="mt-3 space-y-2 rounded-2xl bg-gray-50 p-3 text-theme-sm dark:bg-white/5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-gray-600 dark:text-gray-400">Pharmacie : <strong className="tabular-nums">{pharma}</strong> {r.p.stockUnit.toLowerCase()}(s) · Réserve clinique : <strong className="tabular-nums">{sealed.length}</strong> plein(s)</span>
+                        {moving?.id === r.p.id ? (
+                          <span className="ms-auto flex items-center gap-1.5">
+                            <input type="number" min={1} max={Math.max(1, pharma)} value={moving.units} onChange={(e) => setMoving({ id: r.p.id, units: Number(e.target.value) })} aria-label={`Nombre de ${r.p.stockUnit.toLowerCase()}s à mettre en clinique`} className="h-8 w-16 rounded-lg border border-gray-300 bg-white px-2 text-sm dark:border-gray-700 dark:bg-gray-900" />
+                            <Button size="xs" onClick={() => run(moveToClinic, { productId: r.p.id, units: moving.units, opKey: `mv-clinic-${r.p.id}-${Date.now()}` }).ok && setMoving(null)}>Mettre en clinique</Button>
+                            <Button size="xs" variant="ghost" onClick={() => setMoving(null)}>Annuler</Button>
+                          </span>
+                        ) : (
+                          <Button size="xs" variant="outline" className="ms-auto" disabled={pharma < 1} onClick={() => setMoving({ id: r.p.id, units: 1 })}>Prendre à la pharmacie</Button>
+                        )}
+                      </div>
+                      {sealed.length > 0 && (
+                        <p className="text-theme-xs text-gray-500">
+                          En réserve : {sealed.map((c) => `lot ${c.lotRef}`).join(", ")} ·{" "}
+                          <button type="button" className="text-brand-600 underline" onClick={() => run(returnToPharmacy, { id: sealed[sealed.length - 1]!.id, opKey: `ret-${sealed[sealed.length - 1]!.id}` })}>en rendre un à la pharmacie</button>
+                        </p>
+                      )}
+                      <p className="text-theme-xs text-gray-600 dark:text-gray-400">
+                        Un {r.p.stockUnit.toLowerCase()} : {f.injections} injection(s) de {fmtQty(f.dose)} {f.unit} · recette prévue {formatXOF(f.revenue)} · achat {formatXOF(f.cost)} · <strong className={f.margin < 0 ? "text-error-600" : "text-success-700 dark:text-success-400"}>marge {formatXOF(f.margin)}</strong>{Number.isFinite(f.days) ? ` · dure environ ${days(f.days)}` : ""}
+                        {" · "}<button type="button" className="text-brand-600 underline" onClick={() => setMargins(margins === r.p.id ? null : r.p.id)}>{margins === r.p.id ? "masquer le détail" : "marge réelle par flacon"}</button>
+                      </p>
+                      {margins === r.p.id && <VialTable productId={r.p.id} />}
+                    </div>
+                  );
+                })()}
+                {r.open.filter((c) => !c.sealed).map((c) => (
                   <div key={c.id} className="mt-3">
                     <div className="flex items-baseline justify-between gap-2 text-theme-xs text-gray-600 dark:text-gray-400">
                       <span>{r.p.stockUnit} entamé le {formatDate(c.openedAt)} · lot {c.lotRef}{c.useBy ? ` · à finir avant le ${formatDate(c.useBy)}` : ""}</span>
@@ -86,7 +122,7 @@ export default function ClinicUsePage() {
                     <p className="mt-0.5 text-[11px] text-gray-500">Reste {fmtQty(c.remaining)} {unit} sur {fmtQty(c.capacity)}</p>
                   </div>
                 ))}
-                {r.open.length === 0 && <p className="mt-3 text-theme-xs text-gray-500">Aucun {r.p.stockUnit.toLowerCase()} entamé : le prochain sera ouvert à la première injection.</p>}
+                {r.open.filter((c) => !c.sealed).length === 0 && <p className="mt-3 text-theme-xs text-gray-500">Aucun {r.p.stockUnit.toLowerCase()} entamé : le prochain sera ouvert à la première injection.</p>}
                 <p className="mt-2 text-[11px] text-gray-500">{r.injections30} injection(s) en consultation sur 30 jours · {r.perDay > 0 ? `${fmtQty(r.perDay)} ${unit} par jour en moyenne` : "pas encore de consommation"} · alerte à {r.cu.alertDays ?? 14} jours</p>
               </section>
             );
@@ -128,6 +164,40 @@ export default function ClinicUsePage() {
           <TextField label="Motif" value={reason} onChange={setReason} placeholder="Ex. contaminé, périmé après ouverture, renversé" />
         </AppModal>
       )}
+    </div>
+  );
+}
+
+/** Marge réelle de chaque flacon : coût d'achat, injections facturées, durée, perte. */
+function VialTable({ productId }: { productId: string }) {
+  const { db, today, establishment } = useDemo();
+  const p = db.products.find((x) => x.id === productId);
+  if (!p) return null;
+  const list = vialResults(db, p, today, establishment?.id);
+  const avg = vialAverages(list);
+  if (!list.length) return <p className="text-theme-xs text-gray-500">Aucun flacon entamé pour l&apos;instant.</p>;
+  return (
+    <div className="space-y-1.5">
+      {avg && <p className="text-theme-xs text-gray-600 dark:text-gray-400">Sur {avg.n} flacon(s) terminé(s) : recette moyenne {formatXOF(avg.revenue)}, marge moyenne <strong>{formatXOF(avg.margin)}</strong>, durée moyenne {avg.days} j, perte {avg.wastedPct} %.</p>}
+      <div className="custom-scrollbar overflow-x-auto">
+        <table className="w-full min-w-[520px] text-theme-xs">
+          <thead className="text-gray-500"><tr>{["Lot", "Ouvert le", "Durée", "Injections", "Recette", "Achat", "Marge", "Perte"].map((h) => <th key={h} className="py-1 text-start font-medium">{h}</th>)}</tr></thead>
+          <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+            {list.map((v) => (
+              <tr key={v.container.id}>
+                <td className="py-1">{v.container.lotRef}{v.container.closedAt ? "" : " (en cours)"}</td>
+                <td className="py-1">{formatDate(v.container.firstUseAt ?? v.container.openedAt)}</td>
+                <td className="py-1 tabular-nums">{v.days} j</td>
+                <td className="py-1 tabular-nums">{v.injections.toLocaleString("fr-FR")}</td>
+                <td className="py-1 tabular-nums">{formatXOF(v.revenue)}</td>
+                <td className="py-1 tabular-nums">{formatXOF(v.cost)}</td>
+                <td className={cn("py-1 tabular-nums font-medium", v.margin < 0 ? "text-error-600" : "text-success-700 dark:text-success-400")}>{formatXOF(v.margin)}</td>
+                <td className="py-1 tabular-nums">{v.wasted ? `${fmtQty(v.wasted)} ${p.clinicUse?.unit ?? ""}` : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

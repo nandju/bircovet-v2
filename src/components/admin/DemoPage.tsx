@@ -14,7 +14,7 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { Link, useRouter } from "@/i18n/navigation";
 import { CheckLineIcon, DownloadIcon, TrashBinIcon, UploadIcon } from "@/icons";
 import { formatDateTime } from "@/lib/format";
-import { ROLE_LABELS } from "@/lib/permissions";
+import { roleLabel } from "@/lib/permissions";
 import { restoreBackup } from "@/lib/services/adminService";
 import { clearSynced, resolveConflict, simulateRemoteConflict, synchronize } from "@/lib/services/syncService";
 import { DEMO_PASSWORD } from "@/lib/seed/base";
@@ -76,7 +76,7 @@ export default function DemoPage() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {db.users.map((u) => (
               <div key={u.id} className="rounded-3xl border border-gray-200/70 bg-white shadow-cliva p-4 dark:border-gray-800 dark:bg-white/3">
-                <p className="text-theme-xs font-medium text-brand-600">{ROLE_LABELS[u.roleId]}</p>
+                <p className="text-theme-xs font-medium text-brand-600">{roleLabel(u.roleId)}</p>
                 <p className="mt-1 font-semibold text-gray-800 dark:text-white/90">{u.name}</p>
                 <p className="text-sm text-gray-500">{u.email}</p>
                 <p className="text-theme-xs text-gray-400">{u.title}{!u.active && " · désactivé"}</p>

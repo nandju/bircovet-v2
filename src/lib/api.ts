@@ -127,6 +127,18 @@ export async function apiLogin(
   }
 }
 
+/** Mot de passe oublié : réponse identique que l'adresse existe ou non (aucune fuite d'existence de compte). */
+export const apiForgotPassword = (email: string) =>
+  apiFetch<{ message: string }>("/auth/forgot", { method: "POST", body: JSON.stringify({ email }) }, false);
+export const apiResetWithCode = (email: string, code: string, nouveauMotDePasse: string) =>
+  apiFetch<{ message: string; codesSecoursRestants: number | null }>("/auth/reset-with-code", { method: "POST", body: JSON.stringify({ email, code, nouveauMotDePasse }) }, false);
+/** DG : code à usage unique (30 min) pour un membre de l'équipe. Le code n'est affiché qu'une fois. */
+export const apiCreateResetCode = (userId: string) =>
+  apiFetch<{ code: string; expiresAt: string }>(`/accounts/${encodeURIComponent(userId)}/reset-code`, { method: "POST" });
+/** Codes de secours personnels (régénérés à la demande, affichés une seule fois). */
+export const apiCreateBackupCodes = () => apiFetch<{ codes: string[] }>("/auth/backup-codes", { method: "POST" });
+export const apiBackupCodesLeft = () => apiFetch<{ remaining: number }>("/auth/backup-codes");
+
 export async function apiLogout(): Promise<void> {
   try {
     await apiFetch("/auth/logout", { method: "POST" });
@@ -244,6 +256,8 @@ export const apiGetSystemHealth = () => apiFetch<SystemHealth>("/health/system")
 export interface AssistantChatResponse {
   reply: { type: string; text: string };
   action: { key: string; label: string; path: string } | null;
+  /** Outil de lecture demandé par le modèle (type « donnees ») : exécuté dans le navigateur avec les droits de la personne. */
+  tool?: { key: string; args: Record<string, unknown> } | null;
 }
 
 /** Chat + rédaction — le contexte clinique est construit côté serveur (droits du rôle). */

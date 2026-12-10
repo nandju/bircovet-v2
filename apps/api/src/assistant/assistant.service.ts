@@ -35,6 +35,8 @@ export interface UploadedAudio {
 export interface AssistantReply {
   reply: { type: string; text: string };
   action: { key: string; label: string; path: string } | null;
+  /** Outil de lecture demandé par le modèle (type « donnees ») : exécuté dans le navigateur, avec les droits de la personne. */
+  tool?: { key: string; args: object } | null;
 }
 
 @Injectable()
@@ -63,10 +65,11 @@ export class AssistantService {
     const catalog = buildAssistantCatalog(perms, user.roleId, redacted);
 
     const reply = await assistantChat(dto.messages, user.roleId, { catalog, clinicIndex: true });
-    const action = resolveAssistantAction(reply.actionKey, catalog, perms, user.roleId);
+    const action = resolveAssistantAction(reply.actionKey, catalog, perms, user.roleId, redacted.settings?.subRoles);
     return {
       reply: { type: action ? "navigation" : reply.type, text: reply.text },
       action: action ? { key: action.key, label: action.label, path: action.path } : null,
+      tool: reply.tool ?? null,
     };
   }
 

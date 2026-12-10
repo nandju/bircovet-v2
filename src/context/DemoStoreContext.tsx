@@ -34,7 +34,7 @@ import { LOCAL_ONLY_API_OPS } from "@/lib/localOnlyOps";
 import { isoLocal } from "@/lib/format";
 import { applyRoleSettings, can as canRole, type ModuleId, type PermAction } from "@/lib/permissions";
 import { applyCategoryList, applyLabelOverrides } from "@/lib/labels";
-import { migrateDb } from "@/lib/migrations";
+import { migrateDbWithRoles } from "@/lib/migrations";
 import { SCHEMA_VERSION, createSeed } from "@/lib/seed";
 import { executeService, refreshDerived, type Service } from "@/lib/services/core";
 import type { ActionCtx, DemoDB, Establishment, ServiceResult, SessionState, User } from "@/lib/types";
@@ -106,7 +106,7 @@ function isValidDb(x: unknown): x is DemoDB {
 function upgrade(d: DemoDB): DemoDB {
   // Chaîne partagée avec le serveur (migrations.ts) ; en mode démo navigateur,
   // le contenu de démonstration des migrations du client est appliqué (demo=true).
-  return migrateDb(d, new Date(), true);
+  return migrateDbWithRoles(d, new Date(), true);
 }
 
 /** Copie enregistrée dans IndexedDB : le texte de la base et l'heure d'écriture. */
@@ -998,7 +998,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   }, [doLogout]);
 
   // Réglages du DG (droits, libellés) appliqués avant tout rendu.
-  applyRoleSettings(db?.settings.permissions, db?.settings.roleLabels);
+  applyRoleSettings(db?.settings.permissions, db?.settings.roleLabels, db?.settings.subRoles, db?.settings.hiddenPages, user?.roleId);
   applyLabelOverrides({ category: db?.settings.categoryLabels ?? {} });
   applyCategoryList(db?.settings.productCategories);
   const value = useMemo<DemoStore | null>(() => {

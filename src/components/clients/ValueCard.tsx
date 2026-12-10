@@ -1,9 +1,10 @@
 "use client";
 
+import { useMoney } from "@/components/common/Figures";
 import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
 import { clientRank, clientValue, patientValue, SEGMENT_HINT, TAG_LABEL, type ValueSegment, type ValueSummary } from "@/lib/clientValue";
-import { formatDate, formatXOF } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { cn } from "@/utils";
 import { useState } from "react";
 
@@ -28,10 +29,11 @@ const PERIODS: { months: number | null; label: string }[] = [
 ];
 
 function Figures({ v }: { v: ValueSummary }) {
+  const money = useMoney("clients");
   const cells: [string, string, string?][] = [
-    ["Chiffre d'affaires", formatXOF(v.revenue), v.revenue !== v.lifetime ? `${formatXOF(v.lifetime)} depuis le début` : undefined],
+    ["Chiffre d'affaires", money(v.revenue), v.revenue !== v.lifetime ? `${money(v.lifetime)} depuis le début` : undefined],
     ["Factures", String(v.invoices), v.perMonth ? `${v.perMonth.toString().replace(".", ",")} par mois` : undefined],
-    ["Panier moyen", formatXOF(v.avgBasket)],
+    ["Panier moyen", money(v.avgBasket)],
     ["Dernière facture", v.lastDate ? formatDate(v.lastDate) : "—", v.firstDate ? `client depuis le ${formatDate(v.firstDate)}` : undefined],
   ];
   return (

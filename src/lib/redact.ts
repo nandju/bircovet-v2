@@ -29,11 +29,15 @@
  *    reçoit que les siens (compte, calendrier, événements envoyés) ;
  *  - organigramme, processus et comptes bancaires (v29) : internes —
  *    jamais envoyés à un confrère ;
+ *  - droit « Chiffres » (lettre f, v38) : un rôle (ou un sous-rôle) qui travaille dans un module SANS ce droit ne reçoit
+ *    pas les montants correspondants — voir redactFigures() ;
+ *  - corbeille : réservée à ceux qui lisent l'administration (elle contient des copies complètes d'éléments supprimés) ;
+ *    dispositions d'accueil : chacun ne reçoit que la sienne ; charges fixes « Salaires » : comme les salaires ;
  *  - un confrère référent ne reçoit que les dossiers explicitement partagés
  *    (sharedPatientIds).
  */
 import { visibleTo } from "./notifications";
-import { canWith } from "./permissions";
+import { canWith, coreRole, FIGURE_MODULES, withRoleSettings, type ModuleId } from "./permissions";
 import type { AgendaEvent, DemoDB, Expense, RoleId, User } from "./types";
 
 /** Supprime récursivement toutes les clés `demoPassword` d'une valeur JSON. */
@@ -58,8 +62,68 @@ const maskConfidential = (e: Expense): Expense => {
   return masked;
 };
 
+/**
+ * Montants retirés pour un rôle sans le droit « Chiffres » d'un module (FIGURE_MODULES). Pure : ne lit que (db, user).
+ * - stock : prix d'achat des articles, coût unitaire des lots (valeur du stock, marges) ;
+ * - achats : prix des commandes, coûts des réceptions, factures fournisseurs (dettes) ;
+ * - facturation : seuls les factures, avoirs et devis DE la personne (auteur ou vendeur) ;
+ * - finances : encaissements et dépenses de la personne seulement, soldes d'ouverture, virements, clôtures, crédits,
+ *   créances, apports et charges fixes retirés ; caisses de rangement limitées à ses écritures ;
+ * - clients, rapports, accueil : chiffres calculés à partir des données ci-dessus (rien de plus à retirer).
+ */
+export function redactFigures(db: DemoDB, user: User): DemoDB {
+  const perms = db.settings?.permissions;
+  const subs = db.settings?.subRoles;
+  const noFig = (m: ModuleId) => !!FIGURE_MODULES[m] && !canWith(perms, user.roleId, m, "figures", subs);
+  let out = db;
+  const set = (patch: Partial<DemoDB>) => {
+    out = { ...out, ...patch };
+  };
+  if (noFig("stock")) {
+    set({
+      products: out.products.map((p) => ({ ...p, purchasePrice: 0 })),
+      lots: out.lots.map((l) => ({ ...l, unitCost: 0 })),
+    });
+  }
+  if (noFig("achats")) {
+    set({
+      purchaseOrders: out.purchaseOrders.map((po) => ({
+        ...po,
+        lines: po.lines.map((l) => ({ ...l, unitPrice: 0, quote: l.quote ? { ...l.quote, previousPrice: 0 } : undefined })),
+        approval: po.approval ? { ...po.approval, amount: 0 } : undefined,
+      })),
+      receptions: out.receptions.map((r) => ({ ...r, lines: r.lines.map((l) => ({ ...l, unitCost: 0 })) })),
+      ...(out.bills ? { bills: [] } : {}),
+    });
+  }
+  if (noFig("facturation")) {
+    const mine = (x: { authorId: string; saleInfo?: { sellerId?: string } }) => x.authorId === user.id || x.saleInfo?.sellerId === user.id;
+    set({ invoices: out.invoices.filter(mine), quotes: out.quotes.filter((q) => q.authorId === user.id) });
+  }
+  if (noFig("finances")) {
+    set({
+      payments: out.payments.filter((p) => p.userId === user.id),
+      expenses: out.expenses.filter((e) => e.requestedById === user.id),
+      accounts: out.accounts.map((a) => ({ ...a, openingBalance: 0 })),
+      accountTransfers: [],
+      closings: [],
+      credits: [],
+      openingReceivables: [],
+      fixedCharges: [],
+      ...(out.fundings ? { fundings: [] } : {}),
+      ...(out.cashBoxes ? { cashBoxes: out.cashBoxes.map((b) => ({ ...b, target: undefined, entries: b.entries.filter((e) => e.byId === user.id) })) } : {}),
+    });
+  }
+  return out;
+}
+
 /** Copie de l'état filtrée pour le rôle de `user` (l'original n'est pas muté). */
 export function redactForRole(db: DemoDB, user: User): DemoDB {
+  // Sous-rôles et droits du DG de CET état : lus par coreRole()/roleAllows() pendant le filtrage.
+  return withRoleSettings(db.settings, () => redactForRoleScoped(db, user));
+}
+
+function redactForRoleScoped(db: DemoDB, user: User): DemoDB {
   let out: DemoDB = stripDemoPasswords(db);
 
   // Données financières confidentielles. Les marges et résultats consolidés
@@ -67,7 +131,7 @@ export function redactForRole(db: DemoDB, user: User): DemoDB {
   // qui ne peuvent pas être retirés sans casser les modules facturation/
   // finances ; leur accès reste couvert par la matrice (rapports/finances),
   // et les dépenses confidentielles n'y entrent plus que par leur montant.
-  const canSeeConfidential = canWith(db.settings?.permissions, user.roleId, "salaires", "read");
+  const canSeeConfidential = canWith(db.settings?.permissions, user.roleId, "salaires", "read", db.settings?.subRoles);
   if (!canSeeConfidential) {
     const clone: Partial<DemoDB> = { ...out };
     delete clone.salaries;
@@ -77,6 +141,16 @@ export function redactForRole(db: DemoDB, user: User): DemoDB {
       ...(out.budgets ? { budgets: out.budgets.filter((b) => b.preparedById === user.id || b.status === "valide") } : {}),
     };
   }
+
+  // Droit « Chiffres » : montants retirés là où le rôle n'a pas le droit f.
+  out = redactFigures(out, user);
+
+  // Corbeille : copies complètes d'éléments supprimés — réservée à l'administration.
+  if (out.trash && !canWith(db.settings?.permissions, user.roleId, "admin", "read", db.settings?.subRoles)) out = { ...out, trash: [] };
+  // Disposition de l'accueil : celle de la personne seulement.
+  if (out.dashboardPrefs) out = { ...out, dashboardPrefs: out.dashboardPrefs.filter((d) => d.userId === user.id) };
+  // Charges fixes « Salaires » : même confidentialité que les salaires.
+  if (!canSeeConfidential && out.fixedCharges) out = { ...out, fixedCharges: out.fixedCharges.filter((c) => c.category !== "Salaires") };
 
   // Données du personnel : le DG voit toute l'équipe, chacun le reste pour soi.
   if (user.roleId !== "dg") {
@@ -139,8 +213,11 @@ export function redactForRole(db: DemoDB, user: User): DemoDB {
 
 /** Apports des associés et prêts : direction, associés (lecture) et comptabilité. */
 const FUNDING_ROLES: readonly RoleId[] = ["dg", "gerant", "associe", "comptable", "comptabilite", "assistant_comptable"];
-const canSeeFundings = (db: DemoDB, user: User) =>
-  FUNDING_ROLES.includes(user.roleId) && canWith(db.settings?.permissions, user.roleId, "finances", "read");
+const canSeeFundings = (db: DemoDB, user: User) => {
+  // Un sous-rôle suit son rôle de base (coreRole), ses lettres « finances » étant de toute façon plafonnées par le parent.
+  const core = coreRole(user.roleId);
+  return !!core && FUNDING_ROLES.includes(core) && canWith(db.settings?.permissions, user.roleId, "finances", "read", db.settings?.subRoles);
+};
 
 /** Visibilité d'un événement d'agenda : [] = retiré, [masqué] = « Occupé » sans détail, [entier] = visible. */
 function redactAgendaEvent(e: AgendaEvent, user: User): AgendaEvent[] {

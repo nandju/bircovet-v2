@@ -13,7 +13,7 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
 import { establishmentName } from "@/lib/calc";
 import { formatDate } from "@/lib/format";
-import { MODULE_LABELS, ROLE_LABELS, can, type ModuleId } from "@/lib/permissions";
+import { MODULE_LABELS, can, type ModuleId, roleLabel } from "@/lib/permissions";
 
 export default function ProfilePage() {
   const { db, user, session } = useDemo();
@@ -24,7 +24,13 @@ export default function ProfilePage() {
   return (
     <div className="space-y-4 md:space-y-6">
       <PageBreadcrumb pageTitle="Mon profil" />
-      <DemoNotice>Aucune gestion réelle de mot de passe dans cette démonstration — l&apos;authentification est simulée.</DemoNotice>
+      {apiMode ? (
+        <DemoNotice>
+          Mot de passe : changez-le dans le menu du profil. Codes de secours personnels : générez-les ci-dessous ; en cas d&apos;oubli, « Mot de passe oublié ? » sur l&apos;écran de connexion (code du DG ou code de secours).
+        </DemoNotice>
+      ) : (
+        <DemoNotice>Ce poste n&apos;est pas relié à un serveur : les profils de démonstration n&apos;ont pas de vrai mot de passe. Avec le serveur de la clinique, chacun a le sien et peut le changer ou le récupérer.</DemoNotice>
+      )}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-6">
         <ComponentCard className="lg:col-span-1" title="Identité">
           <div className="flex items-center gap-4">
@@ -38,7 +44,7 @@ export default function ProfilePage() {
             items={[
               { label: "E-mail", value: user.email },
               { label: "Téléphone", value: user.phone },
-              { label: "Rôle", value: ROLE_LABELS[user.roleId] },
+              { label: "Rôle", value: roleLabel(user.roleId) },
               { label: "Établissement", value: establishmentName(db, user.establishmentId) },
               { label: "Compte créé", value: formatDate(user.createdAt) },
               { label: "Mode hors ligne", value: session.offline ? "Simulé actif" : "Non" },

@@ -47,6 +47,11 @@ export interface CollectionSpec {
   fks: FkSpec[];
   /** Colonnes supplémentaires indexées (clinic_id déjà indexé par la PK). */
   index?: string[];
+  /**
+   * Champ qui porte l'identifiant de la ligne quand l'entité n'a pas de champ « id »
+   * (ex. DashboardPrefs : une disposition par personne, identifiée par userId).
+   */
+  idField?: string;
 }
 
 const S = (column: string, field: string, kind: ScalarKind = "text"): ScalarSpec => ({ column, field, kind });
@@ -166,6 +171,20 @@ export const COLLECTIONS: CollectionSpec[] = [
   // Matières premières et prix : propres à chaque clinique (clinic_id), jamais partagés.
   { key: "feedIngredients", model: "DataFeedIngredient", table: "feed_ingredients", index: ["name", "status"], scalars: [name, S("grp", "group"), S("dm", "dm", "float"), S("uf", "uf", "float"), S("mad", "mad", "float"), S("price", "price", "int"), S("status", "active", "bool"), S("day", "updatedAt", "date")], fks: [] },
   { key: "farmRations", model: "DataFarmRation", table: "farm_rations", index: ["day", "farm_id"], scalars: [S("name", "title"), S("kind", "kind"), dateCol], fks: [F("farm_id", "farmId", "farms"), F("user_id", "byId", "users")] },
+
+  // --- v37 → v42 du client ---
+  // Corbeille : une ligne par suppression tracée (qui, quand, pourquoi, copie JSON de l'élément retiré).
+  // deleted_at = moment de la suppression de l'élément (cohérent avec products.deleted_at pour un article masqué).
+  { key: "trash", model: "DataTrash", table: "trash", index: ["kind", "day"], scalars: [S("kind", "kind"), S("name", "label"), S("day", "deletedAt", "date")], fks: [F("user_id", "deletedById", "users")] },
+  // Disposition de l'accueil : une ligne par personne (identifiant = userId, l'entité n'a pas de champ id).
+  { key: "dashboardPrefs", model: "DataDashboardPref", table: "dashboard_prefs", idField: "userId", scalars: [S("day", "updatedAt", "date")], fks: [F("user_id", "userId", "users")] },
+  { key: "campaigns", model: "DataCampaign", table: "campaigns", index: ["code", "status", "day"], scalars: [code, name, status, S("kind", "kind"), S("day", "startDate", "date")], fks: [F("user_id", "vetId", "users")] },
+  // Liens de la bibliothèque (formation interne, documents à envoyer aux clients).
+  { key: "library", model: "DataLibraryItem", table: "library_items", index: ["name", "category"], scalars: [S("name", "title"), S("category", "category"), S("audience", "audience")], fks: [F("user_id", "createdById", "users")] },
+  // Comptes rendus écrits (réunions, visites, rapports…). Normes des constantes et phrases rapides : dans settings (enveloppe).
+  { key: "writtenReports", model: "DataWrittenReport", table: "written_reports", index: ["code", "day", "client_id"], scalars: [code, S("name", "title"), S("kind", "type"), dateCol], fks: [F("user_id", "authorId", "users"), F("client_id", "clientId", "clients"), F("farm_id", "farmId", "farms"), F("mission_id", "missionId", "missions")] },
+  // Charges fixes (échéancier) : le paiement crée une dépense ordinaire dans « expenses ».
+  { key: "fixedCharges", model: "DataFixedCharge", table: "fixed_charges", index: ["status"], scalars: [S("name", "label"), S("category", "category"), S("amount", "amount", "int"), S("frequency", "frequency"), S("status", "active", "bool")], fks: [F("account_id", "accountId", "cash_accounts")] },
 ];
 
 /** Tables singleton (une ligne par clinique ; contenu intégral en jsonb). */

@@ -1,5 +1,6 @@
 "use client";
 
+import { invoiceDocTitle } from "@/lib/invoiceTitle";
 import ComponentCard from "@/components/common/ComponentCard";
 import { apiMode } from "@/lib/api";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -9,17 +10,20 @@ import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import StatusBadge from "@/components/common/StatusBadge";
 import PaymentModal from "@/components/finances/PaymentModal";
 import Button from "@/components/ui/button/Button";
+import AccessDenied from "@/components/common/AccessDenied";
+import { ownInvoice } from "@/components/common/Figures";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useModal } from "@/hooks/useModal";
 import { Link, useRouter } from "@/i18n/navigation";
 import { PrinterIcon } from "@/icons";
-import { clientName, docTotal, invoiceBalance, invoiceCredited, invoicePaid, isActiveInvoice, maxDiscount, userName } from "@/lib/calc";
+import { clientName, docTotal, invoiceBalance, invoiceCredited, invoicePaid, isActiveInvoice, maxDiscount, userName, invoiceTotal } from "@/lib/calc";
 import { formatDate, formatDateTime, formatXOF } from "@/lib/format";
 import { labelOf } from "@/lib/labels";
 import { cancelInvoice, convertProforma, setFneNumber, setFneStatus, submitInvoice, validateInvoice } from "@/lib/services/invoicesService";
 import { printPage } from "@/utils/export";
 import { useEffect, useState } from "react";
 import BillingDocument from "./BillingDocument";
+import InvoiceTaxCard from "./InvoiceTaxCard";
 import { CreditNoteModal, DocumentEditorModal } from "./BillingModals";
 import { baseRole } from "@/lib/permissions";
 
@@ -47,6 +51,7 @@ export default function InvoiceDetail({ id }: { id: string }) {
   const [credit, setCredit] = useState(false);
   const inv = db.invoices.find((i) => i.id === id);
   if (!inv) return <p className="text-sm text-gray-500">Document introuvable.</p>;
+  if (!can("facturation", "figures") && !ownInvoice(inv, user?.id)) return <AccessDenied what="Ce document" figures />;
   const isAvoir = inv.kind === "avoir";
   const isProforma = inv.kind === "proforma";
   const converted = isProforma ? db.invoices.find((i) => i.id === inv.convertedToInvoiceId) : undefined;
@@ -54,7 +59,7 @@ export default function InvoiceDetail({ id }: { id: string }) {
   const payments = db.payments.filter((p) => p.allocations.some((a) => a.invoiceId === inv.id));
   const credits = db.invoices.filter((i) => i.originalInvoiceId === inv.id);
   const original = db.invoices.find((i) => i.id === inv.originalInvoiceId);
-  const total = docTotal(inv.lines);
+  const total = invoiceTotal(inv);
   const discountOver = maxDiscount(inv.lines) > db.settings.discountDelegationPct;
   const canBill = can("facturation", "create");
   const canValidate = user?.roleId === "dg" || baseRole(user?.roleId) === "accueil";
@@ -133,13 +138,14 @@ export default function InvoiceDetail({ id }: { id: string }) {
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3 xl:gap-6">
         <div className="xl:col-span-2">
           <BillingDocument
-            title={isAvoir ? "Avoir" : isProforma ? "Facture pro forma" : "Facture"}
+            title={invoiceDocTitle(inv)}
             code={inv.code}
             date={inv.date}
             secondDate={isAvoir ? undefined : { label: "Échéance", value: inv.dueDate }}
             clientName={clientName(db, inv.clientId)}
-            payerName={inv.payerName}
+            taxId={db.clients.find((c) => c.id === inv.clientId)?.payerTaxId}
             lines={inv.lines}
+            taxes={inv.taxes}
             meta={inv.fneNumber ? [{ label: "N° FNE", value: inv.fneNumber }] : []}
             notes={[inv.notes, isAvoir && original ? `Avoir lié à la facture ${original.code}. Motif : ${inv.correctionReason}` : ""].filter(Boolean).join(" — ")}
             footerRows={
@@ -154,6 +160,7 @@ export default function InvoiceDetail({ id }: { id: string }) {
           />
         </div>
         <div className="space-y-4 print:hidden">
+          {draft && !isProforma && canBill && <InvoiceTaxCard inv={inv} />}
           <ComponentCard title="Suivi">
             <InfoGrid
               items={[

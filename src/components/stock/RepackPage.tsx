@@ -8,11 +8,12 @@ import Panel from "@/components/common/Panel";
 import StatCard from "@/components/common/StatCard";
 import { FormGrid, NumberField, SelectField, TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
+import { useMoney } from "@/components/common/Figures";
 import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
 import { BoxIcon, ChartBarIcon, DollarLineIcon, FlaskIcon } from "@/icons";
 import { userName } from "@/lib/calc";
-import { formatDate, formatDateTime, formatXOF, uid } from "@/lib/format";
+import { formatDate, formatDateTime, formatXOF, uid, formatExpiry } from "@/lib/format";
 import { allRepackStats, repackProjection, repackTotals, type RepackStats } from "@/lib/repack";
 import { sendRepackSurplus } from "@/lib/services/kitService";
 import { createRepackItem, repackLot } from "@/lib/services/repackService";
@@ -24,6 +25,7 @@ const pct = (x: number) => `${Math.round(x * 100)} %`;
 
 /** Barre de passerelle : recettes au détail par rapport au prix du conditionnement entier (le trait = 100 %). */
 function Bridge({ s }: { s: RepackStats }) {
+  const money = useMoney("stock");
   const max = Math.max(s.target, s.potentialRevenue, s.revenue) || 1;
   const at = (v: number) => `${Math.min(100, (v / max) * 100)}%`;
   return (
@@ -34,9 +36,9 @@ function Bridge({ s }: { s: RepackStats }) {
         <div className="absolute inset-y-0 w-0.5 bg-gray-800 dark:bg-white" style={{ insetInlineStart: at(s.target) }} />
       </div>
       <div className="mt-1 flex justify-between text-[11px] text-gray-500">
-        <span>Recettes {formatXOF(s.revenue)}</span>
-        <span>Prix entier {formatXOF(s.target)}</span>
-        <span>Si tout est vendu {formatXOF(s.potentialRevenue)}</span>
+        <span>Recettes {money(s.revenue)}</span>
+        <span>Prix entier {money(s.target)}</span>
+        <span>Si tout est vendu {money(s.potentialRevenue)}</span>
       </div>
     </div>
   );
@@ -44,6 +46,7 @@ function Bridge({ s }: { s: RepackStats }) {
 
 function OpCard({ s, onSurplus }: { s: RepackStats; onSurplus: (lotId: string) => void }) {
   const { db } = useDemo();
+  const money = useMoney("stock");
   const kits = (db.kits ?? []).filter((k) => k.status === "active");
   const unitPrice = s.child?.salePrice ?? s.op.childSalePrice;
   const toGo = s.reachedAt ? 0 : Math.max(0, Math.ceil((s.target - s.revenue) / (unitPrice || 1)));
@@ -56,7 +59,7 @@ function OpCard({ s, onSurplus }: { s: RepackStats; onSurplus: (lotId: string) =
           <p className="font-semibold text-gray-900 dark:text-white">
             {s.op.parentQty} × {s.parent?.name ?? "?"} <span className="font-normal text-gray-500">→</span> {s.op.units} × {s.child?.repack?.sizeLabel ?? "unité"}
           </p>
-          <p className="text-theme-xs text-gray-500">Lot {parentLot?.ref ?? "?"} · péremption des unités {formatDate(s.op.expiryDate)}</p>
+          <p className="text-theme-xs text-gray-500">Lot {parentLot?.ref ?? "?"} · péremption des unités {formatExpiry(s.op.expiryDate)}</p>
         </div>
         <span className={cn("rounded-full px-2.5 py-1 text-theme-xs font-medium", s.reachedAt ? "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300" : "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300")}>
           {s.reachedAt ? "Prix entier atteint" : `${pct(s.progress)} du prix entier`}
@@ -66,14 +69,14 @@ function OpCard({ s, onSurplus }: { s: RepackStats; onSurplus: (lotId: string) =
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-theme-sm sm:grid-cols-4">
         <div><dt className="text-theme-xs text-gray-500">Vendues</dt><dd className="font-medium">{s.soldUnits} / {s.op.units}</dd></div>
         <div><dt className="text-theme-xs text-gray-500">Reste en stock</dt><dd className="font-medium">{s.remaining}{s.otherUnits ? ` · ${s.otherUnits} en soins ou trousses` : ""}{s.lostUnits ? ` · ${s.lostUnits} perdue(s)` : ""}</dd></div>
-        <div><dt className="text-theme-xs text-gray-500">Coût d&apos;achat</dt><dd className="font-medium">{formatXOF(s.cost)}</dd></div>
-        <div><dt className="text-theme-xs text-gray-500">Marge à ce jour</dt><dd className={cn("font-medium", s.margin >= 0 ? "text-success-700 dark:text-success-400" : "text-error-600")}>{formatXOF(s.margin)}</dd></div>
+        <div><dt className="text-theme-xs text-gray-500">Coût d&apos;achat</dt><dd className="font-medium">{money(s.cost)}</dd></div>
+        <div><dt className="text-theme-xs text-gray-500">Marge à ce jour</dt><dd className={cn("font-medium", s.margin >= 0 ? "text-success-700 dark:text-success-400" : "text-error-600")}>{money(s.margin)}</dd></div>
       </dl>
       <p className="mt-3 rounded-xl bg-gray-50 px-3 py-2 text-theme-sm text-gray-700 dark:bg-white/5 dark:text-gray-300">
         {s.reachedAt ? (
-          <>Le prix du conditionnement entier a été atteint le <strong>{formatDate(s.reachedAt)}</strong>. Gain du reconditionnement à ce jour : <strong className="text-success-700 dark:text-success-400">+{formatXOF(s.gainVsWhole)}</strong>{s.remaining > 0 && <> ; jusqu&apos;à +{formatXOF(s.potentialGain)} si le reste se vend.</>}</>
+          <>Le prix du conditionnement entier a été atteint le <strong>{formatDate(s.reachedAt)}</strong>. Gain du reconditionnement à ce jour : <strong className="text-success-700 dark:text-success-400">+{money(s.gainVsWhole)}</strong>{s.remaining > 0 && <> ; jusqu&apos;à +{money(s.potentialGain)} si le reste se vend.</>}</>
         ) : (
-          <>Encore <strong>{toGo} unité(s)</strong> à vendre pour retrouver le prix du conditionnement entier ({formatXOF(s.target)}). Gain attendu si tout se vend : <strong>{s.potentialGain >= 0 ? "+" : ""}{formatXOF(s.potentialGain)}</strong>.</>
+          <>Encore <strong>{toGo} unité(s)</strong> à vendre pour retrouver le prix du conditionnement entier ({money(s.target)}). Gain attendu si tout se vend : <strong>{s.potentialGain >= 0 ? "+" : ""}{money(s.potentialGain)}</strong>.</>
         )}
       </p>
       {s.remaining > 0 && kits.length > 0 && (
@@ -112,7 +115,7 @@ function SurplusModal({ lotId, onClose }: { lotId: string | null; onClose: () =>
       {lot && p && (
         <FormGrid>
           <SelectField label="Trousse ou caisse" value={kitId} onChange={setKitId} options={kits.map((k) => ({ value: k.id, label: `${k.name}${k.holderId ? ` — ${userName(db, k.holderId)}` : ""}` }))} />
-          <NumberField label={`Quantité (${p.repack?.sizeLabel ?? p.stockUnit})`} value={qty} onChange={setQty} min={1} max={lot.qtyAvailable} hint={`${lot.qtyAvailable} en stock · périme le ${formatDate(lot.expiryDate)}`} />
+          <NumberField label={`Quantité (${p.repack?.sizeLabel ?? p.stockUnit})`} value={qty} onChange={setQty} min={1} max={lot.qtyAvailable} hint={`${lot.qtyAvailable} en stock · périme le ${formatExpiry(lot.expiryDate)}`} />
         </FormGrid>
       )}
     </AppModal>
@@ -132,6 +135,7 @@ interface Form {
 
 function RepackModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const { db, run, establishment, today } = useDemo();
+  const money = useMoney("stock");
   const [f, setF] = useState<Form>({ parentId: "", childId: "", perParent: 10, sizeLabel: "10 ml", salePrice: 0, inUseDays: 28, lotId: "", qty: 1 });
   const estId = establishment?.id ?? "";
   const lotsOf = (pid: string) => db.lots.filter((l) => l.productId === pid && l.establishmentId === estId && l.status === "disponible" && l.qtyAvailable > 0 && l.expiryDate >= today).sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
@@ -189,17 +193,17 @@ function RepackModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void
               </FormGrid>
             )}
             <FormGrid>
-              <SelectField label="Lot à ouvrir" required value={f.lotId} onChange={(lotId) => setF({ ...f, lotId })} options={lots.map((l) => ({ value: l.id, label: `${l.ref} · péremption ${formatDate(l.expiryDate)} · ${l.qtyAvailable} dispo.` }))} />
+              <SelectField label="Lot à ouvrir" required value={f.lotId} onChange={(lotId) => setF({ ...f, lotId })} options={lots.map((l) => ({ value: l.id, label: `${l.ref} · péremption ${formatExpiry(l.expiryDate)} · ${l.qtyAvailable} dispo.` }))} />
               <NumberField label={`Nombre de ${parent.stockUnit.toLowerCase()}s à ouvrir`} min={1} max={lot?.qtyAvailable} value={f.qty} onChange={(qty) => setF({ ...f, qty })} />
             </FormGrid>
             {proj && (
               <div className="rounded-2xl border border-gray-200 p-3 text-theme-sm dark:border-gray-700">
                 <p className="font-medium text-gray-800 dark:text-white/90">Projection pour 1 {parent.stockUnit.toLowerCase()}</p>
                 <ul className="mt-1 space-y-0.5 text-gray-600 dark:text-gray-400">
-                  <li>Vendu entier : <strong>{formatXOF(proj.whole)}</strong> · au détail : <strong>{perParent} × {formatXOF(price)} = {formatXOF(proj.detail)}</strong></li>
-                  <li className={proj.gain >= 0 ? "text-success-700 dark:text-success-400" : "text-error-600"}>Gain du reconditionnement : {proj.gain >= 0 ? "+" : ""}{formatXOF(proj.gain)} ({pct(proj.gainPct)})</li>
+                  <li>Vendu entier : <strong>{money(proj.whole)}</strong> · au détail : <strong>{perParent} × {money(price)} = {money(proj.detail)}</strong></li>
+                  <li className={proj.gain >= 0 ? "text-success-700 dark:text-success-400" : "text-error-600"}>Gain du reconditionnement : {proj.gain >= 0 ? "+" : ""}{money(proj.gain)} ({pct(proj.gainPct)})</li>
                   <li>Le prix entier est retrouvé après <strong>{Number.isFinite(proj.unitsToTarget) ? proj.unitsToTarget : "—"}</strong> unité(s) vendue(s) sur {perParent}.</li>
-                  <li>Coût d&apos;achat par unité : {formatXOF(proj.unitCost)}</li>
+                  <li>Coût d&apos;achat par unité : {money(proj.unitCost)}</li>
                 </ul>
                 {proj.gain < 0 && <p className="mt-1 text-theme-xs text-error-600">Au détail, ce prix rapporte moins que la vente entière.</p>}
               </div>
@@ -215,6 +219,7 @@ function RepackModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void
 /** Reconditionnement : ouvertures, passerelle de marge et articles au détail. */
 export default function RepackPage() {
   const { db } = useDemo();
+  const money = useMoney("stock");
   const [open, setOpen] = useState(false);
   const [surplus, setSurplus] = useState<string | null>(null);
   const stats = useMemo(() => allRepackStats(db), [db]);
@@ -236,9 +241,9 @@ export default function RepackPage() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Ouvertures en cours" value={t.open} icon={<FlaskIcon />} hint={`${stats.length} au total`} />
-        <StatCard label="Coût des conditionnements ouverts" value={formatXOF(t.cost)} icon={<BoxIcon />} tone="warning" hint={`Prix entier : ${formatXOF(t.target)}`} />
-        <StatCard label="Recettes au détail" value={formatXOF(t.revenue)} icon={<DollarLineIcon />} tone="secondary" hint={`${t.reached} ouverture(s) au-delà du prix entier`} />
-        <StatCard label="Gain du reconditionnement" value={formatXOF(t.gain)} icon={<ChartBarIcon />} tone="brand" hint="Recettes au-delà du prix entier" />
+        <StatCard label="Coût des conditionnements ouverts" value={money(t.cost)} icon={<BoxIcon />} tone="warning" hint={`Prix entier : ${money(t.target)}`} />
+        <StatCard label="Recettes au détail" value={money(t.revenue)} icon={<DollarLineIcon />} tone="secondary" hint={`${t.reached} ouverture(s) au-delà du prix entier`} />
+        <StatCard label="Gain du reconditionnement" value={money(t.gain)} icon={<ChartBarIcon />} tone="brand" hint="Recettes au-delà du prix entier" />
       </div>
 
       <Panel title="Passerelle : du détail au prix entier">
@@ -270,7 +275,7 @@ export default function RepackPage() {
                     <td className="py-2 text-gray-600 dark:text-gray-400">{c.repack!.perParent} × {c.repack!.sizeLabel} par {p?.stockUnit.toLowerCase() ?? "conditionnement"}</td>
                     <td className="py-2 text-end tabular-nums">{formatXOF(p?.salePrice ?? 0)}</td>
                     <td className="py-2 text-end tabular-nums">{c.repack!.perParent} × {formatXOF(c.salePrice)}</td>
-                    <td className={cn("py-2 text-end tabular-nums font-medium", (pr?.gain ?? 0) >= 0 ? "text-success-700 dark:text-success-400" : "text-error-600")}>{pr ? `${pr.gain >= 0 ? "+" : ""}${formatXOF(pr.gain)} (${pct(pr.gainPct)})` : "—"}</td>
+                    <td className={cn("py-2 text-end tabular-nums font-medium", (pr?.gain ?? 0) >= 0 ? "text-success-700 dark:text-success-400" : "text-error-600")}>{pr ? `${pr.gain >= 0 ? "+" : ""}${money(pr.gain)} (${pct(pr.gainPct)})` : "—"}</td>
                     <td className="py-2 text-end tabular-nums">{stockOf(c.id)}</td>
                   </tr>
                 );

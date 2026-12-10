@@ -11,7 +11,7 @@
 //   4) ligne Operation « systeme.migration » (journal idempotent),
 //   5) cache rafraîchi : les lectures suivantes voient l'état migré.
 import { Inject, Injectable } from "@nestjs/common";
-import { migrateDb, missingDefaultAccounts, SCHEMA_VERSION, type DemoDB } from "@cliva/core";
+import { applySystemRoles, migrateDb, missingDefaultAccounts, missingSystemRoles, SCHEMA_VERSION, type DemoDB } from "@cliva/core";
 import { PrismaService } from "../prisma/prisma.service";
 import { ClinicStateCache } from "./clinic-state-cache.service";
 import { loadStateFromTables, persistNewState, writeAllToTables } from "./clinic-tables";
@@ -36,6 +36,53 @@ export class SchemaMigrationService {
     });
     if (row && row.schemaVersion < SCHEMA_VERSION) await this.migrate(clinicId);
     await this.ensureDefaultAccounts(clinicId);
+    await this.ensureSystemRoles(clinicId);
+  }
+
+  /**
+   * Opération système « systeme.roles » — nos rôles de clinique (associé, gérant, vétérinaire consultant,
+   * comptabilité, assistant comptable, consultant technicien, stagiaire), SANS numéro de schéma. Idempotente :
+   * n'ajoute que les rôles absents de la matrice enregistrée avec leurs droits par défaut et ne modifie jamais
+   * un réglage du DG. Même mécanique que les comptes par défaut : copie préalable dans clinic_snapshots,
+   * transaction verrouillée, ligne Operation. La garde est dans l'état : après application, rejouer ne fait rien.
+   */
+  private async ensureSystemRoles(clinicId: string): Promise<void> {
+    let state;
+    try {
+      state = await this.cache.forRead(this.prisma, clinicId);
+    } catch {
+      return; // état absent : 404 habituel côté appelant
+    }
+    if (missingSystemRoles(state.data).length === 0) return;
+    await this.prisma.$transaction(async (tx) => {
+      const { version, data, tablesMigrated } = await this.cache.forUpdate(tx, clinicId);
+      const missing = missingSystemRoles(data);
+      if (missing.length === 0) return;
+      const next = applySystemRoles(data);
+      const v2 = version + 1;
+      await tx.clinicSnapshot.create({
+        data: { clinicId, version, data: data as object, reason: "avant systeme.roles" },
+      });
+      await persistNewState(
+        tx, clinicId,
+        data as unknown as Record<string, unknown>,
+        next as unknown as Record<string, unknown>,
+        tablesMigrated, v2, next.schemaVersion ?? SCHEMA_VERSION,
+      );
+      await tx.operation.create({
+        data: {
+          clinicId,
+          opKey: `systeme.roles.v${version}`,
+          name: "systeme.roles",
+          input: { added: missing } as object,
+          userId: "systeme",
+          clientNow: new Date(),
+          status: "ok",
+          resultVersion: v2,
+        },
+      });
+      this.cache.set(clinicId, v2, next);
+    }, { timeout: 30_000 });
   }
 
   /**

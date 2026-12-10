@@ -6,9 +6,10 @@
  * Pour un animal, seules les lignes rattachées à ses consultations et hospitalisations comptent
  * (une vente au comptoir n'est pas liée à un animal précis).
  */
-import { docTotal, invoiceCredited, invoicePaid, isActiveInvoice } from "./calc";
+import { docTotal, invoiceCreditedHT, invoiceCredited, invoicePaid, isActiveInvoice } from "./calc";
 import { addDays } from "./format";
 import type { DemoDB, Invoice } from "./types";
+import { farmHerd } from "./farmProfile";
 
 export type ValueSegment = "A" | "B" | "C";
 export type ValueTag = "nouveau" | "fidele" | "a_relancer" | "endormi";
@@ -19,7 +20,7 @@ export const SEGMENT_HINT: Record<ValueSegment, string> = {
   C: "Le reste",
 };
 
-const netOf = (db: DemoDB, inv: Invoice) => Math.max(0, docTotal(inv.lines) - invoiceCredited(db, inv.id));
+const netOf = (db: DemoDB, inv: Invoice) => Math.max(0, docTotal(inv.lines) - invoiceCreditedHT(db, inv.id));
 const isSale = (inv: Invoice) => inv.kind === "facture" && isActiveInvoice(inv);
 const monthsBetween = (a: string, b: string) => Math.max(1, (new Date(b.slice(0, 10)).getTime() - new Date(a.slice(0, 10)).getTime()) / (30.44 * 86400_000));
 
@@ -132,4 +133,26 @@ export function clientRank(db: DemoDB, clientId: string, today: string, months: 
   const all = rankClients(db, today, months);
   const r = all.find((x) => x.client.id === clientId);
   return r ? { rank: r.rank, of: all.length, segment: r.segment, share: r.share, tags: r.tags } : null;
+}
+
+/**
+ * Classement des éleveurs : ce que chaque éleveur rapporte à la clinique (factures validées moins avoirs),
+ * avec ses exploitations, son cheptel et le nombre d'interventions sur la période.
+ */
+export function rankFarmers(db: DemoDB, today: string, months: number | null = 12) {
+  const since = sinceFor(today, months);
+  const rows = db.clients
+    .filter((c) => c.status !== "archive" && (c.segment === "eleveur" || db.farms.some((f) => f.clientId === c.id)))
+    .map((c) => {
+      const farms = db.farms.filter((f) => f.clientId === c.id);
+      const ids = new Set(farms.map((f) => f.id));
+      const value = clientValue(db, c.id, today, months);
+      const head = farms.reduce((s, f) => s + farmHerd(f).reduce((t, h) => t + h.count, 0), 0);
+      const cases = (db.careCases ?? []).filter((x) => ids.has(x.farmId) && (!since || x.openedAt.slice(0, 10) >= since)).length;
+      const visits = db.missions.filter((m) => m.farmIds.some((f) => ids.has(f)) && (!since || m.date.slice(0, 10) >= since)).length;
+      const species = [...new Set(farms.flatMap((f) => farmHerd(f).map((h) => h.species)))];
+      return { client: c, value, farms: farms.length, head, cases, visits, species, perHead: head ? value.revenue / head : 0, tags: tagsOf(value, today) };
+    })
+    .filter((r) => r.value.lifetimeInvoices > 0 || r.farms > 0);
+  return abc(rows);
 }

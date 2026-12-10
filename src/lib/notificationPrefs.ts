@@ -74,7 +74,7 @@ export function normalizePrefs(raw: unknown): NotificationPrefs {
 /** Le rôle a-t-il le droit de recevoir cette catégorie (matrice de l'état) ? */
 export function roleMayReceive(db: Pick<DemoDB, "settings">, user: User, category: NotifCategory): boolean {
   const mods = CATEGORY_MODULES[category];
-  return !mods.length || mods.some((m) => canWith(db.settings?.permissions, user.roleId, m, "read"));
+  return !mods.length || mods.some((m) => canWith(db.settings?.permissions, user.roleId, m, "read", db.settings?.subRoles));
 }
 
 /** Notifications apparues entre deux états (par identifiant). */

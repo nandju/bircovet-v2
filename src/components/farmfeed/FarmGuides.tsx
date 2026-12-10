@@ -1,5 +1,9 @@
 "use client";
 
+import AdviceBlocks from "@/components/advice/AdviceBlocks";
+import { adviceTextOf } from "@/lib/adviceFormat";
+import { clinicSignature } from "@/lib/messageSignature";
+
 import ComponentCard from "@/components/common/ComponentCard";
 import { SelectField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
@@ -42,7 +46,7 @@ export default function FarmGuides() {
         <input aria-label="Rechercher" className="h-11 w-60 rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700" placeholder="Ensilage, colostrum, urée…" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
 
-      <ComponentCard title="Rations et formules conseillées" desc={farm ? `Pour ${farm.name}` : "Toutes les exploitations"}>
+      <ComponentCard collapsible="open" foldKey="farmguides-rations-et-formules-conseillee" title="Rations et formules conseillées" desc={farm ? `Pour ${farm.name}` : "Toutes les exploitations"}>
         {rations.length ? (
           <ul className="divide-y divide-gray-100 dark:divide-gray-800">
             {rations.map((r) => {
@@ -72,7 +76,7 @@ export default function FarmGuides() {
         )}
       </ComponentCard>
 
-      <ComponentCard title="Méthodes et conseils à remettre" desc="Ensilage, paille traitée, blocs, naissances, biosécurité… Textes de la bibliothèque de conseils, à adapter avant de les remettre." actions={<Link href="/conseils" className="text-theme-sm text-brand-600 hover:underline dark:text-brand-400">Gérer la bibliothèque</Link>}>
+      <ComponentCard collapsible="open" foldKey="farmguides-methodes-et-conseils-a-remettr" title="Méthodes et conseils à remettre" desc="Ensilage, paille traitée, blocs, naissances, biosécurité… Textes de la bibliothèque de conseils, à adapter avant de les remettre." actions={<Link href="/conseils" className="text-theme-sm text-brand-600 hover:underline dark:text-brand-400">Gérer la bibliothèque</Link>}>
         {list.length ? (
           <div className="space-y-5">
             {CATS.map((c) => ({ c, items: list.filter((a) => a.category === c) })).filter((g) => g.items.length).map((g) => (
@@ -80,7 +84,7 @@ export default function FarmGuides() {
                 <h3 className="mb-2 text-theme-xs font-semibold tracking-wide text-gray-500 uppercase">{ADVICE_CATEGORIES[g.c]}</h3>
                 <ul className="space-y-2">
                   {g.items.map((a) => {
-                    const text = `${a.title}\n\n${a.body}${db.settings.clinicName ? `\n\n${db.settings.clinicName}` : ""}`;
+                    const text = `${adviceTextOf([a])}\n\n${clinicSignature(db)}`;
                     return (
                       <li key={a.id}>
                         <details className="rounded-xl border border-gray-200 p-3 dark:border-gray-800">
@@ -88,7 +92,7 @@ export default function FarmGuides() {
                             <span className="font-medium text-gray-900 dark:text-white">{a.title}</span>
                             <span className="ms-2 text-theme-xs text-gray-500">{a.species?.join(", ")}{a.example ? " · exemple à relire" : ""}</span>
                           </summary>
-                          <p className="mt-2 whitespace-pre-line text-theme-sm text-gray-700 dark:text-gray-300">{a.body}</p>
+                          <AdviceBlocks list={[{ id: a.id, body: a.body }]} className="mt-2" />
                           <div className="mt-2 flex flex-wrap gap-2">
                             <Button size="xs" variant="outline" onClick={() => copy(text)}>Copier</Button>
                             {wa && <a className="inline-flex h-8 items-center rounded-lg border border-success-300 px-2.5 text-theme-xs font-medium text-success-700 hover:bg-success-50 dark:text-success-300" href={`https://wa.me/${wa}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">Envoyer à {farm?.managerName}</a>}

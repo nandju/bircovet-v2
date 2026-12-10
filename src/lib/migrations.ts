@@ -8,7 +8,7 @@
  * Chaque migration est idempotente et ne détruit aucune donnée : elle ajoute
  * ou complète des structures, puis avance db.schemaVersion.
  *
- * `demo` : les migrations du client v24→v36 ajoutent du contenu fictif
+ * `demo` : les migrations du client v24→v42 ajoutent du contenu fictif
  * (produits du comparateur, organigramme et process d'exemple, événements
  * d'agenda, reconditionnement, caisse de dépenses, injectables réglés…).
  * - demo=true  : navigateur en mode démonstration (comportement du client) ;
@@ -50,29 +50,35 @@ import { migrateToV33 } from "./migrateV33";
 import { migrateToV34 } from "./migrateV34";
 import { migrateToV35 } from "./migrateV35";
 import { migrateToV36 } from "./migrateV36";
-import { migrateToV37, V37_NEW_ROLES } from "./migrateV37";
+import { migrateToV37 } from "./migrateV37";
+import { migrateToV38 } from "./migrateV38";
+import { migrateToV39 } from "./migrateV39";
+import { migrateToV40 } from "./migrateV40";
+import { migrateToV41 } from "./migrateV41";
+import { migrateToV42 } from "./migrateV42";
+import { applySystemRoles, hasSystemRoles } from "./systemRoles";
 import { isoLocal } from "./format";
 import type { DemoDB } from "./types";
 
 /**
- * La migration des rôles portait le numéro v24 puis v30 dans notre numérotation
- * interne, avant que le client n'utilise v24→v36 pour son propre schéma : la
- * production contient des états marqués « 24 » (« v23 + nos rôles ») et « 30 »
- * (« v29 + nos rôles »). Détection fiable : l'un des nouveaux rôles (ex.
- * « stagiaire ») figure dans la matrice enregistrée.
+ * Nos rôles de clinique (voir systemRoles.ts) ne sont plus une migration numérotée. Ils ont porté les numéros v24,
+ * v30 puis v37 : la production contient des états marqués « 24 » (« v23 + nos rôles »), « 30 » (« v29 + nos rôles »)
+ * et « 37 » (« v36 + nos rôles »). Détection fiable : l'un de nos rôles (ex. « stagiaire ») figure dans la matrice
+ * enregistrée, ET les éléments de la version du client portant ce numéro sont absents.
  */
-export function isLegacyRolesState(d: DemoDB): boolean {
-  const perms = d.settings?.permissions;
-  return !!perms && V37_NEW_ROLES.some((r) => r in perms);
+export const isLegacyRolesState = hasSystemRoles;
+
+/** « 30 » à nous = nos rôles SANS les collections de la v30 du client (tarifs/forfaits, toujours matérialisés par migrateToV30). */
+function isLegacyRoles30(d: DemoDB): boolean {
+  return d.schemaVersion === 30 && hasSystemRoles(d) && d.tariffs === undefined && d.carePackages === undefined;
 }
 
 /**
- * Un état « 30 » marqué par notre ancienne numérotation est en réalité
- * « v29 + nos rôles » : il a nos rôles mais PAS les collections de la v30 du
- * client (tarifs/forfaits, toujours matérialisées par migrateToV30).
+ * « 37 » à nous = nos rôles SANS les éléments de la v37 du client : corbeille, dispositions d'accueil
+ * (migrateToV37 les crée toujours, vides au minimum) et posologies par espèce.
  */
-function isLegacyRoles30(d: DemoDB): boolean {
-  return d.schemaVersion === 30 && isLegacyRolesState(d) && d.tariffs === undefined && d.carePackages === undefined;
+function isLegacyRoles37(d: DemoDB): boolean {
+  return d.schemaVersion === 37 && hasSystemRoles(d) && d.trash === undefined && d.dashboardPrefs === undefined && !(d.products ?? []).some((p) => p.speciesDoses !== undefined);
 }
 
 /** Met à niveau une base enregistrée par une version précédente sans perdre les données saisies. */
@@ -81,10 +87,11 @@ export function migrateDb(d: DemoDB, now: Date = new Date(), demo = false): Demo
   const isoSec = `${isoMin}:${String(now.getSeconds()).padStart(2, "0")}`;
   const day = isoMin.slice(0, 10);
   let x = d;
-  // États marqués par notre ancienne numérotation des rôles → repartir de la
-  // version client réelle correspondante (« v24 rôles » = v23, « v30 rôles » = v29).
-  if (x.schemaVersion === 24 && isLegacyRolesState(x)) x = { ...x, schemaVersion: 23 };
+  // États marqués par notre ancienne numérotation des rôles → repartir de la version client réelle correspondante
+  // (« v24 rôles » = v23, « v30 rôles » = v29, « v37 rôles » = v36). Les rôles eux-mêmes sont déjà dans la matrice.
+  if (x.schemaVersion === 24 && hasSystemRoles(x)) x = { ...x, schemaVersion: 23 };
   if (isLegacyRoles30(x)) x = { ...x, schemaVersion: 29 };
+  if (isLegacyRoles37(x)) x = { ...x, schemaVersion: 36 };
   if (x.schemaVersion === 5) x = migrateToV6(x, day);
   if (x.schemaVersion === 6) x = migrateToV7(x, isoSec);
   if (x.schemaVersion === 7) x = migrateToV8(x);
@@ -116,6 +123,20 @@ export function migrateDb(d: DemoDB, now: Date = new Date(), demo = false): Demo
   if (x.schemaVersion === 33) x = migrateToV34(x, isoMin, demo);
   if (x.schemaVersion === 34) x = migrateToV35(x, isoMin, demo);
   if (x.schemaVersion === 35) x = migrateToV36(x, isoMin, demo);
-  if (x.schemaVersion === 36) x = migrateToV37(x);
+  if (x.schemaVersion === 36) x = migrateToV37(x, isoMin, demo);
+  if (x.schemaVersion === 37) x = migrateToV38(x, isoMin, demo);
+  if (x.schemaVersion === 38) x = migrateToV39(x, isoMin, demo);
+  if (x.schemaVersion === 39) x = migrateToV40(x, isoMin, demo);
+  if (x.schemaVersion === 40) x = migrateToV41(x, isoMin, demo);
+  if (x.schemaVersion === 41) x = migrateToV42(x, isoMin, demo);
   return x;
+}
+
+/**
+ * Chaîne du client + opération système des rôles (idempotente, sans numéro) : pour les chargeurs qui n'ont pas
+ * l'opération côté serveur (navigateur en mode démo, graine, import de sauvegarde). Le serveur, lui, applique
+ * « systeme.roles » après migrateDb (copie préalable, transaction, ligne Operation).
+ */
+export function migrateDbWithRoles(d: DemoDB, now: Date = new Date(), demo = false): DemoDB {
+  return applySystemRoles(migrateDb(d, now, demo));
 }

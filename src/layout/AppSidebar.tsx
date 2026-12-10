@@ -13,7 +13,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSidebar } from "../context/SidebarContext";
 import { canDownloadBackup } from "@/lib/backup";
-import { NAV_GROUPS, type NavItem, type NavSubItem } from "./navigation";
+import { NAV_GROUPS, type NavItem, type NavSubItem, pageHidden } from "./navigation";
 import SidebarWidget from "./SidebarWidget";
 
 const matches = (pathname: string, path: string) => (path === "/" ? pathname === "/" : pathname === path || pathname.startsWith(`${path}/`));
@@ -33,14 +33,17 @@ const AppSidebar: React.FC = () => {
   const groups = useMemo(() => {
     // Sous-entrée avec règle propre (Préférences : tous ; Sauvegardes : DG / Associé autorisé).
     const subAllowed = (s: NavSubItem, it: NavItem) =>
-      s.access === "all" ? true : s.access === "backups" ? canDownloadBackup(user?.roleId, db.settings.permissions) : can(s.module ?? it.module);
+      s.access === "all" ? true : s.access === "backups" ? canDownloadBackup(user?.roleId, db.settings.permissions) : can(s.module ?? it.module) || (!s.module && !!it.orModule && can(it.orModule));
     return NAV_GROUPS.map((g) => ({
       ...g,
       items: g.items
         .filter((it) => can(it.module) || (it.orModule && can(it.orModule)) || it.subItems?.some((s) => (s.module && can(s.module)) || (s.access && subAllowed(s, it))))
         .filter((it) => user?.roleId === "dg" || !disabledModule(db, it.module) || it.subItems?.some((s) => s.access === "all"))
         .filter((it) => !simple || SIMPLE_MENU.has(it.key))
-        .map((it) => ({ ...it, subItems: it.subItems?.filter((s) => (!apiMode || !s.demoOnly) && subAllowed(s, it) && (!simple || SIMPLE_MENU.has(s.key))) })),
+        .filter((it) => !it.figures || can(it.module, "figures"))
+        .filter((it) => !it.path || it.subItems || !pageHidden(user?.roleId, it.path))
+        .map((it) => ({ ...it, subItems: it.subItems?.filter((s) => (!apiMode || !s.demoOnly) && subAllowed(s, it) && (!s.figures || can(s.module ?? it.module, "figures")) && (!simple || SIMPLE_MENU.has(s.key)) && !pageHidden(user?.roleId, s.path)) }))
+        .filter((it) => !it.subItems || it.subItems.length > 0),
     })).filter((g) => g.items.length);
   }, [can, simple, db, user, apiMode]);
 

@@ -4,6 +4,8 @@
  * Point d'intégration futur : remplacer l'implémentation par des appels API
  * en conservant les mêmes signatures côté composants.
  */
+import { refreshObjectives } from "../objectives";
+import { roleLabel, withRoleSettings } from "../permissions";
 import { deriveInvoiceStatus } from "../calc";
 import { setUidFactory, uid } from "../format";
 import { roleAllows } from "../permissions";
@@ -22,7 +24,8 @@ export function executeService<I, T = undefined>(svc: Service<I, T>, db: DemoDB,
   let counter = 0;
   setUidFactory((prefix) => `${prefix}-${short}-${++counter}`);
   try {
-    return svc(db, ctx, input);
+    // Les règles de rôle des services (sous-rôles, droits du DG) lisent les réglages de CET état.
+    return withRoleSettings(db.settings, () => svc(db, ctx, input));
   } finally {
     setUidFactory(null);
   }
@@ -70,8 +73,8 @@ export function nextCode(draft: DemoDB, key: string, prefix: string, width = 4):
 }
 
 export function audit(draft: DemoDB, ctx: ActionCtx, e: Omit<AuditEntry, "id" | "date" | "userId">) {
-  draft.audit.unshift({ id: uid("aud"), date: ctx.now, userId: ctx.user.id, ...e });
-  if (draft.audit.length > 800) draft.audit.length = 800;
+  draft.audit.unshift({ id: uid("aud"), date: ctx.now, userId: ctx.user.id, role: roleLabel(ctx.user.roleId), ...e });
+  if (draft.audit.length > 3000) draft.audit.length = 3000;
 }
 
 export function notify(draft: DemoDB, ctx: ActionCtx, n: Omit<AppNotification, "id" | "date" | "read">) {

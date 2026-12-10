@@ -5,7 +5,7 @@ import PwaMenuItems from "@/components/pwa/PwaMenuItems";
 import { useDemo } from "@/context/DemoStoreContext";
 import { Link, useRouter } from "@/i18n/navigation";
 import { ChevronDownIcon, LogoutIcon, RefreshIcon, SettingsIcon, UserCircleIcon, WalletIcon } from "@/icons";
-import { ROLE_LABELS } from "@/lib/permissions";
+import { roleLabel } from "@/lib/permissions";
 import { cn } from "@/utils";
 import { useState } from "react";
 import HeaderPopover from "./HeaderPopover";
@@ -24,7 +24,7 @@ export default function UserDropdown() {
           <AvatarInitials name={user.name} />
           <span className="hidden min-w-0 text-start lg:block xl:hidden 2xl:block">
             <span className="block max-w-36 truncate text-theme-sm font-medium text-gray-800 dark:text-white/90">{user.name}</span>
-            <span className="block max-w-36 truncate text-theme-xs text-gray-500">{ROLE_LABELS[user.roleId]}</span>
+            <span className="block max-w-36 truncate text-theme-xs text-gray-500">{roleLabel(user.roleId)}</span>
           </span>
           <ChevronDownIcon className={cn("size-4 transition", open && "rotate-180")} />
         </button>
@@ -35,7 +35,7 @@ export default function UserDropdown() {
           <div className="border-b border-gray-100 px-3 pt-2 pb-3 dark:border-gray-800">
             <p className="text-sm font-medium text-gray-800 dark:text-white/90">{user.name}</p>
             <p className="text-theme-xs text-gray-500 dark:text-gray-400">{user.email}</p>
-            <p className="mt-1 inline-block rounded-full bg-tertiary-50 px-2 py-0.5 text-theme-xs font-medium text-tertiary-700 dark:bg-tertiary-500/15 dark:text-tertiary-300">{ROLE_LABELS[user.roleId]}</p>
+            <p className="mt-1 inline-block rounded-full bg-tertiary-50 px-2 py-0.5 text-theme-xs font-medium text-tertiary-700 dark:bg-tertiary-500/15 dark:text-tertiary-300">{roleLabel(user.roleId)}</p>
           </div>
           <ul className="space-y-0.5 py-2 [&_svg]:size-4.5">
             <li>
@@ -71,7 +71,7 @@ export default function UserDropdown() {
                           className={cn("block w-full rounded-lg px-2.5 py-1.5 text-start hover:bg-gray-50 dark:hover:bg-white/5", u.id === user.id && "bg-brand-25 dark:bg-brand-500/10")}
                         >
                           <span className="block text-sm text-gray-800 dark:text-white/90">{u.name}</span>
-                          <span className="block text-theme-xs text-gray-500">{ROLE_LABELS[u.roleId]}</span>
+                          <span className="block text-theme-xs text-gray-500">{roleLabel(u.roleId)}</span>
                         </button>
                       </li>
                     ))}

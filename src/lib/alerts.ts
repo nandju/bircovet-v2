@@ -10,7 +10,7 @@ import { objectiveState } from "./staff";
 import { activeCourses, courseStats, daysWithoutNews } from "./treatments";
 import type { AlertRule, AppNotification, DemoDB, RoleId } from "./types";
 import { upcomingWorldDays } from "./worldDays";
-import { baseRole } from "./permissions";
+import { roleIn } from "./permissions";
 
 export interface AlertDef {
   key: string;
@@ -74,7 +74,7 @@ export function evaluateAlerts(db: DemoDB, now: string): PendingAlert[] {
       for (const it of items) if (it.owner) by.set(it.owner, [...(by.get(it.owner) ?? []), it]);
       for (const [owner, xs] of by) {
         const u = db.users.find((x) => x.id === owner);
-        if (!u || (rule.roles.includes(u.roleId) || rule.roles.includes(baseRole(u.roleId)))) continue; // déjà prévenu par son rôle
+        if (!u || roleIn(u.roleId, rule.roles)) continue; // déjà prévenu par son rôle
         out.push({ dedupe: `${rule.key}:${owner}:${today}`, notif: { ...base, title: `${def.label} — vous êtes concerné (${xs.length})`, body: summary(xs), toUserIds: [owner] } });
       }
     }

@@ -1,14 +1,16 @@
 "use client";
 
-import DoseFormatGuide, { DOSE_UNITS } from "@/components/pharma/DoseFormatGuide";
+import { FOOD_CATEGORIES } from "@/lib/labels";
+import DoseFormatGuide from "@/components/pharma/DoseFormatGuide";
 import AppModal from "@/components/common/AppModal";
 import DemoNotice from "@/components/common/DemoNotice";
 import { CheckField, FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
+import { useFigures } from "@/components/common/Figures";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useOptions } from "@/hooks/useOptions";
 import { productName } from "@/lib/calc";
-import { formatDate, formatXOF } from "@/lib/format";
+import { formatXOF, formatExpiry } from "@/lib/format";
 import { optionsOf } from "@/lib/labels";
 import { createProduct, proposeCorrection, setLotStatus, updateProduct, type ProductInput } from "@/lib/services/inventoryService";
 import { directStockEntry, ENTRY_REASON_LABEL, ENTRY_ROLES, type EntryReason } from "@/lib/services/stockEntryService";
@@ -19,6 +21,8 @@ import { uid } from "@/lib/format";
 import NutritionEditor from "./NutritionEditor";
 import ClinicUseEditor from "./ClinicUseEditor";
 import LotLinesEditor, { newLine, toEntry, type DraftLine } from "./LotLinesEditor";
+import { ShelfPicker, shelvesOf, shelvesPatch, SpeciesDosesEditor } from "./ProductDoseEditors";
+import { legacyDoses } from "@/lib/pharma/productPosology";
 import type { LotStatus, Product, StockCorrection, StockLot } from "@/lib/types";
 import { useEffect, useState } from "react";
 import { baseRole } from "@/lib/permissions";
@@ -27,6 +31,7 @@ const EMPTY: ProductInput = { name: "", category: "medicament", description: "",
 
 export function ProductFormModal({ isOpen, onClose, product, onCreated }: { isOpen: boolean; onClose: () => void; product?: Product; onCreated?: (id: string) => void }) {
   const { run, db, user } = useDemo();
+  const fig = useFigures("stock");
   const opts = useOptions();
   const [v, setV] = useState<ProductInput>(EMPTY);
   const [withStock, setWithStock] = useState(true);
@@ -34,12 +39,13 @@ export function ProductFormModal({ isOpen, onClose, product, onCreated }: { isOp
   const canEnter = !!user && (ENTRY_ROLES as readonly string[]).includes(baseRole(user.roleId));
   useEffect(() => {
     if (isOpen) {
-      setV(product ? { ...product } : EMPTY);
+      setV(product ? { ...product, speciesDoses: product.speciesDoses ?? (legacyDoses(product).length ? legacyDoses(product) : undefined) } : EMPTY);
       setLines([newLine()]);
       setWithStock(true);
     }
   }, [isOpen, product]);
   const set = <K extends keyof ProductInput>(k: K, x: ProductInput[K]) => setV((s) => ({ ...s, [k]: x }));
+  const badDose = (v.speciesDoses ?? []).some((d) => !(d.min > 0) || (d.max !== undefined && d.max < d.min));
   const save = () => {
     if (product) return run(updateProduct, { id: product.id, patch: v }).ok && onClose();
     const stock = !product && canEnter && withStock ? lines.filter((l) => l.qty > 0) : [];
@@ -62,7 +68,8 @@ export function ProductFormModal({ isOpen, onClose, product, onCreated }: { isOp
           <Button size="sm" variant="outline" onClick={onClose}>
             Annuler
           </Button>
-          <Button size="sm" onClick={save} disabled={!v.name.trim() || !v.supplierId}>
+          {badDose && <span className="me-auto text-theme-xs text-error-600">Posologie : une dose positive (et un maximum au moins égal) pour chaque espèce.</span>}
+          <Button size="sm" onClick={save} disabled={!v.name.trim() || !v.supplierId || badDose}>
             Enregistrer
           </Button>
         </>
@@ -82,10 +89,24 @@ export function ProductFormModal({ isOpen, onClose, product, onCreated }: { isOp
         <TextField label="Unité d'achat" value={v.purchaseUnit} onChange={(x) => set("purchaseUnit", x)} hint="Ce que livre le fournisseur : carton, boîte, sac…" />
         <TextField label="Unité de stock et de vente" value={v.stockUnit} onChange={(x) => setV((s) => ({ ...s, stockUnit: x, saleUnit: x }))} hint="Ce que vous comptez en rayon et vendez : flacon, plaquette, sac…" />
         <NumberField label="Quantité par unité d'achat" value={v.conversion} onChange={(x) => set("conversion", x)} min={1} hint={`1 ${(v.purchaseUnit || "unité d'achat").toLowerCase()} = ${v.conversion} × ${(v.stockUnit || "unité").toLowerCase()}${v.conversion === 1 ? " (vous vendez ce que vous achetez)" : ""}`} />
-        <NumberField label={`Coût d'achat par ${(v.stockUnit || "unité").toLowerCase()}`} suffix="FCFA" value={v.purchasePrice} onChange={(x) => set("purchasePrice", x)} min={0} step={50} hint={v.conversion > 1 && v.purchasePrice > 0 ? `soit ${formatXOF(v.purchasePrice * v.conversion)} par ${v.purchaseUnit.toLowerCase()}` : "Prix fournisseur ÷ nombre d'unités"} />
+        {(fig || !product) && <NumberField label={`Coût d'achat par ${(v.stockUnit || "unité").toLowerCase()}`} suffix="FCFA" value={v.purchasePrice} onChange={(x) => set("purchasePrice", x)} min={0} step={50} hint={v.conversion > 1 && v.purchasePrice > 0 ? `soit ${formatXOF(v.purchasePrice * v.conversion)} par ${v.purchaseUnit.toLowerCase()}` : "Prix fournisseur ÷ nombre d'unités"} />}
         <NumberField label={`Prix de vente par ${(v.stockUnit || "unité").toLowerCase()}`} suffix="FCFA" value={v.salePrice} onChange={(x) => set("salePrice", x)} min={0} step={50} />
         <NumberField label="Seuil d'alerte" suffix={v.stockUnit || undefined} value={v.alertThreshold} onChange={(x) => set("alertThreshold", x)} min={0} />
-        <div />
+        <div className="space-y-1.5 sm:col-span-3">
+          <p className="text-sm font-medium text-gray-700 dark:text-gray-400">Prix forfaitaires (facultatif)</p>
+          {(v.packPrices ?? []).map((pk, i) => (
+            <div key={i} className="flex flex-wrap items-center gap-2 text-sm">
+              <input aria-label="Quantité du forfait" type="number" min={2} value={pk.qty} onChange={(e) => set("packPrices", (v.packPrices ?? []).map((x, j) => (j === i ? { ...x, qty: Number(e.target.value) } : x)))} className="h-9 w-20 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
+              <span>{(v.stockUnit || "unité").toLowerCase()}(s) pour</span>
+              <input aria-label="Prix du forfait" type="number" min={0} step={50} value={pk.price} onChange={(e) => set("packPrices", (v.packPrices ?? []).map((x, j) => (j === i ? { ...x, price: Number(e.target.value) } : x)))} className="h-9 w-28 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
+              <span>F CFA</span>
+              <span className="text-theme-xs text-gray-500">{pk.qty > 0 && v.salePrice > 0 ? `au lieu de ${formatXOF(pk.qty * v.salePrice)}` : ""}</span>
+              <button type="button" className="text-theme-xs text-error-600" onClick={() => set("packPrices", (v.packPrices ?? []).filter((_, j) => j !== i))}>Retirer</button>
+            </div>
+          ))}
+          <button type="button" className="text-theme-xs font-medium text-brand-600 hover:underline" onClick={() => set("packPrices", [...(v.packPrices ?? []), { qty: 3, price: Math.round(v.salePrice * 3 * 0.8 / 50) * 50 }])}>+ Forfait (ex. traitement de 3 jours)</button>
+          <p className="text-theme-xs text-gray-500">Au comptoir, choisir cette quantité applique le prix du forfait.</p>
+        </div>
         <TextAreaField label="Description" value={v.description} onChange={(x) => set("description", x)} rows={2} className="sm:col-span-3" />
       </FormGrid>
       {!product && canEnter && (
@@ -100,11 +121,11 @@ export function ProductFormModal({ isOpen, onClose, product, onCreated }: { isOp
         </section>
       )}
       <ClinicUseEditor key={`cu-${isOpen}-${product?.id ?? "new"}`} value={v.clinicUse} onChange={(x) => set("clinicUse", x)} stockUnit={v.stockUnit || "Flacon"} />
-      <NutritionEditor key={`${isOpen}-${product?.id ?? "new"}`} value={v.nutrition} onChange={(x) => set("nutrition", x)} defaultOpen={["aliment", "complement", "cmv"].includes(v.category)} />
+      <NutritionEditor key={`${isOpen}-${product?.id ?? "new"}`} value={v.nutrition} onChange={(x) => set("nutrition", x)} defaultOpen={FOOD_CATEGORIES.includes(v.category)} />
       <p className="mt-4 mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">Notice et informations de sécurité</p>
       <FormGrid cols={3}>
         <TextField label="Principe actif / DCI" value={v.activeIngredient ?? ""} onChange={(x) => set("activeIngredient", x)} />
-        <TextField label="Espèces ciblées" value={v.targetSpecies ?? ""} onChange={(x) => set("targetSpecies", x)} placeholder="Bovins, volailles…" />
+        <TextField label="Espèces ciblées" value={v.targetSpecies ?? ""} onChange={(x) => set("targetSpecies", x)} placeholder="Chien, chat, bovins…" hint="Plusieurs espèces possibles, séparées par des virgules" />
         <TextField label="Conservation" value={v.conservation ?? ""} onChange={(x) => set("conservation", x)} placeholder="Ex. 2–8 °C" />
         <TextAreaField label="Posologie documentée (notice)" value={v.posologie ?? ""} onChange={(x) => set("posologie", x)} rows={2} className="sm:col-span-2" placeholder={["complement", "cmv"].includes(v.category) ? "Ex. : 2 g/kg d'aliment, 1 fois par jour (SID), pendant 3 semaines" : "Ex. : 10 mg/kg par la bouche (PO), 2 fois par jour (BID), pendant 7 jours"} />
         <TextAreaField label="Contre-indications" value={v.contraIndications ?? ""} onChange={(x) => set("contraIndications", x)} rows={2} />
@@ -112,14 +133,11 @@ export function ProductFormModal({ isOpen, onClose, product, onCreated }: { isOp
           <CheckField label="Produit à usage humain — aucune posologie humaine extrapolable aux animaux" checked={v.humanUse ?? false} onChange={(x) => set("humanUse", x)} />
         </div>
       </FormGrid>
-      <p className="mt-4 mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">Dosage structuré <span className="font-normal text-theme-xs text-gray-400">(validé, issu de la notice — utilisé par le calculateur de conseil)</span></p>
-      <FormGrid cols={3}>
-        <NumberField label="Dose par kg" value={v.dosage?.perKg ?? NaN} onChange={(x) => set("dosage", x > 0 ? { ...(v.dosage ?? { perKg: 0, unit: "ml/kg" }), perKg: x } : undefined)} min={0} step={0.1} />
-        <SelectField label="Unité" value={v.dosage?.unit ?? ""} onChange={(x) => set("dosage", v.dosage ? { ...v.dosage, unit: x } : v.dosage)} options={[...DOSE_UNITS, ...(v.dosage?.unit && !DOSE_UNITS.some((u) => u.value === v.dosage!.unit) ? [{ value: v.dosage.unit, label: v.dosage.unit }] : [])]} disabled={!v.dosage} />
-        <TextField label="Espèces (dosage)" value={v.dosage?.species ?? ""} onChange={(x) => set("dosage", v.dosage ? { ...v.dosage, species: x } : v.dosage)} placeholder="Volailles" disabled={!v.dosage} />
-      </FormGrid>
+      <p className="mt-4 mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">Posologies par espèce <span className="font-normal text-theme-xs text-gray-400">(notice : utilisées par le calculateur de dose, qui retrouve le produit par son nom)</span></p>
+      <SpeciesDosesEditor value={v.speciesDoses ?? []} onChange={(x) => set("speciesDoses", x.length ? x : undefined)} />
+      <p className="mt-4 mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">Rayons <span className="font-normal text-theme-xs text-gray-400">(vue générale de la pharmacie)</span></p>
+      <ShelfPicker value={shelvesOf(v)} onChange={(x) => setV((s) => ({ ...s, ...shelvesPatch(x) }))} />
       <DoseFormatGuide className="mt-3" />
-      <p className="mt-2 text-theme-xs text-gray-400">Ne renseigner que des valeurs réellement documentées par la notice — le calculateur n&apos;invente aucune posologie.</p>
     </AppModal>
   );
 }
@@ -183,7 +201,7 @@ export function LotStatusModal({ lot, onClose }: { lot: StockLot | null; onClose
       isOpen={!!lot}
       onClose={onClose}
       title="Changer le statut du lot"
-      description={`${lot.ref} — ${productName(db, lot.productId)} · péremption ${formatDate(lot.expiryDate)}`}
+      description={`${lot.ref} — ${productName(db, lot.productId)} · péremption ${formatExpiry(lot.expiryDate)}`}
       size="sm"
       footer={
         <>

@@ -2,6 +2,8 @@
 
 import { useNavTrail } from "@/hooks/useNavTrail";
 import { Link } from "@/i18n/navigation";
+import { useDemo } from "@/context/DemoStoreContext";
+import { canOpenPath } from "@/layout/navigation";
 import { ChevronLeftIcon } from "@/icons";
 
 interface BreadcrumbProps {
@@ -15,6 +17,7 @@ const Chevron = () => <ChevronLeftIcon className="size-3.5 rotate-180 rtl:rotate
 
 const PageBreadcrumb: React.FC<BreadcrumbProps> = ({ pageTitle, subtitle, trail = [], actions }) => {
   const prev = useNavTrail(pageTitle);
+  const { can } = useDemo();
   return (
     <div className="mb-5 flex flex-col gap-3 sm:mb-6 lg:flex-row lg:items-end lg:justify-between">
       <div className="min-w-0">
@@ -34,10 +37,18 @@ const PageBreadcrumb: React.FC<BreadcrumbProps> = ({ pageTitle, subtitle, trail 
             </li>
             {trail.map((t) => (
               <li key={t.href}>
-                <Link className="inline-flex items-center gap-1 hover:text-brand-600" href={t.href}>
-                  {t.label}
-                  <Chevron />
-                </Link>
+                {canOpenPath(can, t.href) ? (
+                  <Link className="inline-flex items-center gap-1 hover:text-brand-600" href={t.href}>
+                    {t.label}
+                    <Chevron />
+                  </Link>
+                ) : (
+                  // Section que ce profil n'ouvre pas : le nom reste, sans lien.
+                  <span className="inline-flex items-center gap-1">
+                    {t.label}
+                    <Chevron />
+                  </span>
+                )}
               </li>
             ))}
             <li className="max-w-[60vw] truncate text-gray-700 dark:text-white/80">{pageTitle}</li>

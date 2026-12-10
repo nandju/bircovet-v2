@@ -1,5 +1,7 @@
 "use client";
 
+import { ScheduleEditor } from "./ScheduleEditor";
+import { settingsOf } from "@/lib/followup";
 import AppModal from "@/components/common/AppModal";
 import { FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
@@ -7,6 +9,7 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { useOptions } from "@/hooks/useOptions";
 import { CopyIcon } from "@/icons";
 import { fillTemplate, signatureOf, OUTCOME_LABELS, planVars, templateFor, waNumber } from "@/lib/followup";
+import { ACTION_LABEL, actionMessage, linkedAction, recentActions } from "@/lib/followupAction";
 import { addDays, formatDate } from "@/lib/format";
 import { completeTouch, convertProspect, createProspect, logProspectContact, moveProspect, postponeTouch, skipTouch, startFollowUp, stopPlan, updateProspect, type ProspectInput } from "@/lib/services/followUpService";
 import type { FollowUpPlan, FollowUpTouch, Interaction, Prospect, TouchOutcome } from "@/lib/types";
@@ -88,16 +91,30 @@ export interface TouchTarget {
  * puis enregistrement obligatoire du résultat dans l'historique du client.
  */
 export function TouchContactModal({ target, onClose }: { target: TouchTarget | null; onClose: () => void }) {
-  const { db, run, user } = useDemo();
+  const { db, run, user, today } = useDemo();
   const [channel, setChannel] = useState<Interaction["channel"]>("whatsapp");
   const [text, setText] = useState("");
   const [outcome, setOutcome] = useState<TouchOutcome | "">("");
   const [note, setNote] = useState("");
+  const [mode, setMode] = useState<"action" | "modele">("action");
+  const [docs, setDocs] = useState<string[]>([]);
   const client = target ? db.clients.find((c) => c.id === target.plan.clientId) : undefined;
+  const action = target ? linkedAction(db, target.plan) : null;
+  const compose = (m: "action" | "modele", d: string[]) => {
+    if (!target) return "";
+    if (m === "action" && action) return actionMessage(db, target.plan, target.touch, action, user?.name, today, d);
+    const tpl = templateFor(db, target.plan.context, target.touch.stage);
+    return tpl ? fillTemplate(tpl.body, planVars(db, target.plan, user?.name)) : "";
+  };
   useEffect(() => {
     if (!target) return;
-    const tpl = templateFor(db, target.plan.context, target.touch.stage);
-    setText(tpl ? fillTemplate(tpl.body, planVars(db, target.plan, user?.name)) : "");
+    const a = linkedAction(db, target.plan);
+    const m = a ? "action" : "modele";
+    // Le jour de l'action (J0), on joint par défaut les documents remis au client.
+    const d = a && target.touch.day === 0 ? a.docs.map((x) => x.label) : [];
+    setMode(m);
+    setDocs(d);
+    setText(compose(m, d));
     setChannel(target.channel);
     setOutcome("");
     setNote("");
@@ -126,6 +143,37 @@ export function TouchContactModal({ target, onClose }: { target: TouchTarget | n
       }
     >
       <div className="space-y-5">
+        {action && (
+          <div className="space-y-1.5 rounded-xl border border-brand-100 bg-brand-25 p-3 text-sm dark:border-brand-900 dark:bg-brand-500/5">
+            <p className="text-theme-xs font-semibold uppercase tracking-wide text-brand-800 dark:text-brand-300">Action liée : {ACTION_LABEL[action.kind]}</p>
+            <p className="text-gray-800 dark:text-white/90">{action.title}</p>
+            {action.treatments.length > 0 && (
+              <ul className="text-theme-sm text-gray-700 dark:text-gray-300">
+                {action.treatments.map((t) => (
+                  <li key={t.label}>• {t.label}{t.end ? (t.end >= today ? ` · en cours jusqu'au ${formatDate(t.end)}` : ` · terminé le ${formatDate(t.end)}`) : ""}{t.home ? " · à la maison" : ""}</li>
+                ))}
+              </ul>
+            )}
+            {action.docs.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                <span className="text-theme-xs text-gray-500">Joindre :</span>
+                {action.docs.map((d) => {
+                  const on = docs.includes(d.label);
+                  return (
+                    <button key={d.label} type="button" aria-pressed={on} onClick={() => { const next = on ? docs.filter((x) => x !== d.label) : [...docs, d.label]; setDocs(next); setText(compose(mode, next)); }} className={cn("rounded-full border px-2.5 py-0.5 text-[11px] font-medium", on ? "border-brand-500 bg-white text-brand-700 dark:bg-gray-800 dark:text-brand-300" : "border-gray-200 text-gray-500 dark:border-gray-700")}>
+                      {on ? "✓ " : ""}{d.label}
+                    </button>
+                  );
+                })}
+                {docs.length > 0 && <span className="text-[11px] text-gray-500">Imprimez-les en PDF depuis leur fiche, puis joignez-les dans WhatsApp.</span>}
+              </div>
+            )}
+            <div className="flex gap-3 pt-1 text-theme-xs">
+              <button type="button" className={mode === "action" ? "font-semibold text-brand-700 dark:text-brand-300" : "text-gray-500 hover:underline"} onClick={() => { setMode("action"); setText(compose("action", docs)); }}>Message lié à l&apos;action</button>
+              <button type="button" className={mode === "modele" ? "font-semibold text-brand-700 dark:text-brand-300" : "text-gray-500 hover:underline"} onClick={() => { setMode("modele"); setText(compose("modele", docs)); }}>Modèle de la clinique</button>
+            </div>
+          </div>
+        )}
         <div className="space-y-2">
           <p className="text-sm font-medium text-gray-700 dark:text-gray-300">1. Contacter le client</p>
           <ChannelPicker value={channel} onChange={setChannel} />
@@ -265,20 +313,38 @@ export function StartPlanModal({ isOpen, onClose, clientId: presetClient }: { is
   const [motif, setMotif] = useState("");
   const [start, setStart] = useState("");
   const { today } = useDemo();
+  const [days, setDays] = useState<number[]>([]);
+  const [rec, setRec] = useState(150);
+  const [link, setLink] = useState("");
+  const actions = clientId ? recentActions(db, clientId, today) : [];
+  const pickAction = (key: string) => {
+    setLink(key);
+    const a = actions.find((x) => `${x.source}:${x.sourceId}` === key);
+    if (!a) return;
+    if (a.patientId) setTarget(`pat:${a.patientId}`);
+    else if (a.farmId) setTarget(`farm:${a.farmId}`);
+    if (!motif.trim()) setMotif(a.label.split(" · ").slice(-1)[0] ?? "");
+    setStart(a.date > today ? today : a.date);
+  };
   useEffect(() => {
     if (isOpen) {
       setClientId(presetClient ?? "");
+      setLink("");
       setTarget("");
       setMotif("");
       setStart(today);
+      setDays(settingsOf(db).steps.map((s) => s.day));
+      setRec(settingsOf(db).recurringDays);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, presetClient, today]);
   const farms = db.farms.filter((f) => f.clientId === clientId).map((f) => ({ value: `farm:${f.id}`, label: `Exploitation · ${f.name}` }));
   const pets = opts.patientsOf(clientId).map((p) => ({ value: `pat:${p.value}`, label: `Animal · ${p.label}` }));
   const save = () => {
     const [kind, id] = target.split(":");
     const name = kind === "farm" ? db.farms.find((f) => f.id === id)?.name : kind === "pat" ? db.patients.find((p) => p.id === id)?.name : db.clients.find((c) => c.id === clientId)?.name;
-    const r = run(startFollowUp, { clientId, patientId: kind === "pat" ? id : undefined, farmId: kind === "farm" ? id : undefined, source: "manuel", label: `${motif.trim() || "Suivi"} — ${name ?? ""}`, motif: motif.trim() || "Suivi", startDate: start });
+    const a = actions.find((x) => `${x.source}:${x.sourceId}` === link);
+    const r = run(startFollowUp, { clientId, patientId: kind === "pat" ? id : undefined, farmId: kind === "farm" ? id : undefined, source: a?.source ?? "manuel", sourceId: a?.sourceId, label: a ? a.label : `${motif.trim() || "Suivi"} — ${name ?? ""}`, motif: motif.trim() || "Suivi", startDate: start, days, recurringDays: rec });
     if (r.ok) onClose();
   };
   return (
@@ -286,20 +352,22 @@ export function StartPlanModal({ isOpen, onClose, clientId: presetClient }: { is
       isOpen={isOpen}
       onClose={onClose}
       title="Démarrer un suivi"
-      description="Les relances J0, J3, J7, J14, J30, J60 et J120 sont programmées à partir de la date choisie, puis toutes les quelques mois."
+      description="Partez du modèle et adaptez-le au cas : enlevez ou ajoutez des relances (ex. J0, J7, J60)."
       footer={
         <>
           <Button size="sm" variant="outline" onClick={onClose}>Annuler</Button>
-          <Button size="sm" onClick={save} disabled={!clientId || !motif.trim()}>Démarrer</Button>
+          <Button size="sm" onClick={save} disabled={!clientId || !motif.trim() || !days.length}>Démarrer</Button>
         </>
       }
     >
       <FormGrid>
-        <SelectField label="Client" required value={clientId} onChange={(x) => { setClientId(x); setTarget(""); }} options={opts.clients} className="sm:col-span-2" />
+        <SelectField label="Client" required value={clientId} onChange={(x) => { setClientId(x); setTarget(""); setLink(""); }} options={opts.clients} className="sm:col-span-2" />
+        <SelectField label="Action à l'origine du suivi" value={link} onChange={pickAction} options={actions.map((a) => ({ value: `${a.source}:${a.sourceId}`, label: a.label }))} allowEmpty placeholder={clientId ? (actions.length ? "Aucune (suivi libre)" : "Aucune action récente") : "Choisissez d'abord le client"} disabled={!clientId} className="sm:col-span-2" hint="Les messages seront écrits d'après cette action : remerciement le jour J, nouvelles sous traitement, compte rendu…" />
         <SelectField label="Animal ou exploitation" value={target} onChange={setTarget} options={[...pets, ...farms]} allowEmpty placeholder="Le client en général" disabled={!clientId} />
         <TextField label="Date de départ (J0)" type="date" value={start} onChange={setStart} />
         <TextField label="Motif" required value={motif} onChange={setMotif} placeholder="Ex. : vente d'aliment, conseil téléphonique, chirurgie…" className="sm:col-span-2" />
       </FormGrid>
+      <div className="mt-4"><ScheduleEditor days={days} onDays={setDays} recurring={rec} onRecurring={setRec} /></div>
     </AppModal>
   );
 }

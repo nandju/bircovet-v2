@@ -1,6 +1,7 @@
 "use client";
 
 import ClivaLogo from "@/components/common/ClivaLogo";
+import ForgotPassword from "./ForgotPassword";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
@@ -8,7 +9,7 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { useRouter } from "@/i18n/navigation";
 import { EyeCloseIcon, EyeIcon } from "@/icons";
 import { DEMO_PASSWORD } from "@/lib/seed/base";
-import { ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/permissions";
+import { roleLabel, roleDescription } from "@/lib/permissions";
 import { cn } from "@/utils";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -22,6 +23,7 @@ export default function SignInForm() {
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<{ email?: string; password?: string; form?: string }>({});
   const [loading, setLoading] = useState(false);
+  const [forgot, setForgot] = useState(false);
 
   useEffect(() => {
     if (user) router.replace(user.roleId === "editeur" ? "/editeur" : "/");
@@ -56,6 +58,9 @@ export default function SignInForm() {
           <h1 className="mb-1.5 text-title-sm font-semibold text-gray-800 dark:text-white/90">{t("title")}</h1>
           <p className="text-sm text-gray-500 dark:text-gray-400">{t("subtitle")}</p>
         </div>
+        {forgot ? (
+          <ForgotPassword apiMode={apiMode} initialEmail={email} onBack={() => setForgot(false)} />
+        ) : (
         <form onSubmit={submit} noValidate className="space-y-5">
           {apiMode && bootNotice && <div className="rounded-lg border border-warning-200 bg-warning-25 px-4 py-3 text-sm text-warning-700 dark:border-warning-800 dark:bg-warning-500/10 dark:text-warning-300" role="status">{bootNotice}</div>}
           {errors.form && <div className="rounded-lg border border-error-200 bg-error-25 px-4 py-3 text-sm text-error-700 dark:border-error-800 dark:bg-error-500/10 dark:text-error-300" role="alert">{errors.form}</div>}
@@ -76,11 +81,13 @@ export default function SignInForm() {
               </button>
             </div>
             {errors.password && <p className="mt-1.5 text-xs text-error-500">{errors.password}</p>}
+            <button type="button" onClick={() => setForgot(true)} className="mt-1.5 text-theme-sm font-medium text-brand-600 hover:underline dark:text-brand-400">Mot de passe oublié ?</button>
           </div>
           <Button type="submit" className="w-full" loading={loading}>
             {loading ? "Connexion…" : "Se connecter"}
           </Button>
         </form>
+        )}
 
         {!apiMode && (
         <div className="mt-8 rounded-2xl border border-gray-200 p-4 dark:border-gray-800">
@@ -102,10 +109,10 @@ export default function SignInForm() {
                       setPassword(DEMO_PASSWORD);
                       setErrors({});
                     }}
-                    title={ROLE_DESCRIPTIONS[u.roleId]}
+                    title={roleDescription(u.roleId)}
                     className={cn("w-full rounded-xl border px-3 py-2.5 text-start transition hover:border-brand-300 hover:bg-brand-25 dark:hover:bg-brand-500/5", email === u.email ? "border-brand-400 bg-brand-25 dark:border-brand-600 dark:bg-brand-500/10" : "border-gray-200 dark:border-gray-800")}
                   >
-                    <span className="block text-sm font-medium text-gray-800 dark:text-white/90">{ROLE_LABELS[u.roleId]}</span>
+                    <span className="block text-sm font-medium text-gray-800 dark:text-white/90">{roleLabel(u.roleId)}</span>
                     <span className="block truncate text-theme-xs text-gray-500 dark:text-gray-400">{u.email}</span>
                   </button>
                 </li>

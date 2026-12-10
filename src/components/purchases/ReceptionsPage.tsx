@@ -16,7 +16,7 @@ import { useOptions } from "@/hooks/useOptions";
 import { Link } from "@/i18n/navigation";
 import { DownloadIcon, UploadIcon } from "@/icons";
 import { productName, supplierName, userName } from "@/lib/calc";
-import { addDays, daysBetween, formatDate, formatDateTime } from "@/lib/format";
+import { addDays, daysBetween, formatDate, formatDateTime, formatExpiry } from "@/lib/format";
 import PrintSheet from "@/components/print/PrintSheet";
 import { PrinterIcon } from "@/icons";
 import { checkReceptionLine, createReception, parseBLI, receivedForLine, rejectReception, validateReception } from "@/lib/services/suppliersService";
@@ -120,7 +120,7 @@ export default function ReceptionsPage() {
                           <td className="py-1.5 text-end">{l.qtyOrdered}</td>
                           <td className="py-1.5 text-end font-medium">{l.qtyReceived}</td>
                           <td className={cn("py-1.5 text-end font-medium", gap < 0 ? "text-warning-600" : gap > 0 ? "text-tertiary-600" : "text-gray-400")}>{gap === 0 ? "—" : gap > 0 ? `+${gap}` : gap}</td>
-                          <td className="py-1.5 ps-3 text-theme-xs text-gray-500">{l.lotRef || "—"} · {formatDate(l.expiryDate)}</td>
+                          <td className="py-1.5 ps-3 text-theme-xs text-gray-500">{l.lotRef || "—"} · {formatExpiry(l.expiryDate)}</td>
                           <td className="py-1.5 ps-3">
                             {l.check ? (
                               <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", l.check.status === "conforme" ? "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300" : l.check.status === "ecart" ? "bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-300" : "bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-300")} title={l.check.note}>
@@ -192,7 +192,7 @@ export default function ReceptionsPage() {
             <ul className="text-sm">
               {parsed.lines.map((l) => (
                 <li key={l.id}>
-                  ✓ {productName(db, l.productId)} × {l.qtyReceived} — lot {l.lotRef}, pér. {formatDate(l.expiryDate)}
+                  ✓ {productName(db, l.productId)} × {l.qtyReceived} — lot {l.lotRef}, pér. {formatExpiry(l.expiryDate)}
                 </li>
               ))}
             </ul>

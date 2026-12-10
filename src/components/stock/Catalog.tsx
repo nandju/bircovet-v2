@@ -9,6 +9,7 @@ import Panel from "@/components/common/Panel";
 import StatusBadge from "@/components/common/StatusBadge";
 import DataTable from "@/components/tables/DataTable";
 import Button from "@/components/ui/button/Button";
+import { useFigures, useMoney } from "@/components/common/Figures";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useModal } from "@/hooks/useModal";
 import { useOptions } from "@/hooks/useOptions";
@@ -16,6 +17,7 @@ import { useRouter } from "@/i18n/navigation";
 import { DownloadIcon, PlusIcon } from "@/icons";
 import { productStock, supplierName } from "@/lib/calc";
 import { formatXOF, normalize } from "@/lib/format";
+import type { Product } from "@/lib/types";
 import { allMolecules } from "@/lib/pharma/state";
 import { economics } from "@/lib/productCompare";
 import { labelOf, optionsOf } from "@/lib/labels";
@@ -25,6 +27,8 @@ import { ProductFormModal } from "./StockModals";
 
 export default function Catalog() {
   const { db, today, user } = useDemo();
+  const money = useMoney("stock");
+  const fig = useFigures("stock");
   const opts = useOptions();
   const router = useRouter();
   const create = useModal();
@@ -34,7 +38,7 @@ export default function Catalog() {
     const t = normalize(q);
     const mols = allMolecules(db);
     const molText = (p: (typeof db.products)[number]) => (p.composition ?? []).map((c) => mols.find((m) => m.id === c.moleculeId)?.name ?? "").join(" ");
-    return db.products.filter((p) => (!f.category || p.category === f.category) && (!f.supplier || p.supplierId === f.supplier) && (!f.status || p.status === f.status) && (!t || normalize(`${p.name} ${p.code} ${p.description} ${p.brandName ?? ""} ${p.laboratory ?? ""} ${p.activeIngredient ?? ""} ${p.indications ?? ""} ${molText(p)}`).includes(t)));
+    return db.products.filter((p) => !p.deleted && (!f.category || p.category === f.category) && (!f.supplier || p.supplierId === f.supplier) && (!f.status || p.status === f.status) && (!t || normalize(`${p.name} ${p.code} ${p.description} ${p.brandName ?? ""} ${p.laboratory ?? ""} ${p.activeIngredient ?? ""} ${p.indications ?? ""} ${molText(p)}`).includes(t)));
   }, [db, q, f]);
   return (
     <div>
@@ -79,9 +83,10 @@ export default function Catalog() {
             { key: "n", header: "Article", primary: true, sortValue: (p) => p.name, render: (p) => <span className="flex items-center gap-2.5"><Thumb src={p.photo} alt={p.name} size="md" fallback={<PillIcon className="size-5" />} /><span className="flex min-w-0 flex-col"><span className="font-medium">{p.name}</span><span className="text-theme-xs text-gray-500">{p.code}{p.form ? ` · ${p.form}` : ""}</span></span></span> },
             { key: "c", header: "Catégorie", render: (p) => <span className="flex flex-col items-start gap-0.5"><StatusBadge kind="category" value={p.category} />{p.subCategory && <span className="text-[11px] text-gray-500">{p.subCategory}</span>}</span> },
             { key: "u", header: "Unités (achat → stock)", hideOnMobile: true, render: (p) => `${p.purchaseUnit} → ${p.conversion} ${p.stockUnit}` },
-            { key: "pa", header: "Prix achat", align: "end", render: (p) => formatXOF(p.purchasePrice) },
+            ...(fig ? [{ key: "pa", header: "Prix achat", align: "end" as const, render: (p: Product) => money(p.purchasePrice) }] : []),
             { key: "pv", header: "Prix vente", align: "end", render: (p) => (p.salePrice ? formatXOF(p.salePrice) : "Non vendu") },
-            { key: "m", header: "Marge", align: "end", hideOnMobile: true, sortValue: (p) => economics(p).marginPct ?? -1, render: (p) => { const e = economics(p); return e.margin == null ? "—" : <span className="flex flex-col items-end"><span>{formatXOF(e.margin)}</span><span className="text-theme-xs text-gray-500">{Math.round((e.marginPct ?? 0) * 100)} %</span></span>; } },
+            ...(fig ? [{ key: "m", header: "Marge", align: "end" as const, hideOnMobile: true, sortValue: (p: Product) => economics(p).marginPct ?? -1, render: (p: Product) => { const e = economics(p); return e.margin == null ? "—" : <span className="flex flex-col items-end"><span>{formatXOF(e.margin)}</span><span className="text-theme-xs text-gray-500">{Math.round((e.marginPct ?? 0) * 100)} %</span></span>; } }] : []),
+            ...(fig ? [{ key: "g", header: "Gain si tout vendu", align: "end" as const, hideOnMobile: true, sortValue: (p: Product) => productStock(db, p.id, undefined, today) * ((p.salePrice || 0) - (p.purchasePrice || 0)), render: (p: Product) => { if (!p.salePrice) return "—"; const g = Math.round(productStock(db, p.id, undefined, today) * (p.salePrice - (p.purchasePrice || 0))); return <span className={g < 0 ? "text-error-600" : ""}>{formatXOF(g)}</span>; } }] : []),
             { key: "s", header: "Stock utilisable", align: "end", sortValue: (p) => productStock(db, p.id, undefined, today), render: (p) => { const s = productStock(db, p.id, undefined, today); return <span className={s <= p.alertThreshold ? "font-medium text-warning-600" : ""}>{s}</span>; } },
             { key: "f", header: "Fournisseur", hideOnMobile: true, render: (p) => supplierName(db, p.supplierId) },
             { key: "st", header: "Statut", render: (p) => <StatusBadge kind="product" value={p.status} /> },

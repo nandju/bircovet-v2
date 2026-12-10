@@ -94,6 +94,9 @@ export const STATUS = {
     consommable: ["Consommable", "light"],
     aliment: ["Aliment", "success"],
     complement: ["Complément alimentaire", "info"],
+    aliment_physiologique: ["Aliment physiologique (croissance, gestation, sénior…)", "success"],
+    aliment_entretien: ["Aliment d'entretien", "success"],
+    aliment_dietetique: ["Aliment diététique (régime, convalescence)", "success"],
     cmv: ["CMV (complexe minéral-vitaminé)", "warning"],
     materiel: ["Matériel", "dark"],
   }),
@@ -250,6 +253,9 @@ export function labelOf(kind: StatusKind, value: string | undefined | null): str
 
 /* Liste des catégories de produits définie par le DG (ordre et ajouts). */
 let CATEGORY_LIST: string[] | null = null;
+/** Catégories d'aliments et de compléments : fiche nutritionnelle, calcul de ration, conseils d'alimentation. */
+export const FOOD_CATEGORIES = ["aliment", "aliment_physiologique", "aliment_entretien", "aliment_dietetique", "complement", "cmv"];
+
 export function applyCategoryList(list: string[] | undefined) {
   CATEGORY_LIST = list?.length ? list : null;
 }

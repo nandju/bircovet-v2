@@ -42,10 +42,10 @@ export const rateTone = (r: number | null) => (r === null ? "text-gray-400" : r 
 
 export function MarginTriplet({ m, big = false }: { m: MarginLine; big?: boolean }) {
   return (
-    <div className="grid grid-cols-3 gap-2">
-      <div><p className="text-[11px] text-gray-500">Chiffre d&apos;affaires</p><p className={cn("font-semibold tabular-nums text-gray-900 dark:text-white", big ? "text-2xl" : "text-base")}>{formatXOF(m.revenue)}</p></div>
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 [&>div]:min-w-0">
+      <div><p className="text-[11px] text-gray-500">Chiffre d&apos;affaires</p><p className={cn("font-semibold tabular-nums text-gray-900 dark:text-white", big ? "text-xl sm:text-2xl" : "text-base")}>{formatXOF(m.revenue)}</p></div>
       <div><p className="text-[11px] text-gray-500">Coût d&apos;achat</p><p className={cn("tabular-nums text-gray-600 dark:text-gray-400", big ? "text-lg" : "text-sm")}>{formatXOF(m.cost)}</p></div>
-      <div><p className="text-[11px] text-gray-500">Marge</p><p className={cn("font-semibold tabular-nums", big ? "text-2xl" : "text-base", rateTone(m.rate))}>{formatXOF(m.margin)}</p><p className={cn("text-[11px] tabular-nums", rateTone(m.rate))}>{m.rate === null ? "—" : `${m.rate} %`}</p></div>
+      <div><p className="text-[11px] text-gray-500">Marge</p><p className={cn("font-semibold tabular-nums", big ? "text-xl sm:text-2xl" : "text-base", rateTone(m.rate))}>{formatXOF(m.margin)}</p><p className={cn("text-[11px] tabular-nums", rateTone(m.rate))}>{m.rate === null ? "—" : `${m.rate} %`}</p></div>
     </div>
   );
 }
