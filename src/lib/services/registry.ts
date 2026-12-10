@@ -202,7 +202,7 @@ import * as treasuryService from "./treasuryService";
 import * as treatmentsService from "./treatmentsService";
 import * as tutorialsService from "./tutorialsService";
 /* Services v37-v42 du client : opérations ajoutées (les noms existants ne changent pas). */
-import { createSubRole, deleteSubRole, setRoleHiddenPages } from "./adminService";
+import { createSubRole, deleteSubRole, saveTwoFactorPolicy, setRoleHiddenPages } from "./adminService";
 import { deleteBudget, setExpenseBudgetLine } from "./budgetsService";
 import { campaignEntry, closeCampaign, saveCampaign } from "./campaignsService";
 import { invoiceCareCase, setCarePhotos } from "./careService";
@@ -302,6 +302,7 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "admin.sousRole.creer": op(createSubRole, "admin", "admin"),
   "admin.sousRole.supprimer": op(deleteSubRole, "admin", "admin"),
   "admin.pagesMasquees": op(setRoleHiddenPages, "admin", "admin"),
+  "admin.securite.doubleAuth": op(saveTwoFactorPolicy, "admin", "admin"),
   "budgets.supprimer": op(deleteBudget, "dashboard", "read"),
   "depenses.ligneBudget": op(setExpenseBudgetLine, "finances", "create"),
   "campagnes.enregistrer": op(saveCampaign, "consultations", "create"),

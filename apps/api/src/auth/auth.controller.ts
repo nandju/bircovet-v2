@@ -5,7 +5,9 @@ import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res, UnauthorizedEx
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import type { Request, Response } from "express";
 import { AuthService, REFRESH_COOKIE } from "./auth.service";
-import { ChangePasswordDto, ForgotDto, LoginDto, ResetWithCodeDto } from "./auth.dto";
+import { ChangePasswordDto, ForgotDto, LoginDto, ResetWithCodeDto, TwoFactorCodeDto, TwoFactorDisableDto } from "./auth.dto";
+import { metaOf } from "../security/login-log.service";
+import { TwoFactorService } from "./twofactor.service";
 import { RecoveryService } from "./recovery.service";
 import { CurrentUser, type AuthUser } from "./current-user.decorator";
 import { Public } from "./public.decorator";
@@ -24,6 +26,7 @@ export class AuthController {
   constructor(
     @Inject(AuthService) private readonly auth: AuthService,
     @Inject(RecoveryService) private readonly recovery: RecoveryService,
+    @Inject(TwoFactorService) private readonly twoFactor: TwoFactorService,
   ) {}
 
   /** Pose le jeton de renouvellement dans un cookie httpOnly (invisible en JS). */
@@ -43,13 +46,12 @@ export class AuthController {
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @HttpCode(200)
   @Post("login")
-  async login(@Body(dtoPipe(LoginDto)) dto: LoginDto, @Res({ passthrough: true }) res: Response) {
-    const { accessToken, refreshToken, mustChangePassword } = await this.auth.login(
-      dto.email,
-      dto.password,
-    );
-    this.setRefreshCookie(res, refreshToken);
-    return { accessToken, mustChangePassword };
+  async login(@Body(dtoPipe(LoginDto)) dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const r = await this.auth.login(dto.email, dto.password, dto.code, metaOf(req));
+    // Mot de passe correct mais code attendu : aucun jeton n'est émis.
+    if ("twoFactorRequired" in r) return { twoFactorRequired: true };
+    this.setRefreshCookie(res, r.refreshToken);
+    return { accessToken: r.accessToken, mustChangePassword: r.mustChangePassword, ...(r.mustEnableTwoFactor ? { mustEnableTwoFactor: true } : {}) };
   }
 
   @Public() // le jeton d'accès peut être expiré : on prouve son identité par le cookie
@@ -67,7 +69,7 @@ export class AuthController {
   @Post("logout")
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const token = (req.cookies as Record<string, string | undefined>)[REFRESH_COOKIE];
-    await this.auth.logout(token);
+    await this.auth.logout(token, metaOf(req));
     res.clearCookie(REFRESH_COOKIE, { path: "/api/auth" });
     return { ok: true };
   }
@@ -78,8 +80,8 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(200)
   @Post("forgot")
-  forgot(@Body(dtoPipe(ForgotDto)) dto: ForgotDto) {
-    return this.recovery.forgot(dto.email);
+  forgot(@Body(dtoPipe(ForgotDto)) dto: ForgotDto, @Req() req: Request) {
+    return this.recovery.forgot(dto.email, metaOf(req));
   }
 
   /** Nouveau mot de passe avec un code du DG ou un code de secours (10 essais / minute / IP, blocage après 5 codes faux). */
@@ -88,8 +90,39 @@ export class AuthController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @HttpCode(200)
   @Post("reset-with-code")
-  resetWithCode(@Body(dtoPipe(ResetWithCodeDto)) dto: ResetWithCodeDto) {
-    return this.recovery.resetWithCode(dto.email, dto.code, dto.nouveauMotDePasse);
+  resetWithCode(@Body(dtoPipe(ResetWithCodeDto)) dto: ResetWithCodeDto, @Req() req: Request) {
+    return this.recovery.resetWithCode(dto.email, dto.code, dto.nouveauMotDePasse, metaOf(req));
+  }
+
+  /* ---- Double authentification (facultative) : depuis « Mon profil » ---- */
+
+  @Get("2fa")
+  twoFactorStatus(@CurrentUser() user: AuthUser) {
+    return this.twoFactor.status(user);
+  }
+
+  /** QR code + secret pour l'application d'authentification (le secret n'est actif qu'après confirmation). */
+  @HttpCode(200)
+  @Post("2fa/setup")
+  twoFactorSetup(@CurrentUser() user: AuthUser) {
+    return this.twoFactor.setup(user);
+  }
+
+  /** Confirmation par un premier code à 6 chiffres. */
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @HttpCode(200)
+  @Post("2fa/enable")
+  twoFactorEnable(@CurrentUser() user: AuthUser, @Body(dtoPipe(TwoFactorCodeDto)) dto: TwoFactorCodeDto, @Req() req: Request) {
+    return this.twoFactor.enable(user, dto.code, metaOf(req));
+  }
+
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @HttpCode(200)
+  @Post("2fa/disable")
+  twoFactorDisable(@CurrentUser() user: AuthUser, @Body(dtoPipe(TwoFactorDisableDto)) dto: TwoFactorDisableDto, @Req() req: Request) {
+    return this.twoFactor.disable(user, dto.password, dto.code, metaOf(req));
   }
 
   /** Codes de secours personnels : génération (affichés une seule fois) et nombre restant. */

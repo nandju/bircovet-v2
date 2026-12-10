@@ -33,7 +33,7 @@ const AppSidebar: React.FC = () => {
   const groups = useMemo(() => {
     // Sous-entrée avec règle propre (Préférences : tous ; Sauvegardes : DG / Associé autorisé).
     const subAllowed = (s: NavSubItem, it: NavItem) =>
-      s.access === "all" ? true : s.access === "backups" ? canDownloadBackup(user?.roleId, db.settings.permissions) : can(s.module ?? it.module) || (!s.module && !!it.orModule && can(it.orModule));
+      (s.dgOnly ? user?.roleId === "dg" : s.access === "all" ? true : s.access === "backups" ? canDownloadBackup(user?.roleId, db.settings.permissions) : can(s.module ?? it.module) || (!s.module && !!it.orModule && can(it.orModule)));
     return NAV_GROUPS.map((g) => ({
       ...g,
       items: g.items

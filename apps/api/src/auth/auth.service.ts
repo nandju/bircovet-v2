@@ -9,6 +9,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { env } from "../config/env";
 import { PrismaService } from "../prisma/prisma.service";
 import type { AuthUser } from "./current-user.decorator";
+import { DgNotifyService } from "../security/dg-notify.service";
+import { LoginLogService, type ClientMeta } from "../security/login-log.service";
+import { TwoFactorService } from "./twofactor.service";
 
 // Message unique : ne révèle jamais si l'email existe, si le mot de passe
 // est faux, si le compte est inactif ou bloqué.
@@ -25,6 +28,13 @@ export interface LoginResult {
   accessToken: string;
   refreshToken: string;
   mustChangePassword: boolean;
+  /** Règle du DG : la double authentification doit être activée (jamais bloquant, y compris hors ligne). */
+  mustEnableTwoFactor?: boolean;
+}
+
+/** Mot de passe correct, double authentification active : le code à 6 chiffres est demandé. */
+export interface TwoFactorChallenge {
+  twoFactorRequired: true;
 }
 
 @Injectable()
@@ -34,36 +44,69 @@ export class AuthService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(JwtService) private readonly jwt: JwtService,
+    @Inject(LoginLogService) private readonly logs: LoginLogService,
+    @Inject(DgNotifyService) private readonly dgNotify: DgNotifyService,
+    @Inject(TwoFactorService) private readonly twoFactor: TwoFactorService,
   ) {}
 
+  /** 5e échec de suite sur un compte : alerte (notification + push) au DG. */
+  private async alertLock(account: { clinicId: string; email: string; userId: string }, why: string): Promise<void> {
+    await this.dgNotify.notifyDgs(account.clinicId, {
+      title: "Compte bloqué : 5 échecs de connexion",
+      body: `5 tentatives échouées sur le compte ${account.email} (${why}). Il est bloqué 15 minutes. Consultez Administration → Journal des connexions.`,
+      link: "/administration/journal-connexions",
+      level: "critique",
+    });
+  }
+
   /** Connexion : vérifie email/mot de passe avec anti-blocage et anti-force brute. */
-  async login(email: string, password: string): Promise<LoginResult> {
+  async login(email: string, password: string, code?: string, meta: ClientMeta = {}): Promise<LoginResult | TwoFactorChallenge> {
     // findUnique par email — mais on ne révèle jamais « email inconnu ».
     const account = await this.prisma.account.findUnique({ where: { email } });
+    const ev = (result: "reussi" | "echec" | "bloque", detail?: string) =>
+      this.logs.record({ ...meta, kind: "login", result, email, clinicId: account?.clinicId, accountId: account?.id, userId: account?.userId, detail });
 
     // Compte inexistant : même réponse qu'un mauvais mot de passe.
-    if (!account) throw new UnauthorizedException(INVALID_CREDENTIALS);
+    if (!account) {
+      await ev("echec", "adresse inconnue");
+      throw new UnauthorizedException(INVALID_CREDENTIALS);
+    }
 
     // Compte bloqué temporairement (trop d'échecs) : refus identique.
     if (account.lockedUntil && account.lockedUntil.getTime() > Date.now()) {
+      await ev("bloque", "compte bloqué");
       throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
 
     // Compte désactivé par un administrateur : refus identique.
-    if (!account.active) throw new UnauthorizedException(INVALID_CREDENTIALS);
+    if (!account.active) {
+      await ev("echec", "compte désactivé");
+      throw new UnauthorizedException(INVALID_CREDENTIALS);
+    }
 
-    const passwordOk = await verify(account.passwordHash, password);
-    if (!passwordOk) {
+    // Échec (mot de passe OU code) : même compteur, blocage de 15 minutes au 5e échec, alerte au DG.
+    const fail = async (detail: string): Promise<never> => {
       const failedLogins = account.failedLogins + 1;
-      // Au 5e échec : blocage du compte pendant 15 minutes.
+      const locks = failedLogins >= MAX_FAILED_LOGINS;
       await this.prisma.account.update({
         where: { id: account.id },
-        data: {
-          failedLogins,
-          lockedUntil: failedLogins >= MAX_FAILED_LOGINS ? new Date(Date.now() + LOCK_DURATION_MS) : null,
-        },
+        data: { failedLogins, lockedUntil: locks ? new Date(Date.now() + LOCK_DURATION_MS) : null },
       });
+      await ev("echec", detail);
+      if (locks) await this.alertLock(account, detail);
       throw new UnauthorizedException(INVALID_CREDENTIALS);
+    };
+
+    const passwordOk = await verify(account.passwordHash, password);
+    if (!passwordOk) return fail("mot de passe incorrect");
+
+    // Double authentification (si activée) : après le mot de passe, code à 6 chiffres ou code de secours.
+    let via: string | undefined;
+    if (account.totpEnabledAt) {
+      if (!code) return { twoFactorRequired: true };
+      const r = await this.twoFactor.checkCode(account, code);
+      if (!r.ok) return fail("code de double authentification incorrect");
+      via = r.via === "secours" ? "code de secours" : "double authentification";
     }
 
     // Succès : remise à zéro du compteur d'échecs et du blocage.
@@ -71,8 +114,11 @@ export class AuthService {
       where: { id: account.id },
       data: { failedLogins: 0, lockedUntil: null },
     });
+    await ev("reussi", via);
 
-    return this.issueTokens(account.id, account.clinicId, account.userId, account.roleId, account.mustChangePassword);
+    const tokens = await this.issueTokens(account.id, account.clinicId, account.userId, account.roleId, account.mustChangePassword);
+    const policy = await this.twoFactor.policyFor(account.clinicId, account.roleId, !!account.totpEnabledAt);
+    return policy.mustEnable ? { ...tokens, mustEnableTwoFactor: true } : tokens;
   }
 
   /** Génère le couple jeton d'accès (JWT 15 min) + jeton de renouvellement (30 j). */
@@ -124,8 +170,10 @@ export class AuthService {
   }
 
   /** Déconnexion : révoque le jeton de renouvellement s'il existe. */
-  async logout(refreshToken: string | undefined): Promise<void> {
+  async logout(refreshToken: string | undefined, meta: ClientMeta = {}): Promise<void> {
     if (!refreshToken) return;
+    const stored = await this.prisma.refreshToken.findFirst({ where: { tokenHash: this.hashToken(refreshToken) }, include: { account: true } });
+    if (stored) await this.logs.record({ ...meta, kind: "logout", result: "reussi", email: stored.account.email, clinicId: stored.account.clinicId, accountId: stored.account.id, userId: stored.account.userId });
     await this.prisma.refreshToken.updateMany({
       where: { tokenHash: this.hashToken(refreshToken), revokedAt: null },
       data: { revokedAt: new Date() },
@@ -135,8 +183,8 @@ export class AuthService {
   /** Renvoie le compte SANS les champs sensibles (hash, secret TOTP). */
   async getProfile(accountId: string) {
     const account = await this.prisma.account.findUniqueOrThrow({ where: { id: accountId } });
-    const { passwordHash: _ph, totpSecret: _ts, ...safe } = account;
-    return safe;
+    const { passwordHash: _ph, totpSecret: _ts, totpPendingEnc: _tp, ...safe } = account;
+    return { ...safe, totpEnabled: !!account.totpEnabledAt };
   }
 
   /** Changement de mot de passe : vérifie l'ancien, hache le nouveau,

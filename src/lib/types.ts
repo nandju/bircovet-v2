@@ -2990,6 +2990,11 @@ export interface Settings {
   expenseDetails?: Record<string, string[]>;
   /** Sous-rôles créés par le DG à partir d'un rôle de base. */
   subRoles?: SubRole[];
+  /**
+   * Double authentification obligatoire (réglage du DG) : rôles concernés et date de début.
+   * Absent = désactivée (par défaut). Avant la date : simple bandeau d'information ; après : activation demandée à la connexion.
+   */
+  twoFactorPolicy?: { roles: CoreRoleId[]; from?: ISODate };
   /** Matrice des droits modifiée par le DG (lettres r f c u v d e a par module ; f = voir les chiffres). */
   permissions?: Partial<Record<RoleId, Partial<Record<string, string>>>>;
   /** Sous-modules (pages du menu) masqués pour un rôle, même s'il a le droit sur le module : chemins des pages. */

@@ -16,13 +16,13 @@ import { useToast } from "@/context/ToastContext";
 import { useModal } from "@/hooks/useModal";
 import { useOptions } from "@/hooks/useOptions";
 import { PlusIcon } from "@/icons";
-import { apiCreateAccount, apiCreateResetCode, apiResetPassword } from "@/lib/api";
+import { apiCreateAccount, apiCreateResetCode, apiResetPassword, apiTwoFactorMembers, apiTwoFactorReset } from "@/lib/api";
 import { establishmentName } from "@/lib/calc";
 import { formatDate } from "@/lib/format";
 import { ROLE_LABELS, roleLabel, subRoles } from "@/lib/permissions";
-import { createUser, setUserActive, updateUser, type UserInput } from "@/lib/services/adminService";
-import type { RoleId, User } from "@/lib/types";
-import { useEffect, useRef, useState } from "react";
+import { createUser, saveTwoFactorPolicy, setUserActive, updateUser, type UserInput } from "@/lib/services/adminService";
+import type { CoreRoleId, RoleId, User } from "@/lib/types";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Rôles proposés : rôles de base puis sous-rôles créés par le DG. */
 const roleOptions = () => [
@@ -54,6 +54,18 @@ export default function UsersPage() {
       toast.show("error", e instanceof Error ? e.message : "Code impossible à générer.");
     }
   };
+  // Double authentification (API) : membres chez qui elle est activée + réinitialisation par le DG.
+  const [tfa, setTfa] = useState<Record<string, boolean>>({});
+  const [tfaReset, setTfaReset] = useState<User | null>(null);
+  const loadTfa = useCallback(() => {
+    if (apiMode && me?.roleId === "dg") apiTwoFactorMembers().then((rows) => setTfa(Object.fromEntries(rows.map((r) => [r.userId, r.enabled])))).catch(() => {});
+  }, [apiMode, me?.roleId]);
+  useEffect(loadTfa, [loadTfa]);
+  // Réglage DG : « double authentification obligatoire pour [rôles] à partir du [date] » (désactivé par défaut).
+  const pol = db.settings.twoFactorPolicy;
+  const [polRoles, setPolRoles] = useState<CoreRoleId[]>(pol?.roles ?? []);
+  const [polFrom, setPolFrom] = useState(pol?.from ?? "");
+  const CORE_ROLES = (Object.keys(ROLE_LABELS) as CoreRoleId[]).filter((r) => r !== "editeur" && r !== "confrere");
   const [resetPwd, setResetPwd] = useState("");
   const [resetError, setResetError] = useState("");
   const [resetting, setResetting] = useState(false);
@@ -121,6 +133,31 @@ export default function UsersPage() {
           <button type="button" className="ms-3 underline" onClick={() => setOneTime(null)}>Masquer</button>
         </div>
       )}
+      {me?.roleId === "dg" && (
+        <Panel title="Double authentification (facultative)">
+          <p className="mb-3 text-theme-sm text-gray-600 dark:text-gray-300">
+            Chaque membre l&apos;active depuis « Mon profil ». Vous pouvez la rendre obligatoire pour certains rôles à partir d&apos;une date : avant la date, un bandeau informe les personnes concernées ; après, l&apos;activation leur est demandée à la connexion (jamais bloquant hors ligne).
+          </p>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="flex flex-wrap gap-2">
+              {CORE_ROLES.map((r) => (
+                <label key={r} className="flex items-center gap-1.5 rounded-lg border border-gray-200 px-2.5 py-1.5 text-theme-xs dark:border-gray-700">
+                  <input type="checkbox" checked={polRoles.includes(r)} onChange={(e) => setPolRoles(e.target.checked ? [...polRoles, r] : polRoles.filter((x) => x !== r))} />
+                  {roleLabel(r)}
+                </label>
+              ))}
+            </div>
+            <label className="text-theme-xs text-gray-500">
+              À partir du
+              <input type="date" className="ms-2 rounded-lg border border-gray-200 px-2 py-1.5 text-theme-sm dark:border-gray-700 dark:bg-transparent" value={polFrom} onChange={(e) => setPolFrom(e.target.value)} />
+            </label>
+            <Button size="sm" onClick={() => { const r = run(saveTwoFactorPolicy, { roles: polRoles, from: polFrom || undefined }); if (r.ok) toast.show("success", r.message ?? "Enregistré."); }} disabled={polRoles.length > 0 && !polFrom}>
+              Enregistrer la règle
+            </Button>
+            {(pol?.roles?.length ?? 0) > 0 && <Button size="sm" variant="outline" onClick={() => { setPolRoles([]); setPolFrom(""); const r = run(saveTwoFactorPolicy, { roles: [] }); if (r.ok) toast.show("success", r.message ?? "Désactivée."); }}>Désactiver</Button>}
+          </div>
+        </Panel>
+      )}
       {!apiMode && <DemoNotice>Comptes fictifs de démonstration. La désactivation n&apos;efface jamais l&apos;historique d&apos;un utilisateur. Aucune gestion réelle des mots de passe n&apos;est effectuée.</DemoNotice>}
       <Panel>
         <DataTable
@@ -143,6 +180,7 @@ export default function UsersPage() {
                   {u.id !== me?.id && <Button size="xs" variant={u.active ? "ghost" : "soft"} className={u.active ? "text-error-600" : ""} onClick={() => setToggle(u)}>{u.active ? "Désactiver" : "Réactiver"}</Button>}
                   {apiMode && u.id !== me?.id && <Button size="xs" variant="ghost" onClick={() => { setResetTarget(u); setResetPwd(""); setResetError(""); }}>Réinitialiser le mot de passe</Button>}
                   {apiMode && u.id !== me?.id && <Button size="xs" variant="ghost" onClick={() => void makeCode(u)}>Code à usage unique</Button>}
+                  {apiMode && me?.roleId === "dg" && u.id !== me?.id && tfa[u.id] && <Button size="xs" variant="ghost" className="text-error-600" onClick={() => setTfaReset(u)}>Réinit. double auth.</Button>}
                 </span>
               ),
             },
@@ -176,6 +214,20 @@ export default function UsersPage() {
       <AppModal isOpen={!!historyOf} onClose={() => setHistoryOf(null)} title={`Historique d'activité — ${historyOf?.name ?? ""}`} size="lg">
         {historyOf && <EntityHistory items={db.audit.filter((a) => a.userId === historyOf.id).map((a) => ({ date: a.date, label: `${a.module} — ${a.action}`, detail: a.target, userId: a.userId }))} auditTargets={[historyOf.name]} />}
       </AppModal>
+      <ConfirmDialog
+        isOpen={!!tfaReset}
+        onClose={() => setTfaReset(null)}
+        title={`Réinitialiser la double authentification — ${tfaReset?.name ?? ""}`}
+        tone="danger"
+        message="Sa double authentification sera supprimée et ses sessions fermées : il se reconnectera avec son mot de passe (et pourra la réactiver). Tracé dans le journal des connexions."
+        onConfirm={() => {
+          if (!tfaReset) return false;
+          void apiTwoFactorReset(tfaReset.id)
+            .then(() => { toast.show("success", "Double authentification réinitialisée."); setTfa({ ...tfa, [tfaReset.id]: false }); })
+            .catch((e) => toast.show("error", e instanceof Error ? e.message : "Réinitialisation impossible."));
+          return true;
+        }}
+      />
       <AppModal
         isOpen={!!resetTarget}
         onClose={() => setResetTarget(null)}

@@ -16,6 +16,7 @@ import { AlertsModule } from "./alerts/alerts.module";
 import { BackupModule } from "./backup/backup.module";
 import { AssistantModule } from "./assistant/assistant.module";
 import { PushModule } from "./push/push.module";
+import { SecurityModule } from "./security/security.module";
 import { GcalModule } from "./gcal/gcal.module";
 
 // Référencé ici pour que le bundler inclue réellement @cliva/core
@@ -23,7 +24,7 @@ import { GcalModule } from "./gcal/gcal.module";
 export const CLIVA_SCHEMA_VERSION = SCHEMA_VERSION;
 
 @Module({
-  imports: [SentryModule.forRoot(), PrismaModule, HealthModule, AuthModule, StateModule, OpsModule, AccountsModule, AlertsModule, BackupModule, AssistantModule, PushModule, GcalModule],
+  imports: [SentryModule.forRoot(), PrismaModule, HealthModule, AuthModule, StateModule, OpsModule, AccountsModule, AlertsModule, BackupModule, AssistantModule, PushModule, GcalModule, SecurityModule],
   providers: [
     // Coupure Neon : une nouvelle tentative par requête (connexion recréée),
     // puis 503 propre si la base reste injoignable.

@@ -261,6 +261,19 @@ export const createSubRole: Service<{ parent: CoreRoleId; label: string; descrip
     return { message: `Sous-rôle « ${label} » créé : ajustez ses droits.`, data: { id } };
   });
 
+/** Double authentification obligatoire pour des rôles à partir d'une date (désactivée par défaut : rôles vides). */
+export const saveTwoFactorPolicy: Service<{ roles: CoreRoleId[]; from?: string }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    if (ctx.user.roleId !== "dg") fail("Seul le DG règle la double authentification obligatoire.");
+    const roles = [...new Set(input.roles)].filter((r) => SUBROLE_PARENTS.includes(r) || r === "dg");
+    if (roles.length && !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(input.from ?? "")) fail("Indiquez la date à partir de laquelle elle devient obligatoire.");
+    const { twoFactorPolicy: _old, ...rest } = d.settings;
+    void _old;
+    d.settings = roles.length ? { ...rest, twoFactorPolicy: { roles, from: input.from } } : rest;
+    audit(d, ctx, { module: "Administration", action: "Double authentification obligatoire", target: roles.length ? `${roles.map((r) => roleLabel(r)).join(", ")} à partir du ${input.from}` : "désactivée" });
+    return { message: roles.length ? "Double authentification obligatoire enregistrée." : "Double authentification facultative pour tous." };
+  });
+
 export const deleteSubRole: Service<{ id: RoleId }> = (db, ctx, { id }) =>
   produce(db, (d) => {
     if (ctx.user.roleId !== "dg") fail("Seul le DG supprime des sous-rôles.");

@@ -60,6 +60,15 @@ export const nowIso = () => {
 /** Nom d'opération du registre ↔ fonction de service (pour l'envoi à l'API). */
 const OP_NAMES = new Map<unknown, string>(Object.entries(OPERATIONS).map(([name, def]) => [def.fn, name]));
 
+/** Résultat d'une connexion ; twoFactor = mot de passe correct, code de la double authentification attendu. */
+export interface LoginOutcome {
+  ok: boolean;
+  error?: string;
+  twoFactor?: boolean;
+  /** Règle du DG : activation de la double authentification demandée à la connexion (jamais bloquant). */
+  mustEnableTwoFactor?: boolean;
+}
+
 interface DemoStore {
   db: DemoDB;
   session: SessionState;
@@ -70,7 +79,7 @@ interface DemoStore {
   apiMode: boolean;
   run: <I, T = undefined>(svc: Service<I, T>, input: I, opts?: { silent?: boolean; auto?: boolean }) => ServiceResult<T>;
   can: (m: ModuleId, a?: PermAction) => boolean;
-  login: (email: string, password: string) => { ok: boolean; error?: string } | Promise<{ ok: boolean; error?: string }>;
+  login: (email: string, password: string, code?: string) => LoginOutcome | Promise<LoginOutcome>;
   logout: () => void;
   switchUser: (userId: string) => void;
   setEstablishment: (id: string) => void;
@@ -911,16 +920,16 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const login = useCallback(
-    (email: string, password: string): { ok: boolean; error?: string } | Promise<{ ok: boolean; error?: string }> => {
+    (email: string, password: string, code?: string): LoginOutcome | Promise<LoginOutcome> => {
       if (apiMode) {
         // Mode connecté : authentification réelle puis chargement de l'état serveur.
         return (async () => {
-          const r = await apiLogin(email.trim(), password);
+          const r = await apiLogin(email.trim(), password, code);
           if (!r.ok) {
             // Réseau coupé : la copie locale du dernier compte peut ouvrir
             // l'application via le code PIN.
             if (r.network && (await openOfflineCopy())) return { ok: true };
-            return r;
+            return { ok: false, error: r.error, twoFactor: r.twoFactor };
           }
           try {
             const me = await apiMe();
@@ -935,7 +944,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
             void loadConflicts(me.id).then(setConflicts);
             setBootNotice(null);
             await replayQueue(me.id); // rejoue les envois interrompus de ce compte
-            return { ok: true };
+            return { ok: true, mustEnableTwoFactor: r.mustEnableTwoFactor };
           } catch {
             if (await openOfflineCopy()) return { ok: true };
             return { ok: false, error: "Connexion réussie mais chargement des données impossible. Réessayez." };

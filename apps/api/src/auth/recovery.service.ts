@@ -15,6 +15,7 @@ import { PushService } from "../push/push.service";
 import { ClinicStateCache } from "../state/clinic-state-cache.service";
 import { persistNewState } from "../state/clinic-tables";
 import { SchemaMigrationService } from "../state/schema-migration.service";
+import { LoginLogService, type ClientMeta } from "../security/login-log.service";
 import type { AuthUser } from "./current-user.decorator";
 
 export const FORGOT_MESSAGE = "Si cette adresse correspond à un compte actif, le DG de la clinique vient d'être prévenu : il vous donnera un code valable 30 minutes.";
@@ -39,16 +40,27 @@ export class RecoveryService {
     @Inject(ClinicStateCache) private readonly cache: ClinicStateCache,
     @Inject(SchemaMigrationService) private readonly migration: SchemaMigrationService,
     @Inject(PushService) private readonly push: PushService,
+    @Inject(LoginLogService) private readonly logs: LoginLogService,
   ) {}
+
+  /** Code de secours utilisé à la place d'un code TOTP à la connexion : usage unique. */
+  async consumeBackupCode(accountId: string, code: string): Promise<boolean> {
+    const h = this.hashCode(code);
+    const row = await this.prisma.passwordResetCode.findFirst({ where: { accountId, kind: "secours", usedAt: null, codeHash: h } });
+    if (!row) return false;
+    await this.prisma.passwordResetCode.update({ where: { id: row.id }, data: { usedAt: new Date() } });
+    return true;
+  }
 
   private hashCode(code: string): string {
     return createHmac("sha256", process.env.JWT_REFRESH_SECRET ?? "").update(normalize(code)).digest("hex");
   }
 
   /** POST /auth/forgot : toujours la même réponse. */
-  async forgot(email: string): Promise<{ message: string }> {
+  async forgot(email: string, meta: ClientMeta = {}): Promise<{ message: string }> {
     try {
       const account = await this.prisma.account.findUnique({ where: { email } });
+      await this.logs.record({ ...meta, kind: "forgot", result: "reussi", email, clinicId: account?.clinicId, accountId: account?.id, userId: account?.userId, detail: account ? undefined : "adresse inconnue" });
       if (account?.active && (!account.lastForgotAt || Date.now() - account.lastForgotAt.getTime() > FORGOT_COOLDOWN_MS)) {
         await this.prisma.account.update({ where: { id: account.id }, data: { lastForgotAt: new Date() } });
         await this.notifyDg(account.clinicId, account.userId);
@@ -123,11 +135,19 @@ export class RecoveryService {
   }
 
   /** POST /auth/reset-with-code. Messages d'erreur identiques quelle que soit la cause. */
-  async resetWithCode(email: string, code: string, newPassword: string): Promise<{ message: string; codesSecoursRestants: number | null }> {
+  async resetWithCode(email: string, code: string, newPassword: string, meta: ClientMeta = {}): Promise<{ message: string; codesSecoursRestants: number | null }> {
     if (newPassword.length < 10) throw new BadRequestException("Le mot de passe doit avoir 10 caractères au moins.");
     const account = await this.prisma.account.findUnique({ where: { email } });
-    if (!account || !account.active) throw new UnauthorizedException(BAD_CODE);
-    if (account.resetLockedUntil && account.resetLockedUntil.getTime() > Date.now()) throw new UnauthorizedException(BAD_CODE);
+    const ev = (result: "reussi" | "echec" | "bloque", detail?: string) =>
+      this.logs.record({ ...meta, kind: "reset_code", result, email, clinicId: account?.clinicId, accountId: account?.id, userId: account?.userId, detail });
+    if (!account || !account.active) {
+      await ev("echec", "compte inconnu ou inactif");
+      throw new UnauthorizedException(BAD_CODE);
+    }
+    if (account.resetLockedUntil && account.resetLockedUntil.getTime() > Date.now()) {
+      await ev("bloque");
+      throw new UnauthorizedException(BAD_CODE);
+    }
 
     const h = this.hashCode(code);
     const candidates = await this.prisma.passwordResetCode.findMany({
@@ -140,6 +160,7 @@ export class RecoveryService {
         where: { id: account.id },
         data: failures >= MAX_RESET_FAILURES ? { resetFailures: 0, resetLockedUntil: new Date(Date.now() + LOCK_MS) } : { resetFailures: failures },
       });
+      await ev("echec", "code invalide ou expiré");
       throw new UnauthorizedException(BAD_CODE);
     }
     const passwordHash = await hash(newPassword);
@@ -154,6 +175,7 @@ export class RecoveryService {
       // Sécurité : toutes les sessions ouvertes sont révoquées.
       this.prisma.refreshToken.updateMany({ where: { accountId: account.id, revokedAt: null }, data: { revokedAt: new Date() } }),
     ]);
+    await ev("reussi", match.kind === "dg" ? "code du DG" : "code de secours");
     const left = await this.prisma.passwordResetCode.count({ where: { accountId: account.id, kind: "secours", usedAt: null } });
     const hadBackups = (await this.prisma.passwordResetCode.count({ where: { accountId: account.id, kind: "secours" } })) > 0;
     return { message: "Mot de passe changé. Vous pouvez vous connecter.", codesSecoursRestants: hadBackups ? left : null };

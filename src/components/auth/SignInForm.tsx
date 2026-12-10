@@ -24,6 +24,9 @@ export default function SignInForm() {
   const [errors, setErrors] = useState<{ email?: string; password?: string; form?: string }>({});
   const [loading, setLoading] = useState(false);
   const [forgot, setForgot] = useState(false);
+  // Double authentification : après le mot de passe, le code à 6 chiffres (ou un code de secours) est demandé.
+  const [needCode, setNeedCode] = useState(false);
+  const [code, setCode] = useState("");
 
   useEffect(() => {
     if (user) router.replace(user.roleId === "editeur" ? "/editeur" : "/");
@@ -37,15 +40,20 @@ export default function SignInForm() {
     if (!email.trim()) errs.email = "L'identifiant (e-mail) est obligatoire.";
     else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) errs.email = "Format d'e-mail invalide.";
     if (!password) errs.password = "Le mot de passe est obligatoire.";
+    if (needCode && !code.trim()) errs.form = "Saisissez le code de votre application d'authentification.";
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setLoading(true);
     setTimeout(() => {
       // login est synchrone en démo, asynchrone en mode connecté (API).
-      void Promise.resolve(login(email, password)).then((r) => {
+      void Promise.resolve(login(email, password, needCode ? code.trim() : undefined)).then((r) => {
         setLoading(false);
-        if (!r.ok) setErrors({ form: r.error });
-        else router.replace("/");
+        if (!r.ok && r.twoFactor) {
+          setNeedCode(true);
+          setErrors(needCode ? { form: "Code incorrect. Réessayez ou utilisez un code de secours." } : {});
+          setCode("");
+        } else if (!r.ok) setErrors({ form: r.error });
+        else router.replace(r.mustEnableTwoFactor ? "/profil" : "/");
       });
     }, 600);
   };
@@ -83,6 +91,13 @@ export default function SignInForm() {
             {errors.password && <p className="mt-1.5 text-xs text-error-500">{errors.password}</p>}
             <button type="button" onClick={() => setForgot(true)} className="mt-1.5 text-theme-sm font-medium text-brand-600 hover:underline dark:text-brand-400">Mot de passe oublié ?</button>
           </div>
+          {needCode && (
+            <div>
+              <Label htmlFor="login-code">Code de double authentification</Label>
+              <Input id="login-code" type="text" autoComplete="one-time-code" placeholder="6 chiffres, ou code de secours" value={code} onChange={(e) => setCode(e.target.value)} />
+              <p className="mt-1.5 text-theme-xs text-gray-500">Ouvrez Google Authenticator ou Microsoft Authenticator. Appareil perdu : utilisez un code de secours, ou demandez au DG de réinitialiser.</p>
+            </div>
+          )}
           <Button type="submit" className="w-full" loading={loading}>
             {loading ? "Connexion…" : "Se connecter"}
           </Button>

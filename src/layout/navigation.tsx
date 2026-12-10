@@ -41,6 +41,8 @@ export interface NavSubItem {
   access?: "all" | "backups";
   /** Page de chiffres : il faut aussi le droit « Chiffres » du module. */
   figures?: boolean;
+  /** Réservée au directeur général (ex. journal des connexions). */
+  dgOnly?: boolean;
 }
 
 export interface NavItem {
@@ -317,6 +319,7 @@ export const NAV_GROUPS: NavGroup[] = [
           { key: "alertSettings", path: "/administration/alertes" },
           { key: "licences", path: "/administration/licences", demoOnly: true },
           { key: "audit", path: "/administration/journal" },
+          { key: "loginLog", path: "/administration/journal-connexions", dgOnly: true },
           { key: "trash", path: "/administration/corbeille" },
           { key: "health", path: "/administration/sante" },
           { key: "backups", path: "/administration/sauvegardes", access: "backups" },

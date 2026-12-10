@@ -5,6 +5,7 @@ import ErrorBoundary from "@/components/common/ErrorBoundary";
 import { ALWAYS_ON, disabledModule, setModuleDisabled } from "@/lib/services/healthService";
 import AlertCenter from "@/components/common/AlertCenter";
 import BackupBanner from "@/components/backup/BackupBanner";
+import TwoFactorBanner from "@/components/security/TwoFactorBanner";
 import MiniMarc from "@/components/mini-marc/MiniMarc";
 import Watermark from "@/components/print/Watermark";
 import WelcomeTour from "@/components/help/WelcomeTour";
@@ -55,6 +56,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </ErrorBoundary>
         <main className="cliva-main mx-auto max-w-(--breakpoint-2xl) p-3 sm:p-4 md:p-6 print:p-0">
           {user.roleId !== "editeur" && <ErrorBoundary scope="Sauvegarde du jour" variant="silent" role={user.roleId}><BackupBanner /></ErrorBoundary>}
+          {user.roleId !== "editeur" && <ErrorBoundary scope="Double authentification" variant="silent" role={user.roleId}><TwoFactorBanner /></ErrorBoundary>}
           {!allowed ? (
             <AccessDenied what={mod ? MODULE_LABELS[mod] : undefined} figures={!figuresOk} />
           ) : off && user.roleId !== "dg" ? (

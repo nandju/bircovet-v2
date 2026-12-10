@@ -7,6 +7,8 @@ import { ThrottlerModule } from "@nestjs/throttler";
 import { AuthController } from "./auth.controller";
 import { AuthService } from "./auth.service";
 import { RecoveryService } from "./recovery.service";
+import { TwoFactorService } from "./twofactor.service";
+import { SecurityModule } from "../security/security.module";
 import { PushModule } from "../push/push.module";
 import { StateModule } from "../state/state.module";
 import { JwtAuthGuard } from "./jwt-auth.guard";
@@ -19,12 +21,14 @@ import { JwtAuthGuard } from "./jwt-auth.guard";
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 100 }] }),
     StateModule,
     PushModule,
+    SecurityModule,
   ],
-  exports: [RecoveryService],
+  exports: [RecoveryService, TwoFactorService],
   controllers: [AuthController],
   providers: [
     AuthService,
     RecoveryService,
+    TwoFactorService,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
   ],
 })

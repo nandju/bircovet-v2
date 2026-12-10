@@ -112,20 +112,57 @@ export interface ApiAccount {
 export async function apiLogin(
   email: string,
   password: string,
-): Promise<{ ok: true; mustChangePassword: boolean } | { ok: false; error: string; network?: boolean }> {
+  code?: string,
+): Promise<{ ok: true; mustChangePassword: boolean; mustEnableTwoFactor?: boolean } | { ok: false; error: string; network?: boolean; twoFactor?: boolean }> {
   try {
-    const body = await apiFetch<{ accessToken: string; mustChangePassword: boolean }>(
+    const body = await apiFetch<{ accessToken?: string; mustChangePassword: boolean; twoFactorRequired?: boolean; mustEnableTwoFactor?: boolean }>(
       "/auth/login",
-      { method: "POST", body: JSON.stringify({ email, password }) },
+      { method: "POST", body: JSON.stringify({ email, password, ...(code ? { code } : {}) }) },
       false, // pas de refresh automatique sur un échec de connexion
     );
+    // Mot de passe correct, double authentification active : le code à 6 chiffres est demandé (aucun jeton émis).
+    if (body.twoFactorRequired || !body.accessToken) return { ok: false, twoFactor: true, error: "Saisissez le code de votre application d'authentification (ou un code de secours)." };
     accessToken = body.accessToken;
-    return { ok: true, mustChangePassword: body.mustChangePassword };
+    return { ok: true, mustChangePassword: body.mustChangePassword, mustEnableTwoFactor: body.mustEnableTwoFactor };
   } catch (e) {
     if (e instanceof ApiNetworkError) return { ok: false, error: "Serveur injoignable. Vérifiez que l'API est démarrée.", network: true };
     return { ok: false, error: e instanceof Error ? e.message : "Connexion impossible." };
   }
 }
+
+/* ---------- Double authentification (facultative) et journal des connexions ---------- */
+
+export interface TwoFactorStatus {
+  configured: boolean;
+  enabled: boolean;
+  enabledAt: string | null;
+  backupCodes: number;
+  /** Règle du DG : mustEnable = date atteinte et pas encore activée ; from = date de début si le rôle est concerné. */
+  policy: { mustEnable: boolean; from?: string };
+}
+export const apiTwoFactorStatus = () => apiFetch<TwoFactorStatus>("/auth/2fa");
+export const apiTwoFactorSetup = () => apiFetch<{ secret: string; otpauthUrl: string; qr: string }>("/auth/2fa/setup", { method: "POST" });
+export const apiTwoFactorEnable = (code: string) => apiFetch<{ ok: true }>("/auth/2fa/enable", { method: "POST", body: JSON.stringify({ code }) });
+export const apiTwoFactorDisable = (password: string, code: string) => apiFetch<{ ok: true }>("/auth/2fa/disable", { method: "POST", body: JSON.stringify({ password, code }) });
+export const apiTwoFactorMembers = () => apiFetch<{ userId: string; enabled: boolean }[]>("/accounts/two-factor");
+export const apiTwoFactorReset = (userId: string) => apiFetch<{ ok: true }>(`/accounts/${encodeURIComponent(userId)}/reset-2fa`, { method: "POST" });
+
+export interface LoginEventRow {
+  id: string;
+  at: string;
+  email: string;
+  userId: string | null;
+  kind: string;
+  result: string;
+  ip: string | null;
+  device: string | null;
+  detail: string | null;
+}
+export const apiLoginEvents = (q: { from?: string; to?: string; email?: string; kind?: string; result?: string; page?: number }) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== "") p.set(k, String(v));
+  return apiFetch<{ total: number; page: number; pageSize: number; events: LoginEventRow[] }>(`/security/login-events?${p.toString()}`);
+};
 
 /** Mot de passe oublié : réponse identique que l'adresse existe ou non (aucune fuite d'existence de compte). */
 export const apiForgotPassword = (email: string) =>
