@@ -9,6 +9,7 @@ import StatusBadge from "@/components/common/StatusBadge";
 import DataTable from "@/components/tables/DataTable";
 import Button from "@/components/ui/button/Button";
 import Tabs from "@/components/ui/tabs/Tabs";
+import { canReceive, involves, seenByOf } from "@/lib/consultationTeam";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useOptions } from "@/hooks/useOptions";
 import { useRouter } from "@/i18n/navigation";
@@ -37,10 +38,13 @@ export default function ConsultationsList() {
         (!f.status || c.status === f.status) &&
         (!f.financial || c.financialStatus === f.financial) &&
         (!f.vet || c.vetId === f.vet) &&
+        (!f.seen || seenByOf(c) === f.seen) &&
+        (!f.mine || !user || involves(c, user.id)) &&
         (!t || normalize(`${c.code} ${c.reason} ${patientName(db, c.patientId)} ${clientName(db, c.clientId)}`).includes(t)),
     );
-  }, [db, q, f, period, today, shared]);
+  }, [db, q, f, period, today, shared, user]);
   const pending = db.consultations.filter((c) => c.status === "a_valider").length;
+  const receivers = db.users.filter(canReceive).map((u) => ({ value: u.id, label: u.name }));
 
   return (
     <div>
@@ -49,10 +53,18 @@ export default function ConsultationsList() {
         subtitle={`${pending} dossier(s) en attente de validation`}
         actions={
           <>
-            <Button size="sm" variant="outline" startIcon={<DownloadIcon />} onClick={() => exportCsv("cliva-consultations-demo", ["Code", "Date", "Patient", "Client", "Motif", "Responsable", "Statut clinique", "Statut financier"], rows.map((c) => [c.code, formatDateTime(c.date), patientName(db, c.patientId), clientName(db, c.clientId), c.reason, userName(db, c.vetId), labelOf("clinical", c.status), labelOf("financial", c.financialStatus)]))}>
+            <Button size="sm" variant="outline" startIcon={<DownloadIcon />} onClick={() => exportCsv("cliva-consultations-demo", ["Code", "Date", "Patient", "Client", "Motif", "Reçu par", "Responsable", "Statut clinique", "Statut financier"], rows.map((c) => [c.code, formatDateTime(c.date), patientName(db, c.patientId), clientName(db, c.clientId), c.reason, userName(db, seenByOf(c)), userName(db, c.vetId), labelOf("clinical", c.status), labelOf("financial", c.financialStatus)]))}>
               Export CSV
             </Button>
+            <Can module="prescriptions" action="create">
+              <Button size="sm" variant="outline" onClick={() => router.push("/prescriptions/rapide")}>
+                Ordonnance rapide
+              </Button>
+            </Can>
             <Can module="consultations" action="create">
+              <Button size="sm" variant="outline" onClick={() => router.push("/consultations/nouvelle?cadre=urgence")}>
+                Urgence
+              </Button>
               <Button size="sm" startIcon={<PlusIcon />} onClick={() => router.push("/consultations/nouvelle")}>
                 Nouvelle consultation
               </Button>
@@ -74,6 +86,8 @@ export default function ConsultationsList() {
             { key: "status", label: "Tous statuts cliniques", options: optionsOf("clinical") },
             { key: "financial", label: "Tous statuts financiers", options: optionsOf("financial") },
             { key: "vet", label: "Tous les vétérinaires", options: opts.vets },
+            { key: "seen", label: "Reçu par : tous", options: receivers },
+            { key: "mine", label: "Toute l'équipe", options: [{ value: "1", label: "Mes dossiers (reçus, sous ma responsabilité ou saisis)" }] },
           ]}
         />
         <DataTable
@@ -86,7 +100,7 @@ export default function ConsultationsList() {
             { key: "p", header: "Patient", sortValue: (c) => patientName(db, c.patientId), render: (c) => <span className="flex items-center gap-2"><PatientThumb patient={db.patients.find((x) => x.id === c.patientId)} size="sm" />{patientName(db, c.patientId)}</span> },
             { key: "c", header: "Client", render: (c) => clientName(db, c.clientId), hideOnMobile: true },
             { key: "r", header: "Motif", render: (c) => c.reason },
-            { key: "v", header: "Responsable", render: (c) => userName(db, c.vetId) },
+            { key: "v", header: "Reçu par · responsable", render: (c) => (seenByOf(c) === c.vetId ? userName(db, c.vetId) : <span className="flex flex-col"><span>{userName(db, seenByOf(c))}</span><span className="text-theme-xs text-gray-500">resp. {userName(db, c.vetId)}</span></span>) },
             { key: "s", header: "Clinique", render: (c) => <StatusBadge kind="clinical" value={c.status} /> },
             { key: "f", header: "Financier", render: (c) => <StatusBadge kind="financial" value={c.financialStatus} /> },
           ]}

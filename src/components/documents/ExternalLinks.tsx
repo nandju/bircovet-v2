@@ -45,7 +45,7 @@ export default function ExternalLinks({ refTo, title = "Liens (Google Drive, Doc
             <li key={l.id} className="group flex items-center gap-1 rounded-full border border-gray-200 py-0.5 ps-1 pe-2 dark:border-gray-700">
               <span className={cn("rounded-full px-1.5 py-0.5 text-[10px] font-semibold", linkKind(l.url).tone)}>{linkKind(l.url).label}</span>
               <a href={l.url} target="_blank" rel="noopener noreferrer" title={`Ajouté par ${userName(db, l.addedById)} le ${formatDate(l.addedAt)}`} className="text-theme-xs font-medium text-gray-800 hover:underline dark:text-white/90">{l.label} ↗</a>
-              <button type="button" aria-label={`Retirer ${l.label}`} onClick={() => run(removeExternalLink, { id: l.id })} className="ms-1 text-gray-400 opacity-0 transition group-hover:opacity-100 hover:text-error-600 focus:opacity-100">✕</button>
+              <button type="button" aria-label={`Retirer ${l.label}`} onClick={() => run(removeExternalLink, { id: l.id })} className="ms-1 text-gray-400 transition hover:text-error-600 focus:opacity-100">✕</button>
             </li>
           ))}
         </ul>

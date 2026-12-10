@@ -3,6 +3,9 @@
 import AppModal from "@/components/common/AppModal";
 import DemoNotice from "@/components/common/DemoNotice";
 import { FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
+import { isLowStock, productStock } from "@/lib/calc";
+import { normalize } from "@/lib/format";
+import type { Product } from "@/lib/types";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useOptions } from "@/hooks/useOptions";
@@ -48,7 +51,7 @@ export function PurchaseOrderModal({ isOpen, onClose, po, onCreated }: { isOpen:
           <Button size="sm" variant="outline" onClick={onClose}>
             Annuler
           </Button>
-          <Button size="sm" onClick={save} disabled={!supplierId || !lines.length}>
+          <Button size="sm" onClick={save} disabled={!supplierId || !lines.some((l) => l.productId || l.label?.trim())}>
             Enregistrer (brouillon)
           </Button>
         </>
@@ -59,14 +62,27 @@ export function PurchaseOrderModal({ isOpen, onClose, po, onCreated }: { isOpen:
           <SelectField label="Fournisseur" required value={supplierId} onChange={setSupplierId} options={opts.suppliers} disabled={!!po} />
           <TextField label="Livraison attendue" type="date" value={expected} onChange={setExpected} />
         </FormGrid>
+        <ProductPicker supplierId={supplierId} onPick={(pr) => {
+          if (!supplierId && pr.supplierId) setSupplierId(pr.supplierId);
+          setLines((ls) => (ls.some((l) => l.productId === pr.id) ? ls : [...ls.filter((l) => l.productId || l.label), { id: uid("pol"), productId: pr.id, qtyOrdered: suggestQty(pr), unitPrice: pr.purchasePrice }]));
+        }} onMolecule={(label) => setLines((ls) => [...ls.filter((l) => l.productId || l.label), { id: uid("pol"), productId: "", label, qtyOrdered: 1, unitPrice: 0 }])} />
         <div className="space-y-2">
           {lines.map((l, i) => {
             const p = db.products.find((x) => x.id === l.productId);
+            const stock = p ? productStock(db, p.id, undefined, today) : 0;
+            const usual = p?.supplierId && p.supplierId !== supplierId ? db.suppliers.find((x) => x.id === p.supplierId)?.name : undefined;
             return (
               <div key={l.id} className="grid grid-cols-1 items-end gap-2 rounded-xl border border-gray-100 p-3 sm:grid-cols-[1fr_6rem_8rem_auto] dark:border-gray-800">
-                <SelectField label="Article" value={l.productId} onChange={(x) => { const pr = db.products.find((y) => y.id === x); setLine(i, { productId: x, unitPrice: pr ? pr.purchasePrice : 0 }); }} options={opts.products} />
+                {l.productId || !l.label ? (
+                  <div>
+                    <SelectField label="Article" value={l.productId} onChange={(x) => { const pr = db.products.find((y) => y.id === x); setLine(i, { productId: x, unitPrice: pr ? pr.purchasePrice : 0 }); }} options={opts.products} />
+                    {p && <p className="mt-1 text-[11px] text-gray-500">Stock : {stock} {p.stockUnit.toLowerCase()}(s) · seuil {p.alertThreshold}{usual ? ` · habituellement chez ${usual}` : ""}</p>}
+                  </div>
+                ) : (
+                  <TextField label="Molécule ou produit à coter" value={l.label ?? ""} onChange={(x) => setLine(i, { label: x })} hint="Le fournisseur indique son produit et son prix dans son devis." />
+                )}
                 <NumberField label={`Qté${p ? ` (${p.stockUnit})` : ""}`} value={l.qtyOrdered} onChange={(x) => setLine(i, { qtyOrdered: x })} min={1} />
-                <NumberField label={`Prix${p ? ` / ${p.stockUnit.toLowerCase()}` : " unit."}`} suffix="F" value={l.unitPrice} onChange={(x) => setLine(i, { unitPrice: x })} min={0} />
+                <NumberField label={`Prix estimé${p ? ` / ${p.stockUnit.toLowerCase()}` : ""}`} suffix="F" value={l.unitPrice} onChange={(x) => setLine(i, { unitPrice: x })} min={0} />
                 <Button size="sm" variant="ghost" onClick={() => setLines(lines.filter((_, j) => j !== i))} title="Retirer">
                   <TrashBinIcon className="size-4" />
                 </Button>
@@ -77,8 +93,9 @@ export function PurchaseOrderModal({ isOpen, onClose, po, onCreated }: { isOpen:
             <Button size="xs" variant="outline" startIcon={<PlusIcon />} onClick={() => setLines([...lines, { id: uid("pol"), productId: "", qtyOrdered: 1, unitPrice: 0 }])}>
               Ligne
             </Button>
-            <span className="text-sm font-semibold">Total : {formatXOF(lines.reduce((s, l) => s + (l.qtyOrdered || 0) * (l.unitPrice || 0), 0))}</span>
+            <span className="text-sm font-semibold">Devis estimé : {formatXOF(lines.reduce((s, l) => s + (l.qtyOrdered || 0) * (l.unitPrice || 0), 0))}</span>
           </div>
+          <p className="text-theme-xs text-gray-500">Prix d&apos;achat connus, à titre d&apos;estimation : le fournisseur confirme ses prix dans son devis.</p>
         </div>
         <TextAreaField label="Notes" value={notes} onChange={setNotes} rows={2} />
       </div>
@@ -95,7 +112,8 @@ export function ReceptionModal({ po, onClose }: { po: PurchaseOrder | null; onCl
     if (!po) return;
     setRef("");
     setLines(
-      po.lines.map((l) => {
+      // Les molécules non rattachées à un produit et les lignes indisponibles ne se réceptionnent pas.
+      po.lines.filter((l) => l.productId && l.quote?.status !== "indisponible").map((l) => {
         const rest = Math.max(0, l.qtyOrdered - receivedForLine(db, l.id));
         return { id: uid("rl"), poLineId: l.id, productId: l.productId, qtyOrdered: rest, qtyReceived: rest, lotRef: "", expiryDate: addDays(today, 365), unitCost: l.unitPrice };
       }),
@@ -134,8 +152,8 @@ export function ReceptionModal({ po, onClose }: { po: PurchaseOrder | null; onCl
               </p>
               <FormGrid cols={3}>
                 <NumberField label="Quantité reçue" value={l.qtyReceived} onChange={(x) => setLine(i, { qtyReceived: x })} min={0} />
-                <TextField label="Référence de lot" value={l.lotRef} onChange={(x) => setLine(i, { lotRef: x })} />
-                <TextField label="Péremption" type="date" value={l.expiryDate} onChange={(x) => setLine(i, { expiryDate: x })} />
+                <TextField label="Référence de lot (facultatif)" value={l.lotRef} onChange={(x) => setLine(i, { lotRef: x })} />
+                <TextField label="Péremption (facultatif)" type="date" value={l.expiryDate} onChange={(x) => setLine(i, { expiryDate: x })} />
               </FormGrid>
             </div>
           );
@@ -208,5 +226,46 @@ export function SupplierModal({ isOpen, onClose, supplier }: { isOpen: boolean; 
         </button>
       </div>
     </AppModal>
+  );
+}
+
+/** Quantité proposée : de quoi remonter au double du seuil d'alerte (au moins 1). */
+function suggestQty(p: Product) {
+  return Math.max(1, p.alertThreshold * 2);
+}
+
+/** Choisir des produits déjà enregistrés (stock, fournisseur habituel, prix d'achat) ou demander une molécule en cotation. */
+function ProductPicker({ supplierId, onPick, onMolecule }: { supplierId: string; onPick: (p: Product) => void; onMolecule: (label: string) => void }) {
+  const { db, today } = useDemo();
+  const [q, setQ] = useState("");
+  const [low, setLow] = useState(false);
+  const t = normalize(q.trim());
+  const list = db.products
+    .filter((p) => p.status === "actif" && p.category !== "service")
+    .filter((p) => (!t || normalize(`${p.name} ${p.brandName ?? ""} ${p.activeIngredient ?? ""}`).includes(t)) && (!low || isLowStock(db, p.id, undefined, today)))
+    .sort((a, b) => Number(b.supplierId === supplierId) - Number(a.supplierId === supplierId) || a.name.localeCompare(b.name))
+    .slice(0, 12);
+  return (
+    <div className="space-y-2 rounded-xl border border-gray-200 p-3 dark:border-gray-700">
+      <div className="flex flex-wrap items-center gap-2">
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher un produit du stock ou une molécule…" aria-label="Chercher un produit ou une molécule" className="h-9 min-w-60 flex-1 rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90" />
+        <label className="flex items-center gap-1.5 text-theme-xs text-gray-600 dark:text-gray-400"><input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} /> Stock bas seulement</label>
+      </div>
+      {(t || low) && (
+        <div className="max-h-56 divide-y divide-gray-100 overflow-y-auto dark:divide-gray-800">
+          {list.map((p) => (
+            <button key={p.id} type="button" onClick={() => onPick(p)} className="flex w-full flex-wrap items-baseline gap-x-3 px-1 py-1.5 text-start text-sm hover:bg-gray-50 dark:hover:bg-white/5">
+              <span className="font-medium text-gray-800 dark:text-white/90">+ {p.name}</span>
+              <span className="text-theme-xs text-gray-500">{db.suppliers.find((s) => s.id === p.supplierId)?.name ?? "sans fournisseur"} · {formatXOF(p.purchasePrice)} / {p.stockUnit.toLowerCase()} · stock {productStock(db, p.id, undefined, today)}</span>
+            </button>
+          ))}
+          {t && (
+            <button type="button" onClick={() => { onMolecule(q.trim()); setQ(""); }} className="w-full px-1 py-1.5 text-start text-sm font-medium text-brand-600 hover:bg-brand-50 dark:hover:bg-brand-500/10">
+              + Demander une cotation pour « {q.trim()} » (molécule ou produit hors catalogue)
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

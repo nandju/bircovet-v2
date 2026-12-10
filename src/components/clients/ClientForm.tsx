@@ -1,5 +1,8 @@
 "use client";
 
+import { CI_PLACES, districtsFor } from "@/lib/ciPlaces";
+
+import { sourceOptions } from "@/lib/acquisition";
 import ComponentCard from "@/components/common/ComponentCard";
 import DemoNotice from "@/components/common/DemoNotice";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -14,7 +17,7 @@ import { createClient, findDuplicates, updateClient, type ClientInput } from "@/
 import type { Client } from "@/lib/types";
 import { useMemo, useState } from "react";
 
-const EMPTY: ClientInput = {
+export const EMPTY_CLIENT: ClientInput = {
   type: "particulier",
   name: "",
   phoneCode: "+225",
@@ -33,7 +36,7 @@ export default function ClientForm({ clientId }: { clientId?: string }) {
   const { db, run } = useDemo();
   const router = useRouter();
   const existing = clientId ? db.clients.find((c) => c.id === clientId) : undefined;
-  const [v, setV] = useState<ClientInput>(() => (existing ? { ...EMPTY, ...pick(existing) } : EMPTY));
+  const [v, setV] = useState<ClientInput>(() => (existing ? { ...EMPTY_CLIENT, ...pick(existing) } : EMPTY_CLIENT));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = <K extends keyof ClientInput>(k: K, val: ClientInput[K]) => setV((s) => ({ ...s, [k]: val }));
 
@@ -85,9 +88,10 @@ export default function ClientForm({ clientId }: { clientId?: string }) {
                 <TextField label="Téléphone" required type="tel" value={v.phone} onChange={(x) => set("phone", x)} error={errors.phone} placeholder="07 00 00 00 00" />
               </div>
               <TextField label="E-mail" type="email" value={v.email} onChange={(x) => set("email", x)} error={errors.email} />
-              <TextField label="Ville / commune" value={v.city} onChange={(x) => set("city", x)} />
-              <TextField label="Adresse" value={v.address} onChange={(x) => set("address", x)} />
-              <SelectField label="Comment nous a-t-il connus ?" value={v.acquisition ?? ""} onChange={(x) => set("acquisition", x || undefined)} options={["Bouche-à-oreille", "Recommandé par un client", "Réseaux sociaux", "Passage devant la pharmacie", "Comptoir pharmacie", "Délégué / laboratoire", "Autre"].map((a) => ({ value: a, label: a }))} allowEmpty placeholder="Non renseigné" />
+              <TextField label="Ville / commune" value={v.city} onChange={(x) => set("city", x)} suggestions={CI_PLACES} placeholder="Tapez « Yo » pour Yopougon…" />
+              <TextField label="Quartier / adresse" value={v.address} onChange={(x) => set("address", x)} suggestions={districtsFor(v.city)} />
+              <TextField label="Localisation (lien Google Maps)" value={v.mapsUrl ?? ""} onChange={(x) => set("mapsUrl", x.trim() || undefined)} placeholder="https://maps.app.goo.gl/…" hint="Ouvrez Google Maps, « Partager », copiez le lien" />
+              <SelectField label="Comment nous a-t-il connus ?" value={v.acquisition ?? ""} onChange={(x) => set("acquisition", x || undefined)} options={sourceOptions(v.acquisition)} allowEmpty placeholder="Non renseigné" />
               <TextField label="Recommandé par" value={v.referredBy ?? ""} onChange={(x) => set("referredBy", x || undefined)} hint="Nom du client, confrère ou partenaire qui l'a envoyé" />
             </FormGrid>
             <p className="mt-3 text-theme-xs text-gray-500">Un client = une seule fiche : ses animaux de compagnie (patients) et ses exploitations (élevage) s&apos;ajoutent sur la même fiche, sans doublon.</p>
@@ -122,7 +126,7 @@ export default function ClientForm({ clientId }: { clientId?: string }) {
           </ComponentCard>
           <ComponentCard title="Informations du payeur">
             <TextField label="Nom du payeur" value={v.payerName} onChange={(x) => set("payerName", x)} hint="Par défaut : nom du client" />
-            <TextField label="N° contribuable (fictif)" value={v.payerTaxId} onChange={(x) => set("payerTaxId", x)} />
+            <TextField label="N° de compte contribuable (NCC)" hint="Imprimé sur ses factures, s'il en a un" value={v.payerTaxId} onChange={(x) => set("payerTaxId", x)} />
           </ComponentCard>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="outline" onClick={() => router.back()}>
@@ -137,6 +141,6 @@ export default function ClientForm({ clientId }: { clientId?: string }) {
 }
 
 function pick(c: Client): ClientInput {
-  const { type, name, phoneCode, phone, email, address, city, contacts, commPrefs, segment, payerName, payerTaxId } = c;
-  return { type, name, phoneCode, phone, email, address, city, contacts, commPrefs, segment, payerName, payerTaxId };
+  const { type, name, phoneCode, phone, email, address, city, contacts, commPrefs, segment, payerName, payerTaxId, mapsUrl, acquisition, referredBy } = c;
+  return { type, name, phoneCode, phone, email, address, city, contacts, commPrefs, segment, payerName, payerTaxId, mapsUrl, acquisition, referredBy };
 }

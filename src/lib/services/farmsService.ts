@@ -1,6 +1,7 @@
 import { uid } from "../format";
 import { farmTypeFromHerd, isMapsUrl } from "../farmProfile";
-import type { AnimalMovement, Farm, FarmBuilding, FarmIntervention, FarmLot, FarmScaleSettings, FarmVisit } from "../types";
+import { cleanPhotos } from "../photos";
+import type { AttachedPhoto, AnimalMovement, Farm, FarmBuilding, FarmIntervention, FarmLot, FarmScaleSettings, FarmVisit } from "../types";
 import { audit, fail, must, nextCode, produce, type Service } from "./core";
 
 export type FarmInput = Pick<Farm, "name" | "clientId" | "type" | "location" | "region" | "gps" | "access" | "managerName" | "managerPhone" | "status" | "mapsUrl"> & {
@@ -136,4 +137,13 @@ export const saveFarmScaleSettings: Service<FarmScaleSettings> = (db, ctx, input
     if (!(input.revenue[1] > input.revenue[0])) fail("Seuils de chiffre d'affaires incohérents.");
     d.settings.farmScale = input;
     return { message: "Catégories d'éleveurs enregistrées." };
+  });
+
+/** Photos de l'exploitation (bâtiments, accès, installations). */
+export const setFarmPhotos: Service<{ farmId: string; photos: AttachedPhoto[] }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    const f = must(d.farms.find((x) => x.id === input.farmId), "Exploitation introuvable.");
+    f.photos = cleanPhotos(input.photos, 16);
+    audit(d, ctx, { module: "Exploitations", action: "Photos", target: f.code, newValue: String(f.photos.length) });
+    return { message: "Photos de l'exploitation enregistrées." };
   });

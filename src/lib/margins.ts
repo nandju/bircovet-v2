@@ -2,7 +2,7 @@
  * Marges sur ventes et prestations : chiffre d'affaires, coût d'achat des produits
  * vendus ou consommés pour l'acte, marge et taux de marge, par nature.
  */
-import { isActiveInvoice, lineTotal } from "./calc";
+import { isActiveInvoice, lineTotal, productStock } from "./calc";
 import type { RevenueBucket } from "./daily";
 import type { DemoDB } from "./types";
 
@@ -89,4 +89,36 @@ export function periodOf(kind: "jour" | "veille" | "mois" | "annee", today: stri
   }
   const y = value ?? today.slice(0, 4);
   return { from: `${y}-01-01`, to: `${y}-12-31` };
+}
+
+export interface StockPotentialRow {
+  id: string;
+  name: string;
+  category: string;
+  stock: number;
+  /** Valeur du stock au prix d'achat. */
+  costValue: number;
+  /** Valeur du stock au prix de vente. */
+  saleValue: number;
+  /** Gain si tout le stock est vendu au prix affiché. */
+  gain: number;
+  unitMargin: number;
+  rate: number | null;
+}
+
+/**
+ * Gain potentiel : ce que rapporterait la vente de tout le stock utilisable au prix de vente affiché,
+ * moins son coût d'achat. Prix et quantités comptés dans l'unité de stock, comme les marges des ventes.
+ */
+export function stockPotential(db: DemoDB, today: string, establishmentId?: string): { rows: StockPotentialRow[]; costValue: number; saleValue: number; gain: number } {
+  const rows = db.products
+    .filter((p) => p.status === "actif" && (p.salePrice ?? 0) > 0)
+    .map((p) => {
+      const stock = productStock(db, p.id, establishmentId, today);
+      const unitMargin = (p.salePrice || 0) - (p.purchasePrice || 0);
+      return { id: p.id, name: p.name, category: p.category, stock, costValue: Math.round(stock * (p.purchasePrice || 0)), saleValue: Math.round(stock * p.salePrice), gain: Math.round(stock * unitMargin), unitMargin, rate: p.salePrice ? Math.round((unitMargin / p.salePrice) * 100) : null };
+    })
+    .filter((r) => r.stock > 0)
+    .sort((a, b) => b.gain - a.gain);
+  return { rows, costValue: rows.reduce((s, r) => s + r.costValue, 0), saleValue: rows.reduce((s, r) => s + r.saleValue, 0), gain: rows.reduce((s, r) => s + r.gain, 0) };
 }

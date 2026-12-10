@@ -22,15 +22,15 @@ export default function AuditPage() {
   const rows = useMemo(() => {
     const t = normalize(q);
     const from = f.period ? addDays(today, -Number(f.period)) : "";
-    return db.audit.filter((a) => a.date.slice(0, 10) >= from && (!f.user || a.userId === f.user) && (!f.module || a.module === f.module) && (!t || normalize(`${a.action} ${a.target} ${a.reason ?? ""} ${a.newValue ?? ""}`).includes(t)));
+    return db.audit.filter((a) => a.date.slice(0, 10) >= from && (!f.user || a.userId === f.user) && (!f.module || a.module === f.module) && (!f.kind || (f.kind === "suppr" ? /suppression|rétablissement/i.test(a.action) : f.kind === "creation" ? /cr[ée]ation|ajout|créé/i.test(a.action) : /modification|ajustement|correction/i.test(a.action))) && (!t || normalize(`${a.action} ${a.target} ${a.reason ?? ""} ${a.newValue ?? ""}`).includes(t)));
   }, [db, q, f, today]);
   return (
     <div>
       <PageBreadcrumb
         pageTitle="Journal d'activité"
-        subtitle="Alimenté par les actions importantes effectuées dans la démonstration"
+        subtitle="Qui a fait quoi, avec sa fonction : créations, modifications, ajustements de stock et suppressions"
         trail={[{ label: "Administration", href: "/administration/utilisateurs" }]}
-        actions={<Button size="sm" variant="outline" startIcon={<DownloadIcon />} onClick={() => exportCsv("cliva-journal-demo", ["Date", "Utilisateur", "Module", "Action", "Élément", "Ancienne valeur", "Nouvelle valeur", "Motif", "Décision"], rows.map((a) => [formatDateTime(a.date), userName(db, a.userId), a.module, a.action, a.target, a.oldValue, a.newValue, a.reason, a.decision]))}>Export CSV</Button>}
+        actions={<Button size="sm" variant="outline" startIcon={<DownloadIcon />} onClick={() => exportCsv("cliva-journal-demo", ["Date", "Utilisateur", "Fonction", "Module", "Action", "Élément", "Ancienne valeur", "Nouvelle valeur", "Motif", "Décision"], rows.map((a) => [formatDateTime(a.date), userName(db, a.userId), a.role ?? "", a.module, a.action, a.target, a.oldValue, a.newValue, a.reason, a.decision]))}>Export CSV</Button>}
       />
       <Panel>
         <FilterBar
@@ -42,6 +42,7 @@ export default function AuditPage() {
           filters={[
             { key: "user", label: "Tous utilisateurs", options: db.users.map((u) => ({ value: u.id, label: u.name })) },
             { key: "module", label: "Tous modules", options: modules },
+            { key: "kind", label: "Toutes les actions", options: [{ value: "creation", label: "Créations" }, { value: "modif", label: "Modifications et ajustements" }, { value: "suppr", label: "Suppressions" }] },
             { key: "period", label: "Toute période", options: [{ value: "1", label: "24 h" }, { value: "7", label: "7 jours" }, { value: "30", label: "30 jours" }] },
           ]}
         />
@@ -52,7 +53,7 @@ export default function AuditPage() {
           initialSort={{ key: "d", dir: "desc" }}
           columns={[
             { key: "d", header: "Date et heure", primary: true, sortValue: (a) => a.date, render: (a) => formatDateTime(a.date) },
-            { key: "u", header: "Utilisateur", render: (a) => userName(db, a.userId) },
+            { key: "u", header: "Utilisateur", render: (a) => <span>{userName(db, a.userId)}{a.role && <span className="block text-theme-xs text-gray-500">{a.role}</span>}</span> },
             { key: "m", header: "Module", render: (a) => a.module },
             { key: "a", header: "Action", render: (a) => <span className="font-medium">{a.action}</span> },
             { key: "t", header: "Élément", render: (a) => a.target },

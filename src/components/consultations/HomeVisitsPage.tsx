@@ -1,5 +1,6 @@
 "use client";
 
+import QuickChips from "@/components/common/QuickChips";
 import ActivityIcon from "@/components/common/ActivityIcon";
 import AppModal from "@/components/common/AppModal";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -95,6 +96,7 @@ function NewHomeVisit({ isOpen, onClose, now }: { isOpen: boolean; onClose: () =
             <TextField label="Date et heure" required type="datetime-local" value={v.start} onChange={(x) => setV({ ...v, start: x })} />
             <NumberField label="Durée prévue" suffix="min" value={v.durationMin} onChange={(x) => setV({ ...v, durationMin: x })} min={15} step={15} />
             <TextField label="Motif" required value={v.reason} onChange={(x) => setV({ ...v, reason: x })} placeholder="Ex. : chienne en dystocie, vaccination de la portée…" className="sm:col-span-2" />
+            <div className="sm:col-span-2 -mt-2"><QuickChips kind="motif" value={v.reason} onChange={(x) => setV({ ...v, reason: x })} limit={8} /></div>
             <TextAreaField label="Adresse de la visite" value={v.address} onChange={(x) => setV({ ...v, address: x })} rows={2} className="sm:col-span-2" />
             <TextField label="Lien Google Maps (facultatif)" value={v.mapsUrl} onChange={(x) => setV({ ...v, mapsUrl: x })} placeholder="Collez le lien partagé par le client" />
             <TextField label="Téléphone sur place" type="tel" value={v.phone} onChange={(x) => setV({ ...v, phone: x })} />
@@ -189,7 +191,12 @@ export default function HomeVisitsPage() {
         pageTitle="Consultations à domicile"
         subtitle="Urgences et visites à la demande des clients (animaux de compagnie)"
         trail={[{ label: "Consultations", href: "/consultations" }]}
-        actions={<Button size="sm" startIcon={<PlusIcon />} onClick={create.openModal}>Nouvelle visite à domicile</Button>}
+        actions={
+          <>
+            <Button size="sm" variant="outline" onClick={() => router.push("/consultations/nouvelle?cadre=domicile")} title="Vous êtes sur place : anamnèse, examen, soins, ordonnance et facture dans la foulée">Consultation sur place, maintenant</Button>
+            <Button size="sm" startIcon={<PlusIcon />} onClick={create.openModal}>Programmer une visite</Button>
+          </>
+        }
       />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[

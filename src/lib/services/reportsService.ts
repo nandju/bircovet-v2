@@ -2,6 +2,7 @@
 import { docTotal, invoiceBalance, isActiveInvoice, isLowStock, lineTotal } from "../calc";
 import { addDays, daysBetween } from "../format";
 import type { DemoDB, Invoice } from "../types";
+import { audit, fail, notify, produce, type Service } from "./core";
 
 export interface Period {
   from: string;
@@ -142,3 +143,14 @@ export function userActivity(db: DemoDB, p: Period) {
     payments: db.payments.filter((x) => x.userId === u.id && inP(x.date, p)).length,
   }));
 }
+
+/** Envoyer le rapport du jour au DG (notification dans l'application, avec le texte complet). */
+export const pushDailyReport: Service<{ day: string; text: string }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    const dgs = d.users.filter((u) => u.roleId === "dg" && u.active !== false && u.id !== ctx.user.id).map((u) => u.id);
+    if (!dgs.length) fail("Aucun DG à prévenir (vous êtes peut-être le seul DG).");
+    if (!input.text.trim()) fail("Rapport vide.");
+    notify(d, ctx, { title: `Rapport du ${input.day.split("-").reverse().join("/")}`, body: input.text.slice(0, 3_000), level: "info", link: `/rapports/journee?jour=${input.day}`, toUserIds: dgs });
+    audit(d, ctx, { module: "Rapports", action: "Rapport du jour envoyé", target: input.day });
+    return { message: "Rapport envoyé au DG." };
+  });

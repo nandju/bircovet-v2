@@ -13,13 +13,13 @@ type Data = ReturnType<typeof useDashboardData>;
 /** Activité sur 30 jours glissants (4 indicateurs) + rappel de la base suivie. */
 export default function DashboardKpis({ data }: { data: Data }) {
   const { can } = useDemo();
-  const cards: { module: ModuleId; node: React.ReactNode; key: string }[] = [
-    { key: "ca", module: "facturation", node: <StatCard label="Chiffre d'affaires" value={formatXOF(data.revenue)} icon={<DollarLineIcon />} delta={{ value: data.revenueDelta, label: "vs 30 j précédents" }} href="/rapports" featured="gestion" /> },
-    { key: "enc", module: "finances", node: <StatCard label="Paiements reçus" value={formatXOF(data.collected)} icon={<WalletIcon />} tone="tertiary" delta={{ value: data.collectedDelta, label: "vs 30 j précédents" }} href="/finances/encaissements" /> },
+  const cards: { module: ModuleId; node: React.ReactNode; key: string; figures?: boolean }[] = [
+    { key: "ca", module: "facturation", figures: true, node: <StatCard label="Chiffre d'affaires" value={formatXOF(data.revenue)} icon={<DollarLineIcon />} delta={{ value: data.revenueDelta, label: "vs 30 j précédents" }} href="/rapports" featured="gestion" /> },
+    { key: "enc", module: "finances", figures: true, node: <StatCard label="Paiements reçus" value={formatXOF(data.collected)} icon={<WalletIcon />} tone="tertiary" delta={{ value: data.collectedDelta, label: "vs 30 j précédents" }} href="/finances/encaissements" /> },
     { key: "cons", module: "consultations", node: <StatCard label="Consultations" value={formatNumber(data.consultations30)} icon={<StethoscopeIcon />} tone="secondary" delta={{ value: data.consultationsDelta, label: "vs 30 j précédents" }} href="/consultations" /> },
     { key: "rdv", module: "agenda", node: <StatCard label="Rendez-vous du jour" value={data.todayAppointments} icon={<CalenderIcon />} tone="tertiary" hint={`${data.waiting} en salle d'attente`} href="/agenda" /> },
   ];
-  const visible = cards.filter((c) => can(c.module));
+  const visible = cards.filter((c) => can(c.module) && (!c.figures || (can(c.module, "figures") && can("dashboard", "figures"))));
 
   const base: { module: ModuleId; href: string; label: string; value: string }[] = [
     { module: "clients", href: "/clients", label: "clients actifs", value: `${formatNumber(data.clients)}${data.newClients30 ? ` (+${data.newClients30} en 30 j)` : ""}` },

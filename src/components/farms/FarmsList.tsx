@@ -19,6 +19,9 @@ import { clientName } from "@/lib/calc";
 import { formatDate, normalize } from "@/lib/format";
 import { optionsOf } from "@/lib/labels";
 import { createFarm, currentHeadcount, type FarmInput } from "@/lib/services/farmsService";
+import NewOwnerFields, { EMPTY_OWNER, ownerErrors, ownerInput, type NewOwner } from "@/components/clients/NewOwnerFields";
+import { createClient } from "@/lib/services/clientsService";
+import { CI_LOCALITIES } from "@/lib/ciPlaces";
 import { farmHerd, farmScale, HERD, mapsLink, SCALE_META, scaleLabel } from "@/lib/farmProfile";
 import ScaleSettingsModal from "./ScaleSettingsModal";
 import { cn } from "@/utils";
@@ -29,10 +32,30 @@ const EMPTY: FarmInput = { name: "", clientId: "", type: "avicole", location: ""
 
 export function FarmFormModal({ isOpen, onClose, initial, onSave }: { isOpen: boolean; onClose: () => void; initial?: FarmInput; onSave: (v: FarmInput) => boolean }) {
   const opts = useOptions();
+  const { run } = useDemo();
   const [v, setV] = useState<FarmInput>(EMPTY);
+  const [newOwner, setNewOwner] = useState(false);
+  const [owner, setOwner] = useState<NewOwner>({ ...EMPTY_OWNER, type: "entreprise" });
   useEffect(() => {
-    if (isOpen) setV(initial ?? EMPTY);
+    if (isOpen) {
+      setV(initial ?? EMPTY);
+      setNewOwner(false);
+      setOwner({ ...EMPTY_OWNER, type: "entreprise" });
+    }
   }, [isOpen, initial]);
+  const ownerErr = newOwner ? ownerErrors(owner) : {};
+  // Nouveau client : son dossier (segment éleveur) est créé, puis l'exploitation lui est rattachée.
+  const save = () => {
+    let clientId = v.clientId;
+    if (newOwner) {
+      const c = run(createClient, ownerInput({ ...owner, city: owner.city || v.location }, "eleveur"));
+      if (!c.ok || !c.data) return;
+      clientId = c.data;
+      setV((s) => ({ ...s, clientId }));
+      setNewOwner(false);
+    }
+    if (onSave({ ...v, clientId })) onClose();
+  };
   const set = <K extends keyof FarmInput>(k: K, x: FarmInput[K]) => setV((s) => ({ ...s, [k]: x }));
   const setHerd = (k: number, patch: Partial<NonNullable<FarmInput["herd"]>[number]>) => setV((s) => ({ ...s, herd: (s.herd ?? []).map((h, i) => (i === k ? { ...h, ...patch } : h)) }));
   return (
@@ -46,7 +69,7 @@ export function FarmFormModal({ isOpen, onClose, initial, onSave }: { isOpen: bo
           <Button variant="outline" size="sm" onClick={onClose}>
             Annuler
           </Button>
-          <Button size="sm" disabled={!v.name.trim() || !v.clientId} onClick={() => onSave(v) && onClose()}>
+          <Button size="sm" disabled={!v.name.trim() || (newOwner ? Object.keys(ownerErr).length > 0 : !v.clientId)} onClick={save}>
             Enregistrer
           </Button>
         </>
@@ -54,10 +77,20 @@ export function FarmFormModal({ isOpen, onClose, initial, onSave }: { isOpen: bo
     >
       <FormGrid>
         <TextField label="Nom de l'exploitation" required value={v.name} onChange={(x) => set("name", x)} />
-        <SelectField label="Client associé" required value={v.clientId} onChange={(x) => set("clientId", x)} options={opts.clients} />
+        {newOwner ? (
+          <div className="flex items-end pb-2">
+            <button type="button" className="text-sm font-medium text-brand-600 hover:underline" onClick={() => setNewOwner(false)}>← Choisir un client existant</button>
+          </div>
+        ) : (
+          <div>
+            <SelectField label="Client associé" required value={v.clientId} onChange={(x) => set("clientId", x)} options={opts.clients} />
+            {!initial && <button type="button" className="mt-1 text-theme-xs font-medium text-brand-600 hover:underline" onClick={() => setNewOwner(true)}>+ Nouveau client (créé avec l&apos;exploitation)</button>}
+          </div>
+        )}
+        {newOwner && <div className="sm:col-span-2"><NewOwnerFields title="Nouveau client (éleveur)" value={owner} onChange={setOwner} errors={ownerErr} /></div>}
         {initial && <SelectField label="Type d'élevage" value={v.type} onChange={(x) => set("type", x as FarmInput["type"])} options={optionsOf("farmType")} />}
         <SelectField label="Statut" value={v.status} onChange={(x) => set("status", x as FarmInput["status"])} options={optionsOf("farm")} />
-        <TextField label="Localité" value={v.location} onChange={(x) => set("location", x)} />
+        <TextField label="Localité" value={v.location} onChange={(x) => set("location", x)} suggestions={CI_LOCALITIES} placeholder="Ville, commune ou région" />
         <TextField label="Région" value={v.region} onChange={(x) => set("region", x)} />
         <TextField label="Responsable sur site" value={v.managerName} onChange={(x) => set("managerName", x)} />
         <TextField label="Téléphone du responsable" value={v.managerPhone} onChange={(x) => set("managerPhone", x)} />

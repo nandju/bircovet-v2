@@ -1,10 +1,13 @@
 "use client";
 
+import { QuickActionsCard } from "./DashboardLists";
+
 import { useQueryParam } from "@/hooks/useQueryFlag";
 import { useNow } from "@/hooks/useNow";
 import AnnouncementCarousel from "@/components/common/AnnouncementCarousel";
 import { universe } from "@/lib/universe";
 import { Link } from "@/i18n/navigation";
+import { canOpenPath } from "@/layout/navigation";
 import { CartIcon } from "@/icons";
 import { useDemo } from "@/context/DemoStoreContext";
 import { formatDateLong, formatXOF } from "@/lib/format";
@@ -41,6 +44,7 @@ export default function Dashboard() {
   const allowed = VIEWS.filter((v) => (v.key === "clinique" ? can("consultations") || can("agenda") : v.key === "rural" ? can("missions") || can("exploitations") : can("facturation") || can("finances") || can("stock")));
   const fallback: View = baseRole(user?.roleId) === "comptable" ? "gestion" : "clinique";
   const [view, setView] = useState<View>(fallback);
+  const [editing, setEditing] = useState(false);
   const vueParam = useQueryParam("vue") as View | null;
 
   useEffect(() => {
@@ -77,7 +81,7 @@ export default function Dashboard() {
       ? [{ value: data.todayAppointments, label: "RDV aujourd'hui", href: "/agenda" }, { value: data.waiting, label: "en salle d'attente", href: "/agenda/file-attente" }, { value: data.hospitalized, label: "hospitalisé(s)", href: "/hospitalisation" }]
       : view === "rural"
         ? [{ value: data.missionsPlanned, label: "sorties programmées", href: "/missions" }, { value: reportsToday, label: "rapport(s) du jour", href: "/missions/rapports" }, { value: pendingAval, label: "aval(s) en attente", href: "/aval" }]
-        : [{ value: formatXOF(receiptsOn(db, today, est).total), label: "recette du jour", href: "/finances/encaissements" }, { value: formatXOF(payablesSummary(db, today, est).overdue), label: "dû aux fournisseurs (échu)", href: "/achats/dettes" }, { value: data.alerts.low.length, label: "article(s) sous le seuil", href: "/stock/alertes" }, { value: pendingAval, label: "aval(s) en attente", href: "/aval" }];
+        : [...(can("finances", "figures") && can("dashboard", "figures") ? [{ value: formatXOF(receiptsOn(db, today, est).total), label: "recette du jour", href: "/finances/encaissements" }] : []), ...(can("achats", "figures") && can("dashboard", "figures") ? [{ value: formatXOF(payablesSummary(db, today, est).overdue), label: "dû aux fournisseurs (échu)", href: "/achats/dettes" }] : []), { value: data.alerts.low.length, label: "article(s) sous le seuil", href: "/stock/alertes" }, { value: pendingAval, label: "aval(s) en attente", href: "/aval" }];
 
   return (
     <div className="space-y-4 md:space-y-6">
@@ -88,7 +92,7 @@ export default function Dashboard() {
             <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{greet}, {user.name.split(" ").slice(0, 2).join(" ")}</h1>
             <p className="mt-1 max-w-xl text-sm text-white/80">{TAGLINE[view]}</p>
             <ul className="mt-4 flex flex-wrap gap-2">
-              {pills.map((x) => (
+              {pills.filter((x) => canOpenPath(can, x.href)).map((x) => (
                 <li key={x.label}>
                   <Link href={x.href} className="cliva-press flex items-baseline gap-2 rounded-2xl bg-white/15 px-3.5 py-2 ring-1 ring-white/20 backdrop-blur-sm transition hover:bg-white/25">
                     <span className="text-xl font-semibold tabular-nums">{x.value}</span>
@@ -99,10 +103,15 @@ export default function Dashboard() {
             </ul>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {can("patients", "create") && (
+              <Link href="/patients?nouveau=1" className="cliva-press inline-flex h-11 items-center gap-2 rounded-full bg-white/15 px-5 text-sm font-semibold text-white ring-1 ring-white/30 hover:bg-white/25">
+                + Nouveau patient
+              </Link>
+            )}
             {can("stock", "update") && (
               <Link href="/stock/vente" className="cliva-press inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-gray-900 shadow-theme-sm hover:bg-white/90">
                 <CartIcon className="size-4.5" />
-                Vente pharmacie
+                Nouvelle vente
               </Link>
             )}
             <div role="group" aria-label="Périmètre" className="flex rounded-full bg-black/15 p-1 ring-1 ring-white/20">
@@ -115,6 +124,8 @@ export default function Dashboard() {
           </div>
         </div>
       </section>
+      <QuickActionsCard />
+      <div className="flex flex-wrap items-center gap-3">
       {allowed.length > 1 && (
         <div role="tablist" aria-label="Activité" className="flex w-full gap-1 overflow-x-auto rounded-full border border-gray-200/70 bg-white p-1 shadow-cliva no-scrollbar sm:inline-flex sm:w-auto dark:border-gray-800 dark:bg-gray-900">
           {allowed.map((v) => (
@@ -132,10 +143,17 @@ export default function Dashboard() {
           ))}
         </div>
       )}
+        <div className="ms-auto flex items-center gap-2">
+          <Link href="/graphiques" className="cliva-press inline-flex h-9 items-center gap-1.5 rounded-full border border-gray-200/70 bg-white px-3.5 text-theme-sm font-medium text-gray-700 shadow-cliva hover:border-brand-300 dark:border-gray-800 dark:bg-white/3 dark:text-gray-300">Graphiques</Link>
+          <button type="button" aria-pressed={editing} onClick={() => setEditing((e) => !e)} className={cn("cliva-press inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-theme-sm font-medium shadow-cliva", editing ? "bg-brand-500 text-white" : "border border-gray-200/70 bg-white text-gray-700 hover:border-brand-300 dark:border-gray-800 dark:bg-white/3 dark:text-gray-300")}>
+            {editing ? "Terminer" : "Personnaliser l'accueil"}
+          </button>
+        </div>
+      </div>
       <div key={view} className="cliva-rise space-y-4 md:space-y-6">
-        {view === "clinique" && <ClinicView data={data} />}
-        {view === "rural" && <RuralView data={data} />}
-        {view === "gestion" && <GestionView data={data} est={est} />}
+        {view === "clinique" && <ClinicView data={data} editing={editing} />}
+        {view === "rural" && <RuralView data={data} editing={editing} />}
+        {view === "gestion" && <GestionView data={data} est={est} editing={editing} />}
       </div>
       <AnnouncementCarousel placement="dashboard" />
       <p className="text-center text-theme-xs text-gray-400 dark:text-gray-500">Indicateurs calculés à partir des données fictives enregistrées dans ce navigateur ; ils évoluent après chaque opération simulée.</p>

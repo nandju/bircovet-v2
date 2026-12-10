@@ -10,7 +10,7 @@ import DataTable from "@/components/tables/DataTable";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { lotRef, productName, userName } from "@/lib/calc";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDateTime, formatExpiry } from "@/lib/format";
 import { decideCorrection } from "@/lib/services/inventoryService";
 import type { StockCorrection, StockLot } from "@/lib/types";
 import { useState } from "react";
@@ -31,7 +31,7 @@ export default function CorrectionsPage() {
       {can("stock", "update") && (
         <ComponentCard title="Nouvelle proposition">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-            <SelectField label="Lot concerné" value={lotId} onChange={setLotId} options={db.lots.filter((l) => l.establishmentId === establishment?.id && l.qtyAvailable > 0).map((l) => ({ value: l.id, label: `${productName(db, l.productId)} — ${l.ref} (dispo ${l.qtyAvailable}, pér. ${formatDate(l.expiryDate)})` }))} className="flex-1" />
+            <SelectField label="Lot concerné" value={lotId} onChange={setLotId} options={db.lots.filter((l) => l.establishmentId === establishment?.id && l.qtyAvailable > 0).map((l) => ({ value: l.id, label: `${productName(db, l.productId)} — ${l.ref} (dispo ${l.qtyAvailable}, pér. ${formatExpiry(l.expiryDate)})` }))} className="flex-1" />
             <Button disabled={!lotId} onClick={() => setLot(db.lots.find((l) => l.id === lotId) ?? null)}>
               Proposer…
             </Button>

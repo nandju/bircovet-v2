@@ -102,8 +102,13 @@ function Connected() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [mine, setMine] = useState({ open: false, old: "", next: "" });
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [requests, setRequests] = useState<{ userId: string; depuis: string }[]>([]);
+  const [resetCode, setResetCode] = useState<{ name: string; code: string; expiresAt: string } | null>(null);
+  const [backup, setBackup] = useState<{ left: number | null; codes: string[] | null; confirm: boolean }>({ left: null, codes: null, confirm: false });
   const load = useCallback(() => {
+    void serverApi<{ restants: number }>("/secours").then((r) => setBackup((b) => ({ ...b, left: r.restants }))).catch(() => undefined);
     if (!isDg) return;
+    void serverApi<{ demandes: { userId: string; depuis: string }[] }>("/comptes/demandes").then((r) => setRequests(r.demandes)).catch(() => setRequests([]));
     void serverApi<{ comptes: Account[] }>("/comptes").then((r) => setAccounts(r.comptes)).catch(() => setAccounts(null));
     void serverApi<{ operations: Op[] }>("/journal").then((r) => setOps(r.operations)).catch(() => setOps([]));
   }, [isDg, serverApi]);
@@ -118,6 +123,24 @@ function Connected() {
       setTarget(null);
       setPw("");
       load();
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    }
+  };
+  /** Code de réinitialisation (30 minutes, une seule fois) : la personne choisit elle-même son nouveau mot de passe. */
+  const makeResetCode = async (id: string, name: string) => {
+    try {
+      const r = await serverApi<{ code: string; expiresAt: string }>("/comptes/code", { method: "POST", body: { userId: id } });
+      setResetCode({ name, code: r.code, expiresAt: r.expiresAt });
+      load();
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    }
+  };
+  const makeBackupCodes = async () => {
+    try {
+      const r = await serverApi<{ codes: string[] }>("/secours", { method: "POST", body: {} });
+      setBackup({ left: r.codes.length, codes: r.codes, confirm: false });
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
     }
@@ -160,6 +183,33 @@ function Connected() {
 
       {msg && <p role="status" className={cn("rounded-xl px-4 py-2.5 text-sm", msg.ok ? "bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-300" : "bg-error-50 text-error-700 dark:bg-error-500/10 dark:text-error-300")}>{msg.text}</p>}
 
+      {isDg && requests.length > 0 && (
+        <section className={cn(card, "border-warning-300 dark:border-warning-700")}>
+          <h2 className="text-base font-semibold text-gray-900 dark:text-white">Mot de passe oublié : {requests.length} demande(s)</h2>
+          <p className="mt-1 text-theme-sm text-gray-500">Créez un code et donnez-le à la personne de vive voix ou par message. Elle le saisit sur l&apos;écran de connexion et choisit elle-même son nouveau mot de passe. Vérifiez d&apos;abord que c&apos;est bien elle qui demande.</p>
+          <ul className="mt-3 divide-y divide-gray-100 dark:divide-gray-800">
+            {requests.map((r) => (
+              <li key={r.userId} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                <span className="text-sm text-gray-800 dark:text-white/90">{nameOf(r.userId)} <span className="text-theme-xs text-gray-500">· demandé le {formatDateTime(r.depuis.slice(0, 16))}</span></span>
+                <Button size="xs" onClick={() => void makeResetCode(r.userId, nameOf(r.userId))}>Créer un code</Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className={card}>
+        <h2 className="text-base font-semibold text-gray-900 dark:text-white">Mes codes de secours</h2>
+        <p className="mt-1 text-theme-sm text-gray-500">
+          {isDg ? "Si vous oubliez votre mot de passe, personne au-dessus de vous ne peut vous en donner un : gardez ces codes imprimés en lieu sûr (coffre, classeur personnel). " : "En cas d'oubli, le DG peut vous donner un code ; ces codes de secours vous évitent d'attendre. "}
+          Chaque code sert une seule fois, sur l&apos;écran de connexion → « Mot de passe oublié ? ».
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <span className="text-sm text-gray-700 dark:text-gray-300">{backup.left === null ? "…" : backup.left ? `${backup.left} code(s) encore valable(s)` : "Aucun code de secours"}</span>
+          <Button size="sm" variant={backup.left ? "outline" : "primary"} onClick={() => (backup.left ? setBackup({ ...backup, confirm: true }) : void makeBackupCodes())}>{backup.left ? "Générer de nouveaux codes" : "Générer mes codes de secours"}</Button>
+        </div>
+      </section>
+
       {isDg && (
         <section className={card}>
           <h2 className="text-base font-semibold text-gray-900 dark:text-white">Mots de passe de l&apos;équipe</h2>
@@ -175,6 +225,7 @@ function Connected() {
                   </span>
                   <span className="flex items-center gap-2">
                     <span className={cn("text-theme-xs", acc ? "text-success-700 dark:text-success-400" : "text-gray-500")}>{accounts === null ? "…" : acc ? `Mot de passe depuis le ${formatDateTime(acc.depuis.slice(0, 16))}` : "Pas encore de mot de passe"}</span>
+                    {acc && u.id !== user?.id && <Button size="xs" variant="outline" onClick={() => void makeResetCode(u.id, u.name)}>Code oubli</Button>}
                     <Button size="xs" variant="outline" onClick={() => setTarget({ id: u.id, name: u.name })}>{acc ? "Remplacer" : "Définir"}</Button>
                   </span>
                 </li>
@@ -200,6 +251,20 @@ function Connected() {
 
       <AppModal isOpen={!!target} onClose={() => setTarget(null)} title={`Mot de passe — ${target?.name ?? ""}`} footer={<><Button size="sm" variant="outline" onClick={() => setTarget(null)}>Annuler</Button><Button size="sm" disabled={pw.length < 8} onClick={setPassword}>Enregistrer</Button></>}>
         <TextField label="Nouveau mot de passe (8 caractères ou plus)" type="password" value={pw} onChange={setPw} />
+      </AppModal>
+      <AppModal isOpen={!!resetCode} onClose={() => setResetCode(null)} title={`Code pour ${resetCode?.name ?? ""}`} footer={<Button size="sm" onClick={() => setResetCode(null)}>Fermer</Button>}>
+        <p className="text-sm text-gray-600 dark:text-gray-300">Donnez ce code à {resetCode?.name} : sur l&apos;écran de connexion, « Mot de passe oublié ? » → « J&apos;ai un code ». Il sert une seule fois et expire à {resetCode ? new Date(resetCode.expiresAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : ""} (30 minutes). Il ne sera plus affiché.</p>
+        <p className="mt-3 rounded-xl bg-gray-100 py-3 text-center font-mono text-2xl font-semibold tracking-widest text-gray-900 select-all dark:bg-white/10 dark:text-white">{resetCode?.code}</p>
+      </AppModal>
+      <AppModal isOpen={backup.confirm} onClose={() => setBackup({ ...backup, confirm: false })} title="Générer de nouveaux codes de secours ?" footer={<><Button size="sm" variant="outline" onClick={() => setBackup({ ...backup, confirm: false })}>Annuler</Button><Button size="sm" onClick={() => void makeBackupCodes()}>Générer</Button></>}>
+        <p className="text-sm text-gray-600 dark:text-gray-300">Les {backup.left} code(s) encore valables ne marcheront plus. Jetez la feuille imprimée précédente.</p>
+      </AppModal>
+      <AppModal isOpen={!!backup.codes} onClose={() => setBackup({ ...backup, codes: null })} title="Vos codes de secours" footer={<><Button size="sm" variant="outline" onClick={() => window.print()}>Imprimer</Button><Button size="sm" onClick={() => setBackup({ ...backup, codes: null })}>J&apos;ai noté mes codes</Button></>}>
+        <p className="text-sm text-gray-600 dark:text-gray-300">Imprimez-les ou recopiez-les maintenant : ils ne seront plus affichés. Chacun sert une seule fois. Ne les envoyez à personne, ne les prenez pas en photo dans un téléphone partagé.</p>
+        <ol className="mt-3 grid grid-cols-2 gap-2 font-mono text-base font-semibold text-gray-900 dark:text-white">
+          {backup.codes?.map((c, i) => <li key={c} className="rounded-lg bg-gray-100 px-3 py-2 text-center dark:bg-white/10"><span className="me-2 text-theme-xs font-normal text-gray-400">{i + 1}.</span>{c}</li>)}
+        </ol>
+        <p className="mt-3 text-theme-xs text-gray-500">{user?.name} · {user?.email} · généré le {new Date().toLocaleDateString("fr-FR")}</p>
       </AppModal>
       <AppModal isOpen={mine.open} onClose={() => setMine({ open: false, old: "", next: "" })} title="Changer mon mot de passe" footer={<><Button size="sm" variant="outline" onClick={() => setMine({ open: false, old: "", next: "" })}>Annuler</Button><Button size="sm" disabled={mine.next.length < 8 || !mine.old} onClick={changeMine}>Enregistrer</Button></>}>
         <FormGrid cols={1}>

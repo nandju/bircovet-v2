@@ -132,7 +132,7 @@ export default function RationCalculator({ initialFoodId }: { initialFoodId?: st
 
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
-      <ComponentCard title="Profil de l'animal" desc="Choisissez l'animal en consultation : espèce, poids, note d'état corporel et âge sont repris de sa fiche." className="xl:col-span-2">
+      <ComponentCard title="Profil de l'animal" desc="Choisissez l'animal en consultation : espèce, poids, note d'état corporel et âge sont repris de sa fiche." className="xl:col-span-2" collapsible="open" foldKey="ration-profil" summary={`${pt ? `${pt.name} · ` : ""}${dog ? "Chien" : "Chat"} · ${f1(p.weight)} kg · ${p.stage}`}>
         <FormGrid>
           <SelectField label="Animal (facultatif)" value={pid} onChange={choose} options={animals.map((x) => ({ value: x.id, label: `${x.name} · ${x.species} · ${clientName(db, x.ownerId)}` }))} allowEmpty placeholder="Calcul libre, sans dossier" className="sm:col-span-2" />
           <SelectField label="Espèce" value={p.species} onChange={(x) => setP({ ...p, species: x as NutritionProfile["species"], breed: "autre", activity: x === "chat" ? "interieur" : "normal" })} options={[{ value: "chien", label: "Chien" }, { value: "chat", label: "Chat" }]} />
@@ -166,7 +166,7 @@ export default function RationCalculator({ initialFoodId }: { initialFoodId?: st
 
       <div className="space-y-4 xl:col-span-3">
         {e && (
-          <ComponentCard title="Besoin énergétique">
+          <ComponentCard title="Besoin énergétique" collapsible="open" foldKey="ration-besoin" summary={`${f1(e.energy, 0)} kcal EM par jour`}>
             <div className="flex flex-wrap items-end gap-6">
               <div>
                 <p className="text-theme-xs text-gray-500">Besoin par jour</p>
@@ -188,7 +188,42 @@ export default function RationCalculator({ initialFoodId }: { initialFoodId?: st
           </ComponentCard>
         )}
 
-        <ComponentCard title="Aliment et quantité" desc={foods.length ? "Choisissez un aliment de la base, ou prenez une suggestion plus bas." : "Ajoutez d'abord des aliments dans l'onglet « Base des aliments »."}>
+        {e && (
+          <ComponentCard title="Aliments conseillés pour ce profil" collapsible="open" foldKey="ration-conseilles" summary={sugg.length ? `${sugg.length} aliment(s) proposé(s)${food ? ` · choisi : ${food.brand} ${food.name}` : ""}` : "Aucun aliment adapté dans la base"} desc="Classés selon la gamme, la densité énergétique conseillée et la couverture des besoins (FEDIAF). Une aide au choix, pas une prescription automatique.">
+            {sugg.length ? (
+              <ul className="space-y-2">
+                {sugg.map((s) => (
+                  <li key={s.food.id} className={cn("rounded-xl border p-3", s.food.id === foodId ? "border-brand-400 bg-brand-25 dark:border-brand-700 dark:bg-brand-500/5" : "border-gray-100 dark:border-gray-800")}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-medium text-gray-900 dark:text-white">{s.food.brand} {s.food.name}{s.food.productId && <span className="ms-2 rounded-full bg-success-50 px-2 py-0.5 text-[11px] text-success-700 dark:bg-success-500/15 dark:text-success-300">en pharmacie</span>}</p>
+                        <p className="text-theme-xs text-gray-500">{roundGrams(s.grams)} g par jour{s.costPerDay ? ` · ${formatXOF(Math.round(s.costPerDay))} par jour` : ""} · <button type="button" className="text-brand-600 hover:underline dark:text-brand-400" onClick={() => setView(s.food.id)}>fiche</button></p>
+                        <FoodSummary food={s.food} className="mt-1" />
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <div className="w-28">
+                          <div className="h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-white/10"><div className={cn("h-full rounded-full", s.score >= 75 ? "bg-success-500" : s.score >= 50 ? "bg-warning-500" : "bg-error-500")} style={{ width: `${s.score}%` }} /></div>
+                          <p className="mt-0.5 text-end text-[11px] text-gray-500">adéquation {s.score} %</p>
+                        </div>
+                        <Button size="xs" variant={s.food.id === foodId ? "primary" : "outline"} onClick={() => setFoodId(s.food.id)}>{s.food.id === foodId ? "Choisi" : "Choisir"}</Button>
+                      </div>
+                    </div>
+                    {(s.pros.length > 0 || s.cons.length > 0) && (
+                      <p className="mt-1 text-theme-xs">
+                        {s.pros.map((x) => <span key={x} className="me-2 text-success-700 dark:text-success-300">✓ {x}</span>)}
+                        {s.cons.map((x) => <span key={x} className="me-2 text-warning-700 dark:text-warning-300">! {x}</span>)}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-gray-500">Aucun aliment pour {dog ? "chien" : "chat"} dans la base.</p>
+            )}
+          </ComponentCard>
+        )}
+
+        <ComponentCard title="Aliment, quantité et rachat" collapsible="open" foldKey="ration-quantite" summary={food ? `${food.brand} ${food.name} · ${roundGrams(grams1)} g par jour en ${meals} repas` : "Aucun aliment choisi"} desc={foods.length ? "Choisissez un aliment de la base, ou prenez un aliment conseillé ci-dessus." : "Ajoutez d'abord des aliments dans l'onglet « Base des aliments »."}>
           <FormGrid cols={3}>
             <SelectField label="Aliment" value={foodId} onChange={setFoodId} options={foods.map((f) => ({ value: f.id, label: `${f.brand} ${f.name} — ${f1(analyzeFood(f).kcalPer100g, 0)} kcal/100 g` }))} allowEmpty placeholder="Choisir…" className="sm:col-span-2" />
             <SelectField label="Repas par jour" value={String(meals)} onChange={(x) => setMeals(Number(x))} options={[1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))} />
@@ -322,41 +357,6 @@ export default function RationCalculator({ initialFoodId }: { initialFoodId?: st
             </div>
           )}
         </ComponentCard>
-
-        {e && (
-          <ComponentCard title="Aliments conseillés pour ce profil" desc="Classés selon la gamme, la densité énergétique conseillée et la couverture des besoins (FEDIAF). Une aide au choix, pas une prescription automatique.">
-            {sugg.length ? (
-              <ul className="space-y-2">
-                {sugg.map((s) => (
-                  <li key={s.food.id} className={cn("rounded-xl border p-3", s.food.id === foodId ? "border-brand-400 bg-brand-25 dark:border-brand-700 dark:bg-brand-500/5" : "border-gray-100 dark:border-gray-800")}>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-medium text-gray-900 dark:text-white">{s.food.brand} {s.food.name}{s.food.productId && <span className="ms-2 rounded-full bg-success-50 px-2 py-0.5 text-[11px] text-success-700 dark:bg-success-500/15 dark:text-success-300">en pharmacie</span>}</p>
-                        <p className="text-theme-xs text-gray-500">{roundGrams(s.grams)} g par jour{s.costPerDay ? ` · ${formatXOF(Math.round(s.costPerDay))} par jour` : ""} · <button type="button" className="text-brand-600 hover:underline dark:text-brand-400" onClick={() => setView(s.food.id)}>fiche</button></p>
-                        <FoodSummary food={s.food} className="mt-1" />
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <div className="w-28">
-                          <div className="h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-white/10"><div className={cn("h-full rounded-full", s.score >= 75 ? "bg-success-500" : s.score >= 50 ? "bg-warning-500" : "bg-error-500")} style={{ width: `${s.score}%` }} /></div>
-                          <p className="mt-0.5 text-end text-[11px] text-gray-500">adéquation {s.score} %</p>
-                        </div>
-                        <Button size="xs" variant={s.food.id === foodId ? "primary" : "outline"} onClick={() => setFoodId(s.food.id)}>{s.food.id === foodId ? "Choisi" : "Choisir"}</Button>
-                      </div>
-                    </div>
-                    {(s.pros.length > 0 || s.cons.length > 0) && (
-                      <p className="mt-1 text-theme-xs">
-                        {s.pros.map((x) => <span key={x} className="me-2 text-success-700 dark:text-success-300">✓ {x}</span>)}
-                        {s.cons.map((x) => <span key={x} className="me-2 text-warning-700 dark:text-warning-300">! {x}</span>)}
-                      </p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-gray-500">Aucun aliment pour {dog ? "chien" : "chat"} dans la base.</p>
-            )}
-          </ComponentCard>
-        )}
       </div>
       <FoodDetailModal food={(db.petFoods ?? []).find((f) => f.id === view) ?? null} onClose={() => setView(null)} onUse={(f) => { setFoodId(f.id); setView(null); }} />
       {pt && food && rx && (

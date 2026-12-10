@@ -31,6 +31,13 @@ export default function RemindersPage() {
   const [taskPreset, setTaskPreset] = useState<Partial<TaskInput> | null>(null);
 
   const sections = useMemo(() => {
+    const rep = (db.treatments ?? [])
+      .filter((t) => t.repeatIndex && t.status === "prevu" && t.startDate <= addDays(today, 30))
+      .sort((a, b) => a.startDate.localeCompare(b.startDate))
+      .map((t) => {
+        const p = db.patients.find((x) => x.id === t.patientId);
+        return { key: `rep-${t.id}`, clientId: t.clientId, title: `${p?.name ?? "Animal"} — ${t.label}`, sub: `Prévue le ${formatDate(t.startDate)}${t.startDate < today ? " (dépassée)" : ""} · ${clientName(db, t.clientId)}`, href: `/traitements`, vars: { client: clientName(db, t.clientId), patient: p?.name ?? "", date: formatDate(t.startDate) }, templateId: "tpl-2", task: { title: `Reprise de traitement — ${p?.name ?? ""}`, category: "rappel" as const, clientId: t.clientId, patientId: t.patientId } };
+      });
     const vac: Item[] = db.patients
       .filter((p) => p.vitalStatus === "vivant")
       .flatMap((p) => p.vaccinations.filter((v) => v.nextDue && v.nextDue <= addDays(today, 30)).map((v) => ({ p, v })))
@@ -55,6 +62,7 @@ export default function RemindersPage() {
       .map((r) => ({ key: `buy-${r.plan.id}`, clientId: r.clientId, title: `${r.patient.name} — ${r.foodName}`, sub: `Sac de ${r.packKg.toLocaleString("fr-FR")} kg vide vers le ${formatDate(r.emptyOn)}${r.daysLeft < 0 ? " (dépassé)" : ` (dans ${r.daysLeft} j)`} · ${r.source === "achat" ? `acheté le ${formatDate(r.start)}` : `ration du ${formatDate(r.start)}`} · ${clientName(db, r.clientId)}`, href: `/patients/${r.patient.id}`, vars: { client: clientName(db, r.clientId), patient: r.patient.name, aliment: r.foodName, date: formatDate(r.emptyOn) }, templateId: "tpl-rachat", task: { title: `Rachat de croquettes — ${r.patient.name}`, category: "rappel", clientId: r.clientId, patientId: r.patient.id, dueDate: addDays(r.emptyOn, -3) } }));
     return [
       { title: "Croquettes à racheter (10 prochains jours)", items: buy },
+      { title: "Reprises de traitement programmées (ordonnances)", items: rep },
       { title: "Rappels vaccinaux (échéances saisies)", items: vac },
       { title: "Rappels de rendez-vous (72 h)", items: rdv },
       { title: "Suivi des impayés", items: unpaid },

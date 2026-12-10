@@ -14,8 +14,8 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { useOptions } from "@/hooks/useOptions";
 import { ActivityIcon, BedIcon, CalenderIcon, DownloadIcon, PawIcon, PrinterIcon, ReceiptIcon, StethoscopeIcon, TruckIcon, WalletIcon } from "@/icons";
 import { productName } from "@/lib/calc";
-import { addDays, daysBetween, formatDate, formatXOF } from "@/lib/format";
-import { ROLE_LABELS, baseRole } from "@/lib/permissions";
+import { addDays, daysBetween, formatDate, formatXOF, formatExpiry } from "@/lib/format";
+import { baseRole, roleLabel } from "@/lib/permissions";
 import { activityByEstablishment, expensesByCategory, periodSummary, stockAlerts, userActivity, type Period } from "@/lib/services/reportsService";
 import { exportCsv, printPage } from "@/utils/export";
 import { useMemo, useState } from "react";
@@ -165,7 +165,7 @@ export default function ReportsPage() {
             <DataTable rows={alerts.low} rowKey={(p) => p.id} pageSize={8} columns={[{ key: "n", header: "Article", primary: true, render: (p) => p.name }, { key: "t", header: "Seuil", align: "end", render: (p) => p.alertThreshold }]} emptyTitle="Aucun" />
           </ComponentCard>
           <ComponentCard title={`Lots proches de la péremption (${alerts.expiring.length})`}>
-            <DataTable rows={alerts.expiring} rowKey={(l) => l.id} pageSize={8} columns={[{ key: "n", header: "Article / lot", primary: true, render: (l) => `${productName(db, l.productId)} — ${l.ref}` }, { key: "e", header: "Péremption", render: (l) => formatDate(l.expiryDate) }, { key: "q", header: "Qté", align: "end", render: (l) => l.qtyAvailable }]} emptyTitle="Aucun" />
+            <DataTable rows={alerts.expiring} rowKey={(l) => l.id} pageSize={8} columns={[{ key: "n", header: "Article / lot", primary: true, render: (l) => `${productName(db, l.productId)} — ${l.ref}` }, { key: "e", header: "Péremption", render: (l) => formatExpiry(l.expiryDate) }, { key: "q", header: "Qté", align: "end", render: (l) => l.qtyAvailable }]} emptyTitle="Aucun" />
           </ComponentCard>
         </div>
       )}
@@ -194,7 +194,7 @@ export default function ReportsPage() {
             rowKey={(u) => u.user.id}
             columns={[
               { key: "n", header: "Utilisateur", primary: true, render: (u) => <span>{u.user.name} {!u.user.active && <span className="text-theme-xs text-gray-500">(désactivé)</span>}</span> },
-              { key: "r", header: "Rôle", render: (u) => ROLE_LABELS[u.user.roleId] },
+              { key: "r", header: "Rôle", render: (u) => roleLabel(u.user.roleId) },
               { key: "a", header: "Actions journalisées", align: "end", render: (u) => u.actions },
               { key: "c", header: "Consultations (resp.)", align: "end", render: (u) => u.consultations },
               { key: "p", header: "Encaissements", align: "end", render: (u) => u.payments },

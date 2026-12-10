@@ -1,3 +1,4 @@
+import { isMapsUrl } from "../birthInput";
 import { uid } from "../format";
 import type { Patient, Vaccination, Vital } from "../types";
 import { audit, fail, must, nextCode, produce, requireOnline, requireRole, type Service } from "./core";
@@ -6,13 +7,14 @@ import { queueIfOffline } from "./syncService";
 export type PatientInput = Pick<
   Patient,
   "name" | "species" | "breed" | "sex" | "birthDate" | "birthDateEstimated" | "chip" | "passport" | "insurance" | "color" | "ownerId" | "allergies" | "alerts" | "avatar"
-> & { initialWeight?: number };
+> & Partial<Pick<Patient, "birthdayWish" | "socialConsent" | "birthPrecision" | "mapsUrl">> & { initialWeight?: number };
 
-function validate(p: Pick<Patient, "name" | "species" | "ownerId" | "birthDate">) {
+function validate(p: Pick<Patient, "name" | "species" | "ownerId" | "birthDate" | "mapsUrl">) {
   if (!p.name.trim()) fail("Le nom de l'animal est obligatoire.");
   if (!p.species) fail("L'espèce est obligatoire.");
   if (!p.ownerId) fail("Le propriétaire est obligatoire.");
-  if (!p.birthDate) fail("La date de naissance (exacte ou estimée) est obligatoire.");
+  if (!p.birthDate) fail("La naissance est obligatoire : date exacte, mois, année ou âge.");
+  if (p.mapsUrl && !isMapsUrl(p.mapsUrl)) fail("La localisation doit être un lien Google Maps.");
 }
 
 export const createPatient: Service<PatientInput, string> = (db, ctx, input) =>
@@ -150,9 +152,24 @@ export const addPatientPhoto: Service<{ patientId: string; dataUrl: string; capt
 export const removePatientPhoto: Service<{ patientId: string; photoId: string }> = (db, ctx, { patientId, photoId }) =>
   produce(db, (d) => {
     const p = must(d.patients.find((x) => x.id === patientId));
+    const ph = must(p.photos.find((x) => x.id === photoId), "Photo introuvable.");
     p.photos = p.photos.filter((x) => x.id !== photoId);
-    audit(d, ctx, { module: "Patients", action: "Suppression de photo", target: `${p.code} — ${p.name}` });
+    // La photo servait de photo de profil : la miniature revient au pictogramme de l'espèce.
+    if (p.avatar === ph.dataUrl) delete p.avatar;
+    audit(d, ctx, { module: "Patients", action: "Suppression de photo", target: `${p.code} — ${p.name}`, oldValue: ph.caption || `photo du ${ph.date}` });
     return { message: "Photo retirée du dossier." };
+  });
+
+/** Corriger la légende d'une photo du dossier, sans la supprimer. */
+export const updatePatientPhoto: Service<{ patientId: string; photoId: string; caption: string }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    const p = must(d.patients.find((x) => x.id === input.patientId));
+    const ph = must(p.photos.find((x) => x.id === input.photoId), "Photo introuvable.");
+    const caption = input.caption.trim().slice(0, 140);
+    if (caption === ph.caption) return { message: "Légende inchangée." };
+    audit(d, ctx, { module: "Patients", action: "Légende de photo modifiée", target: `${p.code} — ${p.name}`, oldValue: ph.caption || "(sans légende)", newValue: caption || "(sans légende)" });
+    ph.caption = caption;
+    return { message: "Légende enregistrée." };
   });
 
 /** Photo de profil de l'animal (miniature dans les listes, la fiche client, la consultation). */

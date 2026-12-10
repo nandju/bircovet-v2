@@ -35,7 +35,7 @@ export const assistantModule: ModuleDef = {
           role,
         );
         const action = app.resolveAction(reply.actionKey ?? undefined, role);
-        return { reply: { type: action ? "navigation" : reply.type, text: reply.text }, action: action ? { key: action.key, label: action.label, path: action.path } : null };
+        return { reply: { type: action ? "navigation" : reply.type, text: reply.text }, action: action ? { key: action.key, label: action.label, path: action.path } : null, tool: reply.tool ?? null };
       } catch (e) {
         return fail(e);
       }

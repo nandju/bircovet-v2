@@ -7,6 +7,7 @@ import Panel from "@/components/common/Panel";
 import StatusBadge from "@/components/common/StatusBadge";
 import DataTable from "@/components/tables/DataTable";
 import Button from "@/components/ui/button/Button";
+import { FiguresHiddenNote, ownInvoice, useFigures } from "@/components/common/Figures";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useModal } from "@/hooks/useModal";
 import { useQueryParam } from "@/hooks/useQueryFlag";
@@ -19,7 +20,8 @@ import { useEffect, useMemo, useState } from "react";
 import { DocumentEditorModal } from "./BillingModals";
 
 export default function QuotesPage() {
-  const { db } = useDemo();
+  const { db, user } = useDemo();
+  const fig = useFigures("facturation");
   const router = useRouter();
   const create = useModal();
   const nouveau = useQueryParam("nouveau");
@@ -29,8 +31,9 @@ export default function QuotesPage() {
   }, [nouveau, openCreate]);
   const [q, setQ] = useState("");
   const [f, setF] = useState<Record<string, string>>({});
-  const legacy = db.invoices.filter((i) => i.kind === "proforma");
-  const rows = useMemo(() => db.quotes.filter((x) => (!f.status || x.status === f.status) && (!q || normalize(`${x.code} ${clientName(db, x.clientId)}`).includes(normalize(q)))), [db, q, f]);
+  const legacy = db.invoices.filter((i) => i.kind === "proforma" && (fig || ownInvoice(i, user?.id)));
+  // Sans le droit « Chiffres » : seulement les devis que la personne a faits.
+  const rows = useMemo(() => db.quotes.filter((x) => (fig || x.authorId === user?.id) && (!f.status || x.status === f.status) && (!q || normalize(`${x.code} ${x.clientId ? clientName(db, x.clientId) : x.prospect?.name ?? ""}`).includes(normalize(q)))), [db, q, f, fig, user?.id]);
   return (
     <div>
       <PageBreadcrumb
@@ -45,6 +48,7 @@ export default function QuotesPage() {
           </Can>
         }
       />
+      {!fig && <div className="mb-3"><FiguresHiddenNote what="Les devis des autres" /></div>}
       <Panel>
         <FilterBar search={q} onSearch={setQ} values={f} onChange={(k, v) => setF((s) => ({ ...s, [k]: v }))} filters={[{ key: "status", label: "Tous statuts", options: optionsOf("quote") }]} />
         <DataTable
@@ -55,7 +59,7 @@ export default function QuotesPage() {
           columns={[
             { key: "c", header: "Devis", primary: true, render: (x) => <span className="font-medium">{x.code}</span> },
             { key: "d", header: "Date", sortValue: (x) => x.date, render: (x) => formatDate(x.date) },
-            { key: "cl", header: "Client", render: (x) => clientName(db, x.clientId) },
+            { key: "cl", header: "Client", render: (x) => (x.clientId ? clientName(db, x.clientId) : `${x.prospect?.name ?? "—"} (sans fiche)`) },
             { key: "v", header: "Valable jusqu'au", render: (x) => formatDate(x.validUntil), hideOnMobile: true },
             { key: "t", header: "Montant", align: "end", render: (x) => formatXOF(docTotal(x.lines)) },
             { key: "s", header: "Statut", render: (x) => <StatusBadge kind="quote" value={x.status} /> },

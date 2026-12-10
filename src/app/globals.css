@@ -1306,3 +1306,26 @@ pre[class*="language-"].line-numbers {
 .dark .cliva-grad-soft {
   background-image: linear-gradient(160deg, rgb(4 161 84 / 0.08) 0%, transparent 60%);
 }
+
+/* Téléphone : les grands montants (« 15 615 000 F CFA ») tiennent dans leur carte au lieu d'être coupés. */
+@media (max-width: 639px) {
+  .text-2xl.tabular-nums,
+  .text-3xl.tabular-nums {
+    font-size: 1.2rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  /* Place pour le bouton de l'assistant en bas à droite : la fin de chaque page reste lisible. */
+  main.cliva-main {
+    padding-bottom: 6rem;
+  }
+}
+
+/* Onglets qui défilent : un léger fondu à droite signale qu'il y en a d'autres. */
+.cliva-scroll-hint {
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+.cliva-scroll-hint:hover,
+.cliva-scroll-hint:focus-within {
+  mask-image: none;
+}

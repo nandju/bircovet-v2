@@ -7,7 +7,7 @@ import { checkPettyCash } from "./treasuryService";
 import { audit, fail, must, nextCode, notify, positive, produce, requireOnline, requireRole, today, type Service } from "./core";
 
 /** Dépense : approuvée d'office si dans la délégation, sinon circuit de validation DG. */
-export const createExpense: Service<{ accountId: string; category: string; detail?: string; budgetLineId?: string; label: string; amount: number; date: string; attachmentName?: string; attachmentDataUrl?: string; projectId?: string; proofLinks?: { label: string; url: string }[]; photos?: { name: string; dataUrl: string }[]; method?: PaymentMethod; reference?: string }> = (db, ctx, input) =>
+export const createExpense: Service<{ accountId: string; category: string; detail?: string; budgetLineId?: string; label: string; amount: number; date: string; attachmentName?: string; attachmentDataUrl?: string; projectId?: string; proofLinks?: { label: string; url: string }[]; photos?: { name: string; dataUrl: string }[]; method?: PaymentMethod; reference?: string; nature?: "fixe" | "variable"; fixedChargeId?: string; fixedPeriod?: string }> = (db, ctx, input) =>
   produce(db, (d) => {
     const acc = must(d.accounts.find((a) => a.id === input.accountId), "Compte requis.");
     // Caisse de dépenses : son titulaire y saisit ses dépenses, quel que soit son rôle.
@@ -56,7 +56,11 @@ export const createExpense: Service<{ accountId: string; category: string; detai
       photos: input.photos?.length ? input.photos.map((x) => ({ id: uid("pho"), name: x.name, dataUrl: x.dataUrl, addedById: ctx.user.id, addedAt: ctx.now })) : undefined,
       method: input.method,
       reference: input.reference?.trim() || undefined,
+      nature: input.nature,
+      fixedChargeId: input.fixedChargeId,
+      fixedPeriod: input.fixedPeriod,
     });
+    if (input.fixedChargeId && d.expenses.some((e, i) => i > 0 && e.fixedChargeId === input.fixedChargeId && e.fixedPeriod === input.fixedPeriod && e.status !== "rejetee")) fail("Cette échéance est déjà réglée.");
     if (acc.type === "avance" && !within && ctx.user.roleId !== "dg") notify(d, ctx, { title: `Dépense importante sur « ${acc.name} »`, body: `${code} — ${input.label} : ${input.amount.toLocaleString("fr-FR")} F (au-delà de la délégation).`, level: "info", link: "/finances/caisses-depenses", toRoles: ["dg"] });
     checkPettyCash(d, ctx, acc.id);
     if (!auto) notify(d, ctx, { title: "Dépense hors délégation", body: `${code} — ${input.label} (${input.amount} F) attend une validation DG.`, level: "info", link: "/finances/depenses" });

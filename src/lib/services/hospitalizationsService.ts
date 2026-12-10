@@ -16,6 +16,8 @@ export interface AdmitInput {
   consentBy: string;
   quoteId?: string;
   dailyRate: number;
+  /** Consultation d'origine. */
+  consultationId?: string;
 }
 
 export const admitPatient: Service<AdmitInput, string> = (db, ctx, input) =>
@@ -27,11 +29,16 @@ export const admitPatient: Service<AdmitInput, string> = (db, ctx, input) =>
     if (!input.cage) fail("Emplacement requis.");
     if (d.hospitalizations.some((h) => h.status === "en_cours" && h.cage === input.cage && h.establishmentId === ctx.establishmentId)) fail("Emplacement déjà occupé.");
     if (!input.reason.trim()) fail("Motif d'admission requis.");
+    if (input.consultationId) {
+      const c = must(d.consultations.find((x) => x.id === input.consultationId), "Consultation introuvable.");
+      if (c.patientId !== p.id) fail("La consultation choisie n'est pas celle de cet animal.");
+    }
     const id = uid("hosp");
     const code = nextCode(d, "hospitalization", "HOSP");
     d.hospitalizations.unshift({
       id,
       code,
+      consultationId: input.consultationId || undefined,
       patientId: p.id,
       clientId: p.ownerId,
       establishmentId: ctx.establishmentId,

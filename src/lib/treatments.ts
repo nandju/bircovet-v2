@@ -91,3 +91,36 @@ export function daysWithoutNews(c: TreatmentCourse, today: string) {
 }
 
 export const rateTone = (r: number | null) => (r === null ? "text-gray-500" : r >= 90 ? "text-success-600 dark:text-success-400" : r >= 70 ? "text-warning-600 dark:text-warning-400" : "text-error-600 dark:text-error-400");
+
+const nrm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Horaires des prises d'après la fréquence écrite sur l'ordonnance (« 2 fois par jour », « matin et soir », « toutes les 8 h »). */
+export function slotsFromFrequency(freq: string | undefined): string[] {
+  const t = nrm(freq ?? "");
+  let n = 0;
+  const every = t.match(/toutes? les (\d+)\s*h/);
+  if (every) n = Math.round(24 / Number(every[1]));
+  else if (/matin,? midi et soir|3\s*(fois|x|prises?)/.test(t)) n = 3;
+  else if (/matin et soir|2\s*(fois|x|prises?)|deux fois/.test(t)) n = 2;
+  else if (/4\s*(fois|x|prises?)|quatre fois/.test(t)) n = 4;
+  else n = 1;
+  return SLOT_PRESETS[Math.min(4, Math.max(1, n))] ?? SLOT_PRESETS[1]!;
+}
+
+/** Durée en jours d'après la durée écrite (« 5 jours », « 2 semaines », « 1 mois ») ; null si on ne sait pas. */
+export function daysFromDuration(dur: string | undefined): number | null {
+  const t = nrm(dur ?? "");
+  const m = t.match(/(\d+)\s*(j|jour|semaine|sem|mois)/);
+  if (!m) return null;
+  const n = Number(m[1]);
+  const k = m[2]!.startsWith("sem") ? 7 : m[2] === "mois" ? 30 : 1;
+  return Math.min(120, Math.max(1, n * k));
+}
+
+/** Les produits sont remis (vente ou délivrance) : le suivi « à mettre en place » démarre ce jour-là. */
+export function activatePlannedFor(d: DemoDB, prescriptionId: string, day: string) {
+  for (const c of d.treatments ?? []) if (c.prescriptionId === prescriptionId && c.status === "prevu" && !c.repeatIndex) {
+    c.status = "actif";
+    c.startDate = day;
+  }
+}

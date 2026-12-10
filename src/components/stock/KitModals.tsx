@@ -7,7 +7,7 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { useOptions } from "@/hooks/useOptions";
 import { PlusIcon, TrashBinIcon } from "@/icons";
 import { lotBlockReason } from "@/lib/calc";
-import { formatDate, uid } from "@/lib/format";
+import { uid, formatExpiry } from "@/lib/format";
 import { kitQty } from "@/lib/kits";
 import { countKit, recordKitUse, refillSuggestion, requestRefill, returnFromKit, saveKit, serveRefill, supplyKit, type KitInput } from "@/lib/services/kitService";
 import type { Kit, KitRefillRequest, KitUseLink } from "@/lib/types";
@@ -97,7 +97,7 @@ export function SupplyModal({ kit, isOpen, onClose }: { kit: Kit; isOpen: boolea
     >
       <FormGrid>
         <SelectField label="Produit" value={productId} onChange={(x) => { setProductId(x); const first = db.lots.filter((l) => l.productId === x && l.establishmentId === kit.establishmentId && l.qtyAvailable > 0 && !lotBlockReason(l, today)).sort((a, b) => a.expiryDate.localeCompare(b.expiryDate))[0]; setLotId(first?.id ?? ""); }} options={db.products.filter((p) => withStock.has(p.id)).map((p) => ({ value: p.id, label: productLabel(p.name, p.stockUnit) }))} />
-        <SelectField label="Lot" value={lotId} onChange={setLotId} options={lots.map((l) => ({ value: l.id, label: `${l.ref} — périme le ${formatDate(l.expiryDate)} — ${l.qtyAvailable} dispo.` }))} disabled={!productId} hint="Le lot qui périme le plus tôt est proposé" />
+        <SelectField label="Lot" value={lotId} onChange={setLotId} options={lots.map((l) => ({ value: l.id, label: `${l.ref} — périme le ${formatExpiry(l.expiryDate)} — ${l.qtyAvailable} dispo.` }))} disabled={!productId} hint="Le lot qui périme le plus tôt est proposé" />
         <NumberField label="Quantité" value={qty} onChange={setQty} min={1} max={lots.find((l) => l.id === lotId)?.qtyAvailable} />
       </FormGrid>
     </AppModal>

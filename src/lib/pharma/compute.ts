@@ -6,8 +6,9 @@
 import { routeMismatch } from "./indexPosology";
 import { familyName, speciesOf, type AlertLevel, type Molecule, type Posology, type SpeciesCode } from "./model";
 
-export type ConcUnit = "mg/mL" | "µg/mL" | "%" | "mg/comprimé" | "UI/mL";
-export const CONC_UNITS: ConcUnit[] = ["mg/mL", "µg/mL", "%", "mg/comprimé", "UI/mL"];
+export type ConcUnit = "mg/mL" | "µg/mL" | "%" | "mg/comprimé" | "UI/mL" | "mg/g" | "g/kg";
+/** mg/g : poudre pesée ; g/kg : aliment médicamenteux ou prémélange (1 g/kg = 1 mg/g). */
+export const CONC_UNITS: ConcUnit[] = ["mg/mL", "µg/mL", "%", "mg/comprimé", "UI/mL", "mg/g", "g/kg"];
 
 export interface CalcAlert {
   level: AlertLevel;
@@ -131,8 +132,14 @@ export function compute(input: CalcInput): CalcResult | null {
     mainUnit = `${U.num}/L`;
     sub = "d'eau de boisson";
     if (conc > 0 && cu && cu !== "mg/comprimé") {
-      const per = cu === "mg/mL" ? conc : cu === "µg/mL" ? conc / 1000 : cu === "%" ? conc * 10 : NaN;
-      if (Number.isFinite(per)) {
+      const weighed = cu === "mg/g" || cu === "g/kg";
+      const per = cu === "mg/mL" ? conc : cu === "µg/mL" ? conc / 1000 : cu === "%" ? conc * 10 : weighed ? conc : NaN;
+      if (weighed && Number.isFinite(per)) {
+        const g = toMg(dose, U.num) / per;
+        rows.push(["Produit à mélanger", `${fmt(g, 2)} g par litre`]);
+        rows.push(["Pour 10 L", `${fmt(g * 10, 1)} g`]);
+        prodLine = `= ${fmt(g, 2)} g de produit par litre`;
+      } else if (Number.isFinite(per)) {
         const ml = toMg(dose, U.num) / per;
         rows.push(["Produit à diluer", `${fmt(ml, 2)} mL par litre`]);
         rows.push(["Pour 10 L", `${fmt(ml * 10, 1)} mL`]);
@@ -177,6 +184,15 @@ export function compute(input: CalcInput): CalcResult | null {
           if (cap && real > c.max * 1.001) alerts.push({ level: "danger", text: "L'arrondi dépasse le plafond : arrondir à la fraction inférieure." });
         }
         prodLine = `= ${qt.txt} cp de ${fmt(conc, 3)} mg`;
+      } else if (cu === "mg/g" || cu === "g/kg") {
+        // Poudre pesée ou aliment médicamenteux : quantité de produit en grammes (en kg au-delà de 1 000 g).
+        const g = mg / conc;
+        const big = g >= 1000;
+        main = fmt(big ? g / 1000 : g, big ? 2 : g < 1 ? 3 : 2);
+        mainUnit = big ? "kg" : "g";
+        sub = `de produit à ${fmt(conc, 3)} ${cu} (à peser)`;
+        if (g < 0.05) alerts.push({ level: "warn", text: "Moins de 0,05 g : difficile à peser, diluer dans un support ou utiliser une autre présentation." });
+        prodLine = `= ${fmt(big ? g / 1000 : g, 2)} ${big ? "kg" : "g"} de produit à ${fmt(conc, 3)} ${cu}`;
       } else {
         const mgml = cu === "mg/mL" ? conc : cu === "µg/mL" ? conc / 1000 : conc * 10;
         const ml = mg / mgml;

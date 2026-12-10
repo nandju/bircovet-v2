@@ -14,6 +14,8 @@ import { CONC_UNITS, compute, rulesFor, tapeWeight, type ConcUnit } from "@/lib/
 import { rangeText, SPECIES, speciesFromPatient, speciesOf, type SpeciesCode } from "@/lib/pharma/model";
 import { allMolecules, productsWith, statusOf, STATUS_LABELS } from "@/lib/pharma/state";
 import { indexOnlyMolecules, indexPosologies, vialConc } from "@/lib/pharma/indexPosology";
+import { productHits, productIdOfMol, productMolecules, speciesNames } from "@/lib/pharma/productPosology";
+import type { Product } from "@/lib/types";
 import { norm } from "@/lib/pharma/model";
 import { updateProduct } from "@/lib/services/inventoryService";
 import { logCalculation } from "@/lib/services/pharmaService";
@@ -73,7 +75,7 @@ function DoseTab() {
       const extra = indexPosologies(db, m);
       return extra.length ? { ...m, posologies: [...m.posologies, ...extra], species: Array.from(new Set([...m.species, ...extra.map((p) => p.species)])) } : m;
     });
-    return [...base, ...indexOnlyMolecules(db, base)].sort((a, b) => a.name.localeCompare(b.name, "fr"));
+    return [...base, ...indexOnlyMolecules(db, base), ...productMolecules(db)].sort((a, b) => a.name.localeCompare(b.name, "fr"));
   }, [db]);
 
   const patient = qPatient ? db.patients.find((p) => p.id === qPatient) : undefined;
@@ -95,11 +97,13 @@ function DoseTab() {
   const [otherQ, setOtherQ] = useState("");
   const [vialVol, setVialVol] = useState("");
   const [basis, setBasis] = useState("");
+  const [noDose, setNoDose] = useState<Product | null>(null);
 
   const mol = molecules.find((m) => m.id === molId);
   const posos = mol?.posologies.filter((p) => p.species === species) ?? [];
   const poso = posos.find((p) => p.id === posoId) ?? posos[0];
-  const products = mol ? productsWith(db, mol.id) : [];
+  const molProductId = mol ? productIdOfMol(mol.id) : undefined;
+  const products = mol ? (molProductId ? db.products.filter((p) => p.id === molProductId) : productsWith(db, mol.id)) : [];
   // Le produit en main peut être n'importe quel article du stock (ex. spécialité humaine à adapter).
   const product = db.products.find((p) => p.id === productId);
   const linked = !!product && products.some((p) => p.id === product.id);
@@ -107,9 +111,12 @@ function DoseTab() {
   const otherHits = otherNeedle.length >= 2 ? db.products.filter((p) => p.status === "actif" && !products.some((x) => x.id === p.id) && norm(`${p.name} ${p.brandName ?? ""} ${p.activeIngredient ?? ""}`).includes(otherNeedle)).slice(0, 6) : [];
   const vial = product?.vial;
   const vialMl = Number.isFinite(num(vialVol)) ? num(vialVol) : vial?.volumeMl ?? NaN;
+  // Poudre pesée (g) ou sac d'aliment (kg) : la concentration se calcule en mg par gramme.
+  const vialUnit = vial?.unit ?? "mL";
+  const vialQty = vialUnit === "kg" ? vialMl * 1000 : vialMl;
   const basisName = basis || (vial && mol && !/\+/.test(mol.name) ? vial.components.find((c) => norm(c.name).startsWith(norm(mol.name).split(/[\s(]/)[0]))?.name ?? "" : "");
   const sp = speciesOf(species);
-  const status = mol ? statusOf(db, mol.id) : "a_valider";
+  const status = mol ? (molProductId ? "valide" : statusOf(db, mol.id)) : "a_valider";
 
   // Pré-remplissages : dose au centre de la fourchette, concentration du produit sinon de la posologie.
   useEffect(() => {
@@ -149,17 +156,17 @@ function DoseTab() {
   // Flacon reconstitué : la concentration suit le volume et le principe actif sur lequel porte la dose.
   useEffect(() => {
     if (!vial) return;
-    const c = vialConc({ ...vial, volumeMl: vialMl }, basisName);
+    const c = vialConc({ ...vial, volumeMl: vialQty }, basisName);
     if (Number.isFinite(c)) {
       setConc(String(Math.round(c * 1000) / 1000));
-      setConcUnit("mg/mL");
+      setConcUnit(vialUnit === "mL" ? "mg/mL" : "mg/g");
     }
-  }, [vial, vialMl, basisName]);
+  }, [vial, vialQty, vialUnit, basisName]);
   const productInfo = product
     ? {
         routes: product.routes,
-        vial: vial && vialMl > 0 ? { volumeMl: vialMl, basisMg: vialConc({ ...vial, volumeMl: vialMl }, basisName) * vialMl, note: vial.note } : undefined,
-        components: vial && vialMl > 0 ? vial.components.filter((c) => c.mg > 0).map((c) => ({ name: c.name, mgPerMl: c.mg / vialMl })) : undefined,
+        vial: vial && vialMl > 0 && vialUnit === "mL" ? { volumeMl: vialMl, basisMg: vialConc({ ...vial, volumeMl: vialMl }, basisName) * vialMl, note: vial.note } : undefined,
+        components: vial && vialMl > 0 && vialUnit === "mL" ? vial.components.filter((c) => c.mg > 0).map((c) => ({ name: c.name, mgPerMl: c.mg / vialMl })) : undefined,
       }
     : undefined;
   const result = mol && poso ? compute({ productInfo, molecule: mol, posology: poso, species, kg: num(kg), dose: num(dose), conc: num(conc), concUnit, productName: product?.brandName ?? product?.name, humanProduct: product?.humanUse, withdrawal: sp?.rente ? { lastDose, meatDays: Number.isFinite(num(meat)) ? num(meat) : undefined, milkDays: Number.isFinite(num(milk)) ? num(milk) : undefined } : undefined }) : null;
@@ -178,7 +185,25 @@ function DoseTab() {
   };
 
   const needle = search.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-  const suggestions = needle.length >= 2 ? molecules.filter((m) => (m.name + " " + m.synonyms.join(" ")).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(needle) || db.products.some((p) => p.composition?.some((c) => c.moleculeId === m.id) && p.name.toLowerCase().includes(needle))).slice(0, 8) : [];
+  const suggestions = needle.length >= 2 ? molecules.filter((m) => !m.id.startsWith("prd-") && ((m.name + " " + m.synonyms.join(" ")).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(needle) || db.products.some((p) => p.composition?.some((c) => c.moleculeId === m.id) && norm(`${p.name} ${p.brandName ?? ""}`).includes(needle)))).slice(0, 8) : [];
+  const prodSugg = productHits(db, search);
+  /** Choisir un produit de la pharmacie : sa posologie par espèce, sinon la molécule à laquelle il est relié. */
+  const pickProduct = (p: Product) => {
+    setNoDose(null);
+    if (p.speciesDoses?.length) {
+      setMolId(`prd-${p.id}`);
+      setProductId(p.id);
+      setPosoId("");
+      if (!p.speciesDoses.some((d) => d.species === species)) {
+        setSpecies(p.speciesDoses[0]!.species);
+        setKg("");
+      }
+    } else if (p.composition?.length) {
+      setMolId(p.composition[0]!.moleculeId);
+      setProductId(p.id);
+      setPosoId("");
+    } else setNoDose(p);
+  };
 
   const copy = async () => {
     if (!result || result.blocked || !mol || !poso) return;
@@ -213,16 +238,26 @@ function DoseTab() {
           <label htmlFor="calc-mol" className={labelCls}>Molécule, nom commercial ou produit du stock</label>
           {mol ? (
             <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
-              {mol.id.startsWith("idx-") ? <span className="font-semibold text-gray-800 dark:text-white/90">{mol.name} <span className="text-theme-xs font-normal text-blue-light-600">· index de la clinique</span></span> : <Link href={`/stock/molecules/${mol.id}`} className="font-semibold text-gray-800 hover:underline dark:text-white/90">{mol.name}</Link>}
+              {mol.id.startsWith("idx-") || molProductId ? <span className="font-semibold text-gray-800 dark:text-white/90">{mol.name} <span className="text-theme-xs font-normal text-blue-light-600">· {molProductId ? "produit de la pharmacie" : "index de la clinique"}</span></span> : <Link href={`/stock/molecules/${mol.id}`} className="font-semibold text-gray-800 hover:underline dark:text-white/90">{mol.name}</Link>}
               {mol.synonyms.length > 0 && <span className="text-theme-xs text-gray-500">{mol.synonyms.join(", ")}</span>}
               <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", status === "valide" ? "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300" : "bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-300")}>{STATUS_LABELS[status]}</span>
               <button type="button" onClick={() => { setMolId(""); setPosoId(""); setProductId(""); setSearch(""); }} className="ms-auto text-theme-xs font-medium text-brand-600 hover:underline dark:text-brand-400">Changer</button>
             </div>
           ) : (
             <>
-              <input id="calc-mol" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Ex. : méloxicam, Baytril, paracétamol…" className={inputCls} autoComplete="off" />
-              {suggestions.length > 0 && (
-                <ul className="absolute inset-x-0 top-full z-20 mt-1 max-h-72 overflow-y-auto rounded-xl border border-gray-200 bg-white p-1 shadow-theme-lg dark:border-gray-800 dark:bg-gray-900">
+              <input id="calc-mol" value={search} onChange={(e) => { setSearch(e.target.value); setNoDose(null); }} placeholder="Ex. : méloxicam, Baytril, nom du produit en pharmacie…" className={inputCls} autoComplete="off" />
+              {(suggestions.length > 0 || prodSugg.length > 0) && !noDose && (
+                <ul className="absolute inset-x-0 top-full z-20 mt-1 max-h-80 overflow-y-auto rounded-xl border border-gray-200 bg-white p-1 shadow-theme-lg dark:border-gray-800 dark:bg-gray-900">
+                  {prodSugg.length > 0 && <li className="px-3 pt-1.5 pb-1 text-[11px] font-semibold tracking-wide text-gray-400 uppercase">Produits de la pharmacie</li>}
+                  {prodSugg.map((p) => (
+                    <li key={`p-${p.id}`}>
+                      <button type="button" onClick={() => pickProduct(p)} className="flex w-full items-baseline justify-between gap-2 rounded-lg px-3 py-2 text-start hover:bg-gray-50 dark:hover:bg-white/5">
+                        <span className="text-sm font-medium text-gray-800 dark:text-white/90">{p.brandName ?? p.name}{p.brandName && p.brandName !== p.name ? <span className="font-normal text-gray-500"> · {p.name}</span> : null}</span>
+                        <span className="truncate text-[11px] text-gray-500">{p.speciesDoses?.length ? `posologie : ${speciesNames(p.speciesDoses.map((d) => d.species))}` : p.composition?.length ? "relié à sa molécule" : "posologie à compléter"}</span>
+                      </button>
+                    </li>
+                  ))}
+                  {prodSugg.length > 0 && suggestions.length > 0 && <li className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-gray-400 uppercase">Molécules</li>}
                   {suggestions.map((m) => (
                     <li key={m.id}>
                       <button type="button" onClick={() => { setMolId(m.id); setPosoId(""); setProductId(""); }} className="flex w-full items-baseline justify-between gap-2 rounded-lg px-3 py-2 text-start hover:bg-gray-50 dark:hover:bg-white/5">
@@ -236,6 +271,20 @@ function DoseTab() {
             </>
           )}
         </div>
+
+        {noDose && !mol && (
+          <div className={cn("rounded-lg border px-3 py-2 text-theme-xs", ALERT_STYLE.warn)}>
+            <strong>{noDose.brandName ?? noDose.name}</strong> n&apos;a pas encore de posologie par espèce, et n&apos;est relié à aucune molécule.
+            {" "}Ajoutez sa posologie (notice) dans sa fiche : <Link href={`/stock/articles/${noDose.id}`} className="font-semibold underline">ouvrir la fiche</Link>, puis « Modifier » → « Posologies par espèce ».
+            {noDose.activeIngredient && <> Ou cherchez par son principe actif : <button type="button" className="font-semibold underline" onClick={() => { setSearch(noDose.activeIngredient!); setNoDose(null); }}>{noDose.activeIngredient}</button>.</>}
+          </div>
+        )}
+
+        {mol && molProductId && (
+          <p className="rounded-lg border border-tertiary-200 bg-tertiary-25 px-3 py-2 text-theme-xs text-tertiary-800 dark:border-tertiary-800 dark:bg-tertiary-500/10 dark:text-tertiary-200">
+            Posologie de la fiche du produit (notice). Disponible pour : {speciesNames(mol.species)}.
+          </p>
+        )}
 
         {mol && status !== "valide" && (
           <p className="rounded-lg border border-warning-200 bg-warning-25 px-3 py-2 text-theme-xs text-warning-800 dark:border-warning-800 dark:bg-warning-500/10 dark:text-warning-200">
@@ -261,8 +310,8 @@ function DoseTab() {
             <div className="flex flex-wrap gap-1.5">
               {posos.map((p) => (
                 <button key={p.id} type="button" onClick={() => setPosoId(p.id)} aria-pressed={poso?.id === p.id} className={cn("rounded-lg border px-3 py-1.5 text-start text-theme-xs", poso?.id === p.id ? "border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200" : "border-gray-200 text-gray-700 dark:border-gray-700 dark:text-gray-300")}>
-                  <span className={cn("mb-1 inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold", p.id.startsWith("idx-") ? "bg-blue-light-50 text-blue-light-700 dark:bg-blue-light-500/15 dark:text-blue-light-300" : "bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300")}>{p.id.startsWith("idx-") ? "Index de la clinique" : "Formulaire"}</span>
-                  <span className="block font-medium">{(p.id.startsWith("idx-") ? p.scheme.replace(/^Index de la clinique( · )?/, "") : p.scheme) || "Standard"}</span>
+                  <span className={cn("mb-1 inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold", p.id.startsWith("idx-") ? "bg-blue-light-50 text-blue-light-700 dark:bg-blue-light-500/15 dark:text-blue-light-300" : "bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300")}>{p.id.startsWith("idx-") ? "Index de la clinique" : p.id.startsWith("prd-") ? "Fiche du produit" : "Formulaire"}</span>
+                  <span className="block font-medium">{(p.id.startsWith("idx-") ? p.scheme.replace(/^Index de la clinique( · )?/, "") : p.id.startsWith("prd-") ? p.scheme.replace(/^Fiche du produit( · )?/, "") : p.scheme) || "Standard"}</span>
                   <span className="text-gray-500">{rangeText(p)} · {p.route} · {p.frequency}</span>
                 </button>
               ))}
@@ -338,7 +387,7 @@ function DoseTab() {
                 <div className="mb-2 space-y-2 rounded-xl border border-gray-200 p-3 dark:border-gray-700">
                   <p className="text-theme-sm text-gray-700 dark:text-gray-300">Flacon : <strong>{vial.components.map((c) => `${c.name} ${fmt(c.mg, 0)} mg`).join(" + ")}</strong></p>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <label className="text-theme-xs text-gray-500">Volume après reconstitution (mL)
+                    <label className="text-theme-xs text-gray-500">{vialUnit === "mL" ? "Volume après reconstitution (mL)" : `Poids total du produit (${vialUnit})`}
                       <input inputMode="decimal" value={Number.isFinite(vialMl) ? (vialVol || String(vialMl)) : vialVol} onChange={(e) => setVialVol(e.target.value)} className={cn(inputCls, "mt-1 h-9")} />
                     </label>
                     {vial.components.length > 1 && (
@@ -399,7 +448,7 @@ function DoseTab() {
               {poso && !result.blocked && (
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div className="rounded-xl bg-gray-50 px-3 py-2 dark:bg-white/5">
-                    <p className="text-[11px] font-medium text-gray-500">Recommandation ({poso.id.startsWith("idx-") ? "index de la clinique" : "formulaire"})</p>
+                    <p className="text-[11px] font-medium text-gray-500">Recommandation ({poso.id.startsWith("idx-") ? "index de la clinique" : poso.id.startsWith("prd-") ? "fiche du produit" : "formulaire"})</p>
                     <p className="text-sm font-semibold tabular-nums text-gray-800 dark:text-white/90">{fmt(num(dose))} {poso.unit} → {fmt(result.amount)} {poso.unit.split("/")[0]}</p>
                     <p className="text-[11px] text-gray-500">{poso.route} · {poso.frequency}</p>
                   </div>

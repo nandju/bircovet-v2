@@ -1,7 +1,9 @@
 "use client";
 
+import { EditScheduleModal } from "./ScheduleEditor";
 import EmptyState from "@/components/common/EmptyState";
 import Button from "@/components/ui/button/Button";
+import { receivedByNote } from "@/lib/consultationTeam";
 import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
 import { PlusIcon } from "@/icons";
@@ -49,6 +51,7 @@ export default function FollowUpPlans() {
   const [q, setQ] = useState("");
   const [start, setStart] = useState(false);
   const [stop, setStop] = useState<FollowUpPlan | null>(null);
+  const [sched, setSched] = useState<FollowUpPlan | null>(null);
   const editable = can("relation", "update");
 
   const plans = (db.followUps ?? []).filter((p) => (status === "actif" ? p.status === "actif" : p.status !== "actif") && (ctx === "all" || p.context === ctx));
@@ -106,14 +109,17 @@ export default function FollowUpPlans() {
                       <Link href={`/clients/${p.clientId}`} className="text-sm font-semibold text-gray-800 hover:underline dark:text-white/90">{client?.name}</Link>
                       <span className={cn("rounded-full px-1.5 py-0.5 text-[11px] font-medium", CONTEXT_CHIP[p.context].cls)}>{CONTEXT_CHIP[p.context].label}</span>
                     </div>
-                    <p className="truncate text-theme-xs text-gray-600 dark:text-gray-400">{p.label}</p>
+                    <p className="truncate text-theme-xs text-gray-600 dark:text-gray-400">{p.label}{receivedByNote(db, p) ? ` · ${receivedByNote(db, p)}` : ""}</p>
                     <p className="text-[11px] text-gray-400">
                       Depuis le {formatDate(p.startDate)} · {done} contact(s) · suivi par {db.users.find((u) => u.id === p.ownerId)?.name ?? "—"}
                       {p.stopReason ? ` · ${p.stopReason}` : ""}
                     </p>
                   </div>
                   {editable && p.status === "actif" && (
-                    <Button size="xs" variant="ghost" onClick={() => setStop(p)}>Arrêter</Button>
+                    <span className="flex gap-1">
+                      <Button size="xs" variant="ghost" onClick={() => setSched(p)}>Calendrier</Button>
+                      <Button size="xs" variant="ghost" onClick={() => setStop(p)}>Arrêter</Button>
+                    </span>
                   )}
                 </div>
                 <div className="mt-3">
@@ -126,6 +132,7 @@ export default function FollowUpPlans() {
       )}
       <StartPlanModal isOpen={start} onClose={() => setStart(false)} />
       <StopPlanModal plan={stop} onClose={() => setStop(null)} />
+      <EditScheduleModal plan={sched} onClose={() => setSched(null)} />
     </div>
   );
 }

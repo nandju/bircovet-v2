@@ -142,3 +142,34 @@ export const stopTreatment: Service<{ courseId: string; status: "termine" | "arr
     audit(d, ctx, { module: "Traitements", action: input.status === "arrete" ? "Arrêt" : "Fin", target: c.code });
     return { message: input.status === "arrete" ? "Traitement arrêté." : "Traitement terminé." };
   });
+
+/** Démarrer des traitements prévus à la consultation (le propriétaire a les produits, ou les avait déjà). */
+export const startPlannedTreatments: Service<{ ids: string[]; startDate: string }> = (db, ctx, { ids, startDate }) =>
+  produce(db, (d) => {
+    if (!ids.length) fail("Aucun traitement choisi.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) fail("Date de début requise.");
+    let n = 0;
+    for (const id of ids) {
+      const c = must((d.treatments ?? []).find((x) => x.id === id), "Traitement introuvable.");
+      if (c.status !== "prevu") continue;
+      c.status = "actif";
+      c.startDate = startDate;
+      n++;
+    }
+    audit(d, ctx, { module: "Traitements", action: "Mise en place du traitement prévu", target: `${n} médicament(s)` });
+    return { message: n ? `${n} traitement(s) démarré(s) le ${startDate.split("-").reverse().join("/")}.` : "Déjà démarrés." };
+  });
+
+/** Ne pas mettre en place (le propriétaire ne prend pas, traitement changé…). */
+export const dropPlannedTreatments: Service<{ ids: string[]; reason: string }> = (db, ctx, { ids, reason }) =>
+  produce(db, (d) => {
+    if (!reason.trim()) fail("Indiquez pourquoi.");
+    for (const id of ids) {
+      const c = must((d.treatments ?? []).find((x) => x.id === id), "Traitement introuvable.");
+      if (c.status !== "prevu") continue;
+      c.status = "arrete";
+      c.stopReason = `Non mis en place : ${reason.trim()}`;
+    }
+    audit(d, ctx, { module: "Traitements", action: "Traitement prévu non mis en place", target: reason.trim() });
+    return { message: "Retiré du suivi." };
+  });

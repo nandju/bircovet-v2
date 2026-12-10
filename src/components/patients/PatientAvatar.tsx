@@ -2,12 +2,13 @@
 
 import Thumb from "@/components/common/Thumb";
 import { speciesEmoji } from "@/components/common/SpeciesIcon";
+import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { useDemo } from "@/context/DemoStoreContext";
 import { patientThumb } from "@/lib/calc";
 import { setPatientAvatar } from "@/lib/services/patientsService";
 import type { Patient } from "@/lib/types";
 import { squarePhoto } from "@/utils/image";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 /** Miniature d'un animal (photo de profil, sinon pictogramme de l'espèce). */
 export function PatientThumb({ patient, size = "sm", className }: { patient?: Pick<Patient, "name" | "species" | "avatar" | "photos"> | null; size?: "xs" | "sm" | "md" | "lg" | "xl"; className?: string }) {
@@ -18,6 +19,7 @@ export function PatientThumb({ patient, size = "sm", className }: { patient?: Pi
 export default function PatientAvatar({ patient, editable }: { patient: Patient; editable: boolean }) {
   const { run } = useDemo();
   const input = useRef<HTMLInputElement>(null);
+  const [confirm, setConfirm] = useState(false);
   const pick = async (f?: File) => {
     if (!f) return;
     try {
@@ -34,6 +36,20 @@ export default function PatientAvatar({ patient, editable }: { patient: Patient;
         <span className="absolute inset-x-1 bottom-1 rounded-xl bg-black/55 py-0.5 text-center text-[10px] font-medium text-white opacity-90 group-hover:opacity-100">📷 {patientThumb(patient) ? "Changer" : "Photo"}</span>
       </button>
       <input ref={input} type="file" accept="image/*" className="hidden" aria-label={`Photo de ${patient.name}`} onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
+      {patient.avatar && (
+        <button type="button" onClick={() => setConfirm(true)} className="mt-1 block w-full rounded-full py-0.5 text-center text-[11px] font-medium text-gray-500 hover:text-error-600">
+          Retirer la photo
+        </button>
+      )}
+      <ConfirmDialog
+        isOpen={confirm}
+        onClose={() => setConfirm(false)}
+        tone="danger"
+        title="Retirer la photo de profil ?"
+        confirmLabel="Retirer"
+        message={`${patient.name} sera affiché avec le pictogramme de son espèce. Les photos du dossier ne sont pas touchées.`}
+        onConfirm={() => run(setPatientAvatar, { patientId: patient.id }).ok}
+      />
     </div>
   );
 }

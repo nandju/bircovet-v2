@@ -37,13 +37,22 @@ export function TextField(
     min?: string | number;
     max?: string | number;
     step?: number;
+    /** Propositions pendant la frappe (« Yo » → Yopougon) ; toute autre saisie reste possible. */
+    suggestions?: string[];
   },
 ) {
   const id = useId();
-  const { value, onChange, type = "text", placeholder, disabled, min, max, step, ...base } = props;
+  const { value, onChange, type = "text", placeholder, disabled, min, max, step, suggestions, ...base } = props;
   return (
     <Wrap {...base} id={id}>
-      <Input id={id} type={type} value={value} placeholder={placeholder} disabled={disabled} min={min} max={max} step={step} error={!!base.error} onChange={(e) => onChange(e.target.value)} />
+      <Input id={id} type={type} value={value} placeholder={placeholder} disabled={disabled} min={min} max={max} step={step} error={!!base.error} onChange={(e) => onChange(e.target.value)} list={suggestions?.length ? `${id}-list` : undefined} autoComplete={suggestions?.length ? "off" : undefined} />
+      {suggestions?.length ? (
+        <datalist id={`${id}-list`}>
+          {suggestions.map((s) => (
+            <option key={s} value={s} />
+          ))}
+        </datalist>
+      ) : null}
     </Wrap>
   );
 }

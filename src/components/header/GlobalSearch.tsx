@@ -1,5 +1,6 @@
 "use client";
 
+import { searchClinicalCases } from "@/lib/clinicalCases";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useClickOutside } from "@/hooks/useClickOutside";
 import { useRouter } from "@/i18n/navigation";
@@ -52,8 +53,12 @@ export default function GlobalSearch({ className }: { className?: string }) {
         .filter((p) => (!shared || shared.has(p.id)) && has(p.name, p.code, p.chip, p.breed))
         .slice(0, 5)
         .forEach((p) => out.push({ group: "Patients", label: p.name, sub: `${p.code} · ${p.species} · ${clientName(db, p.ownerId)}`, href: `/patients/${p.id}` }));
-    if (can("facturation")) db.invoices.filter((i) => has(i.code, i.payerName)).slice(0, 4).forEach((i) => out.push({ group: "Factures", label: i.code, sub: i.payerName, href: `/facturation/factures/${i.id}` }));
+    if (can("facturation")) db.invoices.filter((i) => has(i.code, i.payerName, clientName(db, i.clientId))).slice(0, 4).forEach((i) => out.push({ group: "Factures", label: i.code, sub: clientName(db, i.clientId), href: `/facturation/factures/${i.id}` }));
     if (can("consultations") && !shared) db.consultations.filter((c) => has(c.code, c.reason)).slice(0, 4).forEach((c) => out.push({ group: "Consultations", label: c.code, sub: c.reason, href: `/consultations/${c.id}` }));
+    if (can("consultations") && !shared && term.length >= 3) {
+      const n = searchClinicalCases(db, q, { limit: 99 }).length;
+      if (n) out.push({ group: "Cas cliniques", label: `« ${q.trim()} » : ${n} cas déjà traité(s)`, sub: "Voir ce qui a été fait et reprendre le traitement", href: `/consultations/cas-cliniques?q=${encodeURIComponent(q.trim())}` });
+    }
     if (can("stock")) db.products.filter((p) => has(p.name, p.code)).slice(0, 4).forEach((p) => out.push({ group: "Articles", label: p.name, sub: p.code, href: `/stock/articles/${p.id}` }));
     if (can("exploitations")) db.farms.filter((f) => has(f.name, f.code, f.location)).slice(0, 3).forEach((f) => out.push({ group: "Exploitations", label: f.name, sub: `${f.code} · ${f.location}`, href: `/exploitations/${f.id}` }));
     return out;

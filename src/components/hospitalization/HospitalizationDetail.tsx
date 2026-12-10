@@ -67,6 +67,8 @@ export default function HospitalizationDetail({ id }: { id: string }) {
   const provisional = provisionalLines(h, today);
   const provisionalTotal = provisional.reduce((s, l) => s + l.qty * l.unitPrice, 0);
   const quote = db.quotes.find((q) => q.id === h.quoteId);
+  // Consultation d'origine : celle reliée à l'admission, sinon la dernière de l'animal avant l'admission.
+  const cons = h.consultationId ? db.consultations.find((c) => c.id === h.consultationId) : db.consultations.filter((c) => c.patientId === h.patientId && c.date <= h.admittedAt).sort((a, b) => b.date.localeCompare(a.date))[0];
   const prescriptions = db.prescriptions.filter((p) => p.hospitalizationId === h.id);
   const editable = can("hospitalisation", "update");
   const courses = (db.treatments ?? []).filter((c) => c.hospitalizationId === h.id);
@@ -79,6 +81,7 @@ export default function HospitalizationDetail({ id }: { id: string }) {
         trail={[{ label: "Hospitalisation", href: "/hospitalisation" }]}
         actions={
           <>
+            {cons && <Link href={`/consultations/${cons.id}`} className="inline-flex items-center rounded-lg border border-brand-200 bg-brand-25 px-3 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50 dark:border-brand-800 dark:bg-brand-500/10 dark:text-brand-300">Fiche de consultation</Link>}
             {open && editable && (
               <Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => { setCare({ label: "", productId: "", qty: 1, bill: true, billLabel: "", price: 0, opKey: uid("care") }); careModal.openModal(); }}>
                 Soin effectué
@@ -133,7 +136,7 @@ export default function HospitalizationDetail({ id }: { id: string }) {
 
       {tab === "sejour" && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
-          <ComponentCard title="Informations du séjour">
+          <ComponentCard collapsible="open" foldKey="hospitalizationdetail-informations-du-sejour" title="Informations du séjour">
             <InfoGrid
               items={[
                 { label: "Patient", value: <Link className="text-brand-600 hover:underline" href={`/patients/${h.patientId}`}>{patientName(db, h.patientId)}</Link> },
@@ -142,12 +145,13 @@ export default function HospitalizationDetail({ id }: { id: string }) {
                 { label: "Emplacement", value: h.cage },
                 { label: "Responsable", value: userName(db, h.vetId) },
                 { label: "Forfait journalier", value: formatXOF(h.dailyRate) },
+                { label: "Consultation d'origine", value: cons ? <Link className="font-medium text-brand-600 hover:underline" href={`/consultations/${cons.id}`}>{cons.code} — {formatDateTime(cons.date)} · {cons.reason}{h.consultationId ? "" : " (dernière avant l'admission)"}</Link> : "Non reliée", wide: true },
                 { label: "Motif", value: h.reason, wide: true },
                 { label: "Devis", value: quote ? `${quote.code} — ${formatXOF(docTotal(quote.lines))} (${quote.status})` : "Aucun" },
               ]}
             />
           </ComponentCard>
-          <ComponentCard title="Consentement">
+          <ComponentCard collapsible="open" foldKey="hospitalizationdetail-consentement" title="Consentement">
             {h.consent.signed ? (
               <p className="text-sm text-gray-700 dark:text-gray-300">
                 Signé par <strong>{h.consent.signedBy}</strong> le {formatDateTime(h.consent.date)} (simulation).
@@ -187,7 +191,7 @@ export default function HospitalizationDetail({ id }: { id: string }) {
       )}
 
       {tab === "plan" && (
-        <ComponentCard title="Plan de soins">
+        <ComponentCard collapsible="open" foldKey="hospitalizationdetail-plan-de-soins" title="Plan de soins">
           <ul className="space-y-2">
             {h.carePlan.map((c) => (
               <li key={c.id} className="flex items-center gap-3 rounded-lg border border-gray-100 px-3 py-2 dark:border-gray-800">
@@ -210,7 +214,7 @@ export default function HospitalizationDetail({ id }: { id: string }) {
       )}
 
       {tab === "care" && (
-        <ComponentCard title="Soins effectués" desc="Chaque soin peut consommer un produit (une seule fois) et proposer une ligne provisoire de facturation">
+        <ComponentCard collapsible="open" foldKey="hospitalizationdetail-soins-effectues" title="Soins effectués" desc="Chaque soin peut consommer un produit (une seule fois) et proposer une ligne provisoire de facturation">
           {h.careActs.length === 0 ? (
             <p className="text-sm text-gray-500">Aucun soin enregistré.</p>
           ) : (
@@ -233,7 +237,7 @@ export default function HospitalizationDetail({ id }: { id: string }) {
       )}
 
       {tab === "obs" && (
-        <ComponentCard title="Observations horodatées">
+        <ComponentCard collapsible="open" foldKey="hospitalizationdetail-observations-horodatees" title="Observations horodatées">
           {open && (
             <div className="space-y-2">
               <TextArea value={obs} onChange={setObs} rows={2} placeholder="Nouvelle observation…" />
@@ -256,7 +260,7 @@ export default function HospitalizationDetail({ id }: { id: string }) {
       )}
 
       {tab === "trn" && (
-        <ComponentCard title="Transmissions entre équipes">
+        <ComponentCard collapsible="open" foldKey="hospitalizationdetail-transmissions-entre-equipes" title="Transmissions entre équipes">
           {open && (
             <div className="grid grid-cols-1 items-end gap-2 sm:grid-cols-[12rem_1fr_auto]">
               <SelectField label="Relève" value={trn.shift} onChange={(x) => setTrn({ ...trn, shift: x })} options={["Jour → Nuit", "Nuit → Jour", "Week-end"].map((s) => ({ value: s, label: s }))} />
@@ -278,13 +282,13 @@ export default function HospitalizationDetail({ id }: { id: string }) {
       )}
 
       {tab === "rx" && (
-        <ComponentCard title="Prescriptions du séjour" actions={open && can("prescriptions", "create") && <Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={rx.openModal}>Prescrire</Button>}>
+        <ComponentCard collapsible="open" foldKey="hospitalizationdetail-prescriptions-du-sejour" title="Prescriptions du séjour" actions={open && can("prescriptions", "create") && <Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={rx.openModal}>Prescrire</Button>}>
           <PrescriptionsTable rows={prescriptions} onDeliver={setDeliver} />
         </ComponentCard>
       )}
 
       {tab === "billing" && (
-        <ComponentCard title="Préfacturation" desc="Lignes provisoires issues du séjour et des soins — chacune n'est facturée qu'une fois">
+        <ComponentCard collapsible="open" foldKey="hospitalizationdetail-prefacturation" title="Préfacturation" desc="Lignes provisoires issues du séjour et des soins — chacune n'est facturée qu'une fois">
           <ul className="divide-y divide-gray-100 text-sm dark:divide-gray-800">
             {provisional.map((l) => (
               <li key={l.id} className="flex justify-between py-2">
@@ -310,7 +314,7 @@ export default function HospitalizationDetail({ id }: { id: string }) {
       )}
 
       {tab === "exit" && (
-        <ComponentCard title="Sortie médicale et suivi post-sortie">
+        <ComponentCard collapsible="open" foldKey="hospitalizationdetail-sortie-medicale-et-suivi-post-" title="Sortie médicale et suivi post-sortie">
           {h.status === "en_cours" ? (
             <p className="text-sm text-gray-500">Séjour en cours.</p>
           ) : (
@@ -341,7 +345,7 @@ export default function HospitalizationDetail({ id }: { id: string }) {
       )}
 
       {tab === "docs" && (
-        <ComponentCard title="Documents du séjour">
+        <ComponentCard collapsible="open" foldKey="hospitalizationdetail-documents-du-sejour" title="Documents du séjour">
           <LinkedDocuments refs={[{ kind: "hospitalisation", id: h.id }]} addTo={{ kind: "hospitalisation", id: h.id }} />
         </ComponentCard>
       )}

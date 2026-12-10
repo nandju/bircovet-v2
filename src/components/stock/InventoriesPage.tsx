@@ -6,6 +6,7 @@ import EmptyState from "@/components/common/EmptyState";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import StatusBadge from "@/components/common/StatusBadge";
 import Button from "@/components/ui/button/Button";
+import { useMoney } from "@/components/common/Figures";
 import { useDemo } from "@/context/DemoStoreContext";
 import { establishmentName, lotRef, productName, userName } from "@/lib/calc";
 import { formatDateTime } from "@/lib/format";
@@ -14,13 +15,13 @@ import AppModal from "@/components/common/AppModal";
 import { SelectField, TextField } from "@/components/form/Field";
 import PrintSheet from "@/components/print/PrintSheet";
 import { PrinterIcon } from "@/icons";
-import { formatXOF } from "@/lib/format";
 import { labelOf, optionsOf } from "@/lib/labels";
 import { cn } from "@/utils";
 import { useState } from "react";
 
 export default function InventoriesPage() {
   const { db, run, establishment, user, can } = useDemo();
+  const money = useMoney("stock");
   const [openId, setOpenId] = useState<string | null>(db.inventories.find((i) => i.status !== "valide")?.id ?? null);
   const inv = db.inventories.find((i) => i.id === openId);
   const [scopeOpen, setScopeOpen] = useState(false);
@@ -74,7 +75,7 @@ export default function InventoriesPage() {
       {inv && (
         <ComponentCard
           title={`${inv.code} — ${inv.scope?.label ?? "Inventaire complet"}`}
-          desc={`${inv.lines.filter((l) => l.counted !== null).length} / ${inv.lines.length} lignes comptées · ${gaps.length} écart(s) · valeur des écarts ${formatXOF(gapValue)}`}
+          desc={`${inv.lines.filter((l) => l.counted !== null).length} / ${inv.lines.length} lignes comptées · ${gaps.length} écart(s) · valeur des écarts ${money(gapValue)}`}
           actions={
             <>
               <Button size="sm" variant="outline" startIcon={<PrinterIcon />} onClick={() => setPrint(true)}>
@@ -170,7 +171,7 @@ export default function InventoriesPage() {
           onClose={() => setPrint(false)}
           title={`Écarts d'inventaire ${inv.code}`}
           filters={[establishmentName(db, inv.establishmentId), inv.scope?.label ?? "Inventaire complet", `ouvert le ${formatDateTime(inv.date)}`, labelOf("inventory", inv.status)]}
-          summary={<p><strong>{gaps.length}</strong> écart(s) sur {inv.lines.length} ligne(s) · valeur des écarts au coût d&apos;achat : <strong>{formatXOF(gapValue)}</strong></p>}
+          summary={<p><strong>{gaps.length}</strong> écart(s) sur {inv.lines.length} ligne(s) · valeur des écarts au coût d&apos;achat : <strong>{money(gapValue)}</strong></p>}
           rows={gaps}
           rowKey={(l) => l.lotId}
           emptyText="Aucun écart compté."
@@ -181,7 +182,7 @@ export default function InventoriesPage() {
             { header: "Théorique", align: "end", render: (l) => l.expected },
             { header: "Compté", align: "end", render: (l) => l.counted },
             { header: "Écart", align: "end", render: (l) => { const dl = l.counted! - l.expected; return dl > 0 ? `+${dl}` : dl; } },
-            { header: "Valeur", align: "end", render: (l) => formatXOF((l.counted! - l.expected) * (lineInfo(l.lotId).lot?.unitCost ?? 0)) },
+            { header: "Valeur", align: "end", render: (l) => money((l.counted! - l.expected) * (lineInfo(l.lotId).lot?.unitCost ?? 0)) },
           ]}
         />
       )}

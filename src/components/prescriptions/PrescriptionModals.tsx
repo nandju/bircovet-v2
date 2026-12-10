@@ -1,5 +1,8 @@
 "use client";
 
+import { RxSourceFields } from "@/components/consultations/RxDraftEditor";
+import { FOOD_CATEGORIES } from "@/lib/labels";
+import RxAdvicePanel, { appendNote } from "./RxAdvicePanel";
 import DoseFormatGuide from "@/components/pharma/DoseFormatGuide";
 import AppModal from "@/components/common/AppModal";
 import DemoNotice from "@/components/common/DemoNotice";
@@ -9,7 +12,7 @@ import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useOptions } from "@/hooks/useOptions";
 import { lotBlockReason, pickLotsFEFO, productName } from "@/lib/calc";
-import { formatDate, uid } from "@/lib/format";
+import { uid, formatExpiry } from "@/lib/format";
 import { createPrescriptionOrder, deliverPrescription, remaining, type OrderLineInput, type PrescriptionInput } from "@/lib/services/prescriptionsService";
 import BodyPortal from "@/components/common/BodyPortal";
 import { OrderPrint } from "./OrderSheet";
@@ -51,14 +54,14 @@ export function PrescriptionModal({ isOpen, onClose, patientId, clientId, consul
     const base = presetLines?.length ? presetLines : preset ? [preset] : [{}];
     setLines(base.map((l) => {
       const p = db.products.find((x) => x.id === l.productId);
-      return { ...EMPTY_LINE, form: p?.form ?? "", ...Object.fromEntries(Object.entries(l).filter(([k]) => k in EMPTY_LINE)) } as RxLine;
+      return { ...EMPTY_LINE, form: p?.form ?? "", ...Object.fromEntries(Object.entries(l).filter(([k]) => k in EMPTY_LINE || ["molecule", "external", "genericOnly"].includes(k))) } as RxLine;
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
   const setLine = (i: number, patch: Partial<RxLine>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
-  const filled = lines.filter((l) => l.productId);
+  const filled = lines.filter((l) => l.productId || l.molecule?.trim());
   const ready = !!pid && !!vetId && filled.length > 0 && filled.every((l) => l.dose.trim() && l.quantity > 0);
-  const FOOD_CATS = ["aliment", "complement", "cmv"];
+  const FOOD_CATS = FOOD_CATEGORIES;
   const isFood = (productId: string) => FOOD_CATS.includes(db.products.find((p) => p.id === productId)?.category ?? "");
   const pt = db.patients.find((x) => x.id === pid);
   /** Aliment choisi : une ligne s'il est vendu par la pharmacie, et toujours son conseil d'usage. */
@@ -67,7 +70,7 @@ export function PrescriptionModal({ isOpen, onClose, patientId, clientId, consul
     const product = f.food.productId ? db.products.find((p) => p.id === f.food.productId) : undefined;
     if (product) {
       const line: RxLine = { ...EMPTY_LINE, productId: product.id, form: product.form ?? "", route: "Voie orale", quantity: f.packs ?? 1, dose: `${Math.round(f.grams)} g par jour`, frequency: f.meals > 1 ? `en ${f.meals} repas` : "en un repas", duration: f.duration, instructions: "Voir le conseil d'alimentation joint." };
-      setLines((ls) => [...ls.filter((l) => l.productId), line]);
+      setLines((ls) => [...ls.filter((l) => l.productId || l.molecule?.trim()), line]);
       setFoodHint("");
     } else setFoodHint(`${name} n'est pas relié à un article de la pharmacie : il figure dans les conseils imprimés avec l'ordonnance, pas dans les lignes délivrées. Pour le délivrer, reliez-le à un article dans la base des aliments.`);
     setAdvice((a) => [...a.filter((x) => x.title !== f.advice.title), { id: uid("adn"), title: f.advice.title, body: f.advice.body }]);
@@ -114,7 +117,7 @@ export function PrescriptionModal({ isOpen, onClose, patientId, clientId, consul
                     {lines.length > 1 && <button type="button" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} className="rounded-lg px-2 py-1 text-theme-xs font-medium text-error-600 hover:bg-error-50 dark:hover:bg-error-500/10">Retirer</button>}
                   </div>
                   <FormGrid>
-                    <SelectField label="Produit / médicament" required value={l.productId} onChange={(x) => { const p = db.products.find((y) => y.id === x); setLine(i, { productId: x, form: p?.form ?? l.form, route: l.route || (p?.routes?.length ? p.routes.join(", ") : "") }); }} options={opts.products} className="sm:col-span-2" />
+                    <RxSourceFields line={l} onPatch={(patch) => setLine(i, patch)} productOptions={opts.products} label="Produit / médicament" />
                     <TextField label="Forme" value={l.form} onChange={(x) => setLine(i, { form: x })} />
                     <TextField label="Voie d'administration" value={l.route} onChange={(x) => setLine(i, { route: x })} />
                     <NumberField label={`Quantité${product ? ` (${product.saleUnit})` : ""}`} required value={l.quantity} onChange={(x) => setLine(i, { quantity: x })} min={1} />
@@ -133,6 +136,7 @@ export function PrescriptionModal({ isOpen, onClose, patientId, clientId, consul
           </div>
           {foodHint && <p className="rounded-xl bg-warning-50 p-2.5 text-theme-xs text-warning-800 dark:bg-warning-500/10 dark:text-warning-300">{foodHint}</p>}
           <DoseFormatGuide />
+          <RxAdvicePanel productIds={lines.map((l) => l.productId).filter(Boolean)} patientId={pid} note={note} onAddNote={(t) => setNote((n) => appendNote(n, t))} />
           <TextAreaField label="Consignes générales (facultatif)" value={note} onChange={setNote} rows={2} placeholder="Ex. revoir dans 7 jours, mettre une collerette…" />
           <div className="sm:col-span-2">
             <p className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-300">Conseils imprimés avec l&apos;ordonnance (facultatif)</p>
@@ -212,7 +216,7 @@ export function DeliveryModal({ prescription, onClose }: { prescription: Prescri
                   <label className={cn("flex items-center gap-3 rounded-xl border p-3", block ? "cursor-not-allowed border-gray-100 bg-gray-50 opacity-70 dark:border-gray-800 dark:bg-white/2" : "cursor-pointer", lotId === l.id ? "border-brand-300 bg-brand-25 dark:border-brand-700" : "border-gray-200 dark:border-gray-800")}>
                     <input type="radio" disabled={!!block} checked={lotId === l.id} onChange={() => setLotId(l.id)} className="text-brand-500" />
                     <span className="flex-1 text-sm">
-                      <strong>{l.ref}</strong> · péremption {formatDate(l.expiryDate)} · disponible {l.qtyAvailable}
+                      <strong>{l.ref}</strong> · péremption {formatExpiry(l.expiryDate)} · disponible {l.qtyAvailable}
                       {block && <span className="block text-theme-xs text-error-600 dark:text-error-400">{block}</span>}
                     </span>
                     <StatusBadge kind="lot" value={l.expiryDate < today ? "perime" : l.status} />

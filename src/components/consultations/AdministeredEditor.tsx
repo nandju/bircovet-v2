@@ -59,8 +59,8 @@ export default function AdministeredEditor({ value: v, onChange, locked }: { val
 
   return (
     <ComponentCard
-      title="Soins administrés au cabinet"
-      desc="Injections faites à la clinique : sorties des flacons entamés et facturées — jamais sur l'ordonnance"
+      title="Soins faits sur place"
+      desc="Traitement immédiat (injections, perfusion…) : sorti des flacons entamés et facturé — jamais sur l'ordonnance"
       actions={!locked && products.length > 0 && <Button size="xs" variant="outline" startIcon={<PlusIcon />} onClick={add}>Injection</Button>}
     >
       {products.length === 0 && (

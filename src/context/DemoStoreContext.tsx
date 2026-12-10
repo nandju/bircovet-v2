@@ -348,7 +348,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   const notOnServer = useCallback(() => toast.show("info", "Indisponible quand les données sont sur le serveur de la clinique."), [toast]);
 
   // Réglages du DG (droits, libellés) appliqués avant tout rendu.
-  applyRoleSettings(db?.settings.permissions, db?.settings.roleLabels);
+  applyRoleSettings(db?.settings.permissions, db?.settings.roleLabels, db?.settings.subRoles, db?.settings.hiddenPages, user?.roleId);
   applyLabelOverrides({ category: db?.settings.categoryLabels ?? {} });
   applyCategoryList(db?.settings.productCategories);
   const value = useMemo<DemoStore | null>(() => {

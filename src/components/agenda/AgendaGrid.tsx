@@ -4,6 +4,7 @@ import ActivityIcon from "@/components/common/ActivityIcon";
 import { useDemo } from "@/context/DemoStoreContext";
 import { apptKind, missionKind } from "@/lib/activityKinds";
 import { WORLD_DAY_CATS, worldDaysOn, type WorldDay } from "@/lib/worldDays";
+import { REMINDER_KINDS, remindersOn, type AgendaReminder } from "@/lib/agendaReminders";
 import { clientName, patientName, userName } from "@/lib/calc";
 import { formatTime, isoDay } from "@/lib/format";
 import { useEffect, useState } from "react";
@@ -48,13 +49,16 @@ interface Props {
   missions?: Mission[];
   /** Journées mondiales et fêtes (ligne « Journées »). */
   worldDays?: WorldDay[];
+  /** Rappels du jour (anniversaires, prophylaxie, vaccins). */
+  reminders?: AgendaReminder[];
+  onOpenReminder?: (r: AgendaReminder) => void;
   /** Événements des agendas individuels (complets ou « Occupé »). */
   events?: VisibleEvent[];
   onOpenEvent?: (e: AgendaEvent) => void;
 }
 
 /** Grille horaire jour / semaine. En vue jour : une colonne par intervenant, fiches détaillées. */
-export default function AgendaGrid({ days, appointments, unavailabilities, conflictIds, onSlot, onOpen, missions = [], worldDays = [], events = [], onOpenEvent }: Props) {
+export default function AgendaGrid({ days, appointments, unavailabilities, conflictIds, onSlot, onOpen, missions = [], worldDays = [], events = [], onOpenEvent, reminders = [], onOpenReminder }: Props) {
   const { db, today } = useDemo();
   const hours = Array.from({ length: END_H - START_H }, (_, i) => START_H + i);
   const dayMode = days.length === 1;
@@ -135,6 +139,21 @@ export default function AgendaGrid({ days, appointments, unavailabilities, confl
                     <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", WORLD_DAY_CATS[w.cat].dot)} />
                     <span className="truncate">{w.title}</span>
                   </span>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+        {reminders.length > 0 && days.some((d) => remindersOn(reminders, isoDay(d)).length) && (
+          <div className="grid border-b border-gray-200 dark:border-gray-800" style={dayMode ? { gridTemplateColumns: "3.75rem 1fr" } : grid}>
+            <div className="pe-2 pt-2 text-end text-[11px] font-medium text-gray-500">Rappels</div>
+            {days.map((d) => (
+              <div key={isoDay(d)} className={cn("flex flex-wrap gap-1 border-s border-gray-100 p-1 dark:border-gray-800", !dayMode && "flex-col")}>
+                {remindersOn(reminders, isoDay(d)).map((r) => (
+                  <button key={r.id} type="button" onClick={() => onOpenReminder?.(r)} title={r.detail} className={cn("cliva-fade flex items-center gap-1 truncate rounded-md px-1.5 py-1 text-start text-[11px] leading-tight font-medium", REMINDER_KINDS[r.kind].chip, r.late && "ring-1 ring-error-400")}>
+                    <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", REMINDER_KINDS[r.kind].dot)} />
+                    <span className="truncate">{r.kind === "anniversaire" ? "🎂 " : ""}{r.title}</span>
+                  </button>
                 ))}
               </div>
             ))}

@@ -2,6 +2,7 @@
 
 import EmptyState from "@/components/common/EmptyState";
 import Button from "@/components/ui/button/Button";
+import { receivedByNote } from "@/lib/consultationTeam";
 import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
 import { fillTemplate, planVars, templateFor } from "@/lib/followup";
@@ -115,7 +116,7 @@ export default function FollowUpQueue() {
                             {touch.attempts > 0 && <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-600 dark:bg-white/5 dark:text-gray-400">{touch.attempts} essai(s) sans réponse</span>}
                           </div>
                           <p className="truncate text-theme-xs text-gray-600 dark:text-gray-400">
-                            {touch.label} · {plan.label}
+                            {touch.label} · {plan.label}{receivedByNote(db, plan) ? ` · ${receivedByNote(db, plan)}` : ""}
                           </p>
                           <p className="text-theme-xs text-gray-400 dark:text-gray-500">
                             {last ? `Dernier contact il y a ${daysBetween(last.date.slice(0, 10), today)} j · ${channelLabel(last.channel)} · ${db.users.find((u) => u.id === last.userId)?.name ?? ""}` : "Aucun contact enregistré"}

@@ -1,4 +1,5 @@
 import { catalogForModel, isKnownActionKey } from "./actions";
+import { cleanArgs, isToolKey, toolAllowed, toolCatalogForModel, type ToolArgs, type ToolKey } from "./tools";
 import type { RoleId } from "../types";
 
 /**
@@ -12,8 +13,9 @@ import type { RoleId } from "../types";
  *   DEEPSEEK_MODEL     — défaut : deepseek-flash
  *   DEEPSEEK_BASE_URL  — défaut : https://api.deepseek.com
  *
- * Données envoyées : uniquement le texte de la conversation (12 derniers messages au plus) ou l'audio dicté,
- * jamais la base de la clinique. L'audio n'est pas conservé par Cliva.
+ * Données envoyées : le texte de la conversation (12 derniers messages au plus) ou l'audio dicté, jamais la base
+ * de la clinique. Pour une question sur l'activité, le modèle demande un OUTIL (clé + arguments) ; Cliva l'exécute
+ * avec les droits de l'utilisateur et renvoie seulement son résultat court. L'audio n'est pas conservé par Cliva.
  */
 
 export const CHAT_MODEL = () => process.env.DEEPSEEK_MODEL?.trim() || "deepseek-flash";
@@ -43,8 +45,9 @@ export type AssistantErrorCode =
 export class AssistantError extends Error {
   code: AssistantErrorCode;
   constructor(code: AssistantErrorCode, cause?: unknown) {
-    super(code, { cause });
+    super(code);
     this.code = code;
+    if (cause !== undefined) (this as { cause?: unknown }).cause = cause;
   }
 }
 
@@ -152,46 +155,58 @@ export function rateLimit(kind: "chat" | "transcribe", key: string): void {
 /* --------------------------------- Chat ---------------------------------- */
 
 export interface ChatReply {
-  /** conversation | redaction | navigation | clarification */
-  type: "conversation" | "redaction" | "navigation" | "clarification";
+  /** conversation | redaction | navigation | clarification | donnees (demande d'outil) */
+  type: "conversation" | "redaction" | "navigation" | "clarification" | "donnees";
   text: string;
   /** Clé du catalogue d'actions — validée côté serveur, jamais une URL libre. */
   actionKey: string | null;
+  /** Outil de lecture demandé (type « donnees ») — validé contre le rôle. */
+  tool?: { key: ToolKey; args: ToolArgs } | null;
 }
 
 const MAX_MESSAGES = 12;
 const MAX_MESSAGE_CHARS = 4_000;
 const MAX_TOTAL_CHARS = 20_000;
 
-function systemPrompt(roleId: RoleId | undefined): string {
+function systemPrompt(roleId: RoleId | undefined, today: string): string {
   const catalog = catalogForModel(roleId)
     .map((a) => `- ${a.key} : ${a.label} — ${a.hint}`)
     .join("\n");
-  return `Tu es Mini Marc, l'assistant intelligent de Cliva, une plateforme de gestion de clinique vétérinaire.
+  const tools = toolCatalogForModel(roleId);
+  return `Tu es Mini Marc, l'assistant intelligent de Cliva, une plateforme de gestion de clinique vétérinaire. Nous sommes le ${today}.
 RÈGLES :
 - Réponds en français, de façon concise et pratique (quelques phrases sauf demande contraire).
 - Tu peux : répondre aux questions sur l'utilisation de Cliva, reformuler, corriger l'orthographe, résumer, structurer des notes, préparer des brouillons (anamnèse, compte rendu, rapport de visite, plan d'actions).
 - Contenu vétérinaire : tu structures les informations fournies par l'utilisateur, sans jamais inventer diagnostic, symptômes, posologie ou prescription. Rappelle que toute décision clinique est validée par un professionnel habilité.
 - Si la demande est ambiguë, pose UNE question de précision au lieu d'inventer.
-- Tu n'as PAS accès aux données de la clinique : n'affirme jamais connaître un patient, un stock ou un chiffre.
+- DONNÉES DE LA CLINIQUE : tu ne lis pas la base. Pour une question sur l'activité (rendez-vous, stock, hospitalisés, recettes, impayés, rappels, tâches, traitements, dossier d'un animal), réponds avec "type": "donnees", la clé "tool" d'un outil ci-dessous et ses "args". Cliva l'exécute et te renvoie le résultat dans un message qui commence par [DONNÉES CLIVA].
+- Quand un message commence par [DONNÉES CLIVA], réponds à la question précédente UNIQUEMENT à partir de ces données : n'invente aucun chiffre, aucun nom, aucune date. Si elles ne suffisent pas, dis-le.
+- Si aucun outil ne couvre la question, ou si l'outil manque pour ce profil, dis simplement que tu n'as pas cette information. N'affirme jamais connaître un patient, un stock ou un chiffre sans [DONNÉES CLIVA].
 - NAVIGATION : si l'utilisateur veut ouvrir une page ou effectuer une action de navigation, renvoie la clé correspondante du catalogue ci-dessous dans "actionKey" (sinon null). Ne mets jamais d'URL dans le texte.
 - Les brouillons sont modifiables : présente-les clairement.
+
+OUTILS DE DONNÉES AUTORISÉS POUR CE PROFIL (clés seules valides) :
+${tools || "(aucun outil de données pour ce profil)"}
 
 CATALOGUE D'ACTIONS AUTORISÉES (clés seules valides) :
 ${catalog || "(aucune action disponible pour ce profil)"}
 
-Réponds UNIQUEMENT en JSON : {"type": "conversation|redaction|navigation|clarification", "text": "…", "actionKey": "clé_du_catalogue|null"}.`;
+Réponds UNIQUEMENT en JSON : {"type": "conversation|redaction|navigation|clarification|donnees", "text": "…", "actionKey": "clé_du_catalogue|null", "tool": "clé_d_outil|null", "args": {"day": "AAAA-MM-JJ", "period": "jour|hier|semaine|mois", "q": "nom"}}.`;
 }
 
-export function parseReply(raw: string | undefined | null): ChatReply {
+export function parseReply(raw: string | undefined | null, roleId?: RoleId): ChatReply {
   if (!raw) throw new AssistantError("invalid_response");
-  let parsed: { type?: string; text?: string; actionKey?: string | null };
+  let parsed: { type?: string; text?: string; actionKey?: string | null; tool?: string | null; args?: unknown };
   try {
     parsed = JSON.parse(raw);
   } catch {
     // Le modèle a rendu du texte brut malgré la consigne — repli contrôlé.
     if (raw.trim()) return { type: "conversation", text: raw.trim().slice(0, 2_000), actionKey: null };
     throw new AssistantError("invalid_response");
+  }
+  // Demande d'outil : la clé doit exister ET être permise à ce rôle (vérifiée une seconde fois à l'exécution).
+  if (isToolKey(parsed.tool) && toolAllowed(roleId, parsed.tool)) {
+    return { type: "donnees", text: typeof parsed.text === "string" ? parsed.text.trim().slice(0, 300) : "", actionKey: null, tool: { key: parsed.tool, args: cleanArgs(parsed.args) } };
   }
   const type = (["conversation", "redaction", "navigation", "clarification"] as const).find((t) => t === parsed.type) ?? "conversation";
   const text = typeof parsed.text === "string" ? parsed.text.trim().slice(0, 4_000) : "";
@@ -206,7 +221,7 @@ export interface ChatInputMessage {
   text: string;
 }
 
-export async function assistantChat(messages: ChatInputMessage[], roleId: RoleId | undefined): Promise<ChatReply> {
+export async function assistantChat(messages: ChatInputMessage[], roleId: RoleId | undefined, today = new Date().toISOString().slice(0, 10)): Promise<ChatReply> {
   if (!isConfigured()) throw new AssistantError("not_configured");
   const clean = messages
     .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.text === "string" && m.text.trim())
@@ -218,7 +233,7 @@ export async function assistantChat(messages: ChatInputMessage[], roleId: RoleId
     timeoutMs: 45_000,
     json: {
       model: CHAT_MODEL(),
-      messages: [{ role: "system", content: systemPrompt(roleId) }, ...clean.map((m) => ({ role: m.role, content: m.text }))],
+      messages: [{ role: "system", content: systemPrompt(roleId, today) }, ...clean.map((m) => ({ role: m.role, content: m.text }))],
       response_format: { type: "json_object" },
       // Réponses courtes et rapides : pas de phase de réflexion.
       thinking: { type: "disabled" },
@@ -226,7 +241,7 @@ export async function assistantChat(messages: ChatInputMessage[], roleId: RoleId
       max_tokens: 1_500,
     },
   })) as { choices?: { message?: { content?: string | null } }[] };
-  return parseReply(res.choices?.[0]?.message?.content);
+  return parseReply(res.choices?.[0]?.message?.content, roleId);
 }
 
 /* ------------------------------ Transcription ----------------------------- */

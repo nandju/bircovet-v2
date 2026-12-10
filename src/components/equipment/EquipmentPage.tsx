@@ -101,7 +101,7 @@ export default function EquipmentPage() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="cliva-grad-gestion rounded-3xl p-4 text-white shadow-cliva">
           <p className="text-theme-xs opacity-85">Valeur d&apos;achat du matériel en place</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums">{formatXOF(totals.total)}</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums [overflow-wrap:anywhere]">{formatXOF(totals.total)}</p>
           <p className="text-theme-xs opacity-85">{totals.items} élément(s), hors réformé</p>
         </div>
         {[

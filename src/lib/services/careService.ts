@@ -1,6 +1,10 @@
 import { careSummary, CARE_REASON, defaultNextCheck } from "../care";
 import { addDays, uid } from "../format";
-import type { CareCase, CareFollowUp, CareTreatment, FarmAnimal, FarmIntervention } from "../types";
+import type { AttachedPhoto, CareCase, CareFollowUp, CareTreatment, FarmAnimal, FarmIntervention, InvoiceLine } from "../types";
+import { cleanPhotos } from "../photos";
+import { buildInvoice } from "./invoicesService";
+import { startPlanInDraft } from "./followUpService";
+import { settingsOf } from "../followup";
 import { audit, fail, must, nextCode, produce, requireRole, type Service } from "./core";
 
 const ROLES = ["dg", "vet", "assistant"] as const;
@@ -18,6 +22,8 @@ export const registerFarmAnimal: Service<{ farmId: string; animal: Omit<FarmAnim
   });
 
 export interface CareInput {
+  /** Photos des signes observés à l'examen. */
+  photos?: AttachedPhoto[];
   farmId: string;
   scope: CareCase["scope"];
   reason: CareCase["reason"];
@@ -69,7 +75,7 @@ export const openCareCase: Service<CareInput, string> = (db, ctx, input) =>
     const c: CareCase = {
       id, code, farmId: f.id, scope: input.scope, reason: input.reason, animalId, lotId: input.lotId || undefined, species: input.species, count: input.scope === "animal" ? 1 : input.count,
       openedAt: input.date, vetId: input.vetId || ctx.user.id, missionId: input.missionId || undefined, complaint: input.complaint.trim(), exam: { ...input.exam, findings: input.exam.findings.trim() },
-      diagnosis: input.diagnosis.trim(), treatments, advice: input.advice.trim(), status: "en_cours", parentId: input.parentId,
+      diagnosis: input.diagnosis.trim(), treatments, advice: input.advice.trim(), status: "en_cours", parentId: input.parentId, ...(input.photos?.length ? { photos: cleanPhotos(input.photos) } : {}),
       nextCheck: days > 0 ? addDays(input.date, days) : defaultNextCheck(input.reason, input.date), followUps: [],
     };
     d.careCases = d.careCases ?? [];
@@ -88,7 +94,14 @@ export const openCareCase: Service<CareInput, string> = (db, ctx, input) =>
       const p = d.careCases.find((x) => x.id === input.parentId);
       if (p) p.followUps.push({ id: uid("cfu"), date: input.date, byId: ctx.user.id, channel: "visite", state: "stable", note: `Prise en charge étendue : ${code} (${c.scope === "cheptel" ? "tout le cheptel" : "bande"}, ${c.count} animaux).` });
     }
+    // Suivi client relié à la prise en charge : remerciement, nouvelles du traitement, compte rendu.
+    let followed = false;
+    if (settingsOf(d).autoStart.mission && !(d.followUps ?? []).some((p) => p.status === "actif" && p.farmId === f.id && p.source === "prise_en_charge" && p.sourceId === input.parentId)) {
+      startPlanInDraft(d, ctx, { clientId: f.clientId, farmId: f.id, context: "rente", source: "prise_en_charge", sourceId: id, label: `Prise en charge ${code} — ${f.name}`, motif: input.diagnosis.trim() || input.complaint.trim() || CARE_REASON[input.reason].label, startDate: input.date, ownerId: c.vetId });
+      followed = true;
+    }
     audit(d, ctx, { module: "Exploitations", action: "Prise en charge", target: `${code} — ${f.code}` });
+    if (followed) return { message: `${code} ouverte. Suivi client programmé ; prochaine prise de nouvelles le ${c.nextCheck?.split("-").reverse().join("/")}.`, data: id };
     return { message: `${code} ouverte. Prochaine prise de nouvelles le ${c.nextCheck?.split("-").reverse().join("/")}.`, data: id };
   });
 
@@ -125,4 +138,29 @@ export const closeCareCase: Service<{ caseId: string; status: Exclude<CareCase["
     c.outcome = input.outcome.trim() || undefined;
     c.nextCheck = undefined;
     return { message: "Prise en charge clôturée." };
+  });
+
+/** Photos des signes observés (ajout ou retrait après l'ouverture). */
+export const setCarePhotos: Service<{ caseId: string; photos: AttachedPhoto[] }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    requireRole(ctx, [...ROLES], "photos de prise en charge");
+    const c = must((d.careCases ?? []).find((x) => x.id === input.caseId), "Prise en charge introuvable.");
+    c.photos = cleanPhotos(input.photos);
+    audit(d, ctx, { module: "Exploitations", action: "Photos de prise en charge", target: c.code, newValue: String(c.photos.length) });
+    return { message: "Photos enregistrées." };
+  });
+
+/** Facture brouillon de la prise en charge (actes et produits), envoyée ensuite en validation comme toute facture. */
+export const invoiceCareCase: Service<{ caseId: string; lines: InvoiceLine[] }, string> = (db, ctx, input) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "vet", "accueil"], "facturation");
+    const c = must((d.careCases ?? []).find((x) => x.id === input.caseId), "Prise en charge introuvable.");
+    if (c.invoiceId && d.invoices.some((i) => i.id === c.invoiceId && i.status !== "annulee")) fail("Cette prise en charge est déjà facturée.");
+    const f = must(d.farms.find((x) => x.id === c.farmId), "Exploitation introuvable.");
+    const lines = input.lines.filter((l) => l.qty > 0 && l.label.trim());
+    if (!lines.length) fail("Ajoutez au moins une ligne à facturer.");
+    const id = buildInvoice(d, ctx, { clientId: f.clientId, lines, notes: `Prise en charge ${c.code} — ${f.name}` });
+    c.invoiceId = id;
+    audit(d, ctx, { module: "Exploitations", action: "Facturation de prise en charge", target: c.code });
+    return { message: "Facture brouillon créée : vérifiez-la puis envoyez-la en validation.", data: id };
   });

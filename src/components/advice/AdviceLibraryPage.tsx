@@ -53,7 +53,7 @@ export default function AdviceLibraryPage() {
       <PageBreadcrumb
         pageTitle="Conseils aux propriétaires"
         subtitle="Animaux de compagnie et élevage : textes prêts à rattacher à une consultation, une ordonnance ou une visite d'élevage, proposés d'après les signes notés"
-        trail={[{ label: "Consultations", href: "/consultations" }]}
+        trail={[{ label: "Prévention et conseils", href: "/prophylaxie" }]}
         actions={
           writer && (
             <>

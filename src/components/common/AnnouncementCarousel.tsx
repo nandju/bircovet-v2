@@ -76,9 +76,9 @@ export default function AnnouncementCarousel({ placement, tone = "light", classN
         body
       )}
       {n > 1 && (
-        <div className="mt-2 flex items-center justify-end gap-1.5">
+        <div className="mt-1 flex items-center justify-end">
           {list.map((a, k) => (
-            <button key={a.id} onClick={() => setI(k)} aria-label={`Annonce ${k + 1} sur ${n}`} aria-current={k === idx} className={cn("h-1.5 rounded-full transition-all duration-300", k === idx ? (dark ? "w-5 bg-white" : "w-5 bg-brand-500") : dark ? "w-1.5 bg-white/40" : "w-1.5 bg-gray-300 dark:bg-gray-600")} />
+            <button key={a.id} onClick={() => setI(k)} aria-label={`Annonce ${k + 1} sur ${n}`} aria-current={k === idx} className={cn("box-content h-1.5 rounded-full bg-clip-content px-1 py-2.5 transition-all duration-300", k === idx ? (dark ? "w-5 bg-white" : "w-5 bg-brand-500") : dark ? "w-1.5 bg-white/40" : "w-1.5 bg-gray-300 dark:bg-gray-600")} />
           ))}
         </div>
       )}

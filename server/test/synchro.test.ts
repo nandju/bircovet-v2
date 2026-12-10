@@ -70,6 +70,47 @@ describe("serveur d'opérations", () => {
     assert.equal((await call("POST", "/api/synchro/comptes", { userId: "u-vet1", password: "12345678" }, accToken)).status, 403, "seul le DG donne des mots de passe");
   });
 
+  it("mot de passe oublié : demande au DG, code à usage unique, nouveau mot de passe choisi par la personne", async () => {
+    const f1 = await call("POST", "/api/synchro/mot-de-passe-oublie", { email: "accueil@cliva.demo" });
+    const f2 = await call("POST", "/api/synchro/mot-de-passe-oublie", { email: "inconnu@nulle-part.ci" });
+    assert.equal(f1.status, 200);
+    assert.equal(f1.body.message, f2.body.message, "même réponse : on ne révèle pas les adresses inscrites");
+    const dem = await call("GET", "/api/synchro/comptes/demandes", undefined, dgToken);
+    assert.ok(dem.body.demandes.some((d: { userId: string }) => d.userId === "u-acc"), "le DG voit la demande");
+    assert.equal((await call("GET", "/api/synchro/comptes/demandes", undefined, accToken)).status, 403);
+    assert.equal((await call("POST", "/api/synchro/comptes/code", { userId: "u-acc" }, accToken)).status, 403, "seul le DG crée un code");
+    const old = await call("POST", "/api/synchro/comptes/code", { userId: "u-acc" }, dgToken);
+    const c = await call("POST", "/api/synchro/comptes/code", { userId: "u-acc" }, dgToken);
+    assert.equal(c.status, 200);
+    assert.match(c.body.code, /^[A-Z2-9]{5}-[A-Z2-9]{5}$/);
+    const bad = await call("POST", "/api/synchro/reinitialiser", { email: "accueil@cliva.demo", code: old.body.code, nouveau: "nouveau-accueil" });
+    assert.equal(bad.status, 400, "un nouveau code annule le précédent");
+    assert.equal((await call("POST", "/api/synchro/reinitialiser", { email: "accueil@cliva.demo", code: c.body.code, nouveau: "court" })).status, 400, "mot de passe trop court");
+    const ok = await call("POST", "/api/synchro/reinitialiser", { email: "accueil@cliva.demo", code: c.body.code.toLowerCase().replace("-", " "), nouveau: "nouveau-accueil" });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    assert.equal((await call("POST", "/api/synchro/reinitialiser", { email: "accueil@cliva.demo", code: c.body.code, nouveau: "encore-autre" })).status, 400, "code à usage unique");
+    assert.equal((await call("POST", "/api/synchro/connexion", { email: "accueil@cliva.demo", password: "accueil-2026" })).status, 401, "l'ancien mot de passe ne marche plus");
+    assert.equal((await call("POST", "/api/synchro/connexion", { email: "accueil@cliva.demo", password: "nouveau-accueil" })).status, 200);
+    assert.equal((await call("GET", "/api/synchro/comptes/demandes", undefined, dgToken)).body.demandes.length, 0, "demande traitée");
+    // remet l'ancien mot de passe pour la suite des tests
+    await call("POST", "/api/synchro/comptes", { userId: "u-acc", password: "accueil-2026" }, dgToken);
+  });
+
+  it("codes de secours du DG : 8 codes, chacun une seule fois", async () => {
+    const g = await call("POST", "/api/synchro/secours", {}, dgToken);
+    assert.equal(g.status, 200);
+    assert.equal(g.body.codes.length, 8);
+    assert.equal((await call("GET", "/api/synchro/secours", undefined, dgToken)).body.restants, 8);
+    const r = await call("POST", "/api/synchro/reinitialiser", { email: "dg@cliva.demo", code: g.body.codes[0], nouveau: "dg-nouveau-2026" });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.codesSecoursRestants, 7);
+    assert.equal((await call("POST", "/api/synchro/reinitialiser", { email: "dg@cliva.demo", code: g.body.codes[0], nouveau: "dg-autre-2026" })).status, 400);
+    assert.equal((await call("POST", "/api/synchro/connexion", { email: "dg@cliva.demo", password: "dg-nouveau-2026" })).status, 200);
+    const again = await call("POST", "/api/synchro/secours", {}, dgToken);
+    assert.equal((await call("POST", "/api/synchro/reinitialiser", { email: "dg@cliva.demo", code: g.body.codes[1], nouveau: "dg-autre-2026" })).status, 400, "nouveaux codes : les anciens ne marchent plus");
+    assert.equal(again.body.codes.length, 8);
+  });
+
   it("un poste charge tout, sans les salaires s'il n'est pas DG, ni les mots de passe de démonstration", async () => {
     const acc = await call("GET", "/api/synchro/etat?depuis=0", undefined, accToken);
     assert.equal(acc.status, 200);

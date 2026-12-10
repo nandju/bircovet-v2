@@ -16,7 +16,7 @@ const AUTO_EMPTY = "Vidé par les injections";
 /** Ferme les flacons dont la durée après ouverture est dépassée (le reste est compté comme perte). */
 function expireOpened(d: DemoDB, ctx: ActionCtx, productId: string) {
   for (const c of openContainersOf(d, productId, ctx.establishmentId))
-    if (c.useBy && c.useBy < today(ctx)) {
+    if (!c.sealed && c.useBy && c.useBy < today(ctx)) {
       c.closedAt = ctx.now;
       c.wasted = c.remaining;
       c.closeReason = "Durée d'utilisation après ouverture dépassée";
@@ -34,7 +34,14 @@ export function drawClinical(d: DemoDB, ctx: ActionCtx, productId: string, qty: 
   let need = qty;
   let k = 0;
   while (need > EPS) {
-    let c = openContainersOf(d, productId, ctx.establishmentId).find((x) => x.remaining > EPS);
+    // D'abord le flacon déjà entamé, puis un flacon plein déjà mis en clinique, sinon un flacon pris à la pharmacie.
+    const inClinic = openContainersOf(d, productId, ctx.establishmentId);
+    let c = inClinic.find((x) => !x.sealed && x.remaining > EPS) ?? inClinic.find((x) => x.sealed && x.remaining > EPS);
+    if (c?.sealed) {
+      c.sealed = false;
+      c.firstUseAt = ctx.now;
+      if (cu.inUseDays) c.useBy = addDays(today(ctx), cu.inUseDays);
+    }
     if (!c) {
       const pick = pickLotsFEFO(d, productId, ctx.establishmentId, 1, today(ctx));
       if (!pick.ok) fail(`${p.name} : plus aucun ${p.stockUnit.toLowerCase()} en stock pour ${fmtQty(need)} ${cu.unit}. Faites entrer du stock (Pharmacie → Reprise du stock) ou retirez ce soin.`);
@@ -110,4 +117,41 @@ export const closeContainer: Service<{ id: string; reason: string }> = (db, ctx,
     c.remaining = 0;
     audit(d, ctx, { module: "Stock", action: "Flacon entamé fermé", target: `${productName(d, c.productId)} — lot ${c.lotRef}`, newValue: c.wasted ? `${fmtQty(c.wasted)} jeté(s)` : "vide", reason: c.closeReason });
     return { message: c.wasted ? `Flacon fermé : ${fmtQty(c.wasted)} perdu(s).` : "Flacon fermé." };
+  });
+
+/**
+ * Mettre en clinique : des flacons pleins quittent la pharmacie (stock de vente) pour la réserve de la clinique.
+ * Ils ne sont plus vendables ; les injections les entameront ensuite, le plus ancien d'abord.
+ */
+export const moveToClinic: Service<{ productId: string; units: number; opKey: string }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "vet", "assistant", "accueil"], "mise en clinique");
+    const p = must(d.products.find((x) => x.id === input.productId), "Produit introuvable.");
+    if (!p.clinicUse) fail(`${p.name} : réglez d'abord l'usage en clinique (unité, contenance, tarif) sur la fiche du produit.`);
+    const n = Math.floor(input.units);
+    if (!(n >= 1 && n <= 50)) fail("Nombre de flacons : de 1 à 50.");
+    const pick = pickLotsFEFO(d, p.id, ctx.establishmentId, n, today(ctx));
+    if (!pick.ok) fail(`${p.name} : ${(pick as { error: string }).error}`);
+    for (const a of (pick as { allocations: { lotId: string; qty: number }[] }).allocations) {
+      const lot = must(d.lots.find((l) => l.id === a.lotId));
+      applyMovement(d, ctx, { lotId: a.lotId, type: "administration", qty: -a.qty, ref: { kind: "transfert", id: p.id }, note: `Mis en clinique (réserve des soins) : ${a.qty} ${p.stockUnit.toLowerCase()}(s)`, opKey: `${input.opKey}-${a.lotId}` });
+      for (let i = 0; i < a.qty; i++)
+        (d.openContainers = d.openContainers ?? []).push({ id: uid("ctn"), productId: p.id, lotId: a.lotId, lotRef: lot.ref, establishmentId: ctx.establishmentId, sealed: true, openedAt: ctx.now, openedById: ctx.user.id, capacity: p.clinicUse.perStockUnit, remaining: p.clinicUse.perStockUnit });
+    }
+    audit(d, ctx, { module: "Stock", action: "Mise en clinique", target: p.name, newValue: `${n} ${p.stockUnit.toLowerCase()}(s)` });
+    return { message: `${n} ${p.stockUnit.toLowerCase()}(s) de ${p.name} mis en clinique : ils ne sont plus en vente à la pharmacie.` };
+  });
+
+/** Rendre à la pharmacie un flacon plein mis en clinique (jamais entamé). */
+export const returnToPharmacy: Service<{ id: string; opKey: string }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "vet", "assistant", "accueil"], "retour en pharmacie");
+    const list = d.openContainers ?? [];
+    const c = must(list.find((x) => x.id === input.id), "Flacon introuvable.");
+    if (!c.sealed || c.closedAt) fail("Seul un flacon plein, jamais entamé, peut revenir à la pharmacie.");
+    must(d.lots.find((l) => l.id === c.lotId), "Lot d'origine introuvable.");
+    applyMovement(d, ctx, { lotId: c.lotId, type: "correction", qty: 1, ref: { kind: "transfert", id: c.productId }, note: "Retour de la clinique (flacon plein)", opKey: input.opKey });
+    d.openContainers = list.filter((x) => x.id !== c.id);
+    audit(d, ctx, { module: "Stock", action: "Retour en pharmacie", target: `${productName(d, c.productId)} — lot ${c.lotRef}` });
+    return { message: "Flacon rendu à la pharmacie." };
   });

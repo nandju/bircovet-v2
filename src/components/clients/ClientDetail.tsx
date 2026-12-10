@@ -23,7 +23,7 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { useModal } from "@/hooks/useModal";
 import { Link, useRouter } from "@/i18n/navigation";
 import { ArchiveIcon, PencilIcon, PlusIcon } from "@/icons";
-import { clientCreditBalance, clientOutstanding, docTotal, invoiceBalance, patientName, receivablePaid, userName } from "@/lib/calc";
+import { clientCreditBalance, clientOutstanding, docTotal, invoiceBalance, patientName, receivablePaid, userName, invoiceTotal } from "@/lib/calc";
 import { ageFrom, formatDate, formatDateTime, formatXOF } from "@/lib/format";
 import { addClientNote, findDuplicates, setClientArchived } from "@/lib/services/clientsService";
 import { useState } from "react";
@@ -142,7 +142,7 @@ export default function ClientDetail({ id }: { id: string }) {
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
           <ClientNextActions clientId={c.id} />
           <ClientProfileCard client={c} />
-          <ComponentCard title="Coordonnées">
+          <ComponentCard collapsible="open" foldKey="clientdetail-coordonnees" title="Coordonnées">
             <InfoGrid
               items={[
                 { label: "Identifiant", value: c.code },
@@ -151,16 +151,17 @@ export default function ClientDetail({ id }: { id: string }) {
                 { label: "E-mail", value: c.email },
                 { label: "Ville", value: c.city },
                 { label: "Adresse", value: c.address },
+                ...(c.mapsUrl ? [{ label: "Localisation", value: <a href={c.mapsUrl} target="_blank" rel="noopener noreferrer" className="text-brand-600 hover:underline">Ouvrir dans Google Maps ↗</a> }] : []),
                 { label: "Client depuis", value: formatDate(c.createdAt) },
                 { label: "Dernière activité", value: formatDate(c.lastActivityAt) },
               ]}
             />
           </ComponentCard>
-          <ComponentCard title="Payeur et communication">
+          <ComponentCard collapsible="open" foldKey="clientdetail-payeur-et-communication" title="Payeur et communication">
             <InfoGrid
               items={[
                 { label: "Payeur", value: c.payerName },
-                { label: "N° contribuable (fictif)", value: c.payerTaxId },
+                { label: "N° contribuable", value: c.payerTaxId },
                 {
                   label: "Préférences",
                   wide: true,
@@ -176,7 +177,7 @@ export default function ClientDetail({ id }: { id: string }) {
       )}
 
       {tab === "patients" && (
-        <ComponentCard title="Patients associés" desc={formerPatients.length ? `${formerPatients.length} ancien(s) animal(aux) cédé(s) conservé(s) dans l'historique` : undefined}>
+        <ComponentCard collapsible="open" foldKey="clientdetail-patients-associes" title="Patients associés" desc={formerPatients.length ? `${formerPatients.length} ancien(s) animal(aux) cédé(s) conservé(s) dans l'historique` : undefined}>
           <DataTable
             rows={[...patients, ...formerPatients]}
             rowKey={(p) => p.id}
@@ -193,7 +194,7 @@ export default function ClientDetail({ id }: { id: string }) {
       )}
 
       {tab === "rdv" && (
-        <ComponentCard title="Historique des rendez-vous">
+        <ComponentCard collapsible="open" foldKey="clientdetail-historique-des-rendez-vous" title="Historique des rendez-vous">
           <DataTable
             rows={appts}
             rowKey={(a) => a.id}
@@ -211,7 +212,7 @@ export default function ClientDetail({ id }: { id: string }) {
 
       {tab === "finance" && (
         <div className="space-y-4">
-          <ComponentCard title="Factures et avoirs">
+          <ComponentCard collapsible="open" foldKey="clientdetail-factures-et-avoirs" title="Factures et avoirs">
             <DataTable
               rows={invoices}
               rowKey={(i) => i.id}
@@ -219,14 +220,14 @@ export default function ClientDetail({ id }: { id: string }) {
               columns={[
                 { key: "c", header: "N°", primary: true, render: (i) => <span className="font-medium">{i.code}</span> },
                 { key: "d", header: "Date", sortValue: (i) => i.date, render: (i) => formatDate(i.date) },
-                { key: "t", header: "Total", align: "end", render: (i) => (i.kind === "avoir" ? `− ${formatXOF(docTotal(i.lines))}` : formatXOF(docTotal(i.lines))) },
+                { key: "t", header: "Total", align: "end", render: (i) => (i.kind === "avoir" ? `− ${formatXOF(invoiceTotal(i))}` : formatXOF(invoiceTotal(i))) },
                 { key: "b", header: "Solde", align: "end", render: (i) => (i.kind === "avoir" ? "—" : formatXOF(invoiceBalance(db, i))) },
                 { key: "s", header: "Statut", render: (i) => <StatusBadge kind="invoice" value={i.status} /> },
               ]}
               emptyTitle="Aucune facture"
             />
           </ComponentCard>
-          <ComponentCard title="Paiements">
+          <ComponentCard collapsible="open" foldKey="clientdetail-paiements" title="Paiements">
             <DataTable
               rows={payments}
               rowKey={(p) => p.id}
@@ -241,7 +242,7 @@ export default function ClientDetail({ id }: { id: string }) {
             />
           </ComponentCard>
           {receivables.length > 0 && (
-            <ComponentCard title="Créances antérieures (soldes d'ouverture)" desc="Distinctes des ventes nouvelles">
+            <ComponentCard collapsible="open" foldKey="clientdetail-creances-anterieures-soldes-d-" title="Créances antérieures (soldes d'ouverture)" desc="Distinctes des ventes nouvelles">
               {receivables.map((r) => (
                 <div key={r.id} className="flex flex-wrap justify-between gap-2 text-sm">
                   <span>
@@ -258,19 +259,19 @@ export default function ClientDetail({ id }: { id: string }) {
       )}
 
       {tab === "notes" && (
-        <ComponentCard title="Notes et suivis">
+        <ComponentCard collapsible="open" foldKey="clientdetail-notes-et-suivis" title="Notes et suivis">
           <NotesPanel notes={c.notes} onAdd={(text) => run(addClientNote, { id: c.id, text }).ok} />
         </ComponentCard>
       )}
 
       {tab === "docs" && (
-        <ComponentCard title="Documents associés">
+        <ComponentCard collapsible="open" foldKey="clientdetail-documents-associes" title="Documents associés">
           <LinkedDocuments refs={[{ kind: "client", id: c.id }, ...patients.map((p) => ({ kind: "patient" as const, id: p.id }))]} addTo={{ kind: "client", id: c.id }} />
         </ComponentCard>
       )}
 
       {tab === "history" && (
-        <ComponentCard title="Historique">
+        <ComponentCard collapsible="open" foldKey="clientdetail-historique" title="Historique">
           <EntityHistory
             auditTargets={[c.code]}
             items={[

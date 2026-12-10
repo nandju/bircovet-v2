@@ -1,10 +1,12 @@
 "use client";
 
+import { rxDrugName } from "@/lib/services/prescriptionsService";
 import { PrintFrame, PrintHeader } from "@/components/print/PrintSheet";
 import { useDemo } from "@/context/DemoStoreContext";
 import { userName } from "@/lib/calc";
 import { formatDate } from "@/lib/format";
 import type { Prescription } from "@/lib/types";
+import AdviceBlocks from "@/components/advice/AdviceBlocks";
 
 const SEX: Record<string, string> = { male: "mâle", femelle: "femelle", male_castre: "mâle castré", femelle_sterilisee: "femelle stérilisée" };
 const RENTE = ["Bovin", "Ovin", "Caprin", "Porcin", "Volaille", "Équidé", "Lapin", "Poisson"];
@@ -21,7 +23,7 @@ export function OrderSheet({ lines }: { lines: Prescription[] }) {
   const human = lines.some((l) => db.products.find((p) => p.id === l.productId)?.humanUse);
   return (
     <div className="text-[11.5px] leading-snug">
-      <PrintHeader title={`Ordonnance ${first.orderCode ?? first.code}`} sub={<p>du {formatDate(first.date)}</p>} />
+      <PrintHeader forClient title={`Ordonnance ${first.orderCode ?? first.code}`} sub={<p>du {formatDate(first.date)}</p>} />
       <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1">
         <p><strong>Animal :</strong> {pt ? `${pt.name} · ${pt.species}${pt.breed ? ` ${pt.breed}` : ""}${SEX[pt.sex] ? ` · ${SEX[pt.sex]}` : ""}` : "—"}{kg ? ` · ${kg} kg` : ""}</p>
         <p><strong>Propriétaire :</strong> {owner ? `${owner.name}${owner.phone ? ` · ${owner.phone}` : ""}` : "—"}</p>
@@ -34,9 +36,9 @@ export function OrderSheet({ lines }: { lines: Prescription[] }) {
           const wd = rente && p && (p.withdrawalMeatDays != null || p.withdrawalMilkDays != null) ? `Délais d'attente : viande ${p.withdrawalMeatDays ?? "—"} j, lait ${p.withdrawalMilkDays ?? "—"} j` : "";
           return (
             <li key={l.id} className="break-inside-avoid border-b border-gray-300 pb-2">
-              <p className="text-[12.5px] font-bold">{i + 1}. {p?.brandName ?? p?.name ?? "Médicament"}{l.form ? ` — ${l.form}` : ""}</p>
+              <p className="text-[12.5px] font-bold">{i + 1}. {rxDrugName(db, l)}{l.form ? ` — ${l.form}` : ""}{l.external ? <span className="ms-2 rounded border border-gray-500 px-1 text-[10px] font-semibold">À acheter en pharmacie</span> : null}</p>
               <p><strong>{l.dose}</strong>{l.route ? ` · voie ${l.route}` : ""}{l.frequency ? ` · ${l.frequency}` : ""}{l.duration ? ` · pendant ${l.duration}` : ""}</p>
-              <p>Quantité : {l.quantity} {p?.saleUnit?.toLowerCase() ?? ""}</p>
+              <p>Quantité : {l.quantity} {p && !l.genericOnly ? p.saleUnit?.toLowerCase() ?? "" : l.quantity > 1 ? "boîtes ou flacons" : "boîte ou flacon"}</p>
               {l.instructions && <p className="whitespace-pre-line text-gray-700">{l.instructions}</p>}
               {wd && <p className="font-semibold">{wd}</p>}
             </li>
@@ -47,12 +49,7 @@ export function OrderSheet({ lines }: { lines: Prescription[] }) {
       {(first.orderAdvice ?? []).length > 0 && (
         <div className="mt-4 break-inside-avoid">
           <p className="text-[12.5px] font-bold">Conseils</p>
-          {first.orderAdvice!.map((a) => (
-            <div key={a.id} className="mt-1.5">
-              {a.title && <p className="font-semibold">{a.title}</p>}
-              <p className="whitespace-pre-line">{a.body}</p>
-            </div>
-          ))}
+          <AdviceBlocks list={first.orderAdvice!} print className="mt-1.5" />
         </div>
       )}
       {human && <p className="mt-2 text-[10.5px]">Spécialité à usage humain prescrite hors AMM vétérinaire, sous la responsabilité du vétérinaire prescripteur.</p>}
@@ -63,9 +60,9 @@ export function OrderSheet({ lines }: { lines: Prescription[] }) {
   );
 }
 
-export function OrderPrint({ lines, onClose }: { lines: Prescription[] | null; onClose: () => void }) {
+export function OrderPrint({ lines, onClose, toolbar }: { lines: Prescription[] | null; onClose: () => void; toolbar?: React.ReactNode }) {
   return (
-    <PrintFrame open={!!lines?.length} onClose={onClose} title="Ordonnance">
+    <PrintFrame open={!!lines?.length} onClose={onClose} title="Ordonnance" toolbar={toolbar}>
       {lines && <OrderSheet lines={lines} />}
     </PrintFrame>
   );

@@ -17,7 +17,7 @@ import { useQueryParam } from "@/hooks/useQueryFlag";
 import { useRouter } from "@/i18n/navigation";
 import { PlusIcon } from "@/icons";
 import { clientName, invoiceBalance, patientName, userName } from "@/lib/calc";
-import { formatDateTime, formatXOF } from "@/lib/format";
+import { formatDate, formatDateTime, formatXOF } from "@/lib/format";
 import { optionsOf } from "@/lib/labels";
 import { admitPatient, provisionalLines, stayDays, type AdmitInput } from "@/lib/services/hospitalizationsService";
 import { cn } from "@/utils";
@@ -30,19 +30,23 @@ export default function HospitalizationsList() {
   const router = useRouter();
   const admit = useModal();
   const nouveau = useQueryParam("nouveau");
+  const fromCons = useQueryParam("consultation");
   const [f, setF] = useState<Record<string, string>>({ status: "en_cours" });
   const [client, setClient] = useState("");
   const [v, setV] = useState<AdmitInput>({ patientId: "", reason: "", cage: "", vetId: "", consentSigned: false, consentBy: "", dailyRate: 12000 });
   const openAdmit = admit.openModal;
   useEffect(() => {
-    if (nouveau) openAdmit();
-  }, [nouveau, openAdmit]);
+    if (nouveau || fromCons) openAdmit();
+  }, [nouveau, fromCons, openAdmit]);
   useEffect(() => {
     if (admit.isOpen) {
-      setClient("");
-      setV({ patientId: "", reason: "", cage: "", vetId: user && ["dg", "vet"].includes(baseRole(user.roleId)) ? user.id : "", consentSigned: false, consentBy: "", dailyRate: 12000 });
+      const c = fromCons ? db.consultations.find((x) => x.id === fromCons) : undefined;
+      setClient(c?.clientId ?? "");
+      setV({ patientId: c?.patientId ?? "", reason: c ? [c.diagnosis || c.reason, c.watchNote].filter(Boolean).join(" — ") : "", cage: "", vetId: c?.vetId ?? (user && ["dg", "vet"].includes(baseRole(user.roleId)) ? user.id : ""), consentSigned: false, consentBy: "", dailyRate: 12000, consultationId: c?.id });
     }
-  }, [admit.isOpen, user]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [admit.isOpen, user, fromCons]);
+  const patientCons = v.patientId ? db.consultations.filter((c) => c.patientId === v.patientId).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10) : [];
 
   const occupied = new Set(db.hospitalizations.filter((h) => h.status === "en_cours" && h.establishmentId === establishment?.id).map((h) => h.cage));
   const rows = useMemo(() => db.hospitalizations.filter((h) => !f.status || h.status === f.status), [db, f]);
@@ -133,9 +137,10 @@ export default function HospitalizationsList() {
       >
         <FormGrid>
           <SelectField label="Client payeur" required value={client} onChange={(x) => { setClient(x); setV({ ...v, patientId: "", quoteId: undefined }); }} options={opts.clients} />
-          <SelectField label="Patient" required value={v.patientId} onChange={(x) => setV({ ...v, patientId: x })} options={opts.patientsOf(client)} disabled={!client} />
+          <SelectField label="Patient" required value={v.patientId} onChange={(x) => setV({ ...v, patientId: x, consultationId: db.consultations.filter((c) => c.patientId === x && c.date.slice(0, 10) === today).sort((a, b) => b.date.localeCompare(a.date))[0]?.id })} options={opts.patientsOf(client)} disabled={!client} />
           <SelectField label="Emplacement" required value={v.cage} onChange={(x) => setV({ ...v, cage: x })} options={(establishment?.cages ?? []).map((c) => ({ value: c, label: occupied.has(c) ? `${c} (occupé)` : c, disabled: occupied.has(c) }))} />
           <SelectField label="Vétérinaire responsable" required value={v.vetId} onChange={(x) => setV({ ...v, vetId: x })} options={opts.vets} />
+          <SelectField label="Consultation d'origine" value={v.consultationId ?? ""} onChange={(x) => setV({ ...v, consultationId: x || undefined })} options={patientCons.map((c) => ({ value: c.id, label: `${formatDate(c.date)} · ${c.code} · ${c.reason}` }))} allowEmpty placeholder={v.patientId ? "Aucune" : "Choisissez d'abord l'animal"} disabled={!v.patientId} className="sm:col-span-2" hint="Accès direct à la fiche de consultation depuis le séjour." />
           <TextAreaField label="Motif d'admission" required value={v.reason} onChange={(x) => setV({ ...v, reason: x })} rows={2} className="sm:col-span-2" />
           <SelectField label="Devis associé" value={v.quoteId ?? ""} onChange={(x) => setV({ ...v, quoteId: x || undefined })} options={quotes.map((q) => ({ value: q.id, label: `${q.code} (${q.status})` }))} allowEmpty placeholder="Aucun" />
           <NumberField label="Forfait journalier" suffix="FCFA" value={v.dailyRate} onChange={(x) => setV({ ...v, dailyRate: x })} min={0} step={500} />

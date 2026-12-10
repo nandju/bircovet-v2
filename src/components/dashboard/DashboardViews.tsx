@@ -23,6 +23,7 @@ import { ConsultationsChartCard, ExpensesChartCard, RevenueChartCard, SalesMixCh
 import DashboardKpis from "./DashboardKpis";
 import { InvoicesToFollowCard, StockAlertsCard, TodayAgendaCard, UpcomingAppointmentsCard, UpcomingMissionsCard } from "./DashboardLists";
 import type { useDashboardData } from "./useDashboardData";
+import BlockGrid, { type BlockDef } from "./BlockGrid";
 
 type Data = ReturnType<typeof useDashboardData>;
 
@@ -58,7 +59,7 @@ function useTouchesDone(context: "compagnie" | "rente") {
 
 /* ---------------- Clinique · animaux de compagnie ---------------- */
 
-export function ClinicView({ data }: { data: Data }) {
+export function ClinicView({ data, editing = false }: { data: Data; editing?: boolean }) {
   const { db, today, can } = useDemo();
   const from = addDays(today, -29);
   const isPet = (patientId: string) => !RENTE_SPECIES.includes(db.patients.find((p) => p.id === patientId)?.species ?? "");
@@ -66,58 +67,57 @@ export function ClinicView({ data }: { data: Data }) {
   const pets = db.patients.filter((p) => p.vitalStatus === "vivant" && !p.archived && !RENTE_SPECIES.includes(p.species)).length;
   const touches = useTouchesDone("compagnie");
   const now = useNow();
-  return (
-    <div className="space-y-4 md:space-y-6">
-      <div className="grid grid-cols-1 gap-3 2xsm:grid-cols-2 md:gap-4 xl:grid-cols-4">
-        {can("consultations") && <StatCard label="Consultations · 30 j" value={formatNumber(cons30)} icon={<StethoscopeIcon />} href="/consultations" featured="brand" />}
-        {can("agenda") && <StatCard label="Rendez-vous du jour" value={data.todayAppointments} icon={<CalenderIcon />} tone="tertiary" hint={`${data.waiting} en salle d'attente`} href="/agenda" />}
-        {can("patients") && <StatCard label="Animaux suivis" value={formatNumber(pets)} icon={<PawIcon />} tone="secondary" hint="chiens, chats, NAC" href="/patients" />}
-        {can("relation") && <StatCard label="Clients relancés · 30 j" value={formatNumber(touches)} icon={<ChatIcon />} tone="tertiary" hint="contacts de suivi enregistrés" href="/relation-client/suivi" />}
-      </div>
-      <Shortcuts
-        items={[
-          { label: "Nouveau rendez-vous", href: "/agenda?nouveau=1", module: "agenda", icon: <CalenderIcon />, primary: true },
-          { label: "Consultation", href: "/consultations/nouvelle", module: "consultations", icon: <StethoscopeIcon /> },
-          { label: "Nouveau patient", href: "/patients?nouveau=1", module: "patients", icon: <PawIcon /> },
-          { label: "Admission", href: "/hospitalisation?nouveau=1", module: "hospitalisation", icon: <BedIcon /> },
-          { label: "Visite à domicile", href: "/consultations/domicile", module: "consultations", icon: <ActivityIcon kind="domicile" className="size-5 text-current" /> },
-        ]}
-      />
-      <div className="grid grid-cols-12 gap-4 md:gap-6">
-        <div className={can("agenda") ? "col-span-12 xl:col-span-7" : "col-span-12"}>
-          <ActionCenter data={data} scope="clinique" stacked={can("agenda")} />
+  const blocks: BlockDef[] = [
+    {
+      id: "kpis",
+      title: "Chiffres clés",
+      span: 12,
+      render: () => (
+        <div className="grid grid-cols-1 gap-3 2xsm:grid-cols-2 md:gap-4 xl:grid-cols-4">
+          {can("consultations") && <StatCard label="Consultations · 30 j" value={formatNumber(cons30)} icon={<StethoscopeIcon />} href="/consultations" featured="brand" />}
+          {can("agenda") && <StatCard label="Rendez-vous du jour" value={data.todayAppointments} icon={<CalenderIcon />} tone="tertiary" hint={`${data.waiting} en salle d'attente`} href="/agenda" />}
+          {can("patients") && <StatCard label="Animaux suivis" value={formatNumber(pets)} icon={<PawIcon />} tone="secondary" hint="chiens, chats, NAC" href="/patients" />}
+          {can("relation") && <StatCard label="Clients relancés · 30 j" value={formatNumber(touches)} icon={<ChatIcon />} tone="tertiary" hint="contacts de suivi enregistrés" href="/relation-client/suivi" />}
         </div>
-        {can("agenda") && (
-          <div className="col-span-12 xl:col-span-5">
-            <TodayAgendaCard appts={data.todayAppts} />
+      ),
+    },
+    {
+      id: "shortcuts",
+      title: "Raccourcis",
+      span: 12,
+      render: () => (
+        <Shortcuts
+          items={[
+            { label: "Nouveau rendez-vous", href: "/agenda?nouveau=1", module: "agenda", icon: <CalenderIcon />, primary: true },
+            { label: "Consultation", href: "/consultations/nouvelle", module: "consultations", icon: <StethoscopeIcon /> },
+            { label: "Nouveau patient", href: "/patients?nouveau=1", module: "patients", icon: <PawIcon /> },
+            { label: "Admission", href: "/hospitalisation?nouveau=1", module: "hospitalisation", icon: <BedIcon /> },
+            { label: "Visite à domicile", href: "/consultations/domicile", module: "consultations", icon: <ActivityIcon kind="domicile" className="size-5 text-current" /> },
+          ]}
+        />
+      ),
+    },
+    { id: "actions", title: "À traiter", span: can("agenda") ? 8 : 12, render: () => <ActionCenter data={data} scope="clinique" stacked={can("agenda")} /> },
+    { id: "todayAgenda", title: "Agenda du jour", span: 4, show: can("agenda"), render: () => <TodayAgendaCard appts={data.todayAppts} /> },
+    {
+      id: "treatments",
+      title: "Suivi des traitements",
+      span: 12,
+      show: can("hospitalisation"),
+      render: () => (
+        <section className="rounded-3xl border border-gray-200/70 bg-white p-4 shadow-cliva dark:border-gray-800 dark:bg-white/3">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h3 className="text-base font-semibold text-gray-800 dark:text-white/90">Suivi des traitements</h3>
+            <Link href="/traitements" className="text-theme-xs font-medium text-brand-600 hover:underline dark:text-brand-400">Tout voir</Link>
           </div>
-        )}
-      </div>
-      <div className="grid grid-cols-12 gap-4 md:gap-6">
-        {can("hospitalisation") && (
-          <section className="col-span-12 rounded-3xl border border-gray-200/70 bg-white shadow-cliva p-4 dark:border-gray-800 dark:bg-white/3">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <h3 className="text-base font-semibold text-gray-800 dark:text-white/90">Suivi des traitements</h3>
-              <Link href="/traitements" className="text-theme-xs font-medium text-brand-600 hover:underline dark:text-brand-400">Tout voir</Link>
-            </div>
-            <TreatmentsSummary now={now} />
-          </section>
-        )}
-      </div>
-      <div className="grid grid-cols-12 gap-4 md:gap-6">
-        {can("agenda") && (
-          <div className="col-span-12 lg:col-span-6">
-            <UpcomingAppointmentsCard />
-          </div>
-        )}
-        {can("consultations") && (
-          <div className="col-span-12 lg:col-span-6">
-            <ConsultationsChartCard />
-          </div>
-        )}
-      </div>
-    </div>
-  );
+          <TreatmentsSummary now={now} />
+        </section>
+      ),
+    },
+    { id: "upcoming", title: "Prochains rendez-vous", span: 6, show: can("agenda"), render: () => <UpcomingAppointmentsCard /> },
+    { id: "chart:consultations", title: "Consultations par période", span: 6, show: can("consultations"), render: () => <ConsultationsChartCard /> },
+  ];
+  return <BlockGrid view="clinique" blocks={blocks} editing={editing} />;
 }
 
 /* ---------------- Rural · animaux de rente ---------------- */
@@ -156,129 +156,86 @@ function FarmActionsCard() {
   );
 }
 
-export function RuralView({ data }: { data: Data }) {
+export function RuralView({ data, editing = false }: { data: Data; editing?: boolean }) {
   const { db, today, can } = useDemo();
   const from = addDays(today, -29);
   const missions30 = db.missions.filter((m) => m.status === "terminee" && m.date.slice(0, 10) >= from).length;
   const activeFarms = db.farms.filter((f) => f.status === "actif").length;
   const touches = useTouchesDone("rente");
-  return (
-    <div className="space-y-4 md:space-y-6">
-      <div className="grid grid-cols-1 gap-3 2xsm:grid-cols-2 md:gap-4 xl:grid-cols-4">
-        {can("missions") && <StatCard label="Missions réalisées · 30 j" value={formatNumber(missions30)} icon={<TruckIcon />} tone="secondary" href="/missions" featured="rural" />}
-        {can("missions") && <StatCard label="Missions programmées" value={formatNumber(data.missionsPlanned)} icon={<CalenderIcon />} tone="tertiary" hint="planifiées ou en cours" href="/missions" />}
-        {can("exploitations") && <StatCard label="Exploitations suivies" value={formatNumber(activeFarms)} icon={<FarmIcon />} href="/exploitations" />}
-        {can("relation") && <StatCard label="Éleveurs relancés · 30 j" value={formatNumber(touches)} icon={<ChatIcon />} tone="tertiary" hint="contacts de suivi enregistrés" href="/relation-client/suivi" />}
-      </div>
-      <Shortcuts
-        items={[
-          { label: "Visite de ferme", href: "/missions?nouveau=visite", module: "missions", icon: <FarmIcon />, primary: true },
-          { label: "Urgence rurale", href: "/missions?nouveau=urgence", module: "missions", icon: <BoltIcon /> },
-          { label: "Mission terrain", href: "/missions?nouveau=1", module: "missions", icon: <TruckIcon /> },
-          { label: "Nouvelle exploitation", href: "/exploitations?nouveau=1", module: "exploitations", icon: <PlusIcon /> },
-        ]}
-      />
-      <div className="grid grid-cols-12 gap-4 md:gap-6">
-        <div className="col-span-12 lg:col-span-7">
-          <DailyReportsCard />
+  const blocks: BlockDef[] = [
+    {
+      id: "kpis",
+      title: "Chiffres clés",
+      span: 12,
+      render: () => (
+        <div className="grid grid-cols-1 gap-3 2xsm:grid-cols-2 md:gap-4 xl:grid-cols-4">
+          {can("missions") && <StatCard label="Missions réalisées · 30 j" value={formatNumber(missions30)} icon={<TruckIcon />} tone="secondary" href="/missions" featured="rural" />}
+          {can("missions") && <StatCard label="Missions programmées" value={formatNumber(data.missionsPlanned)} icon={<CalenderIcon />} tone="tertiary" hint="planifiées ou en cours" href="/missions" />}
+          {can("exploitations") && <StatCard label="Exploitations suivies" value={formatNumber(activeFarms)} icon={<FarmIcon />} href="/exploitations" />}
+          {can("relation") && <StatCard label="Éleveurs relancés · 30 j" value={formatNumber(touches)} icon={<ChatIcon />} tone="tertiary" hint="contacts de suivi enregistrés" href="/relation-client/suivi" />}
         </div>
-        <div className="col-span-12 lg:col-span-5">
-          <PendingApprovalsCard />
-        </div>
-      </div>
-      <div className="grid grid-cols-12 gap-4 md:gap-6">
-        <div className="col-span-12 xl:col-span-7">
-          <ActionCenter data={data} scope="rural" stacked />
-        </div>
-        <div className="col-span-12 xl:col-span-5">
-          <UpcomingMissionsCard />
-        </div>
-      </div>
-      <div className="grid grid-cols-12 gap-4 md:gap-6">
-        <div className="col-span-12 lg:col-span-7">
-          <FarmActionsCard />
-        </div>
-        <div className="col-span-12 lg:col-span-5">
-          <SpeciesChartCard />
-        </div>
-      </div>
-    </div>
-  );
+      ),
+    },
+    {
+      id: "shortcuts",
+      title: "Raccourcis",
+      span: 12,
+      render: () => (
+        <Shortcuts
+          items={[
+            { label: "Visite de ferme", href: "/missions?nouveau=visite", module: "missions", icon: <FarmIcon />, primary: true },
+            { label: "Urgence rurale", href: "/missions?nouveau=urgence", module: "missions", icon: <BoltIcon /> },
+            { label: "Mission terrain", href: "/missions?nouveau=1", module: "missions", icon: <TruckIcon /> },
+            { label: "Nouvelle exploitation", href: "/exploitations?nouveau=1", module: "exploitations", icon: <PlusIcon /> },
+          ]}
+        />
+      ),
+    },
+    { id: "dailyReports", title: "Rapports du jour", span: 8, render: () => <DailyReportsCard /> },
+    { id: "approvals", title: "Avals en attente", span: 4, render: () => <PendingApprovalsCard /> },
+    { id: "actions", title: "À traiter", span: 8, render: () => <ActionCenter data={data} scope="rural" stacked /> },
+    { id: "upcomingMissions", title: "Prochaines missions", span: 4, render: () => <UpcomingMissionsCard /> },
+    { id: "farmActions", title: "Actions à mener en élevage", span: 8, render: () => <FarmActionsCard /> },
+    { id: "chart:species", title: "Répartition des espèces suivies", span: 4, render: () => <SpeciesChartCard /> },
+  ];
+  return <BlockGrid view="rural" blocks={blocks} editing={editing} />;
 }
 
 /* ---------------- Gestion : argent et stock ---------------- */
 
-export function GestionView({ data, est }: { data: Data; est?: string }) {
+export function GestionView({ data, est, editing = false }: { data: Data; est?: string; editing?: boolean }) {
   const { can } = useDemo();
-  return (
-    <div className="space-y-4 md:space-y-6">
-      <DashboardKpis data={data} />
-      <Shortcuts
-        items={[
-          { label: "Encaissement", href: "/finances/encaissements?nouveau=1", module: "finances", icon: <PlusIcon />, primary: true },
-          { label: "Devis", href: "/facturation/devis?nouveau=1", module: "facturation", icon: <TaskIcon /> },
-          { label: "Commande fournisseur", href: "/achats?nouveau=1", module: "achats", icon: <TruckIcon /> },
-          { label: "Nouveau client", href: "/clients/nouveau", module: "clients", icon: <UsersIcon /> },
-        ]}
-      />
-      <div className="grid grid-cols-12 gap-4 md:gap-6">
-        {(can("finances") || can("facturation")) && (
-          <div className="col-span-12 lg:col-span-7">
-            <ReceiptsCard est={est} />
-          </div>
-        )}
-        {can("stock") && (
-          <div className="col-span-12 lg:col-span-5">
-            <StockOutCard est={est} />
-          </div>
-        )}
-        {(can("stock") || can("facturation")) && (
-          <div className="col-span-12 lg:col-span-6">
-            <CounterSalesToday est={est} compact />
-          </div>
-        )}
-        {(can("achats") || can("finances")) && (
-          <div className="col-span-12 lg:col-span-6">
-            <PayablesCard est={est} />
-          </div>
-        )}
-        {(can("finances") || can("facturation")) && (
-          <div className="col-span-12 lg:col-span-6">
-            <MarginsCard est={est} />
-          </div>
-        )}
-      </div>
-      <ActionCenter data={data} scope="gestion" />
-      <div className="grid grid-cols-12 gap-4 md:gap-6">
-        {can("facturation") && (
-          <div className="col-span-12">
-            <RevenueChartCard est={est} />
-          </div>
-        )}
-        {can("facturation") && (
-          <div className="col-span-12 md:col-span-6">
-            <InvoicesToFollowCard unpaid={data.unpaid} />
-          </div>
-        )}
-        {can("stock") && (
-          <div className="col-span-12 md:col-span-6">
-            <StockAlertsCard low={data.alerts.low} expiring={data.alerts.expiring} expired={data.alerts.expired} />
-          </div>
-        )}
-        {can("finances") && (
-          <div className="col-span-12 lg:col-span-5">
-            <ExpensesChartCard est={est} />
-          </div>
-        )}
-        {can("facturation") && (
-          <div className="col-span-12 lg:col-span-7">
-            <SalesMixChartCard />
-          </div>
-        )}
-        <div className="col-span-12 lg:col-span-6">
-          <StaffSummaryCard />
-        </div>
-      </div>
-    </div>
-  );
+  /** Bloc chiffré : il faut les chiffres du module et ceux de l'accueil. */
+  const fig = (m: ModuleId) => can(m, "figures") && can("dashboard", "figures");
+  const blocks: BlockDef[] = [
+    { id: "kpis", title: "Chiffres clés", span: 12, render: () => <DashboardKpis data={data} /> },
+    {
+      id: "shortcuts",
+      title: "Raccourcis",
+      span: 12,
+      render: () => (
+        <Shortcuts
+          items={[
+            { label: "Encaissement", href: "/finances/encaissements?nouveau=1", module: "finances", icon: <PlusIcon />, primary: true },
+            { label: "Devis", href: "/facturation/devis?nouveau=1", module: "facturation", icon: <TaskIcon /> },
+            { label: "Commande fournisseur", href: "/achats?nouveau=1", module: "achats", icon: <TruckIcon /> },
+            { label: "Nouveau client", href: "/clients/nouveau", module: "clients", icon: <UsersIcon /> },
+          ]}
+        />
+      ),
+    },
+    { id: "receipts", title: "Recettes du jour", span: 8, show: fig("finances") || fig("facturation"), render: () => <ReceiptsCard est={est} /> },
+    { id: "stockOut", title: "Sorties de stock du jour", span: 4, show: fig("stock"), render: () => <StockOutCard est={est} /> },
+    { id: "counterSales", title: "Ventes au comptoir du jour", span: 6, show: fig("stock") || fig("facturation"), render: () => <CounterSalesToday est={est} compact /> },
+    { id: "payables", title: "Dettes fournisseurs", span: 6, show: fig("achats") || fig("finances"), render: () => <PayablesCard est={est} /> },
+    { id: "margins", title: "Marges", span: 6, show: fig("finances") || fig("facturation"), render: () => <MarginsCard est={est} /> },
+    { id: "actions", title: "À traiter", span: 12, render: () => <ActionCenter data={data} scope="gestion" /> },
+    { id: "chart:revenue", title: "Évolution des recettes", span: 12, show: fig("facturation"), render: () => <RevenueChartCard est={est} /> },
+    { id: "invoices", title: "Factures à suivre", span: 6, show: fig("facturation"), render: () => <InvoicesToFollowCard unpaid={data.unpaid} /> },
+    { id: "stockAlerts", title: "Alertes de stock", span: 6, show: can("stock"), render: () => <StockAlertsCard low={data.alerts.low} expiring={data.alerts.expiring} expired={data.alerts.expired} /> },
+    { id: "chart:expenses", title: "Répartition des dépenses", span: 4, show: fig("finances"), render: () => <ExpensesChartCard est={est} /> },
+    { id: "chart:salesMix", title: "Ventes de produits et services", span: 8, show: fig("facturation"), render: () => <SalesMixChartCard /> },
+    { id: "staff", title: "Équipe", span: 6, render: () => <StaffSummaryCard /> },
+  ];
+  return <BlockGrid view="gestion" blocks={blocks} editing={editing} est={est} />;
 }

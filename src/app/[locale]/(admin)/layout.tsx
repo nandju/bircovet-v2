@@ -14,7 +14,7 @@ import { usePathname, useRouter } from "@/i18n/navigation";
 import AppHeader from "@/layout/AppHeader";
 import AppSidebar from "@/layout/AppSidebar";
 import Backdrop from "@/layout/Backdrop";
-import { altModuleForPath, moduleForPath } from "@/layout/navigation";
+import { altModuleForPath, figuresForPath, moduleForPath, pageHidden } from "@/layout/navigation";
 import { MODULE_LABELS } from "@/lib/permissions";
 import { cn } from "@/utils";
 import React, { Suspense, useEffect } from "react";
@@ -36,7 +36,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   const mod = moduleForPath(pathname);
   const alt = altModuleForPath(pathname);
-  const allowed = !mod || can(mod) || (!!alt && can(alt));
+  const fig = figuresForPath(pathname);
+  const figuresOk = !fig || can(fig, "figures");
+  const allowed = (!mod || can(mod) || (!!alt && can(alt))) && figuresOk && !pageHidden(user.roleId, pathname);
   const off = disabledModule(db, mod);
   const scope = mod ? MODULE_LABELS[mod] : "Page";
 
@@ -50,9 +52,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <ErrorBoundary scope="En-tête" variant="silent" role={user.roleId}>
           <AppHeader />
         </ErrorBoundary>
-        <main className="mx-auto max-w-(--breakpoint-2xl) p-3 sm:p-4 md:p-6 print:p-0">
+        <main className="cliva-main mx-auto max-w-(--breakpoint-2xl) p-3 sm:p-4 md:p-6 print:p-0">
           {!allowed ? (
-            <AccessDenied what={mod ? MODULE_LABELS[mod] : undefined} />
+            <AccessDenied what={mod ? MODULE_LABELS[mod] : undefined} figures={!figuresOk} />
           ) : off && user.roleId !== "dg" ? (
             <ModuleOff label={scope} reason={off.reason} />
           ) : (

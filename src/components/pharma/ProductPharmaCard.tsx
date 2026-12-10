@@ -9,12 +9,13 @@ import { Link } from "@/i18n/navigation";
 import { CONC_UNITS, type ConcUnit } from "@/lib/pharma/compute";
 import { norm } from "@/lib/pharma/model";
 import { allMolecules, findMolecule } from "@/lib/pharma/state";
-import { SHELVES, shelfLabel } from "@/lib/pharma/shelves";
+import { shelfLabel } from "@/lib/pharma/shelves";
+import { ShelfPicker, shelvesOf, shelvesPatch } from "@/components/stock/ProductDoseEditors";
 import { updateProduct } from "@/lib/services/inventoryService";
 import type { Product } from "@/lib/types";
 import { useEffect, useMemo, useState } from "react";
 
-type Form = Pick<Product, "brandName" | "laboratory" | "activeIngredient" | "excipients" | "indications" | "posologie" | "contraIndications" | "humanUse" | "concentration" | "composition" | "withdrawalMeatDays" | "withdrawalMilkDays" | "shelf" | "targetSpecies" | "routes" | "vial">;
+type Form = Pick<Product, "brandName" | "laboratory" | "activeIngredient" | "excipients" | "indications" | "posologie" | "contraIndications" | "humanUse" | "concentration" | "composition" | "withdrawalMeatDays" | "withdrawalMilkDays" | "shelf" | "shelves" | "targetSpecies" | "routes" | "vial">;
 
 const ROUTES = ["IV", "IM", "SC", "PO", "IR", "Topique", "Ophtalmo.", "Intramammaire", "Eau de boisson"];
 
@@ -25,8 +26,8 @@ function PharmaModal({ product, isOpen, onClose }: { product: Product; isOpen: b
   const molecules = useMemo(() => allMolecules(db), [db]);
   useEffect(() => {
     if (isOpen) {
-      const { brandName, laboratory, activeIngredient, excipients, indications, posologie, contraIndications, humanUse, concentration, composition, withdrawalMeatDays, withdrawalMilkDays, shelf, targetSpecies, routes, vial } = product;
-      setV({ brandName, laboratory, activeIngredient, excipients, indications, posologie, contraIndications, humanUse, concentration, composition: composition ?? [], withdrawalMeatDays, withdrawalMilkDays, shelf, targetSpecies, routes, vial });
+      const { brandName, laboratory, activeIngredient, excipients, indications, posologie, contraIndications, humanUse, concentration, composition, withdrawalMeatDays, withdrawalMilkDays, shelf, shelves, targetSpecies, routes, vial } = product;
+      setV({ brandName, laboratory, activeIngredient, excipients, indications, posologie, contraIndications, humanUse, concentration, composition: composition ?? [], withdrawalMeatDays, withdrawalMilkDays, shelf, shelves, targetSpecies, routes, vial });
       setQ("");
     }
   }, [isOpen, product]);
@@ -56,7 +57,10 @@ function PharmaModal({ product, isOpen, onClose }: { product: Product; isOpen: b
         <FormGrid>
           <TextField label="Nom déposé / commercial" value={v.brandName ?? ""} onChange={(x) => setV({ ...v, brandName: x || undefined })} placeholder="Ex. : Baytril® 5 %" />
           <TextField label="Laboratoire" value={v.laboratory ?? ""} onChange={(x) => setV({ ...v, laboratory: x || undefined })} />
-          <SelectField label="Rayon (vue générale)" value={v.shelf ?? ""} onChange={(x) => setV({ ...v, shelf: x || undefined })} options={SHELVES.map((s) => ({ value: s.key, label: `${s.group} · ${s.label}` }))} allowEmpty placeholder="Non classé" />
+          <div className="sm:col-span-2">
+            <span className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-400">Rayons (vue générale)</span>
+            <ShelfPicker value={shelvesOf(v)} onChange={(x) => setV({ ...v, ...shelvesPatch(x) })} />
+          </div>
           <TextField label="Espèces ciblées" value={v.targetSpecies ?? ""} onChange={(x) => setV({ ...v, targetSpecies: x || undefined })} />
         </FormGrid>
 
@@ -101,7 +105,7 @@ function PharmaModal({ product, isOpen, onClose }: { product: Product; isOpen: b
         </div>
 
         <div className="rounded-2xl border border-gray-200 p-3 dark:border-gray-700">
-          <CheckField label="Poudre à reconstituer (flacon)" checked={!!v.vial} onChange={(x) => setV({ ...v, vial: x ? { volumeMl: 20, components: (v.composition ?? []).length ? (v.composition ?? []).map((c) => ({ name: findMolecule(db, c.moleculeId)?.name ?? c.moleculeId, mg: c.amount ?? 0 })) : [{ name: "", mg: 0 }] } : undefined })} />
+          <CheckField label="Poudre à reconstituer, poudre pesée ou aliment médicamenteux" checked={!!v.vial} onChange={(x) => setV({ ...v, vial: x ? { volumeMl: 20, components: (v.composition ?? []).length ? (v.composition ?? []).map((c) => ({ name: findMolecule(db, c.moleculeId)?.name ?? c.moleculeId, mg: c.amount ?? 0 })) : [{ name: "", mg: 0 }] } : undefined })} />
           {v.vial && (
             <div className="mt-3 space-y-2">
               {v.vial.components.map((c, i) => (
@@ -113,7 +117,10 @@ function PharmaModal({ product, isOpen, onClose }: { product: Product; isOpen: b
               ))}
               <button type="button" onClick={() => setV({ ...v, vial: { ...v.vial!, components: [...v.vial!.components, { name: "", mg: 0 }] } })} className="text-theme-sm font-medium text-brand-600 hover:underline dark:text-brand-400">Ajouter un principe actif</button>
               <FormGrid>
-                <TextField label="Volume après reconstitution (mL)" value={v.vial.volumeMl?.toString() ?? ""} onChange={(x) => setV({ ...v, vial: { ...v.vial!, volumeMl: n(x) ?? 0 } })} hint="Selon la notice du produit" />
+                <div className="grid grid-cols-[1fr_6rem] gap-2">
+                  <TextField label={(v.vial.unit ?? "mL") === "mL" ? "Volume après reconstitution" : "Poids total (poudre, sac)"} value={v.vial.volumeMl?.toString() ?? ""} onChange={(x) => setV({ ...v, vial: { ...v.vial!, volumeMl: n(x) ?? 0 } })} hint="Selon la notice : 20 mL, 100 g, sac de 25 kg…" />
+                  <SelectField label="Unité" value={v.vial.unit ?? "mL"} onChange={(x) => setV({ ...v, vial: { ...v.vial!, unit: x as "mL" | "g" | "kg" } })} options={[{ value: "mL", label: "mL" }, { value: "g", label: "g" }, { value: "kg", label: "kg" }]} />
+                </div>
                 <TextField label="Conservation après reconstitution" value={v.vial.note ?? ""} onChange={(x) => setV({ ...v, vial: { ...v.vial!, note: x || undefined } })} placeholder="Ex. utiliser immédiatement" />
               </FormGrid>
             </div>
@@ -191,13 +198,13 @@ export default function ProductPharmaCard({ product }: { product: Product }) {
         />
         <Row k="Concentration" v={product.concentration ? `${product.concentration.value} ${product.concentration.unit}` : undefined} />
         <Row k="Voies autorisées" v={product.routes?.length ? product.routes.join(", ") : undefined} />
-        <Row k="Flacon à reconstituer" v={product.vial ? `${product.vial.components.map((c) => `${c.name} ${c.mg} mg`).join(" + ")} dans ${product.vial.volumeMl} mL${product.vial.note ? ` · ${product.vial.note}` : ""}` : undefined} />
+        <Row k={(product.vial?.unit ?? "mL") === "mL" ? "Flacon à reconstituer" : "Produit pesé"} v={product.vial ? `${product.vial.components.map((c) => `${c.name} ${c.mg} mg`).join(" + ")} dans ${product.vial.volumeMl} ${product.vial.unit ?? "mL"}${product.vial.note ? ` · ${product.vial.note}` : ""}` : undefined} />
         <Row k="Excipients" v={product.excipients} />
         <Row k="Indications" v={product.indications} />
         <Row k="Posologie (fabricant)" v={product.posologie} />
         <Row k="Contre-indications" v={product.contraIndications} />
         <Row k="Délais d'attente" v={product.withdrawalMeatDays != null || product.withdrawalMilkDays != null ? `Viande ${product.withdrawalMeatDays ?? "—"} j · Lait ${product.withdrawalMilkDays ?? "—"} j` : undefined} />
-        <Row k="Rayon" v={product.shelf ? shelfLabel(product.shelf) : undefined} />
+        <Row k="Rayons" v={shelvesOf(product).length ? shelvesOf(product).map((k) => shelfLabel(k)).join(" · ") : undefined} />
       </dl>
       <PharmaModal product={product} isOpen={open} onClose={() => setOpen(false)} />
     </ComponentCard>

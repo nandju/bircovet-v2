@@ -1,3 +1,4 @@
+import { isMapsUrl } from "../birthInput";
 import { normalize, uid } from "../format";
 import type { Client, DemoDB } from "../types";
 import { audit, fail, must, nextCode, produce, requireOnline, type Service } from "./core";
@@ -8,6 +9,7 @@ export type ClientInput = Omit<Client, "id" | "code" | "notes" | "status" | "cre
 };
 
 function validate(input: ClientInput) {
+  if (input.mapsUrl && !isMapsUrl(input.mapsUrl)) fail("La localisation doit être un lien Google Maps.");
   if (!input.name.trim()) fail("Le nom ou la raison sociale est obligatoire.");
   if (!/^[0-9 ]{8,}$/.test(input.phone.trim())) fail("Téléphone invalide (au moins 8 chiffres).");
   if (input.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.email)) fail("Adresse e-mail invalide.");

@@ -2,12 +2,13 @@
 
 import SpeciesIcon from "@/components/common/SpeciesIcon";
 import ComponentCard from "@/components/common/ComponentCard";
+import { useMoney } from "@/components/common/Figures";
 import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
 import { docTotal } from "@/lib/calc";
 import { ACTIVITY_META, activitiesOf } from "@/lib/clientActivity";
 import { RENTE_SPECIES } from "@/lib/followup";
-import { formatDate, formatXOF } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import type { Client } from "@/lib/types";
 import { cn } from "@/utils";
 
@@ -29,6 +30,7 @@ function Block({ tone, title, children, action }: { tone: keyof typeof ACTIVITY_
 /** Vue d'ensemble d'un client unique : maison, ferme, comptoir, recommandation. */
 export default function ClientProfileCard({ client }: { client: Client }) {
   const { db, can } = useDemo();
+  const money = useMoney("clients");
   const acts = activitiesOf(db, client);
   const pets = db.patients.filter((p) => p.ownerId === client.id && p.vitalStatus === "vivant" && !RENTE_SPECIES.includes(p.species));
   const farmAnimals = db.patients.filter((p) => p.ownerId === client.id && p.vitalStatus === "vivant" && RENTE_SPECIES.includes(p.species));
@@ -72,7 +74,7 @@ export default function ClientProfileCard({ client }: { client: Client }) {
         <Block tone="pharmacie" title={`Comptoir · ${sales.length} achat(s)`} action={can("stock", "update") && <Link href="/stock/vente" className="text-theme-xs font-medium text-brand-600">Vendre</Link>}>
           {sales.length ? (
             <>
-              <p>Total : <strong className="tabular-nums">{formatXOF(salesTotal)}</strong></p>
+              <p>Total : <strong className="tabular-nums">{money(salesTotal)}</strong></p>
               <p className="text-theme-xs text-gray-500">Dernier achat le {formatDate(sales[0].date)}{sales[0].saleInfo?.purpose ? ` · ${sales[0].saleInfo.purpose}` : ""}</p>
             </>
           ) : (

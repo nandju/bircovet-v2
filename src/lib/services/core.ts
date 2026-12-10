@@ -5,7 +5,7 @@
  * en conservant les mêmes signatures côté composants.
  */
 import { refreshObjectives } from "../objectives";
-import { baseRole } from "../permissions";
+import { roleIn, roleLabel } from "../permissions";
 import { deriveInvoiceStatus } from "../calc";
 import { uid } from "../format";
 import type { ActionCtx, AppNotification, AuditEntry, DemoDB, RoleId, ServiceResult } from "../types";
@@ -39,7 +39,7 @@ export function must<T>(v: T | undefined | null, msg = "Élément introuvable.")
 }
 
 export function requireRole(ctx: ActionCtx, roles: readonly RoleId[], what: string) {
-  if (!roles.includes(ctx.user.roleId) && !roles.includes(baseRole(ctx.user.roleId))) fail(`Action réservée (${what}). Profil actuel non autorisé dans la simulation.`);
+  if (!roleIn(ctx.user.roleId, roles)) fail(`Action réservée (${what}). Profil actuel non autorisé dans la simulation.`);
 }
 
 export function requireOnline(ctx: ActionCtx, what: string) {
@@ -53,8 +53,8 @@ export function nextCode(draft: DemoDB, key: string, prefix: string, width = 4):
 }
 
 export function audit(draft: DemoDB, ctx: ActionCtx, e: Omit<AuditEntry, "id" | "date" | "userId">) {
-  draft.audit.unshift({ id: uid("aud"), date: ctx.now, userId: ctx.user.id, ...e });
-  if (draft.audit.length > 800) draft.audit.length = 800;
+  draft.audit.unshift({ id: uid("aud"), date: ctx.now, userId: ctx.user.id, role: roleLabel(ctx.user.roleId), ...e });
+  if (draft.audit.length > 3000) draft.audit.length = 3000;
 }
 
 export function notify(draft: DemoDB, ctx: ActionCtx, n: Omit<AppNotification, "id" | "date" | "read">) {

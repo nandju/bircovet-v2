@@ -3,8 +3,9 @@
 import StatusBadge from "@/components/common/StatusBadge";
 import DataTable from "@/components/tables/DataTable";
 import Button from "@/components/ui/button/Button";
+import { useMoney } from "@/components/common/Figures";
 import { useDemo } from "@/context/DemoStoreContext";
-import { daysBetween, formatDate, formatXOF } from "@/lib/format";
+import { daysBetween, formatDate, formatExpiry } from "@/lib/format";
 import { establishmentName, productName, supplierName } from "@/lib/calc";
 import type { StockLot } from "@/lib/types";
 import { useState } from "react";
@@ -12,6 +13,7 @@ import { CorrectionModal, LotStatusModal } from "./StockModals";
 
 export default function LotsTable({ rows, showProduct = true }: { rows: StockLot[]; showProduct?: boolean }) {
   const { db, today, can } = useDemo();
+  const money = useMoney("stock");
   const [statusLot, setStatusLot] = useState<StockLot | null>(null);
   const [corLot, setCorLot] = useState<StockLot | null>(null);
   return (
@@ -27,9 +29,9 @@ export default function LotsTable({ rows, showProduct = true }: { rows: StockLot
           { key: "est", header: "Établissement / emplacement", hideOnMobile: true, render: (l) => `${establishmentName(db, l.establishmentId).replace("Cliva ", "")} · ${l.location}` },
           { key: "f", header: "Fournisseur", hideOnMobile: true, render: (l) => supplierName(db, l.supplierId) },
           { key: "rc", header: "Réception", render: (l) => formatDate(l.receivedAt), hideOnMobile: true },
-          { key: "e", header: "Péremption", sortValue: (l) => l.expiryDate, render: (l) => { const d = daysBetween(today, l.expiryDate); return <span className={d < 0 ? "font-medium text-error-600" : d <= db.settings.expiryAlertDays ? "font-medium text-warning-600" : ""}>{formatDate(l.expiryDate)} {d < 0 ? "(périmé)" : d <= db.settings.expiryAlertDays ? `(${d} j)` : ""}</span>; } },
+          { key: "e", header: "Péremption", sortValue: (l) => l.expiryDate, render: (l) => { const d = daysBetween(today, l.expiryDate); return <span className={d < 0 ? "font-medium text-error-600" : d <= db.settings.expiryAlertDays ? "font-medium text-warning-600" : ""}>{formatExpiry(l.expiryDate)} {d < 0 ? "(périmé)" : d <= db.settings.expiryAlertDays ? `(${d} j)` : ""}</span>; } },
           { key: "q", header: "Reçu / disponible", align: "end", sortValue: (l) => l.qtyAvailable, render: (l) => `${l.qtyReceived} / ${l.qtyAvailable}` },
-          { key: "c", header: "Coût unit.", align: "end", hideOnMobile: true, render: (l) => formatXOF(l.unitCost) },
+          { key: "c", header: "Coût unit.", align: "end", hideOnMobile: true, render: (l) => money(l.unitCost) },
           { key: "s", header: "Statut", render: (l) => <StatusBadge kind="lot" value={l.expiryDate < today ? "perime" : l.status} /> },
           {
             key: "a",

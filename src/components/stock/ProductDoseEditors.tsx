@@ -1,0 +1,72 @@
+"use client";
+
+import Button from "@/components/ui/button/Button";
+import { SPECIES } from "@/lib/pharma/model";
+import { DOSE_UNITS_CALC } from "@/lib/pharma/productPosology";
+import { SHELVES } from "@/lib/pharma/shelves";
+import type { ProductDose } from "@/lib/types";
+import { cn } from "@/utils";
+
+const ctl = "h-9 w-full rounded-lg border border-gray-300 bg-transparent px-2 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
+const lbl = "mb-1 block text-[11px] font-medium text-gray-500";
+const num = (s: string) => (s.trim() === "" ? NaN : Number(s.replace(",", ".")));
+
+/** Posologies par espèce (notice) : une ligne par espèce, utilisées par le calculateur de dose. */
+export function SpeciesDosesEditor({ value, onChange }: { value: ProductDose[]; onChange: (v: ProductDose[]) => void }) {
+  const set = (i: number, patch: Partial<ProductDose>) => onChange(value.map((d, k) => (k === i ? { ...d, ...patch } : d)));
+  const free = SPECIES.find((s) => !value.some((d) => d.species === s.code));
+  return (
+    <div className="space-y-2">
+      {value.map((d, i) => (
+        <div key={i} className="grid grid-cols-2 gap-2 rounded-xl border border-gray-200 p-2.5 sm:grid-cols-[8rem_5rem_5rem_6.5rem_1fr_1fr_auto] dark:border-gray-700">
+          <label><span className={lbl}>Espèce</span>
+            <select className={ctl} value={d.species} onChange={(e) => set(i, { species: e.target.value as ProductDose["species"] })}>
+              {SPECIES.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
+            </select>
+          </label>
+          <label><span className={lbl}>Dose</span><input className={ctl} inputMode="decimal" defaultValue={Number.isFinite(d.min) ? String(d.min).replace(".", ",") : ""} onChange={(e) => set(i, { min: num(e.target.value) })} /></label>
+          <label><span className={lbl}>à (max)</span><input className={ctl} inputMode="decimal" defaultValue={d.max ? String(d.max).replace(".", ",") : ""} placeholder="—" onChange={(e) => set(i, { max: Number.isFinite(num(e.target.value)) ? num(e.target.value) : undefined })} /></label>
+          <label><span className={lbl}>Unité</span>
+            <select className={ctl} value={d.unit} onChange={(e) => set(i, { unit: e.target.value })}>
+              {DOSE_UNITS_CALC.map((u) => <option key={u} value={u}>{u}</option>)}
+            </select>
+          </label>
+          <label><span className={lbl}>Voie, fréquence</span><input className={ctl} value={[d.route, d.frequency].filter(Boolean).join(" · ")} placeholder="PO · 1 fois par jour" onChange={(e) => { const [route, ...rest] = e.target.value.split("·"); set(i, { route: route?.trim() || undefined, frequency: rest.join("·").trim() || undefined }); }} /></label>
+          <label><span className={lbl}>Durée ou remarque</span><input className={ctl} value={d.note ?? ""} placeholder="Ex. 5 jours, chiot > 8 sem." onChange={(e) => set(i, { note: e.target.value || undefined })} /></label>
+          <button type="button" aria-label="Retirer cette espèce" className="h-9 self-end rounded-lg px-2 text-gray-400 hover:bg-error-50 hover:text-error-600" onClick={() => onChange(value.filter((_, k) => k !== i))}>✕</button>
+        </div>
+      ))}
+      {free && (
+        <Button size="xs" variant="outline" onClick={() => onChange([...value, { species: free.code, min: NaN, unit: "mg/kg" }])}>
+          Ajouter une espèce
+        </Button>
+      )}
+      <p className="text-[11px] text-gray-500">Une dose « par 10 kg » s&apos;écrit par kg : 1 mL pour 10 kg = 0,1 mL/kg. Pour l&apos;eau de boisson : mg/L ou g/L. Seules des valeurs de la notice : le calculateur n&apos;invente rien.</p>
+    </div>
+  );
+}
+
+/** Rayons : un article peut apparaître dans plusieurs rayons (ex. antiparasitaire canin et félin). */
+export function ShelfPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const groups = Array.from(new Set(SHELVES.map((s) => s.group)));
+  const toggle = (k: string) => onChange(value.includes(k) ? value.filter((x) => x !== k) : [...value, k]);
+  return (
+    <div className="space-y-2">
+      {groups.map((g) => (
+        <div key={g} className="flex flex-wrap items-center gap-1.5">
+          <span className="w-44 shrink-0 text-theme-xs text-gray-500">{g}</span>
+          {SHELVES.filter((s) => s.group === g).map((s) => (
+            <button key={s.key} type="button" aria-pressed={value.includes(s.key)} onClick={() => toggle(s.key)} className={cn("rounded-full border px-2.5 py-1 text-theme-xs", value.includes(s.key) ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 text-gray-700 hover:border-brand-300 dark:border-gray-700 dark:text-gray-300")}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+      ))}
+      <p className="text-[11px] text-gray-500">Le premier rayon coché est le rayon principal ; l&apos;article apparaît aussi dans les autres.</p>
+    </div>
+  );
+}
+
+/** Rayons d'un article sous forme de liste (principal puis autres). */
+export const shelvesOf = (p: { shelf?: string; shelves?: string[] }) => [...new Set([...(p.shelf ? [p.shelf] : []), ...(p.shelves ?? [])])];
+export const shelvesPatch = (list: string[]) => ({ shelf: list[0], shelves: list.length > 1 ? list.slice(1) : undefined });

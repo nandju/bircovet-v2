@@ -33,7 +33,7 @@ function Card({ c, paper = false }: { c: Client; paper?: boolean }) {
       <dl className="mt-2 grid grid-cols-[6.5rem_1fr] gap-x-2 gap-y-0.5 text-theme-xs">
         <dt className="text-gray-500">Téléphone</dt><dd className="text-gray-800 dark:text-white/90">{c.phoneCode} {c.phone || "—"}</dd>
         {c.email && <><dt className="text-gray-500">E-mail</dt><dd className="truncate text-gray-800 dark:text-white/90">{c.email}</dd></>}
-        <dt className="text-gray-500">Adresse</dt><dd className="text-gray-800 dark:text-white/90">{[c.address, c.city].filter(Boolean).join(", ") || "—"}</dd>
+        <dt className="text-gray-500">Adresse</dt><dd className="text-gray-800 dark:text-white/90">{[c.address, c.city].filter(Boolean).join(", ") || "—"}{c.mapsUrl && <> · <a href={c.mapsUrl} target="_blank" rel="noopener noreferrer" className="text-brand-600 print:hidden">Maps ↗</a></>}</dd>
         {prefs.length > 0 && <><dt className="text-gray-500">Préférences</dt><dd className="text-gray-800 dark:text-white/90">{prefs.join(", ")}</dd></>}
         {c.contacts.length > 0 && <><dt className="text-gray-500">Contacts</dt><dd className="text-gray-800 dark:text-white/90">{c.contacts.map((x) => `${x.name} (${x.relation}) ${x.phone}`).join(" ; ")}</dd></>}
         {(c.referredBy || c.acquisition) && <><dt className="text-gray-500">Origine</dt><dd className="text-gray-800 dark:text-white/90">{[c.acquisition, c.referredBy && `recommandé par ${c.referredBy}`].filter(Boolean).join(" · ")}</dd></>}

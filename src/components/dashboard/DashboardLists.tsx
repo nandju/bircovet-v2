@@ -7,7 +7,7 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
 import { BedIcon, CalenderIcon, CartIcon, PawIcon, ReceiptIcon, StethoscopeIcon, UsersIcon, WalletIcon } from "@/icons";
 import { clientName, invoiceBalance, patientName, productName, userName } from "@/lib/calc";
-import { daysBetween, formatDate, formatDateTime, formatTime, formatXOF } from "@/lib/format";
+import { daysBetween, formatDate, formatDateTime, formatTime, formatXOF, formatExpiry } from "@/lib/format";
 import type { ModuleId } from "@/lib/permissions";
 import type { Appointment, Invoice, StockLot } from "@/lib/types";
 import { cn } from "@/utils";
@@ -89,7 +89,7 @@ export function StockAlertsCard({ low, expiring, expired }: { low: { id: string;
             <Row key={p.id} href={`/stock/articles/${p.id}`} title={p.name} sub="Stock sous le seuil d'alerte" right={<span className="rounded-full bg-warning-50 px-2 py-0.5 text-theme-xs font-medium text-warning-700 dark:bg-warning-500/15 dark:text-warning-400">Stock faible</span>} />
           ))}
           {expiring.slice(0, 3).map((l) => (
-            <Row key={l.id} href="/stock/lots" title={`${productName(db, l.productId)} — ${l.ref}`} sub={`Péremption ${formatDate(l.expiryDate)} (${daysBetween(today, l.expiryDate)} j)`} right={<StatusBadge kind="lot" value="reserve" />} />
+            <Row key={l.id} href="/stock/lots" title={`${productName(db, l.productId)} — ${l.ref}`} sub={`Péremption ${formatExpiry(l.expiryDate)} (${daysBetween(today, l.expiryDate)} j)`} right={<StatusBadge kind="lot" value="reserve" />} />
           ))}
           {expired.slice(0, 2).map((l) => (
             <Row key={l.id} href="/stock/lots" title={`${productName(db, l.productId)} — ${l.ref}`} sub={`${l.qtyAvailable} unité(s) bloquée(s)`} right={<StatusBadge kind="lot" value="perime" />} />
@@ -180,10 +180,11 @@ export function RecentActivityCard() {
   );
 }
 
-const ACTIONS: { label: string; href: string; module: ModuleId; icon: React.ReactNode }[] = [
+const ACTIONS: { label: string; href: string; module: ModuleId; icon: React.ReactNode; action?: "create" | "update" }[] = [
+  { label: "Nouveau patient", href: "/patients?nouveau=1", module: "patients", icon: <PawIcon /> },
+  { label: "Nouvelle vente", href: "/stock/vente", module: "stock", icon: <CartIcon />, action: "update" },
   { label: "Nouveau rendez-vous", href: "/agenda?nouveau=1", module: "agenda", icon: <CalenderIcon /> },
   { label: "Nouveau client", href: "/clients/nouveau", module: "clients", icon: <UsersIcon /> },
-  { label: "Nouveau patient", href: "/patients?nouveau=1", module: "patients", icon: <PawIcon /> },
   { label: "Consultation", href: "/consultations/nouvelle", module: "consultations", icon: <StethoscopeIcon /> },
   { label: "Admission", href: "/hospitalisation?nouveau=1", module: "hospitalisation", icon: <BedIcon /> },
   { label: "Encaissement", href: "/finances/encaissements?nouveau=1", module: "finances", icon: <WalletIcon /> },
@@ -193,11 +194,11 @@ const ACTIONS: { label: string; href: string; module: ModuleId; icon: React.Reac
 
 export function QuickActionsCard() {
   const { can } = useDemo();
-  const items = ACTIONS.filter((a) => can(a.module, "create"));
+  const items = ACTIONS.filter((a) => can(a.module, a.action ?? "create"));
   if (!items.length) return null;
   return (
     <ComponentCard title="Actions rapides">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-9">
         {items.map((a) => (
           <Link key={a.href} href={a.href} className="flex flex-col items-center gap-2 rounded-xl border border-gray-200 px-2 py-3 text-center text-theme-xs font-medium text-gray-700 transition hover:border-brand-300 hover:bg-brand-25 hover:text-brand-700 dark:border-gray-800 dark:text-gray-300 dark:hover:bg-white/5 [&_svg]:size-5">
             <span className="text-brand-500">{a.icon}</span>

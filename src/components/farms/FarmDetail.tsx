@@ -1,5 +1,8 @@
 "use client";
 
+import PhotoStrip from "@/components/common/PhotoStrip";
+import { setFarmPhotos } from "@/lib/services/farmsService";
+
 import SpeciesIcon from "@/components/common/SpeciesIcon";
 import AppModal from "@/components/common/AppModal";
 import Can from "@/components/common/Can";
@@ -109,7 +112,7 @@ export default function FarmDetail({ id }: { id: string }) {
 
       {tab === "general" && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
-          <ComponentCard title="Informations">
+          <ComponentCard collapsible="open" foldKey="farmdetail-informations" title="Informations">
             <InfoGrid
               items={[
                 { label: "Client", value: <Link href={`/clients/${f.clientId}`} className="text-brand-600 hover:underline">{clientName(db, f.clientId)}</Link> },
@@ -123,7 +126,7 @@ export default function FarmDetail({ id }: { id: string }) {
               ]}
             />
           </ComponentCard>
-          <ComponentCard title="Cheptel par espèce" className="lg:col-span-2">
+          <ComponentCard collapsible="open" foldKey="farmdetail-cheptel-par-espece" title="Cheptel par espèce" className="lg:col-span-2">
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {prof.herd.map((h) => (
                 <li key={h.species} className="rounded-xl border border-orange-200 bg-orange-25 p-3 dark:border-orange-500/20 dark:bg-orange-500/5">
@@ -135,7 +138,7 @@ export default function FarmDetail({ id }: { id: string }) {
               {prof.herd.length === 0 && <li className="col-span-full text-sm text-gray-500">Aucun lot actif : ajoutez les espèces dans « Lots par espèce ».</li>}
             </ul>
           </ComponentCard>
-          <ComponentCard title="Contacts, localisation et accès">
+          <ComponentCard collapsible="open" foldKey="farmdetail-contacts-localisation-et-acces" title="Contacts, localisation et accès">
             <InfoGrid
               items={[
                 { label: "Responsable", value: `${f.managerName} — ${f.managerPhone}` },
@@ -146,7 +149,11 @@ export default function FarmDetail({ id }: { id: string }) {
               ]}
             />
           </ComponentCard>
-          <ComponentCard title="Rations conseillées" className="lg:col-span-2" actions={<Link href="/exploitations/alimentation" className="text-theme-sm text-brand-600 hover:underline dark:text-brand-400">Composer une ration</Link>}>
+          <ComponentCard collapsible="open" foldKey="farmdetail-photos" title="Photos de l'exploitation" className="lg:col-span-2">
+            <PhotoStrip label="Bâtiments, accès, installations" max={16} photos={f.photos ?? []} readOnly={!can("exploitations", "update")} onChange={(photos) => run(setFarmPhotos, { farmId: f.id, photos })} hint="Utile pour préparer une visite ou repérer l'accès." />
+            {!(f.photos ?? []).length && !can("exploitations", "update") && <p className="text-theme-sm text-gray-500">Aucune photo.</p>}
+          </ComponentCard>
+          <ComponentCard collapsible="open" foldKey="farmdetail-rations-conseillees" title="Rations conseillées" className="lg:col-span-2" actions={<Link href="/exploitations/alimentation" className="text-theme-sm text-brand-600 hover:underline dark:text-brand-400">Composer une ration</Link>}>
             {(db.farmRations ?? []).some((r) => r.farmId === f.id) ? (
               <ul className="divide-y divide-gray-100 text-sm dark:divide-gray-800">
                 {(db.farmRations ?? []).filter((r) => r.farmId === f.id).slice(0, 6).map((r) => (
@@ -164,24 +171,24 @@ export default function FarmDetail({ id }: { id: string }) {
       )}
 
       {tab === "lots" && (
-        <ComponentCard title="Lots et troupeaux" actions={<Can module="exploitations" action="update"><Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => open("lot", { species: prof.herd[0]?.species ?? "Volaille" })}>Ajouter un lot</Button></Can>}>
+        <ComponentCard collapsible="open" foldKey="farmdetail-lots-et-troupeaux" title="Lots et troupeaux" actions={<Can module="exploitations" action="update"><Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => open("lot", { species: prof.herd[0]?.species ?? "Volaille" })}>Ajouter un lot</Button></Can>}>
           <DataTable rows={[...f.lots].sort((a, b) => speciesOf(a.species).localeCompare(speciesOf(b.species)))} rowKey={(l) => l.id} columns={[{ key: "s", header: "Espèce", primary: true, render: (l) => <SpeciesIcon species={speciesOf(l.species)} withLabel /> }, { key: "n", header: "Lot", render: (l) => l.name }, { key: "c", header: "Catégorie / âge", render: (l) => [l.category, l.ageRange].filter(Boolean).join(" · ") || "—" }, { key: "d", header: "Mise en place", render: (l) => formatDate(l.startDate) }, { key: "e", header: "Effectif actuel", align: "end", render: (l) => currentHeadcount(f, l.id).toLocaleString("fr-FR") }, { key: "st", header: "Statut", render: (l) => (l.status === "actif" ? "Actif" : "Clôturé") }, { key: "x", header: "", render: (l) => can("exploitations", "update") && <Button size="xs" variant="soft" onClick={() => open("count", { lotId: l.id, count: currentHeadcount(f, l.id), status: l.status })}>Mettre à jour</Button> }]} emptyTitle="Aucun lot" />
         </ComponentCard>
       )}
 
       {tab === "visits" && (
         <div className="space-y-4">
-          <ComponentCard title="Historique des visites">
+          <ComponentCard collapsible="open" foldKey="farmdetail-historique-des-visites" title="Historique des visites">
             <DataTable rows={[...f.visits].sort((a, b) => b.date.localeCompare(a.date))} rowKey={(v) => v.id} columns={[{ key: "d", header: "Date", primary: true, render: (v) => formatDate(v.date) }, { key: "p", header: "Objet", render: (v) => v.purpose }, { key: "v", header: "Vétérinaire", render: (v) => userName(db, v.vetId) }, { key: "r", header: "Rapport", render: (v) => <span className="line-clamp-2">{v.report}</span> }]} emptyTitle="Aucune visite" />
           </ComponentCard>
-          <ComponentCard title="Missions terrain associées">
+          <ComponentCard collapsible="open" foldKey="farmdetail-missions-terrain-associees" title="Missions terrain associées">
             <DataTable rows={missions} rowKey={(m) => m.id} columns={[{ key: "c", header: "Mission", primary: true, render: (m) => <Link href={`/missions/${m.id}`} className="font-medium text-brand-600 hover:underline">{m.code}</Link> }, { key: "o", header: "Objectif", render: (m) => m.objective }, { key: "d", header: "Date", render: (m) => formatDate(m.date) }, { key: "s", header: "Statut", render: (m) => <StatusBadge kind="mission" value={m.status} /> }]} emptyTitle="Aucune mission" />
           </ComponentCard>
         </div>
       )}
 
       {tab === "interventions" && (
-        <ComponentCard title="Interventions du cabinet sur l'exploitation" actions={<Can module="exploitations" action="update"><Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => open("intervention", { kind: "vaccination", species: prof.herd[0]?.species ?? "Volaille" })}>Enregistrer</Button></Can>}>
+        <ComponentCard collapsible="open" foldKey="farmdetail-interventions-du-cabinet-sur-l" title="Interventions du cabinet sur l'exploitation" actions={<Can module="exploitations" action="update"><Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => open("intervention", { kind: "vaccination", species: prof.herd[0]?.species ?? "Volaille" })}>Enregistrer</Button></Can>}>
           <p className="mb-3 text-theme-xs text-gray-500">Vaccinations, traitements, déparasitages, prélèvements… Le détail clinique reste dans les rapports de visite.</p>
           <DataTable rows={[...(f.interventions ?? [])].sort((a, b) => b.date.localeCompare(a.date))} rowKey={(x) => x.id} columns={[{ key: "d", header: "Date", primary: true, render: (x) => formatDate(x.date) }, { key: "k", header: "Type", render: (x) => INTERVENTION_KINDS.find((k) => k.value === x.kind)?.label ?? x.kind }, { key: "s", header: "Espèce / lot", render: (x) => <span className="inline-flex items-center gap-1"><SpeciesIcon species={x.species} />{x.species}{x.lotId ? ` · ${lotName(x.lotId)}` : ""}</span> }, { key: "c", header: "Animaux", align: "end", render: (x) => x.count.toLocaleString("fr-FR") }, { key: "p", header: "Produit", render: (x) => x.product ?? "—" }, { key: "pb", header: "Problème / résultat", render: (x) => <span className="block max-w-72">{x.problem ?? "—"}{x.lab && <span className="mt-0.5 block text-[11px] text-gray-500">{[x.lab.name, x.lab.test].filter(Boolean).join(" · ")}{x.lab.status === "envoye" ? " · en attente du résultat" : x.lab.result ? ` · ${x.lab.result}` : ""}{x.lab.reportUrl && <> · <a href={x.lab.reportUrl} target="_blank" rel="noopener noreferrer" className="text-tertiary-600 hover:underline">compte rendu ↗</a></>}</span>}</span> }, { key: "b", header: "Par", render: (x) => userName(db, x.byId) }]} emptyTitle="Aucune intervention enregistrée" />
         </ComponentCard>
@@ -190,7 +197,7 @@ export default function FarmDetail({ id }: { id: string }) {
       {tab === "history" && <FarmTimeline farm={f} />}
 
       {tab === "docs" && (
-        <ComponentCard title="Rapports et interventions">
+        <ComponentCard collapsible="open" foldKey="farmdetail-rapports-et-interventions" title="Rapports et interventions">
           <LinkedDocuments refs={[{ kind: "exploitation", id: f.id }, ...missions.map((m) => ({ kind: "mission" as const, id: m.id }))]} addTo={{ kind: "exploitation", id: f.id }} />
         </ComponentCard>
       )}

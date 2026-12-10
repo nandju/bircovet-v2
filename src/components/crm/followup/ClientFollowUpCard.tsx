@@ -10,6 +10,7 @@ import { formatDateTime } from "@/lib/format";
 import { recordContact } from "@/lib/services/followUpService";
 import type { Interaction } from "@/lib/types";
 import { useEffect, useState } from "react";
+import NewsModal from "./NewsModal";
 import { ChannelPicker, channelLabel, fmtDue, StartPlanModal, TouchContactModal, type TouchTarget } from "./FollowUpModals";
 import { PlanTimeline } from "./FollowUpPlans";
 
@@ -50,6 +51,7 @@ export default function ClientFollowUpCard({ clientId }: { clientId: string }) {
   const { db, today, can } = useDemo();
   const [record, setRecord] = useState(false);
   const [start, setStart] = useState(false);
+  const [news, setNews] = useState(false);
   const [contact, setContact] = useState<TouchTarget | null>(null);
   const editable = can("relation", "update");
   const plans = (db.followUps ?? []).filter((p) => p.clientId === clientId && p.status === "actif");
@@ -61,6 +63,7 @@ export default function ClientFollowUpCard({ clientId }: { clientId: string }) {
       actions={
         editable && (
           <>
+            <Button size="xs" variant="outline" onClick={() => setNews(true)}>Prendre des nouvelles</Button>
             <Button size="xs" onClick={() => setRecord(true)}>Consigner un contact</Button>
             <Button size="xs" variant="ghost" onClick={() => setStart(true)}>Démarrer un suivi</Button>
           </>
@@ -113,6 +116,7 @@ export default function ClientFollowUpCard({ clientId }: { clientId: string }) {
       </div>
       <RecordContactModal clientId={clientId} isOpen={record} onClose={() => setRecord(false)} />
       <StartPlanModal isOpen={start} onClose={() => setStart(false)} clientId={clientId} />
+      <NewsModal isOpen={news} onClose={() => setNews(false)} clientId={clientId} />
       <TouchContactModal target={contact} onClose={() => setContact(null)} />
     </ComponentCard>
   );

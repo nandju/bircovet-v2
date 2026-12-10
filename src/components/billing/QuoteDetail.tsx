@@ -3,6 +3,7 @@
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import StatusBadge from "@/components/common/StatusBadge";
 import Button from "@/components/ui/button/Button";
+import AccessDenied from "@/components/common/AccessDenied";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useModal } from "@/hooks/useModal";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -11,20 +12,25 @@ import { clientName, patientName, userName } from "@/lib/calc";
 import { convertQuote, setQuoteStatus } from "@/lib/services/invoicesService";
 import { printPage } from "@/utils/export";
 import BillingDocument from "./BillingDocument";
+import { ProspectConvertModal } from "./ProspectConvertModal";
+import { useState } from "react";
 import { DocumentEditorModal } from "./BillingModals";
 
 export default function QuoteDetail({ id }: { id: string }) {
-  const { db, run, can } = useDemo();
+  const { db, run, can, user } = useDemo();
   const router = useRouter();
   const edit = useModal();
+  const [conv, setConv] = useState(false);
   const q = db.quotes.find((x) => x.id === id);
   if (!q) return <p className="text-sm text-gray-500">Devis introuvable.</p>;
+  if (!can("facturation", "figures") && q.authorId !== user?.id) return <AccessDenied what="Ce devis" figures />;
   const canBill = can("facturation", "create");
+  const who = q.clientId ? clientName(db, q.clientId) : `${q.prospect?.name ?? "—"} (sans fiche)`;
   return (
     <div className="space-y-4">
       <PageBreadcrumb
         pageTitle={`Devis / pro forma ${q.code}`}
-        subtitle={clientName(db, q.clientId)}
+        subtitle={who}
         trail={[{ label: "Devis / pro forma", href: "/facturation/devis" }]}
         actions={
           <>
@@ -53,7 +59,7 @@ export default function QuoteDetail({ id }: { id: string }) {
               </>
             )}
             {canBill && q.status === "accepte" && (
-              <Button size="sm" onClick={() => { const r = run(convertQuote, { id: q.id }); if (r.ok && r.data) router.push(`/facturation/factures/${r.data}`); }}>
+              <Button size="sm" onClick={() => { if (!q.clientId) { setConv(true); return; } const r = run(convertQuote, { id: q.id }); if (r.ok && r.data) router.push(`/facturation/factures/${r.data}`); }}>
                 Convertir en facture
               </Button>
             )}
@@ -70,13 +76,14 @@ export default function QuoteDetail({ id }: { id: string }) {
         code={q.code}
         date={q.date}
         secondDate={{ label: "Valable jusqu'au", value: q.validUntil }}
-        clientName={clientName(db, q.clientId)}
-        payerName={db.clients.find((c) => c.id === q.clientId)?.payerName ?? ""}
+        clientName={q.clientId ? clientName(db, q.clientId) : `${q.prospect?.name ?? ""}${q.prospect?.phone ? ` · ${q.prospect.phone}` : ""}`}
+        taxId={db.clients.find((c) => c.id === q.clientId)?.payerTaxId}
         lines={q.lines}
         notes={q.notes}
-        meta={[...(q.patientId ? [{ label: "Patient", value: patientName(db, q.patientId) }] : []), { label: "Établi par", value: userName(db, q.authorId) }]}
+        meta={[...(q.patientId ? [{ label: "Patient", value: patientName(db, q.patientId) }] : q.prospect?.animal ? [{ label: "Animal", value: `${q.prospect.animal}${q.prospect.species ? ` (${q.prospect.species})` : ""}` }] : []), { label: "Établi par", value: userName(db, q.authorId) }]}
       />
       <DocumentEditorModal isOpen={edit.isOpen} onClose={edit.closeModal} kind="devis" quote={q} />
+      {conv && <ProspectConvertModal quote={q} onClose={() => setConv(false)} onDone={(invId) => router.push(`/facturation/factures/${invId}`)} />}
     </div>
   );
 }

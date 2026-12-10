@@ -11,12 +11,13 @@ import StatusBadge from "@/components/common/StatusBadge";
 import { FormGrid, NumberField, SelectField, TextField } from "@/components/form/Field";
 import DataTable from "@/components/tables/DataTable";
 import Button from "@/components/ui/button/Button";
+import { useMoney } from "@/components/common/Figures";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useModal } from "@/hooks/useModal";
 import { useOptions } from "@/hooks/useOptions";
 import { PlusIcon } from "@/icons";
 import { clientName, productName } from "@/lib/calc";
-import { formatDate, formatXOF } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { labelOf, optionsOf } from "@/lib/labels";
 import { createConsignment, setConsignmentStatus } from "@/lib/services/consignmentsService";
 import type { ConsignmentStatus } from "@/lib/types";
@@ -45,6 +46,7 @@ const NEXT: Record<ConsignmentStatus, { value: ConsignmentStatus; label: string 
 /** Suivi des produits en dépôt-vente — jamais assimilés automatiquement à une vente encaissée. */
 export default function ConsignmentsPage() {
   const { db, run, can } = useDemo();
+  const money = useMoney("stock");
   const opts = useOptions();
   const create = useModal();
   const [f, setF] = useState<Record<string, string>>({});
@@ -79,7 +81,7 @@ export default function ConsignmentsPage() {
             { key: "d", header: "Date", sortValue: (c) => c.date, render: (c) => formatDate(c.date) },
             { key: "cl", header: "Client", render: (c) => clientName(db, c.clientId) },
             { key: "p", header: "Produit", render: (c) => `${productName(db, c.productId)} × ${c.qty}`, hideOnMobile: true },
-            { key: "m", header: "Valeur", align: "end", render: (c) => formatXOF(c.qty * c.unitPrice) },
+            { key: "m", header: "Valeur", align: "end", render: (c) => money(c.qty * c.unitPrice) },
             { key: "s", header: "Situation", render: (c) => <StatusBadge kind="consignment" value={c.status} /> },
             {
               key: "x",

@@ -1,5 +1,6 @@
 "use client";
 
+import { rxDrugName } from "@/lib/services/prescriptionsService";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import StatusBadge from "@/components/common/StatusBadge";
 import DataTable from "@/components/tables/DataTable";
@@ -7,7 +8,7 @@ import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { lotRef, patientName, productName, userName } from "@/lib/calc";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { CLINICAL_VALIDATORS } from "@/lib/permissions";
+import { CLINICAL_VALIDATORS, roleIn } from "@/lib/permissions";
 import { cancelPrescription, delivered, orderLines, remaining, submitPrescription, validatePrescription, validatePrescriptionOrder } from "@/lib/services/prescriptionsService";
 import { OrderPrint } from "./OrderSheet";
 import type { Prescription } from "@/lib/types";
@@ -19,7 +20,7 @@ export default function PrescriptionsTable({ rows, onDeliver, showPatient }: { r
   const [cancel, setCancel] = useState<Prescription | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [print, setPrint] = useState<Prescription[] | null>(null);
-  const validator = !!user && CLINICAL_VALIDATORS.includes(user.roleId);
+  const validator = !!user && roleIn(user.roleId, CLINICAL_VALIDATORS);
   return (
     <>
       <DataTable
@@ -36,7 +37,7 @@ export default function PrescriptionsTable({ rows, onDeliver, showPatient }: { r
             header: "Produit",
             render: (p) => (
               <span>
-                {productName(db, p.productId)}
+                {rxDrugName(db, p)}
                 {open === p.id && (
                   <span className="mt-1 block text-theme-xs text-gray-500">
                     {p.form} · {p.route} · dose : {p.dose} · {p.frequency} · {p.duration}

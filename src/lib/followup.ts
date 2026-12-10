@@ -100,9 +100,20 @@ export function contextForSpecies(species?: string): FollowUpContext {
 let seq = 0;
 const tid = (planId: string) => `${planId}-t${++seq}`;
 
-export function buildTouches(planId: string, startDate: string, s: FollowUpSettings): FollowUpTouch[] {
-  return s.steps.map((st) => ({ id: tid(planId), stage: st.stage, label: st.label, day: st.day, dueDate: addDays(startDate, st.day), status: "a_faire" as const, attempts: 0 }));
+export function buildTouches(planId: string, startDate: string, s: FollowUpSettings, days?: number[]): FollowUpTouch[] {
+  return stepsFor(s, days).map((st) => ({ id: tid(planId), stage: st.stage, label: st.label, day: st.day, dueDate: addDays(startDate, st.day), status: "a_faire" as const, attempts: 0 }));
 }
+
+/** Étapes d'un calendrier choisi (J0, J7, J60…) : libellé du modèle quand le jour y figure, sinon « Prise de nouvelles ». */
+export function stepsFor(s: FollowUpSettings, days?: number[]) {
+  if (!days) return s.steps;
+  return [...new Set(days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 730))]
+    .sort((a, b) => a - b)
+    .map((day) => s.steps.find((st) => st.day === day) ?? { day, stage: `J${day}`, label: day === 0 ? "Visite ou action" : "Prise de nouvelles" });
+}
+
+/** Jours du calendrier d'un suivi (étapes non périodiques). */
+export const planDays = (plan: FollowUpPlan) => plan.touches.filter((t) => t.stage !== PERIODIC_STAGE && t.status !== "ignore").map((t) => t.day);
 
 /** Ajoute la prochaine prise de nouvelles périodique quand toutes les étapes sont traitées. */
 export function ensureNextPeriodic(plan: FollowUpPlan, s: FollowUpSettings) {
@@ -110,8 +121,10 @@ export function ensureNextPeriodic(plan: FollowUpPlan, s: FollowUpSettings) {
   if (plan.touches.some((t) => t.status === "a_faire")) return;
   const last = plan.touches[plan.touches.length - 1];
   const base = last ? (last.doneAt?.slice(0, 10) ?? last.dueDate) : plan.startDate;
-  const day = (last?.day ?? 0) + s.recurringDays;
-  plan.touches.push({ id: tid(plan.id), stage: PERIODIC_STAGE, label: PERIODIC_LABEL, day, dueDate: addDays(base, s.recurringDays), status: "a_faire", attempts: 0 });
+  const every = plan.recurringDays ?? s.recurringDays;
+  if (!every) return;
+  const day = (last?.day ?? 0) + every;
+  plan.touches.push({ id: tid(plan.id), stage: PERIODIC_STAGE, label: PERIODIC_LABEL, day, dueDate: addDays(base, every), status: "a_faire", attempts: 0 });
 }
 
 export function templateFor(db: DemoDB, context: FollowUpContext | "prospect", stage: string): MessageTemplate | undefined {

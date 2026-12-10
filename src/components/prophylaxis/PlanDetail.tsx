@@ -33,7 +33,7 @@ export function ProphySheet({ p }: { p: ProphylaxisPlan }) {
   const main = (x: ProphyPlanStep) => (x.products ?? []).filter((l) => l.role === "principal");
   return (
     <div className="text-[11px] leading-snug">
-      <PrintHeader title={`Programme de prophylaxie ${p.code}`} sub={<p className="font-semibold">{p.name}</p>} />
+      <PrintHeader forClient title={`Programme de prophylaxie ${p.code}`} sub={<p className="font-semibold">{p.name}</p>} />
       <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1">
         <p><strong>Pour :</strong> {planTarget(db, p)}</p>
         <p><strong>{f ? "Éleveur" : "Propriétaire"} :</strong> {owner || "—"}</p>

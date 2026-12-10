@@ -1,10 +1,18 @@
 "use client";
 
+import ConsentButton from "./ConsentForms";
+import { rxDrugName } from "@/lib/services/prescriptionsService";
+import { birthText } from "@/lib/birthInput";
+import { vitalFlags, vitalNorm } from "@/lib/vitals";
 import PatientAvatar from "./PatientAvatar";
 import SpeciesIcon from "@/components/common/SpeciesIcon";
 import AccessDenied from "@/components/common/AccessDenied";
 import Can from "@/components/common/Can";
 import ComponentCard from "@/components/common/ComponentCard";
+import PatientCrmCard from "./PatientCrmCard";
+import PatientLifestyleCard from "./PatientLifestyleCard";
+import { UntakenGroup } from "@/components/crm/UntakenMedsPage";
+import { untakenMeds } from "@/lib/services/crmService";
 import EntityHistory from "@/components/common/EntityHistory";
 import InfoGrid from "@/components/common/InfoGrid";
 import NotesPanel from "@/components/common/NotesPanel";
@@ -15,6 +23,7 @@ import DataTable from "@/components/tables/DataTable";
 import Button from "@/components/ui/button/Button";
 import Tabs from "@/components/ui/tabs/Tabs";
 import { PatientValueCard } from "@/components/clients/ValueCard";
+import { seenByOf } from "@/lib/consultationTeam";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useModal } from "@/hooks/useModal";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -51,6 +60,7 @@ export default function PatientDetail({ id }: { id: string }) {
   const prescriptions = db.prescriptions.filter((x) => x.patientId === p.id);
   const stays = db.hospitalizations.filter((h) => h.patientId === p.id);
   const lastVital = p.vitals[p.vitals.length - 1];
+  const vnorm = vitalNorm(p.species, { overrides: db.settings.vitalNorms, ageMonths: p.birthDate ? (new Date(today).getTime() - new Date(p.birthDate).getTime()) / (30.44 * 864e5) : undefined });
   const dead = p.vitalStatus === "decede";
   const readOnly = user?.roleId === "confrere";
   const owner = db.clients.find((x) => x.id === p.ownerId);
@@ -79,6 +89,7 @@ export default function PatientDetail({ id }: { id: string }) {
                   Déclarer le décès
                 </Button>
               )}
+              {!dead && <ConsentButton patientId={p.id} />}
               <Can module="consultations" action="create">
                 <Button size="sm" startIcon={<PlusIcon />} onClick={() => router.push(`/consultations/nouvelle?patient=${p.id}`)} disabled={dead}>
                   Consultation
@@ -111,7 +122,7 @@ export default function PatientDetail({ id }: { id: string }) {
             <StatusBadge kind="vital" value={p.vitalStatus} />
             <span className="text-sm text-gray-500">
               {p.code} · <SpeciesIcon species={p.species} /> {p.species} {p.breed} · {labelOf("sex", p.sex)} · {ageFrom(p.birthDate)}
-              {p.birthDateEstimated && " (estimé)"}
+              {p.birthDateEstimated && (p.birthPrecision && p.birthPrecision !== "jour" ? " (âge estimé)" : " (estimé)")}
             </span>
           </div>
           <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
@@ -174,11 +185,16 @@ export default function PatientDetail({ id }: { id: string }) {
 
       {tab === "general" && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
-          <ComponentCard title="Identification">
+          <ComponentCard collapsible="open" foldKey="patientdetail-identification" title="Identification">
             <InfoGrid
               items={[
                 { label: "Identifiant", value: p.code },
-                { label: "Naissance", value: `${formatDate(p.birthDate)}${p.birthDateEstimated ? " (estimée)" : ""}` },
+                { label: "Naissance", value: p.birthPrecision && p.birthPrecision !== "jour" ? `${birthText(p.birthDate, p.birthPrecision)} · environ ${ageFrom(p.birthDate)}` : `${formatDate(p.birthDate)}${p.birthDateEstimated ? " (estimée)" : ""}` },
+                ...(() => {
+                  const owner = db.clients.find((c) => c.id === p.ownerId);
+                  const url = p.mapsUrl || owner?.mapsUrl;
+                  return url ? [{ label: "Localisation", value: <a href={url} target="_blank" rel="noopener noreferrer" className="text-brand-600 hover:underline">Ouvrir dans Google Maps{p.mapsUrl ? "" : " (adresse du propriétaire)"} ↗</a> }] : [];
+                })(),
                 { label: "Robe", value: p.color },
                 { label: "Puce électronique", value: p.chip },
                 { label: "Passeport", value: p.passport },
@@ -186,11 +202,13 @@ export default function PatientDetail({ id }: { id: string }) {
               ]}
             />
           </ComponentCard>
-          <ComponentCard title="Évolution du poids" className="lg:col-span-2">
+          <PatientCrmCard patient={p} />
+          <PatientLifestyleCard patient={p} />
+          <ComponentCard collapsible="open" foldKey="patientdetail-evolution-du-poids" title="Évolution du poids" className="lg:col-span-2">
             <WeightChart patient={p} plans={(db.nutritionPlans ?? []).filter((n) => n.patientId === p.id)} today={today} />
           </ComponentCard>
           {/^(chien|chat)/i.test(p.species) && <PatientNutritionCard patient={p} />}
-          <ComponentCard title="Constantes datées">
+          <ComponentCard collapsible="open" foldKey="patientdetail-constantes-datees" title="Constantes datées">
             <DataTable
               rows={[...p.vitals].reverse()}
               rowKey={(v) => v.id}
@@ -199,14 +217,16 @@ export default function PatientDetail({ id }: { id: string }) {
               columns={[
                 { key: "d", header: "Date", primary: true, render: (v) => formatDateTime(v.date) },
                 { key: "w", header: "Poids", render: (v) => `${v.weightKg} kg` },
-                { key: "t", header: "T°", render: (v) => (v.temperature ? `${v.temperature} °C` : "—") },
+                { key: "t", header: "T°", render: (v) => (v.temperature ? <VitalCell text={`${v.temperature} °C`} flag={vitalFlags(v, vnorm).find((f) => f.field === "temperature")?.label} /> : "—") },
+                { key: "fc", header: "FC", hideOnMobile: true, render: (v) => (v.heartRate ? <VitalCell text={String(v.heartRate)} flag={vitalFlags(v, vnorm).find((f) => f.field === "heartRate")?.label} /> : "—") },
+                { key: "fr", header: "FR", hideOnMobile: true, render: (v) => (v.respRate ? <VitalCell text={String(v.respRate)} flag={vitalFlags(v, vnorm).find((f) => f.field === "respRate")?.label} /> : "—") },
                 { key: "b", header: "NEC", render: (v) => (v.bcs ? `${v.bcs}/9` : "—") },
                 { key: "a", header: "Auteur", render: (v) => userName(db, v.authorId) },
               ]}
               emptyTitle="Aucune constante"
             />
           </ComponentCard>
-          <ComponentCard title="Historique des propriétaires" desc="Conservé lors des cessions">
+          <ComponentCard collapsible="open" foldKey="patientdetail-historique-des-proprietaires" title="Historique des propriétaires" desc="Conservé lors des cessions">
             <ul className="space-y-2">
               {[...p.ownerHistory].reverse().map((h, i) => (
                 <li key={i} className={cn("rounded-lg border px-3 py-2 text-sm", !h.to ? "border-brand-200 bg-brand-25 dark:border-brand-800 dark:bg-brand-500/5" : "border-gray-100 dark:border-gray-800")}>
@@ -221,7 +241,7 @@ export default function PatientDetail({ id }: { id: string }) {
             </ul>
           </ComponentCard>
           {!readOnly && (
-            <ComponentCard title="Notes cliniques et suivis" className="lg:col-span-2">
+            <ComponentCard collapsible="open" foldKey="patientdetail-notes-cliniques-et-suivis" title="Notes cliniques et suivis" className="lg:col-span-2">
               <NotesPanel notes={p.notes} onAdd={(text) => run(addPatientNote, { patientId: p.id, text }).ok} canAdd={!dead && can("patients", "update")} />
             </ComponentCard>
           )}
@@ -229,7 +249,7 @@ export default function PatientDetail({ id }: { id: string }) {
       )}
 
       {tab === "consultations" && (
-        <ComponentCard title="Historique médical — consultations">
+        <ComponentCard collapsible="open" foldKey="patientdetail-historique-medical-consultatio" title="Historique médical — consultations">
           <DataTable
             rows={readOnly ? consultations.filter((c) => c.status === "valide") : consultations}
             rowKey={(c) => c.id}
@@ -238,7 +258,7 @@ export default function PatientDetail({ id }: { id: string }) {
               { key: "d", header: "Date", primary: true, sortValue: (c) => c.date, render: (c) => `${formatDate(c.date)} — ${c.code}` },
               { key: "r", header: "Motif", render: (c) => c.reason },
               { key: "dx", header: "Diagnostic", render: (c) => <span className="line-clamp-1">{c.diagnosis || "—"}</span>, hideOnMobile: true },
-              { key: "v", header: "Responsable", render: (c) => userName(db, c.vetId) },
+              { key: "v", header: "Reçu par · responsable", render: (c) => (seenByOf(c) === c.vetId ? userName(db, c.vetId) : `${userName(db, seenByOf(c))} · resp. ${userName(db, c.vetId)}`) },
               { key: "s", header: "Statut clinique", render: (c) => <StatusBadge kind="clinical" value={c.status} /> },
             ]}
             emptyTitle="Aucune consultation"
@@ -246,14 +266,19 @@ export default function PatientDetail({ id }: { id: string }) {
         </ComponentCard>
       )}
 
+      {tab === "prescriptions" && untakenMeds(db, { patientId: p.id }).length > 0 && (
+        <ComponentCard title="Prescrit mais non pris au comptoir" desc="À relancer ; le vétérinaire le voit à la prochaine consultation">
+          <ul>{[...new Set(untakenMeds(db, { patientId: p.id }).map((u) => u.orderCode))].map((code) => <UntakenGroup key={code} compact lines={untakenMeds(db, { patientId: p.id }).filter((u) => u.orderCode === code)} />)}</ul>
+        </ComponentCard>
+      )}
       {tab === "prescriptions" && (
-        <ComponentCard title="Prescriptions" actions={<Link href="/prescriptions" className="text-sm font-medium text-brand-600">Prescriptions et délivrances</Link>}>
+        <ComponentCard collapsible="open" foldKey="patientdetail-prescriptions" title="Prescriptions" actions={<Link href="/prescriptions" className="text-sm font-medium text-brand-600">Prescriptions et délivrances</Link>}>
           <DataTable
             rows={prescriptions}
             rowKey={(x) => x.id}
             columns={[
               { key: "c", header: "Ordonnance", primary: true, render: (x) => `${x.code} — ${formatDate(x.date)}` },
-              { key: "p", header: "Produit", render: (x) => productName(db, x.productId) },
+              { key: "p", header: "Produit", render: (x) => rxDrugName(db, x) },
               { key: "q", header: "Prescrit / délivré / reste", render: (x) => `${x.quantity} / ${delivered(x)} / ${remaining(x)}` },
               { key: "v", header: "Responsable", render: (x) => userName(db, x.vetId), hideOnMobile: true },
               { key: "s", header: "Statut", render: (x) => <StatusBadge kind="prescription" value={x.status} /> },
@@ -299,7 +324,7 @@ export default function PatientDetail({ id }: { id: string }) {
       )}
 
       {tab === "hosp" && (
-        <ComponentCard title="Hospitalisations">
+        <ComponentCard collapsible="open" foldKey="patientdetail-hospitalisations" title="Hospitalisations">
           <DataTable
             rows={stays}
             rowKey={(h) => h.id}
@@ -318,18 +343,18 @@ export default function PatientDetail({ id }: { id: string }) {
       {tab === "media" && <PatientMedia patient={p} readOnly={readOnly} />}
 
       {tab === "docs" && (
-        <ComponentCard title="Documents et pièces jointes">
+        <ComponentCard collapsible="open" foldKey="patientdetail-documents-et-pieces-jointes" title="Documents et pièces jointes">
           <LinkedDocuments refs={[{ kind: "patient", id: p.id }, ...consultations.map((c) => ({ kind: "consultation" as const, id: c.id })), ...stays.map((h) => ({ kind: "hospitalisation" as const, id: h.id }))]} addTo={readOnly ? undefined : { kind: "patient", id: p.id }} />
         </ComponentCard>
       )}
 
       {tab === "history" && (
-        <ComponentCard title="Historique">
+        <ComponentCard collapsible="open" foldKey="patientdetail-historique" title="Historique">
           <EntityHistory
             auditTargets={[p.code]}
             items={[
               { date: p.createdAt, label: "Création du dossier" },
-              ...consultations.map((c) => ({ date: c.date, label: `Consultation ${c.code}`, detail: c.reason, userId: c.vetId })),
+              ...consultations.map((c) => ({ date: c.date, label: `Consultation ${c.code}`, detail: seenByOf(c) !== c.vetId ? `${c.reason} — reçu par ${userName(db, seenByOf(c))}` : c.reason, userId: c.vetId })),
               ...p.vaccinations.map((v) => ({ date: v.date, label: `Vaccination — ${v.name}`, userId: v.authorId })),
               ...stays.map((h) => ({ date: h.admittedAt, label: `Admission ${h.code}`, detail: h.reason, userId: h.vetId })),
             ]}
@@ -344,4 +369,8 @@ export default function PatientDetail({ id }: { id: string }) {
       <DeathDialog patient={p} isOpen={death.isOpen} onClose={death.closeModal} />
     </div>
   );
+}
+
+function VitalCell({ text, flag }: { text: string; flag?: string }) {
+  return flag ? <span className="flex flex-col"><span className="font-medium text-warning-700 dark:text-warning-400">{text}</span><span className="text-[10px] text-warning-700 dark:text-warning-400">{flag}</span></span> : <>{text}</>;
 }

@@ -20,6 +20,10 @@ export interface StartPlanInput {
   motif: string;
   startDate?: string;
   ownerId?: string;
+  /** Calendrier choisi pour ce cas (jours après le départ), sinon le modèle de la clinique. */
+  days?: number[];
+  /** Prises de nouvelles périodiques ensuite (jours ; 0 : aucune). */
+  recurringDays?: number;
 }
 
 /**
@@ -58,7 +62,9 @@ export function startPlanInDraft(d: DemoDB, ctx: ActionCtx, input: StartPlanInpu
     ownerId: input.ownerId ?? ctx.user.id,
     establishmentId: ctx.establishmentId,
     status: "actif",
-    touches: buildTouches(id, start, s),
+    touches: buildTouches(id, start, s, input.days?.length ? input.days : undefined),
+    customDays: input.days?.length ? [...new Set(input.days)].sort((a, b) => a - b) : undefined,
+    recurringDays: input.recurringDays,
   };
   d.followUps.unshift(plan);
   return plan;
@@ -70,7 +76,8 @@ export const startFollowUp: Service<StartPlanInput, string> = (db, ctx, input) =
     if (!input.label.trim()) fail("Donnez un intitulé au suivi.");
     const plan = startPlanInDraft(d, ctx, input);
     audit(d, ctx, { module: "Relation client", action: "Démarrage d'un suivi", target: plan.label });
-    return { message: "Suivi démarré : les relances J0 à J120 sont programmées.", data: plan.id };
+    const days = plan.touches.map((t) => t.stage).join(", ");
+    return { message: `Suivi démarré : relances ${days} programmées.`, data: plan.id };
   });
 
 function getTouch(d: DemoDB, planId: string, touchId: string) {
@@ -328,4 +335,28 @@ export const convertProspect: Service<{ id: string }, string> = (db, ctx, { id }
     startPlanInDraft(d, ctx, { clientId, context: p.activity === "rente" ? "rente" : "compagnie", source: "prospect", sourceId: p.id, label: `Nouveau client ${p.name}`, motif: p.need });
     audit(d, ctx, { module: "Relation client", action: "Prospect converti", target: `${p.code} → ${code}` });
     return { message: `${p.name} est maintenant client (${code}) ; son suivi est programmé.`, data: clientId };
+  });
+
+/**
+ * Adapter le calendrier d'un suivi au cas : J0 puis J7 puis J60, par exemple. Les relances déjà faites restent ;
+ * celles à faire sont remplacées par le nouveau calendrier (les jours déjà traités ne sont pas refaits).
+ */
+export const editFollowUpSchedule: Service<{ planId: string; days: number[]; recurringDays?: number }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    const plan = must(d.followUps.find((p) => p.id === input.planId), "Suivi introuvable.");
+    if (plan.status !== "actif") fail("Ce suivi est terminé : démarrez-en un nouveau.");
+    const days = [...new Set(input.days.filter((x) => Number.isInteger(x) && x >= 0 && x <= 730))].sort((a, b) => a - b);
+    if (!days.length) fail("Gardez au moins une relance.");
+    if (input.recurringDays !== undefined && (input.recurringDays < 0 || input.recurringDays > 365)) fail("Périodicité : entre 0 (aucune) et 365 jours.");
+    const s = settingsOf(d);
+    const handled = new Set(plan.touches.filter((t) => t.status !== "a_faire").map((t) => t.day));
+    plan.touches = plan.touches.filter((t) => t.status !== "a_faire");
+    const fresh = buildTouches(plan.id, plan.startDate, s, days.filter((x) => !handled.has(x)));
+    plan.touches.push(...fresh);
+    plan.touches.sort((a, b) => a.day - b.day);
+    plan.customDays = days;
+    if (input.recurringDays !== undefined) plan.recurringDays = input.recurringDays;
+    ensureNextPeriodic(plan, s);
+    audit(d, ctx, { module: "Relation client", action: "Calendrier de suivi modifié", target: plan.label, newValue: days.map((x) => `J${x}`).join(", ") });
+    return { message: `Calendrier mis à jour : ${days.map((x) => `J${x}`).join(", ")}.` };
   });

@@ -1,20 +1,113 @@
 import { syncAdministered } from "./clinicUseService";
 import { settingsOf } from "../followup";
 import { startPlanInDraft } from "./followUpService";
-import { CLINICAL_VALIDATORS, RESPONSIBLE_VET_ROLES } from "../permissions";
-import { uid } from "../format";
-import type { AdviceNote, BillableAct, Consultation, ConsultationPhoto } from "../types";
+import { CLINICAL_VALIDATORS, RESPONSIBLE_VET_ROLES, roleIn } from "../permissions";
+import { addDays, uid } from "../format";
+import type { AdviceNote, BillableAct, Consultation, ConsultationPhoto, DemoDB, ExamFile, RoleId } from "../types";
 import { cleanAdvice } from "./adviceService";
-import { audit, fail, must, nextCode, produce, requireOnline, requireRole, type Service } from "./core";
+import { canReceive, seenByOf } from "../consultationTeam";
+import { createTask } from "./tasksService";
+import { audit, fail, must, nextCode, notify, produce, requireOnline, requireRole, type Service } from "./core";
 
 export type ConsultationInput = Omit<
   Consultation,
-  "id" | "code" | "authorId" | "status" | "validatedById" | "validatedAt" | "invoiceId" | "paymentException" | "establishmentId" | "syncStatus" | "photos" | "advice"
+  "id" | "code" | "authorId" | "status" | "validatedById" | "validatedAt" | "invoiceId" | "paymentException" | "establishmentId" | "syncStatus" | "photos"
 > & { establishmentId?: string };
 
-function checkVet(db: { users: { id: string; roleId: string }[] }, vetId: string) {
+const MAX_EXAM_FILES = 8;
+/** Contrôle des pièces d'un résultat : lien https, image ou PDF de taille raisonnable. */
+function cleanExamFiles(files: ExamFile[] | undefined): ExamFile[] | undefined {
+  if (!files?.length) return undefined;
+  if (files.length > MAX_EXAM_FILES) fail(`${MAX_EXAM_FILES} pièces au plus par examen.`);
+  for (const f of files) {
+    if (f.kind === "lien" && !/^https:\/\/\S+$/i.test(f.url ?? "")) fail("Le lien du résultat doit commencer par https://");
+    if (f.kind === "image" && !/^data:image\//.test(f.dataUrl ?? "")) fail("Image de résultat illisible.");
+    if (f.kind === "pdf" && !/^data:application\/pdf/.test(f.dataUrl ?? "")) fail("Le fichier doit être un PDF.");
+    if ((f.dataUrl?.length ?? 0) > 2_800_000) fail(`« ${f.name} » est trop lourd (2 Mo au plus) : mettez-le sur le Drive et collez le lien.`);
+  }
+  return files;
+}
+
+/**
+ * Examens complémentaires : un résultat saisi passe l'examen en « résultat » et le reporte dans le dossier du patient
+ * (une seule fois ; une correction met à jour l'examen du dossier).
+ */
+function syncExamResults(d: DemoDB, ctx: { now: string; user: { id: string } }, c: Consultation) {
+  const p = d.patients.find((x) => x.id === c.patientId);
+  for (const r of c.examRequests ?? []) {
+    r.files = cleanExamFiles(r.files);
+    const text = (r.result ?? "").trim() || (r.files?.length ? `Résultat joint (${r.files.length} pièce${r.files.length > 1 ? "s" : ""})` : "");
+    if (!text) continue;
+    if (r.status !== "resultat") {
+      r.status = "resultat";
+      r.resultAt = ctx.now;
+      r.resultById = ctx.user.id;
+    }
+    if (!p) continue;
+    const ex = r.patientExamId ? p.exams.find((e) => e.id === r.patientExamId) : undefined;
+    if (ex) {
+      ex.result = text;
+      ex.files = r.files;
+    } else {
+      const id = uid("exm");
+      p.exams.unshift({ id, date: (r.resultAt ?? ctx.now).slice(0, 10), type: r.type, label: r.label, result: text, files: r.files, consultationId: c.id, authorId: ctx.user.id });
+      r.patientExamId = id;
+    }
+  }
+}
+
+/**
+ * Plan de consignes : chaque étape retenue devient une ligne du suivi à domicile (à cocher jour par jour),
+ * le premier contrôle fixe la date de suivi si elle est vide. Une étape retirée disparaît du suivi tant que rien n'y est coché.
+ */
+function syncCareSteps(d: DemoDB, ctx: { now: string; user: { id: string } }, c: Consultation) {
+  const steps = (c.careSteps ?? []).filter((x) => x.text.trim() && x.day >= 0 && x.day <= 365);
+  c.careSteps = steps.length ? steps : undefined;
+  d.treatments = d.treatments ?? [];
+  const keep = new Set(steps.map((x) => x.treatmentId).filter(Boolean));
+  d.treatments = d.treatments.filter((t) => !(t.planId === `care-${c.id}` && !keep.has(t.id) && !t.doses.length));
+  const p = d.patients.find((x) => x.id === c.patientId);
+  for (const st of steps) {
+    const start = addDays(c.date.slice(0, 10), st.day);
+    const existing = st.treatmentId ? d.treatments.find((t) => t.id === st.treatmentId) : undefined;
+    if (existing) {
+      Object.assign(existing, { label: st.text.slice(0, 90), instructions: st.text, startDate: start, days: Math.max(1, st.days) });
+      continue;
+    }
+    const id = uid("trt");
+    d.treatments.unshift({ id, code: nextCode(d, "trt", "TRT"), patientId: c.patientId, clientId: p?.ownerId ?? c.clientId, setting: "domicile", consultationId: c.id, label: st.text.slice(0, 90), dose: st.kind === "controle" ? "Contrôle" : "Consigne", route: st.kind === "controle" ? "Visite" : "Consigne", slots: ["08:00"], startDate: start, days: Math.max(1, st.days), vetId: c.vetId, instructions: st.text, status: "actif", doses: [], evolution: [], createdAt: ctx.now, planId: `care-${c.id}` });
+    st.treatmentId = id;
+  }
+  const ctrl = steps.find((x) => x.kind === "controle");
+  if (ctrl && !c.followUpDate) c.followUpDate = addDays(c.date.slice(0, 10), ctrl.day);
+}
+
+/** Mode de vie : photos contrôlées, et la fiche de l'animal garde le dernier état connu pour la prochaine fois. */
+function syncLifestyle(d: DemoDB, c: Consultation) {
+  const l = c.lifestyle;
+  if (!l) return;
+  const photos = (l.photos ?? []).filter((ph) => ph.dataUrl);
+  if (photos.length > 8) fail("8 photos au plus pour le mode de vie.");
+  for (const ph of photos) {
+    if (!/^data:image\//.test(ph.dataUrl)) fail("Photo du mode de vie illisible.");
+    if (ph.dataUrl.length > 2_000_000) fail("Une photo du mode de vie est trop lourde.");
+  }
+  const clean = { ...l, photos: photos.length ? photos : undefined, mealsPerDay: l.mealsPerDay && l.mealsPerDay > 0 && l.mealsPerDay <= 10 ? Math.round(l.mealsPerDay) : undefined };
+  const filled = Object.entries(clean).some(([, v]) => (Array.isArray(v) ? v.length > 0 : v !== undefined && v !== ""));
+  c.lifestyle = filled ? clean : undefined;
+  const p = d.patients.find((x) => x.id === c.patientId);
+  if (p && filled && (!p.lifestyle?.updatedAt || p.lifestyle.updatedAt <= c.date)) p.lifestyle = { ...clean, updatedAt: c.date, consultationId: c.id };
+}
+
+/** La personne qui a reçu l'animal doit être un membre actif de l'équipe soignante. */
+function checkSeenBy(db: { users: { id: string; roleId: RoleId; active: boolean }[] }, id: string) {
+  const u = must(db.users.find((x) => x.id === id), "Personne qui a reçu l'animal introuvable.");
+  if (!canReceive(u)) fail("« Reçu par » : choisissez un vétérinaire ou un assistant actif de l'équipe.");
+}
+
+function checkVet(db: { users: { id: string; roleId: RoleId }[] }, vetId: string) {
   const vet = must(db.users.find((u) => u.id === vetId), "Vétérinaire responsable requis.");
-  if (!RESPONSIBLE_VET_ROLES.includes(vet.roleId as never)) fail("Le responsable clinique doit être un vétérinaire habilité (un assistant ne peut pas être responsable).");
+  if (!roleIn(vet.roleId, RESPONSIBLE_VET_ROLES)) fail("Le responsable clinique doit être un vétérinaire habilité (un assistant ne peut pas être responsable).");
 }
 
 export const createConsultation: Service<ConsultationInput, string> = (db, ctx, input) =>
@@ -22,15 +115,21 @@ export const createConsultation: Service<ConsultationInput, string> = (db, ctx, 
     if (!input.patientId || !input.clientId) fail("Client et patient requis.");
     if (!input.reason.trim()) fail("Motif requis.");
     checkVet(d, input.vetId);
+    // Reçu par : la personne indiquée, sinon celle qui saisit si elle fait partie de l'équipe soignante, sinon le responsable.
+    const me = d.users.find((u) => u.id === ctx.user.id);
+    const seenById = input.seenById || (me && canReceive(me) ? me.id : input.vetId);
+    checkSeenBy(d, seenById);
     const patient = must(d.patients.find((p) => p.id === input.patientId));
     if (patient.vitalStatus === "decede") fail("Impossible d'ouvrir une consultation pour un animal décédé.");
     const id = uid("con");
     const code = nextCode(d, "consultation", "CONS");
     d.consultations.unshift({
       ...input,
+      advice: cleanAdvice(input.advice),
       id,
       code,
       establishmentId: input.establishmentId ?? ctx.establishmentId,
+      seenById,
       authorId: ctx.user.id,
       status: "brouillon",
       acts: input.acts.length ? input.acts : [{ id: uid("act"), label: "Consultation", qty: 1, unitPrice: 15000 }],
@@ -40,11 +139,14 @@ export const createConsultation: Service<ConsultationInput, string> = (db, ctx, 
       if (ctx.offline) fail("Soins administrés : le prélèvement dans les flacons demande d'être en ligne.");
       syncAdministered(d, ctx, d.consultations[0], []);
     }
+    syncExamResults(d, ctx, d.consultations[0]!);
+    syncCareSteps(d, ctx, d.consultations[0]!);
+    syncLifestyle(d, d.consultations[0]!);
     if (input.appointmentId) {
       const a = d.appointments.find((x) => x.id === input.appointmentId);
       if (a) a.consultationId = id;
     }
-    audit(d, ctx, { module: "Consultations", action: "Création (brouillon)", target: `${code} — ${patient.name}` });
+    audit(d, ctx, { module: "Consultations", action: "Création (brouillon)", target: `${code} — ${patient.name}`, newValue: seenById !== input.vetId ? `Reçu par ${d.users.find((u) => u.id === seenById)?.name ?? "?"}, responsable ${d.users.find((u) => u.id === input.vetId)?.name ?? "?"}` : undefined });
     return { message: `Consultation ${code} enregistrée en brouillon.`, data: id };
   });
 
@@ -53,14 +155,50 @@ export const updateConsultation: Service<{ id: string; patch: Partial<Consultati
     const c = must(d.consultations.find((x) => x.id === id));
     if (c.status === "valide") fail("Consultation validée : modification verrouillée. Ajoutez une observation complémentaire si nécessaire.");
     if (patch.vetId) checkVet(d, patch.vetId);
+    if (patch.seenById) checkSeenBy(d, patch.seenById);
+    if (patch.seenById && patch.seenById !== seenByOf(c)) audit(d, ctx, { module: "Consultations", action: "Reçu par modifié", target: c.code, oldValue: d.users.find((u) => u.id === seenByOf(c))?.name, newValue: d.users.find((u) => u.id === patch.seenById)?.name });
     if (c.invoiceId && patch.administered) fail("Consultation déjà facturée : les soins administrés ne peuvent plus changer.");
     const before = (c.administered ?? []).map((x) => ({ ...x }));
+    // Diagnostic écrit par un assistant : c'est une proposition, confirmée ou corrigée à la validation.
+    if (patch.diagnosis !== undefined && patch.diagnosis.trim() && patch.diagnosis !== c.diagnosis && !roleIn(ctx.user.roleId, CLINICAL_VALIDATORS)) {
+      c.diagnosisProposed = patch.diagnosis.trim();
+      c.diagnosisProposedById = ctx.user.id;
+    }
     Object.assign(c, patch);
+    if (patch.advice) c.advice = cleanAdvice(patch.advice);
     if (patch.administered) {
       if (ctx.offline && JSON.stringify(before.map((x) => [x.id, x.qty, x.productId])) !== JSON.stringify(patch.administered.map((x) => [x.id, x.qty, x.productId]))) fail("Soins administrés : le prélèvement dans les flacons demande d'être en ligne.");
       syncAdministered(d, ctx, c, before);
     }
+    syncExamResults(d, ctx, c);
+    if (patch.careSteps) syncCareSteps(d, ctx, c);
+    if (patch.lifestyle) syncLifestyle(d, c);
     return { message: "Brouillon enregistré." };
+  });
+
+/**
+ * Résultat d'un examen complémentaire : il peut arriver après la validation de la consultation
+ * (laboratoire, test fait plus tard). Il est reporté dans le dossier du patient et le responsable est prévenu.
+ */
+export const recordExamResult: Service<{ consultationId: string; requestId: string; result: string; files?: ExamFile[] }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    const c = must(d.consultations.find((x) => x.id === input.consultationId), "Consultation introuvable.");
+    const r = must((c.examRequests ?? []).find((x) => x.id === input.requestId), "Examen introuvable.");
+    const text = input.result.trim();
+    if (input.files) r.files = cleanExamFiles(input.files);
+    if (!text && !r.files?.length) fail("Saisissez le résultat ou joignez une image, un PDF ou un lien.");
+    const first = r.status !== "resultat";
+    r.result = text;
+    if (!first) {
+      r.resultAt = ctx.now;
+      r.resultById = ctx.user.id;
+    }
+    syncExamResults(d, ctx, c);
+    audit(d, ctx, { module: "Consultations", action: first ? "Résultat d'examen saisi" : "Résultat d'examen corrigé", target: `${c.code} — ${r.label}`, newValue: (text || `${r.files?.length ?? 0} pièce(s)`).slice(0, 120) });
+    const pat = d.patients.find((p) => p.id === c.patientId);
+    const to = [...new Set([c.vetId, seenByOf(c)])].filter((x) => x !== ctx.user.id);
+    if (to.length) notify(d, ctx, { title: `Résultat : ${r.label}`, body: `${pat?.name ?? "Patient"} (${c.code}) — ${(text || "résultat joint").slice(0, 140)}`, level: "info", link: `/consultations/${c.id}`, toUserIds: to });
+    return { message: "Résultat enregistré et reporté au dossier du patient." };
   });
 
 export const submitConsultation: Service<{ id: string }> = (db, ctx, { id }) =>
@@ -70,6 +208,14 @@ export const submitConsultation: Service<{ id: string }> = (db, ctx, { id }) =>
     if (!c.diagnosis.trim()) fail("Le diagnostic retenu doit être renseigné avant soumission.");
     c.status = "a_valider";
     audit(d, ctx, { module: "Consultations", action: "Soumission à validation", target: c.code });
+    // Le vétérinaire responsable est prévenu quand le dossier vient de quelqu'un d'autre (assistant le plus souvent).
+    if (ctx.user.id !== c.vetId) {
+      const seen = d.users.find((u) => u.id === seenByOf(c));
+      const pat = d.patients.find((p) => p.id === c.patientId);
+      // Un diagnostic proposé par l'assistant part aussi chez le DG, qui peut le confirmer ou le corriger.
+      const dgs = c.diagnosisProposed ? d.users.filter((u) => u.roleId === "dg" && u.active !== false && u.id !== c.vetId).map((u) => u.id) : [];
+      notify(d, ctx, { title: `Consultation à relire : ${c.code}`, body: `${pat?.name ?? "Patient"} — ${c.reason}. Reçu par ${seen?.name ?? ctx.user.name}, à valider sous votre responsabilité.${c.diagnosisProposed ? ` Diagnostic proposé : « ${c.diagnosisProposed} ».` : ""}`, level: "info", link: `/consultations/${c.id}`, toUserIds: [c.vetId, ...dgs] });
+    }
     return { message: "Consultation soumise à la validation du vétérinaire responsable." };
   });
 
@@ -81,16 +227,34 @@ export const validateConsultation: Service<{ id: string }> = (db, ctx, { id }) =
     if (c.status === "valide") fail("Déjà validée.");
     if (!c.diagnosis.trim()) fail("Diagnostic retenu manquant.");
     if (ctx.user.roleId !== "dg" && c.vetId !== ctx.user.id) fail("Seul le vétérinaire responsable (ou le DG) peut valider ce dossier.");
+    if (c.diagnosisProposed && c.diagnosisProposed !== c.diagnosis) audit(d, ctx, { module: "Consultations", action: "Diagnostic corrigé à la validation", target: c.code, oldValue: c.diagnosisProposed, newValue: c.diagnosis });
     c.status = "valide";
     c.validatedById = ctx.user.id;
     c.validatedAt = ctx.now;
     audit(d, ctx, { module: "Consultations", action: "Validation clinique", target: c.code, oldValue: "En attente", newValue: "Validé", decision: `Validé par ${ctx.user.name}` });
+    if (seenByOf(c) !== ctx.user.id) notify(d, ctx, { title: `Consultation validée : ${c.code}`, body: `Validée par ${ctx.user.name}.`, level: "succes", link: `/consultations/${c.id}`, toUserIds: [seenByOf(c)] });
     if (settingsOf(d).autoStart.consultation) {
       const pat = d.patients.find((p) => p.id === c.patientId);
       startPlanInDraft(d, ctx, { clientId: c.clientId, patientId: c.patientId, source: "consultation", sourceId: c.id, label: `Consultation ${c.code} — ${pat?.name ?? "patient"}`, motif: c.reason, startDate: c.date.slice(0, 10), ownerId: c.vetId });
       return { message: `Consultation validée par ${ctx.user.name}. Suivi client programmé (J0 à J120).` };
     }
     return { message: `Consultation validée par ${ctx.user.name}.` };
+  });
+
+/** Corriger le diagnostic d'une consultation validée (DG ou vétérinaire responsable), avec le motif ; l'historique est gardé. */
+export const amendDiagnosis: Service<{ id: string; diagnosis: string; reason: string }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    requireRole(ctx, CLINICAL_VALIDATORS, "correction du diagnostic");
+    const c = must(d.consultations.find((x) => x.id === input.id));
+    if (ctx.user.roleId !== "dg" && c.vetId !== ctx.user.id) fail("Seul le vétérinaire responsable (ou le DG) peut corriger ce diagnostic.");
+    const to = input.diagnosis.trim();
+    if (!to) fail("Diagnostic vide.");
+    if (!input.reason.trim()) fail("Indiquez pourquoi le diagnostic change (résultat d'examen, évolution…).");
+    if (to === c.diagnosis) fail("Le diagnostic n'a pas changé.");
+    (c.diagnosisAmends = c.diagnosisAmends ?? []).push({ at: ctx.now, byId: ctx.user.id, from: c.diagnosis, to, reason: input.reason.trim() });
+    audit(d, ctx, { module: "Consultations", action: "Diagnostic corrigé", target: c.code, oldValue: c.diagnosis, newValue: to, decision: input.reason.trim() });
+    c.diagnosis = to;
+    return { message: "Diagnostic corrigé ; l'ancien reste dans l'historique." };
   });
 
 export const returnToDraft: Service<{ id: string; reason: string }> = (db, ctx, { id, reason }) =>
@@ -102,6 +266,8 @@ export const returnToDraft: Service<{ id: string; reason: string }> = (db, ctx, 
     c.status = "brouillon";
     c.observations = `${c.observations}\n[Renvoyé en brouillon par ${ctx.user.name} : ${reason}]`.trim();
     audit(d, ctx, { module: "Consultations", action: "Renvoi en brouillon", target: c.code, reason });
+    const back = [...new Set([seenByOf(c), c.authorId])].filter((x) => x !== ctx.user.id);
+    if (back.length) notify(d, ctx, { title: `Consultation à reprendre : ${c.code}`, body: `${ctx.user.name} : ${reason}`, level: "alerte", link: `/consultations/${c.id}`, toUserIds: back });
     return { message: "Dossier renvoyé en brouillon." };
   });
 
@@ -187,6 +353,19 @@ export const removeConsultationPhoto: Service<{ consultationId: string; photoId:
     return { message: "Photo retirée." };
   });
 
+/** Corriger la légende ou la rubrique d'une photo, tant que la consultation n'est pas validée. */
+export const updateConsultationPhoto: Service<{ consultationId: string; photoId: string; caption: string; section?: ConsultationPhoto["section"] }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    const c = must(d.consultations.find((x) => x.id === input.consultationId), "Consultation introuvable.");
+    if (c.status === "valide") fail("Consultation validée : ses photos font partie du dossier et ne peuvent plus être modifiées.");
+    const ph = must((c.photos ?? []).find((p) => p.id === input.photoId), "Photo introuvable.");
+    const caption = input.caption.trim().slice(0, 140);
+    audit(d, ctx, { module: "consultations", action: "update", target: `Légende de photo : ${c.code}`, oldValue: ph.caption || "(sans légende)", newValue: caption || "(sans légende)" });
+    ph.caption = caption;
+    if (input.section) ph.section = input.section;
+    return { message: "Photo mise à jour." };
+  });
+
 /** Conseils donnés au propriétaire : modifiables même après validation (ce n'est pas le compte rendu clinique). */
 export const setConsultationAdvice: Service<{ consultationId: string; advice: AdviceNote[] }> = (db, ctx, { consultationId, advice }) =>
   produce(db, (d) => {
@@ -195,3 +374,35 @@ export const setConsultationAdvice: Service<{ consultationId: string; advice: Ad
     audit(d, ctx, { module: "consultations", action: "update", target: `Conseils : ${c.code} (${c.advice?.length ?? 0})` });
     return { message: c.advice?.length ? `${c.advice.length} conseil(s) rattaché(s) à la consultation.` : "Conseils retirés." };
   });
+
+/**
+ * Question sur un dossier : à la personne qui a reçu l'animal ou au vétérinaire responsable.
+ * Crée une tâche « suivi de consultation » à son nom (traçable, avec échéance) et la prévient.
+ */
+export const askAboutConsultation: Service<{ id: string; toUserId: string; question: string; dueDate?: string }, string> = (db, ctx, input) => {
+  const c = db.consultations.find((x) => x.id === input.id);
+  if (!c) return { ok: false, error: "Consultation introuvable." };
+  if (!input.question.trim()) return { ok: false, error: "Écrivez votre question." };
+  const to = db.users.find((u) => u.id === input.toUserId && u.active);
+  if (!to) return { ok: false, error: "Destinataire introuvable." };
+  if (to.id === ctx.user.id) return { ok: false, error: "Choisissez une autre personne que vous." };
+  const pat = db.patients.find((p) => p.id === c.patientId);
+  const t = createTask(db, ctx, {
+    title: `Question sur ${c.code} — ${pat?.name ?? "patient"}`,
+    description: `${input.question.trim()}\n\nDe ${ctx.user.name} · consultation ${c.code} du ${c.date.slice(0, 10)} (${c.reason}).`,
+    assigneeId: to.id,
+    priority: "normale",
+    dueDate: input.dueDate || addDays(ctx.now.slice(0, 10), 1),
+    category: "suivi_consultation",
+    clientId: c.clientId,
+    patientId: c.patientId,
+  });
+  if (!t.ok) return t;
+  return produce(t.db, (d) => {
+    const task = must(d.tasks.find((x) => x.id === t.data));
+    task.assignedById = ctx.user.id;
+    notify(d, ctx, { title: `Question de ${ctx.user.name}`, body: `${c.code} — ${pat?.name ?? ""} : ${input.question.trim().slice(0, 140)}`, level: "info", link: `/consultations/${c.id}`, toUserIds: [to.id] });
+    audit(d, ctx, { module: "Consultations", action: "Question sur le dossier", target: c.code, newValue: to.name });
+    return { message: `Question envoyée à ${to.name} (tâche créée).`, data: t.data };
+  });
+};

@@ -14,6 +14,7 @@ export type EntryReason = "reprise" | "don" | "autre";
 export const ENTRY_REASON_LABEL: Record<EntryReason, string> = { reprise: "Reprise du stock existant", don: "Don ou échantillon", autre: "Autre entrée" };
 
 /** Catégories pour lesquelles la péremption est obligatoire. */
+/** Catégories pour lesquelles la péremption est conseillée (jamais obligatoire : certains produits n'ont ni lot ni date). */
 export const EXPIRY_REQUIRED: ProductCategory[] = ["medicament", "vaccin", "antiparasitaire", "aliment", "complement", "cmv"];
 /** Date retenue pour un article sans péremption (matériel, consommable). */
 export const NO_EXPIRY = "2099-12-31";
@@ -36,7 +37,6 @@ function lineError(d: DemoDB, l: EntryLine, today: string): string | null {
   if (!p) return "article introuvable";
   if (!Number.isFinite(l.qty) || l.qty <= 0 || !Number.isInteger(l.qty)) return `${p.name} : quantité entière positive requise`;
   if (l.unitCost !== undefined && (!Number.isFinite(l.unitCost) || l.unitCost < 0)) return `${p.name} : coût invalide`;
-  if (!l.expiryDate && EXPIRY_REQUIRED.includes(p.category)) return `${p.name} : date de péremption requise`;
   if (l.expiryDate && !/^\d{4}-\d{2}-\d{2}$/.test(l.expiryDate)) return `${p.name} : date de péremption invalide`;
   if (l.expiryDate && l.expiryDate < today) return `${p.name} (lot ${l.lotRef || "?"}) : déjà périmé, il ne peut pas entrer en stock vendable`;
   return null;
@@ -186,7 +186,6 @@ export function parseStockSheet(db: DemoDB, text: string, todayIso: string): She
     }
     if (exp === null) return { ...row, error: `péremption « ${get(ix.exp)} » illisible (ex. 31/12/2027 ou 12/2027)` };
     if (!(qty > 0) || !Number.isInteger(qty)) return { ...row, error: "quantité entière positive requise" };
-    if (!exp && EXPIRY_REQUIRED.includes(category)) return { ...row, error: "péremption requise pour cette catégorie" };
     if (exp && exp < todayIso) return { ...row, error: "déjà périmé" };
     return row;
   });

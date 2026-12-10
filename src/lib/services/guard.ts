@@ -15,7 +15,7 @@ type Rule = ModuleId[] | "*";
 const BY_FILE: Record<string, Rule> = {
   adminFilesService: ["admin"],
   adminService: ["admin"],
-  adviceService: ["consultations", "prescriptions"],
+  adviceService: ["consultations", "prescriptions", "exploitations"],
   agendaEventService: ["agenda"],
   aiService: ["ia"],
   alertsService: "*",
@@ -34,6 +34,14 @@ const BY_FILE: Record<string, Rule> = {
   equipmentService: ["stock", "admin"],
   farmsService: ["exploitations"],
   farmFeedService: ["exploitations"],
+  trashService: ["stock", "consultations", "admin"],
+  quickRxService: ["prescriptions"],
+  campaignsService: ["consultations"],
+  libraryService: ["documents"],
+  crmService: ["relation"],
+  normsService: ["consultations", "exploitations"],
+  fixedChargesService: ["finances"],
+  dashboardService: "*",
   financesService: ["finances"],
   followUpService: ["relation", "clients"],
   fundingService: ["finances"],
@@ -85,6 +93,16 @@ const BY_SERVICE: Record<string, Rule> = {
   "platformService.cancelLicenceLink": ["admin", "plateforme"],
   "platformService.trackCampaign": "*",
   "adminService.trackAnnouncement": "*",
+  // Question sur un dossier : aussi pour l'accueil et la relation client (suivi des clients).
+  "consultationsService.askAboutConsultation": ["consultations", "relation"],
+  // Comptes rendus : toute personne qui écrit des documents ; accords du propriétaire : aussi depuis la fiche patient.
+  "crmService.saveWrittenReport": ["documents", "relation", "exploitations"],
+  "crmService.deleteWrittenReport": ["documents", "relation", "exploitations"],
+  "crmService.setBirthdayConsent": ["patients", "relation"],
+  "crmService.followUpUntaken": ["relation", "stock", "facturation"],
+  // Facture d'une prise en charge en élevage : droit de facturer.
+  "careService.invoiceCareCase": ["facturation"],
+  "invoicesService.saveTaxSettings": ["admin"],
 };
 
 const WRITE = ["create", "update", "validate", "admin"] as const;

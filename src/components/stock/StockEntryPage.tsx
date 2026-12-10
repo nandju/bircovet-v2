@@ -6,11 +6,12 @@ import Thumb from "@/components/common/Thumb";
 import { SelectField, TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
 import Tabs from "@/components/ui/tabs/Tabs";
+import { useMoney } from "@/components/common/Figures";
 import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
 import { PillIcon } from "@/icons";
 import { productName, userName } from "@/lib/calc";
-import { formatDate, formatDateTime, formatXOF, uid } from "@/lib/format";
+import { formatDateTime, uid, formatExpiry } from "@/lib/format";
 import { directStockEntry, ENTRY_REASON_LABEL, ENTRY_ROLES, importStockSheet, parseStockSheet, SHEET_HEADERS, type EntryReason, type SheetRow } from "@/lib/services/stockEntryService";
 import { exportCsv } from "@/utils/export";
 import { cn } from "@/utils";
@@ -24,6 +25,7 @@ const REASONS = (Object.keys(ENTRY_REASON_LABEL) as EntryReason[]).map((k) => ({
 /** Reprise du stock déjà présent : saisie rapide ou import d'un tableau, sans commande ni réception. */
 export default function StockEntryPage() {
   const { db, run, user, today, establishment } = useDemo();
+  const money = useMoney("stock");
   const [tab, setTab] = useState("saisie");
   const [lines, setLines] = useState<DraftLine[]>(() => [newLine(), newLine(), newLine()]);
   const [reason, setReason] = useState<EntryReason>("reprise");
@@ -112,7 +114,7 @@ export default function StockEntryPage() {
                           <td className="py-1.5 text-gray-500">{r.line}</td>
                           <td className="py-1.5">{r.name || "—"}</td>
                           <td className="py-1.5">{r.lotRef || "—"}</td>
-                          <td className="py-1.5">{r.expiryDate ? formatDate(r.expiryDate) : "—"}</td>
+                          <td className="py-1.5">{r.expiryDate ? formatExpiry(r.expiryDate) : "—"}</td>
                           <td className="py-1.5 text-end tabular-nums">{Number.isFinite(r.qty) ? r.qty : "—"}</td>
                           <td className={cn("py-1.5 ps-3 text-theme-xs", r.error ? "text-error-600" : r.create ? "text-warning-700 dark:text-warning-400" : "text-success-700 dark:text-success-400")}>{r.error ?? (r.create ? "Nouvel article créé" : "Prêt")}</td>
                         </tr>
@@ -145,7 +147,7 @@ export default function StockEntryPage() {
                   <Thumb src={p?.photo} alt={p?.name ?? "?"} size="sm" fallback={<PillIcon className="size-4" />} />
                   <div className="min-w-0 flex-1">
                     <Link href={`/stock/articles/${m.productId}`} className="block truncate text-sm font-medium text-gray-800 hover:text-brand-600 dark:text-white/90">{productName(db, m.productId)}</Link>
-                    <p className="text-theme-xs text-gray-500">Lot {lot?.ref ?? "?"}{lot && lot.expiryDate < "2099" ? ` · péremption ${formatDate(lot.expiryDate)}` : ""} · {m.note}</p>
+                    <p className="text-theme-xs text-gray-500">Lot {lot?.ref ?? "?"}{lot && lot.expiryDate < "2099" ? ` · péremption ${formatExpiry(lot.expiryDate)}` : ""} · {m.note}</p>
                   </div>
                   <div className="text-end">
                     <p className="text-sm font-semibold tabular-nums text-success-700 dark:text-success-400">+{m.qty}</p>
@@ -156,7 +158,7 @@ export default function StockEntryPage() {
             })}
             {recent.length === 0 && <li className="py-6 text-center text-sm text-gray-500">Aucune entrée directe pour l&apos;instant.</li>}
           </ul>
-          {recent.length > 0 && <p className="px-4 pt-2 text-theme-xs text-gray-500">Valeur totale entrée : {formatXOF(recent.reduce((s, m) => s + m.qty * (db.lots.find((l) => l.id === m.lotId)?.unitCost ?? 0), 0))}</p>}
+          {recent.length > 0 && <p className="px-4 pt-2 text-theme-xs text-gray-500">Valeur totale entrée : {money(recent.reduce((s, m) => s + m.qty * (db.lots.find((l) => l.id === m.lotId)?.unitCost ?? 0), 0))}</p>}
         </Panel>
       )}
 

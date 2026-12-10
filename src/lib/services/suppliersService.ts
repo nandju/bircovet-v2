@@ -1,3 +1,4 @@
+import { NO_EXPIRY } from "./stockEntryService";
 import { billFromReception } from "./payablesService";
 import { approvedFor, poBudgetCheck } from "../budgets";
 import { uid } from "../format";
@@ -26,8 +27,10 @@ export const updateSupplier: Service<{ id: string; patch: Partial<SupplierInput>
 
 function checkPOLines(lines: PurchaseOrderLine[]) {
   if (!lines.length) fail("Au moins une ligne est requise.");
-  if (lines.some((l) => !l.productId || !(l.qtyOrdered > 0) || l.unitPrice < 0)) fail("Ligne de commande invalide.");
+  if (lines.some((l) => (!l.productId && !l.label?.trim()) || !(l.qtyOrdered > 0) || l.unitPrice < 0)) fail("Ligne de commande invalide : un produit (ou une molécule à coter) et une quantité.");
 }
+
+export const poAmount = (po: Pick<PurchaseOrder, "lines">) => po.lines.filter((l) => l.quote?.status !== "indisponible").reduce((s, l) => s + l.qtyOrdered * l.unitPrice, 0);
 
 export const createPurchaseOrder: Service<{ supplierId: string; expectedDate: string; lines: PurchaseOrderLine[]; notes: string; budgetLineId?: string }, string> = (db, ctx, input) =>
   produce(db, (d) => {
@@ -71,9 +74,9 @@ export const setPOStatus: Service<{ id: string; status: Extract<PurchaseOrder["s
     const po = must(d.purchaseOrders.find((x) => x.id === id));
     if (status === "envoyee" && po.status !== "brouillon") fail("Seul un brouillon peut être envoyé.");
     if (status === "envoyee" && ctx.user.roleId !== "dg") {
-      // Toute commande doit tenir dans un budget validé, sinon l'aval du DG est nécessaire.
+      // La commande validée par le DG part ; sinon elle doit tenir dans un budget validé ou avoir son aval.
       const chk = poBudgetCheck(d, po);
-      if (!chk.ok && !approvedFor(d, po.id)) fail(`${chk.reason} Demandez l'aval du DG avant d'envoyer la commande.`);
+      if (!po.approval && !chk.ok && !approvedFor(d, po.id)) fail(`${chk.reason} Demandez l'aval du DG (ou présentez-lui la commande) avant de l'envoyer.`);
     }
     if (status === "annulee" && !["brouillon", "envoyee"].includes(po.status)) fail("Commande déjà réceptionnée : annulation impossible, clôturez-la.");
     if (status === "cloturee" && !["partiellement_recue", "recue"].includes(po.status)) fail("Seule une commande réceptionnée peut être clôturée.");
@@ -95,8 +98,7 @@ export const createReception: Service<{ poId?: string; supplierId: string; deliv
     if (input.lines.every((l) => l.qtyReceived <= 0)) fail("Aucune quantité reçue saisie.");
     for (const l of input.lines) {
       if (l.qtyReceived < 0) fail("Quantité reçue invalide.");
-      if (l.qtyReceived > 0 && (!l.lotRef.trim() || !l.expiryDate)) fail("Référence de lot et date de péremption obligatoires pour chaque ligne reçue.");
-      if (l.qtyReceived > 0 && l.expiryDate <= today(ctx)) fail(`Le lot ${l.lotRef} est déjà périmé.`);
+      if (l.qtyReceived > 0 && l.expiryDate && l.expiryDate <= today(ctx)) fail(`Le lot ${l.lotRef || "sans numéro"} est déjà périmé.`);
     }
     if (input.poId) {
       const po = must(d.purchaseOrders.find((p) => p.id === input.poId));
@@ -139,7 +141,7 @@ export const validateReception: Service<{ id: string }> = (db, ctx, { id }) =>
       const prod = must(d.products.find((p) => p.id === l.productId));
       const est = d.establishments.find((e) => e.id === rec.establishmentId);
       const lotId = uid("lot");
-      d.lots.push({ id: lotId, ref: l.lotRef, productId: l.productId, supplierId: rec.supplierId, establishmentId: rec.establishmentId, location: est?.locations[0] ?? "Réserve", receivedAt: today(ctx), expiryDate: l.expiryDate, qtyReceived: 0, qtyAvailable: 0, unitCost: l.unitCost, status: "disponible", receptionId: rec.id });
+      d.lots.push({ id: lotId, ref: l.lotRef.trim() || `SANS-LOT-${today(ctx).replace(/-/g, "")}`, productId: l.productId, supplierId: rec.supplierId, establishmentId: rec.establishmentId, location: est?.locations[0] ?? "Réserve", receivedAt: today(ctx), expiryDate: l.expiryDate || NO_EXPIRY, qtyReceived: 0, qtyAvailable: 0, unitCost: l.unitCost, status: "disponible", receptionId: rec.id });
       applyMovement(d, ctx, { lotId, type: "reception", qty: l.qtyReceived, ref: { kind: "reception", id: rec.id }, note: `${rec.code} — ${prod.name}`, opKey: `rec-${rec.id}-${l.id}` });
       d.lots.find((x) => x.id === lotId)!.qtyReceived = l.qtyReceived;
       total += l.qtyReceived;
@@ -190,3 +192,81 @@ export function parseBLI(db: DemoDB, text: string): { lines: ReceptionLine[]; er
     });
   return { lines, errors };
 }
+
+/** Présenter la commande (le devis calculé) au DG pour validation. */
+export const submitPOToDG: Service<{ id: string }> = (db, ctx, { id }) =>
+  produce(db, (d) => {
+    const po = must(d.purchaseOrders.find((x) => x.id === id));
+    if (po.status !== "brouillon") fail("Seule une commande en brouillon se présente au DG.");
+    po.submittedAt = ctx.now;
+    const sup = d.suppliers.find((s) => s.id === po.supplierId);
+    notify(d, ctx, { title: `Commande à valider : ${po.code}`, body: `${sup?.name ?? "Fournisseur"} · ${po.lines.length} ligne(s) · ${poAmount(po).toLocaleString("fr-FR")} FCFA estimés.`, level: "alerte", toRoles: ["dg"], link: `/achats/commandes/${po.id}`, push: true, rule: "budget" });
+    audit(d, ctx, { module: "Achats", action: "Commande présentée au DG", target: po.code });
+    return { message: "Commande présentée au DG." };
+  });
+
+/** Le DG valide (ou refuse) la commande ; le montant validé sert de référence quand le devis du fournisseur arrive. */
+export const decidePO: Service<{ id: string; approve: boolean; note?: string }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    if (ctx.user.roleId !== "dg") fail("Seul le DG valide une commande.");
+    const po = must(d.purchaseOrders.find((x) => x.id === input.id));
+    if (po.status !== "brouillon") fail("Commande déjà envoyée ou close.");
+    if (!input.approve && !input.note?.trim()) fail("Motif du refus requis.");
+    if (input.approve) po.approval = { byId: ctx.user.id, at: ctx.now, amount: poAmount(po), note: input.note?.trim() || undefined };
+    else po.approval = undefined;
+    po.submittedAt = undefined;
+    notify(d, ctx, { title: `Commande ${po.code} ${input.approve ? "validée" : "refusée"}`, body: input.note?.trim() || (input.approve ? "Vous pouvez l'imprimer et l'envoyer au fournisseur." : ""), level: input.approve ? "info" : "alerte", toUserIds: [po.authorId], link: `/achats/commandes/${po.id}` });
+    audit(d, ctx, { module: "Achats", action: input.approve ? "Commande validée" : "Commande refusée", target: po.code, decision: input.note });
+    return { message: input.approve ? "Commande validée." : "Commande refusée." };
+  });
+
+/**
+ * Devis du fournisseur reçu : pour chaque ligne, même prix, nouveau prix ou indisponible.
+ * Si le total dépasse ce que le DG a validé, la commande lui revient pour une nouvelle validation.
+ */
+export const recordSupplierQuote: Service<{ id: string; ref: string; lines: { lineId: string; status: "meme_prix" | "nouveau_prix" | "indisponible"; unitPrice?: number; productId?: string }[] }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "accueil", "assistant"], "devis fournisseur");
+    const po = must(d.purchaseOrders.find((x) => x.id === input.id));
+    if (!["brouillon", "envoyee"].includes(po.status)) fail("Commande déjà réceptionnée ou close.");
+    for (const q of input.lines) {
+      const l = must(po.lines.find((x) => x.id === q.lineId), "Ligne introuvable.");
+      const previousPrice = l.unitPrice;
+      if (q.status === "nouveau_prix") {
+        if (!(q.unitPrice! >= 0)) fail("Nouveau prix requis.");
+        l.unitPrice = q.unitPrice!;
+      }
+      if (q.productId) {
+        must(d.products.find((p) => p.id === q.productId), "Produit introuvable.");
+        l.productId = q.productId;
+      }
+      l.quote = { status: q.status, previousPrice, at: ctx.now };
+    }
+    po.supplierQuote = { ref: input.ref.trim(), at: ctx.now, byId: ctx.user.id };
+    const amount = poAmount(po);
+    let msg = "Devis du fournisseur enregistré.";
+    if (po.approval && amount > po.approval.amount + 0.5) {
+      po.approval = undefined;
+      notify(d, ctx, { title: `Commande ${po.code} : devis plus cher`, body: `Le fournisseur annonce ${amount.toLocaleString("fr-FR")} FCFA. Nouvelle validation nécessaire.`, level: "alerte", toRoles: ["dg"], link: `/achats/commandes/${po.id}` });
+      msg = "Devis enregistré : il dépasse le montant validé, la commande revient au DG.";
+    }
+    const missing = po.lines.filter((l) => l.quote?.status === "indisponible").length;
+    audit(d, ctx, { module: "Achats", action: "Devis fournisseur", target: po.code, newValue: `${amount.toLocaleString("fr-FR")} FCFA${missing ? ` · ${missing} indisponible(s)` : ""}` });
+    return { message: missing ? `${msg} ${missing} produit(s) indisponible(s) : vous pouvez les demander à un autre fournisseur.` : msg };
+  });
+
+/** Demander les lignes indisponibles (ou des molécules) à un autre fournisseur : nouvelle commande en brouillon. */
+export const reorderElsewhere: Service<{ id: string; supplierId: string; lineIds: string[] }, string> = (db, ctx, input) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "accueil", "assistant"], "commande d'achat");
+    const po = must(d.purchaseOrders.find((x) => x.id === input.id));
+    must(d.suppliers.find((s) => s.id === input.supplierId && s.status === "actif"), "Fournisseur actif requis.");
+    if (input.supplierId === po.supplierId) fail("Choisissez un autre fournisseur.");
+    const lines = po.lines.filter((l) => input.lineIds.includes(l.id));
+    if (!lines.length) fail("Aucune ligne choisie.");
+    const id = uid("po");
+    const code = nextCode(d, "po", "BC");
+    d.purchaseOrders.unshift({ id, code, supplierId: input.supplierId, establishmentId: po.establishmentId, date: today(ctx), expectedDate: po.expectedDate, lines: lines.map((l) => ({ id: uid("pol"), productId: l.productId, label: l.label, qtyOrdered: l.qtyOrdered, unitPrice: l.quote?.previousPrice ?? l.unitPrice })), status: "brouillon", authorId: ctx.user.id, notes: `Reprise de ${po.code} (indisponible chez le premier fournisseur).`, fromPoId: po.id, budgetLineId: po.budgetLineId });
+    audit(d, ctx, { module: "Achats", action: "Commande chez un autre fournisseur", target: code, newValue: `depuis ${po.code}` });
+    return { message: `Commande ${code} créée en brouillon pour l'autre fournisseur.`, data: id };
+  });

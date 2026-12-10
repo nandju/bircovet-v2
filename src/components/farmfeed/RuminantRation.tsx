@@ -47,7 +47,7 @@ export default function RuminantRation() {
     : "";
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
-      <ComponentCard title="L'animal" desc="Besoins journaliers simplifiés (unités fourragères et matières azotées digestibles), repères des tables tropicales." className="xl:col-span-2">
+      <ComponentCard collapsible="open" foldKey="ruminantration-l-animal" title="L'animal" desc="Besoins journaliers simplifiés (unités fourragères et matières azotées digestibles), repères des tables tropicales." className="xl:col-span-2">
         <FormGrid>
           <SelectField label="Espèce" value={r.species} onChange={(x) => setSpecies(x as RuminantSpecies)} options={(Object.keys(RUMINANT_LABEL) as RuminantSpecies[]).map((k) => ({ value: k, label: RUMINANT_LABEL[k] }))} />
           <NumberField label="Poids vif" suffix="kg" required value={r.weight} onChange={(x) => setR({ ...r, weight: x })} min={1} step={r.species === "bovin" ? 10 : 1} />
@@ -67,7 +67,7 @@ export default function RuminantRation() {
       </ComponentCard>
 
       <div className="space-y-4 xl:col-span-3">
-        <ComponentCard title="Ration par animal et par jour" desc="Quantités en kg brut (tel que distribué). Commencez par le fourrage disponible, puis complétez.">
+        <ComponentCard collapsible="open" foldKey="ruminantration-ration-par-animal-et-par-jour" title="Ration par animal et par jour" desc="Quantités en kg brut (tel que distribué). Commencez par le fourrage disponible, puis complétez.">
           <div className="space-y-2">
             {lines.map((l, i) => {
               const ing = all.find((x) => x.id === l.id);
@@ -104,7 +104,7 @@ export default function RuminantRation() {
         </ComponentCard>
 
         {needs && (
-          <ComponentCard title="Compléter la ration" desc="Choisissez un ou deux aliments disponibles : Cliva calcule les quantités qui couvrent le manque d'énergie et d'azote.">
+          <ComponentCard collapsible="open" foldKey="ruminantration-completer-la-ration" title="Compléter la ration" desc="Choisissez un ou deux aliments disponibles : Cliva calcule les quantités qui couvrent le manque d'énergie et d'azote.">
             {lack.uf <= 0.05 && lack.mad <= 5 ? (
               <p className="text-sm text-success-700 dark:text-success-300">{used.length ? "La ration couvre les besoins en énergie et en azote." : "Ajoutez d'abord le fourrage disponible."}</p>
             ) : (

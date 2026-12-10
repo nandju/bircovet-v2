@@ -22,6 +22,44 @@ import { importParticipants, invoiceSessionPayer, removeParticipant, logTraining
 import { allocateTrainingPayments, recordTrainingPayment } from "../src/lib/services/paymentsService";
 import { directoryCsv, fillTemplate, guessField, parseTable, participantBalance, rosterRows, sessionTotals, trainingDirectory } from "../src/lib/trainings";
 const db0User = (id: string) => createSeed(new Date()).users.find((x) => x.id === id)!;
+import { rxAdvice, classesOf } from "../src/lib/rxAdvice";
+import { nextBirthday, upcomingBirthdays, birthdayMessage } from "../src/lib/birthdays";
+import { followUpUntaken, logBirthdayAction, saveWrittenReport, untakenMeds } from "../src/lib/services/crmService";
+import { acquisitionStats, sourceGroup } from "../src/lib/acquisition";
+import { migrateToV41 } from "../src/lib/migrateV41";
+import { vitalFlags, vitalNorm } from "../src/lib/vitals";
+import { saveVitalNorm, saveQuickPreset } from "../src/lib/services/normsService";
+import { addPhrase, presetsOf } from "../src/lib/quickPresets";
+import { editFollowUpSchedule, startFollowUp } from "../src/lib/services/followUpService";
+import { dueFixedCharges, natureOf } from "../src/lib/fixedCharges";
+import { payFixedCharge, saveFixedCharge } from "../src/lib/services/fixedChargesService";
+import { stockPotential } from "../src/lib/margins";
+import { migrateToV42 } from "../src/lib/migrateV42";
+import { parseCareSteps } from "../src/lib/careSteps";
+import { slotsFromFrequency, daysFromDuration } from "../src/lib/treatments";
+import { lifestyleFlags, lifestyleText } from "../src/lib/lifestyle";
+import { dayFrom, resultText, routeQuestion, runTool, toolsForRole, cleanArgs } from "../src/lib/assistant/tools";
+import { parseReply } from "../src/lib/assistant/server";
+import { agendaReminders } from "../src/lib/agendaReminders";
+import { birthDateOf } from "../src/lib/birthInput";
+import { adviceGroups, adviceTextOf } from "../src/lib/adviceFormat";
+import { withdrawalRows } from "../src/lib/withdrawal";
+import { actionMessage, linkedAction, newsMessage, recentActions } from "../src/lib/followupAction";
+import { invoiceTotal } from "../src/lib/calc";
+import { rankFarmers } from "../src/lib/clientValue";
+import { vialResults } from "../src/lib/vialMargin";
+import { moveToClinic, returnToPharmacy } from "../src/lib/services/clinicUseService";
+import { invoiceCareCase, setCarePhotos } from "../src/lib/services/careService";
+import { saveTaxSettings, setInvoiceTaxes } from "../src/lib/services/invoicesService";
+import { setRoleHiddenPages } from "../src/lib/services/adminService";
+import { hiddenPages } from "../src/lib/permissions";
+import { unitPriceFor } from "../src/lib/packPrice";
+import { dailyReport, dailyReportText } from "../src/lib/dailyReport";
+import { breedsFor } from "../src/lib/breeds";
+import { districtsFor, CI_PLACES } from "../src/lib/ciPlaces";
+import { amendDiagnosis } from "../src/lib/services/consultationsService";
+import { deleteBudget, saveBudget as saveBud, setExpenseBudgetLine } from "../src/lib/services/budgetsService";
+import { deleteProject } from "../src/lib/services/projectsService";
 import * as fs from "fs";
 import { createSeed } from "../src/lib/seed";
 import { createClient, findDuplicates, mergeClients } from "../src/lib/services/clientsService";
@@ -30,7 +68,7 @@ import { createAppointment, findConflicts, setQueueStatus } from "../src/lib/ser
 import { createConsultation, submitConsultation, validateConsultation, recordEuthanasia, updateConsultation } from "../src/lib/services/consultationsService";
 import { createPrescription, deliverPrescription, validatePrescription, remaining } from "../src/lib/services/prescriptionsService";
 import { checkReceptionLine, createReception, validateReception, setPOStatus } from "../src/lib/services/suppliersService";
-import { receiveTransfer, transferStock } from "../src/lib/services/inventoryService";
+import { createProduct, receiveTransfer, transferStock, updateProduct } from "../src/lib/services/inventoryService";
 import { completeTouch } from "../src/lib/services/followUpService";
 import { allMolecules } from "../src/lib/pharma/state";
 import { apiPayload, buildIcs, googleTemplateUrl, minutesOf, occurrences, reminderTimes, rruleOf, validateGcal, eventFromAppointment } from "../src/lib/gcal";
@@ -77,7 +115,6 @@ import { rulesOf } from "../src/lib/alerts";
 import { visibleTo } from "../src/lib/notifications";
 import { scaleSettings } from "../src/lib/farmProfile";
 import { receiptsOn, stockOut } from "../src/lib/daily";
-import { applyRoleSettings, can as canDo } from "../src/lib/permissions";
 import { saveCategories, setRolePermission } from "../src/lib/services/adminService";
 import { setFneNumber } from "../src/lib/services/invoicesService";
 import { billState, payablesSummary, paymentPlan } from "../src/lib/payables";
@@ -128,6 +165,22 @@ import { assignTeamTask, completeTeamTask, reviewTeamTask } from "../src/lib/ser
 import { addCashBoxEntry, assignToCashBox, boxTotal, saveCashBox } from "../src/lib/services/cashBoxService";
 import { vitalAlerts } from "../src/lib/vitals";
 import { suggestAdvice } from "../src/lib/advice";
+import { adjustProductStock, deleteConsultation, deleteProduct, restoreTrashItem } from "../src/lib/services/trashService";
+import { saveDashboardPrefs } from "../src/lib/services/dashboardService";
+import { legacyDoses, productHits, productMolecules } from "../src/lib/pharma/productPosology";
+import { migrateToV37 } from "../src/lib/migrateV37";
+import { applyRoleSettings, can as canDo, CLINICAL_VALIDATORS, letters as lettersOf, roleIn, roleLabel } from "../src/lib/permissions";
+import { migrateToV38 } from "../src/lib/migrateV38";
+import { migrateToV39 } from "../src/lib/migrateV39";
+import { recordExamResult } from "../src/lib/services/consultationsService";
+import { quickPrescription } from "../src/lib/services/quickRxService";
+import { campaignEntry, campaignStats, saveCampaign as saveClinicCampaign } from "../src/lib/services/campaignsService";
+import { saveLibraryItem } from "../src/lib/services/libraryService";
+import { clinicContacts } from "../src/lib/clinicContacts";
+import { suggestExams, suggestModules } from "../src/lib/consultationExam";
+import { consultationTeam, involves, receivedByNote, seenByOf } from "../src/lib/consultationTeam";
+import { askAboutConsultation, createConsultation as createCons, submitConsultation as submitCons, validateConsultation as validateCons } from "../src/lib/services/consultationsService";
+import { createSubRole, deleteSubRole, setUserRole } from "../src/lib/services/adminService";
 import { packOptions, recommendedPack, repurchaseItems, repurchaseStockNeeds, repurchaseSentence } from "../src/lib/repurchase";
 import { clientNextActions } from "../src/lib/clientActions";
 import { migrateToV36 } from "../src/lib/migrateV36";
@@ -137,6 +190,11 @@ import { saveFarmRation } from "../src/lib/services/farmFeedService";
 import { compositionLine, foodAdviceText } from "../src/lib/petNutrition";
 import type { ActionCtx, DemoDB, ServiceResult } from "../src/lib/types";
 
+import { decidePO, poAmount, recordSupplierQuote, reorderElsewhere, submitPOToDG } from "../src/lib/services/suppliersService";
+import { rxDrugName } from "../src/lib/services/prescriptionsService";
+import { bracketAmount } from "../src/lib/calc";
+import { invoiceDocTitle } from "../src/lib/invoiceTitle";
+import { searchClinicalCases } from "../src/lib/clinicalCases";
 let db: DemoDB = createSeed(new Date());
 const now = isoLocal(new Date());
 const today = now.slice(0, 10);
@@ -170,6 +228,7 @@ function test(name: string, fn: () => void) {
   }
 }
 
+const addDaysT = (d: string, n: number) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
 const DG = "u-dg", VET = "u-vet1", ASST = "u-asst1", ACC = "u-acc";
 
 console.log("\nBIRCOVET — tests des règles métier (simulation)\n");
@@ -1230,7 +1289,10 @@ test("Entrée directe en stock : lots, péremption, import de tableau, sans comm
   const stockOf = (id: string) => db.lots.filter((l) => l.productId === id).reduce((t, l) => t + l.qtyAvailable, 0);
   const before = stockOf(p.id);
   ko(directStockEntry(db, ctx(VET), { lines: [{ productId: p.id, lotRef: "X", expiryDate: "2030-01-31", qty: 2 }], reason: "reprise", opKey: "t-e0" }), "vétérinaire sans droit d'entrée", "");
-  ko(directStockEntry(db, ctx(ACC), { lines: [{ productId: p.id, lotRef: "X", expiryDate: "", qty: 2 }], reason: "reprise", opKey: "t-e1" }), "médicament sans péremption refusé", "péremption");
+  {
+    const r = directStockEntry(db, ctx(ACC), { lines: [{ productId: p.id, lotRef: "", expiryDate: "", qty: 2 }], reason: "reprise", opKey: "t-e1" });
+    check(r.ok && r.db.lots.some((l) => l.productId === p.id && l.ref.startsWith("SANS-LOT") && l.expiryDate === "2099-12-31"), "médicament sans lot ni péremption accepté (lot « SANS-LOT », sans date)");
+  }
   ko(directStockEntry(db, ctx(ACC), { lines: [{ productId: p.id, lotRef: "X", expiryDate: "2020-01-01", qty: 2 }], reason: "reprise", opKey: "t-e2" }), "lot périmé refusé", "périmé");
   ko(directStockEntry(db, ctx(ACC), { lines: [{ productId: p.id, lotRef: "X", expiryDate: "2030-01-31", qty: 1.5 }], reason: "reprise", opKey: "t-e3" }), "quantité décimale refusée");
   const notifs = db.notifications.length;
@@ -1735,6 +1797,685 @@ test("Rachat des croquettes : durée du sac, conditionnement conseillé, rappel,
   check(!saveNutritionPlan(seed, ctx(VET), { patientId: pup.patient.id, profile: pup.plan.profile, energy: 680, method: "t", meals: 3, foods: pup.plan.foods, remind: true }).ok, "rappel sans conditionnement refusé");
   const up = migrateToV36({ ...seed, schemaVersion: 35, templates: seed.templates.filter((t) => t.id !== "tpl-rachat") }, now);
   check(up.schemaVersion === 36 && up.templates.filter((t) => t.id === "tpl-rachat").length === 1, "mise à jour : modèle ajouté une fois");
+});
+
+test("Suppressions tracées, corbeille, ajustement du stock, posologies par espèce, accueil personnalisé", () => {
+  const seed = createSeed(new Date());
+  check(seed.schemaVersion >= 37 && Array.isArray(seed.trash) && Array.isArray(seed.dashboardPrefs), "démo en schéma 37");
+  // Article jamais utilisé : effacé, gardé dans la corbeille, rétabli par le DG
+  const c = createProduct(seed, ctx(ACC), { name: "Test erreur", category: "complement", description: "", purchaseUnit: "Boîte", stockUnit: "Unité", saleUnit: "Unité", conversion: 1, alertThreshold: 1, purchasePrice: 100, salePrice: 200, supplierId: seed.suppliers[0]!.id, status: "actif", form: "" });
+  check(c.ok && c.db.products[0]!.code.startsWith("CPL-") && c.db.products[0]!.createdById === ACC, `code ${c.ok ? c.db.products[0]!.code : "?"} et auteur enregistrés`);
+  if (!c.ok) return;
+  check(!createProduct(c.db, ctx(ACC), { ...c.db.products[0]!, name: "test ERREUR" }).ok, "nom en double refusé");
+  const pid = c.data!;
+  check(!deleteProduct(c.db, ctx(VET), { id: pid, reason: "erreur" }).ok, "vétérinaire sans droit de suppression refusé");
+  check(!deleteProduct(c.db, ctx(DG), { id: pid, reason: "" }).ok, "motif obligatoire");
+  const d1 = deleteProduct(c.db, ctx(DG), { id: pid, reason: "Créé par erreur" });
+  check(d1.ok && d1.data === "efface" && !d1.db.products.some((p) => p.id === pid), "article jamais utilisé : effacé");
+  const t1 = d1.ok ? d1.db.trash![0]! : undefined;
+  check(!!t1 && t1.createdById === ACC && t1.deletedById === DG && t1.deletedByRole === "Directeur général" && !!t1.snapshot, "corbeille : qui a enregistré, qui a supprimé, sa fonction, copie");
+  check(d1.ok && d1.db.audit[0]!.action === "Suppression d'article" && d1.db.audit[0]!.role === "Directeur général", "journal : suppression avec la fonction");
+  if (d1.ok) {
+    check(!restoreTrashItem(d1.db, ctx(ACC), { id: t1!.id }).ok, "seul le DG rétablit");
+    const r = restoreTrashItem(d1.db, ctx(DG), { id: t1!.id });
+    check(r.ok && r.db.products.some((p) => p.id === pid) && !!r.db.trash![0]!.restoredAt, "article rétabli");
+  }
+  // Droit accordé à l'assistant par le DG
+  applyRoleSettings({ assistant: { stock: "rcud" } });
+  check(deleteProduct(c.db, ctx(ASST), { id: pid, reason: "doublon" }).ok, "le DG peut donner le droit de supprimer à l'assistant");
+  applyRoleSettings({});
+  // Article déjà utilisé : masqué, stock sorti avec le motif
+  const used = seed.products.find((p) => seed.lots.some((l) => l.productId === p.id && l.qtyAvailable > 0) && seed.movements.some((m) => m.productId === p.id))!;
+  const st = seed.lots.filter((l) => l.productId === used.id).reduce((t, l) => t + l.qtyAvailable, 0);
+  const d2 = deleteProduct(seed, ctx(DG), { id: used.id, reason: "Plus vendu" });
+  check(d2.ok && d2.data === "masque" && d2.db.products.find((p) => p.id === used.id)!.deleted?.reason === "Plus vendu" && d2.db.products.find((p) => p.id === used.id)!.status === "inactif", "article utilisé : masqué, historique gardé");
+  check(d2.ok && d2.db.lots.filter((l) => l.productId === used.id).every((l) => l.qtyAvailable === 0) && d2.db.movements.filter((m) => m.productId === used.id && /Suppression/.test(m.note)).reduce((t, m) => t - m.qty, 0) === st, `stock restant (${st}) sorti par des mouvements tracés`);
+  if (d2.ok) check(!updateProduct(d2.db, ctx(DG), { id: used.id, patch: { salePrice: 1 } }).ok, "article supprimé non modifiable");
+  // Consultations
+  const billed = seed.consultations.find((x) => seed.invoices.some((i) => i.status !== "annulee" && (i.id === x.invoiceId || i.lines.some((l) => l.source?.kind === "consultation" && l.source.id === x.id))));
+  if (billed) check(!deleteConsultation(seed, ctx(DG), { id: billed.id, reason: "erreur" }).ok, "consultation facturée : suppression refusée");
+  const free = seed.consultations.find((x) => !x.invoiceId && !seed.invoices.some((i) => i.lines.some((l) => l.source?.id === x.id)) && !seed.prescriptions.some((p) => p.consultationId === x.id && (p.status === "delivree" || p.status === "partiellement_delivree")))!;
+  const dc = deleteConsultation(seed, ctx(DG), { id: free.id, reason: "Doublon" });
+  check(dc.ok && !dc.db.consultations.some((x) => x.id === free.id) && dc.db.trash![0]!.kind === "consultation" && dc.db.trash![0]!.createdById === free.authorId, "consultation supprimée, auteur gardé");
+  check(!deleteConsultation(seed, ctx(VET), { id: free.id, reason: "Doublon" }).ok, "vétérinaire sans droit : refusé");
+  if (dc.ok) {
+    const r = restoreTrashItem(dc.db, ctx(DG), { id: dc.db.trash![0]!.id });
+    check(r.ok && r.db.consultations.some((x) => x.id === free.id), "consultation rétablie");
+  }
+  // Ajustement du stock
+  const prod = seed.products.find((p) => seed.lots.filter((l) => l.productId === p.id && l.establishmentId === ctx(DG).establishmentId && l.status !== "perime").reduce((t, l) => t + l.qtyAvailable, 0) >= 3)!;
+  const cur = seed.lots.filter((l) => l.productId === prod.id && l.establishmentId === ctx(DG).establishmentId && l.status !== "perime").reduce((t, l) => t + l.qtyAvailable, 0);
+  const a1 = adjustProductStock(seed, ctx(DG), { productId: prod.id, counted: 0, reason: "Inventaire : quantité comptée", note: "inventaire du mois" });
+  check(a1.ok && a1.data!.applied && a1.db.lots.filter((l) => l.productId === prod.id && l.establishmentId === ctx(DG).establishmentId && l.status !== "perime").every((l) => l.qtyAvailable === 0), `DG : stock ${cur} → 0 appliqué`);
+  check(a1.ok && a1.db.movements.filter((m) => m.productId === prod.id && m.type === "inventaire").length >= 1 && a1.db.audit[0]!.oldValue === String(cur), "mouvements « inventaire » et journal");
+  const a2 = adjustProductStock(seed, ctx(ACC), { productId: prod.id, counted: cur + 5, reason: "Erreur de saisie" });
+  check(a2.ok && !a2.data!.applied && a2.db.corrections[0]!.qtyDelta === 5 && a2.db.corrections[0]!.status === "proposee", "sans droit de validation : ajustement proposé au DG");
+  check(!adjustProductStock(seed, ctx(DG), { productId: prod.id, counted: cur, reason: "Autre" }).ok, "rien à ajuster ou motif manquant : refusé");
+  // Posologies par espèce et calculateur
+  const withDose = seed.products.find((p) => p.speciesDoses?.length && p.shelves?.includes("apr-chat"))!;
+  check(!!withDose && withDose.shelves?.includes("apr-chat") === true, "démo : antiparasitaire canin rangé aussi chez les félins");
+  const mols = productMolecules(seed);
+  const m = mols.find((x) => x.id === `prd-${withDose.id}`);
+  check(!!m && m.species.includes("ch") && m.species.includes("ca") && m.posologies[0]!.unit === "mL/kg", "le produit devient une recommandation calculable (chien et chat)");
+  check(productHits(seed, (withDose.brandName ?? withDose.name).slice(0, 5)).some((p) => p.id === withDose.id), "retrouvé par son nom dans le calculateur");
+  check(JSON.stringify(legacyDoses({ ...withDose, dosage: { perKg: 0.2, unit: "ml/kg", species: "Bovins, ovins" } })) === JSON.stringify([{ species: "bo", min: 0.2, unit: "mL/kg" }, { species: "ov", min: 0.2, unit: "mL/kg" }]), "ancien dosage converti par espèce");
+  const v36 = { ...seed, schemaVersion: 36, products: seed.products.map((p) => (p.id === withDose.id ? { ...p, speciesDoses: undefined, dosage: { perKg: 5, unit: "mg/kg", species: "Chien" } } : p)), trash: undefined, dashboardPrefs: undefined };
+  const up = migrateToV37(v36, now);
+  check(up.schemaVersion === 37 && up.products.find((p) => p.id === withDose.id)!.speciesDoses?.[0]?.species === "ch" && up.trash!.length === 0, "mise à jour 37 : dosage → posologie par espèce");
+  // Accueil personnalisé
+  const dp = saveDashboardPrefs(seed, ctx(VET), { view: "clinique", blocks: [{ id: "todayAgenda", span: 12 }, { id: "kpis", span: 12, hidden: true }] });
+  check(dp.ok && dp.db.dashboardPrefs![0]!.userId === VET && dp.db.dashboardPrefs![0]!.views.clinique![1]!.hidden === true, "disposition enregistrée pour la personne");
+  check(!saveDashboardPrefs(seed, ctx(VET), { view: "clinique", blocks: [{ id: "x", span: 5 as 4 }] }).ok, "largeur invalide refusée");
+  const pin = dp.ok ? saveDashboardPrefs(dp.db, ctx(VET), { charts: ["revenue", "revenue", "stockValue"] }) : dp;
+  check(pin.ok && pin.db.dashboardPrefs![0]!.charts.join() === "revenue,stockValue" && pin.db.dashboardPrefs![0]!.views.clinique!.length === 2, "graphiques épinglés sans doublon, disposition gardée");
+});
+
+test("Droit « Chiffres » et sous-rôles : agir sans voir les chiffres du cabinet", () => {
+  const seed = createSeed(new Date());
+  check(seed.schemaVersion >= 38, "démo en schéma 38 ou plus");
+  // Droits par défaut : l'assistant travaille sans les chiffres, l'accueil et le vétérinaire les gardent.
+  applyRoleSettings(undefined);
+  check(canDo("assistant", "stock", "create") && !canDo("assistant", "stock", "figures"), "assistant : entre le stock, sans les chiffres");
+  check(canDo("accueil", "stock", "figures") && canDo("vet", "facturation", "figures") && canDo("dg", "finances", "figures"), "accueil, vétérinaire, DG : chiffres gardés");
+  check(canDo("assistant", "patients", "figures"), "module sans chiffres : lire suffit");
+  // Mise à jour 38 : les droits déjà réglés gardent les chiffres là où le rôle les voyait.
+  const v37 = { ...seed, schemaVersion: 37, settings: { ...seed.settings, permissions: { accueil: { stock: "rcu" }, assistant: { stock: "rcud" } }, subRoles: undefined } };
+  const up = migrateToV38(v37, now);
+  check(up.schemaVersion === 38 && up.settings.permissions!.accueil!.stock === "rfcu" && up.settings.permissions!.assistant!.stock === "rcud" && up.settings.subRoles!.length === 0, "mise à jour 38 : rien ne change pour les équipes en place");
+  // Démonstration : sous-rôle « Assistant pharmacie »
+  const sr = seed.settings.subRoles?.find((x) => x.id === "sr-pharmacie");
+  check(!!sr && sr.parent === "assistant", "démo : sous-rôle Assistant pharmacie");
+  applyRoleSettings(seed.settings.permissions, seed.settings.roleLabels, seed.settings.subRoles);
+  check(canDo("sr-pharmacie", "stock", "create") && canDo("sr-pharmacie", "facturation", "create") && !canDo("sr-pharmacie", "facturation", "figures") && !canDo("sr-pharmacie", "stock", "figures"), "devis et entrées en stock, sans les chiffres");
+  check(baseRole("sr-pharmacie") === "assistant" && roleLabel("sr-pharmacie") === "Assistant pharmacie", "règles et nom du sous-rôle");
+  // Création par le DG
+  check(!createSubRole(seed, ctx(VET), { parent: "assistant", label: "Test" }).ok, "seul le DG crée un sous-rôle");
+  check(!createSubRole(seed, ctx(DG), { parent: "dg" as never, label: "Sous-DG" }).ok, "pas de sous-rôle du DG");
+  check(!createSubRole(seed, ctx(DG), { parent: "vet", label: "Assistant pharmacie" }).ok, "nom déjà pris refusé");
+  const c = createSubRole(seed, ctx(DG), { parent: "vet", label: "Vétérinaire junior" });
+  check(c.ok && c.db.settings.subRoles!.length === 2 && c.db.settings.permissions![c.data!.id]!.consultations === lettersOf("vet", "consultations"), "créé avec les droits actuels du rôle parent");
+  if (c.ok) {
+    const id = c.data!.id;
+    applyRoleSettings(c.db.settings.permissions, c.db.settings.roleLabels, c.db.settings.subRoles);
+    const p = setRolePermission(c.db, ctx(DG), { role: id, module: "facturation", letters: "rc" });
+    check(p.ok && p.db.settings.permissions![id]!.facturation === "rc", "chiffres retirés au sous-rôle");
+    check(setRolePermission(c.db, ctx(DG), { role: id, module: "stock", letters: "rfcu" }).ok && !setRolePermission(c.db, ctx(DG), { role: id, module: "stock", letters: "rz" }).ok, "lettre f acceptée, lettre inconnue refusée");
+    check(roleIn(id, CLINICAL_VALIDATORS), "sous-rôle d'un vétérinaire : valide toujours les actes");
+    const asg = setUserRole(c.db, ctx(DG), { userId: VET, roleId: id });
+    check(asg.ok && asg.db.users.find((u) => u.id === VET)!.roleId === id, "membre affecté au sous-rôle");
+    check(!setUserRole(c.db, ctx(DG), { userId: VET, roleId: "sr-inconnu" }).ok, "sous-rôle inconnu refusé");
+    if (asg.ok) {
+      check(!deleteSubRole(asg.db, ctx(DG), { id }).ok, "suppression refusée tant qu'il a un membre");
+      const back = setUserRole(asg.db, ctx(DG), { userId: VET, roleId: "vet" });
+      const del = back.ok ? deleteSubRole(back.db, ctx(DG), { id }) : back;
+      check(del.ok && !del.db.settings.subRoles!.some((x) => x.id === id) && !del.db.settings.permissions![id], "sous-rôle sans membre supprimé avec ses droits");
+    }
+  }
+  // Contrôle des opérations (côté serveur) pour un membre du sous-rôle
+  applyRoleSettings(seed.settings.permissions, seed.settings.roleLabels, seed.settings.subRoles);
+  check(guardOperation("sr-pharmacie", "stockEntryService.recordStockEntry") === null || guardOperation("sr-pharmacie", "inventoryService.createProduct") === null, "opérations de stock autorisées au sous-rôle");
+  check(guardOperation("sr-pharmacie", "adminService.setRolePermission") !== null, "administration refusée au sous-rôle");
+  applyRoleSettings(undefined);
+});
+
+test("Consultation reçue par un assistant, sous la responsabilité d'un vétérinaire", () => {
+  const seed = createSeed(new Date());
+  check(seed.schemaVersion >= 39 && seed.consultations.every((c) => !!c.seenById), "démo en schéma 39, « Reçu par » renseigné partout");
+  check(seed.consultations.some((c) => c.seenById !== c.vetId && c.seenById?.startsWith("u-asst")), "démo : consultations reçues par les assistants");
+  const pat = seed.patients.find((p) => p.vitalStatus !== "decede" && !!p.ownerId)!;
+  const base = { clientId: pat.ownerId, patientId: pat.id, date: now, reason: "Diarrhée", anamnesis: "", exam: "", hypotheses: "", diagnosis: "", complementaryExams: "", carePlan: "", observations: "", vetId: VET, financialStatus: "non_regle" as const, acts: [] };
+  // L'assistant ouvre la consultation : il est « reçu par » d'office, le vétérinaire reste responsable.
+  const c1 = createCons(seed, ctx(ASST), base);
+  const con = c1.ok ? c1.db.consultations[0]! : undefined;
+  check(!!con && con.seenById === ASST && con.vetId === VET && con.authorId === ASST, "assistant : reçu par lui, responsable le vétérinaire");
+  check(!!con && consultationTeam(c1.ok ? c1.db : seed, con).delegated && involves(con, VET) && involves(con, ASST), "équipe du dossier : délégué, les deux impliqués");
+  check(!createCons(seed, ctx(ASST), { ...base, vetId: ASST }).ok, "un assistant ne peut pas être responsable");
+  check(!createCons(seed, ctx(DG), { ...base, seenById: ACC }).ok, "« Reçu par » : l'accueil n'est pas un soignant");
+  const byVet = createCons(seed, ctx(VET), base);
+  check(byVet.ok && seenByOf(byVet.db.consultations[0]!) === VET, "vétérinaire : reçu par lui-même");
+  if (c1.ok && con) {
+    // Soumission : le vétérinaire responsable est prévenu
+    const withDx = { ...c1.db, consultations: c1.db.consultations.map((x) => (x.id === con.id ? { ...x, diagnosis: "Gastro-entérite" } : x)) };
+    const s1 = submitCons(withDx, ctx(ASST), { id: con.id });
+    check(s1.ok && s1.db.notifications[0]!.toUserIds?.[0] === VET && /Koffi Bamba|Reçu par/.test(s1.db.notifications[0]!.body), "soumission : le vétérinaire responsable est prévenu");
+    if (s1.ok) {
+      const v1 = validateCons(s1.db, ctx(VET), { id: con.id });
+      check(v1.ok && v1.db.notifications[0]!.toUserIds?.[0] === ASST, "validation : l'assistant est prévenu");
+      check(!validateCons(s1.db, ctx(ASST), { id: con.id }).ok, "l'assistant ne valide pas");
+    }
+    // Question à l'assistant qui a reçu l'animal
+    const q = askAboutConsultation(c1.db, ctx(VET), { id: con.id, toUserId: ASST, question: "A-t-il vomi pendant l'examen ?" });
+    const task = q.ok ? q.db.tasks.find((t) => t.id === q.data) : undefined;
+    check(!!task && task.assigneeId === ASST && task.assignedById === VET && task.category === "suivi_consultation" && task.patientId === pat.id, "question : tâche au nom de l'assistant");
+    check(q.ok && q.db.notifications[0]!.toUserIds?.[0] === ASST, "question : l'assistant est prévenu");
+    check(!askAboutConsultation(c1.db, ctx(VET), { id: con.id, toUserId: ASST, question: " " }).ok && !askAboutConsultation(c1.db, ctx(VET), { id: con.id, toUserId: VET, question: "?" }).ok, "question vide ou à soi-même refusée");
+    check(guardOperation("accueil", "consultationsService.askAboutConsultation") === null, "l'accueil peut poser une question pour un suivi");
+    check(receivedByNote(c1.db, { source: "consultation", sourceId: con.id }) === "reçu par Koffi Bamba", "suivi client : on sait qui a reçu l'animal");
+  }
+  // Mise à jour 39
+  const v38 = { ...seed, schemaVersion: 38, consultations: seed.consultations.map((c, i) => ({ ...c, seenById: undefined, authorId: i === 0 ? ASST : c.authorId })) };
+  const up = migrateToV39(v38, now);
+  check(up.schemaVersion === 39 && up.consultations[0]!.seenById === ASST && up.consultations.slice(1).every((c) => c.seenById === (c.authorId.startsWith("u-asst") ? c.authorId : c.vetId)), "mise à jour 39 : saisi par un assistant → reçu par lui, sinon le responsable");
+});
+
+test("Consultation par volets, examens en attente, ordonnance rapide, campagnes, bibliothèque, coordonnées imprimées", () => {
+  const seed = createSeed(new Date());
+  check(seed.schemaVersion >= 40 && (seed.campaigns ?? []).length === 1 && (seed.library ?? []).length === 4, "démo en schéma 40 : une campagne et des liens d'exemple");
+  // Volets et examens suggérés
+  check(suggestModules("Chien qui se gratte, plaques sans poils", []).some((m) => m.key === "dermato"), "volet dermatologie proposé d'après le motif");
+  const ex = suggestExams(["digestif"], "chiot diarrhée", "Chien", []);
+  check(ex.some((e) => e.key === "parvo") && ex.some((e) => e.key === "copro") && !suggestExams(["digestif"], "", "Chat", []).some((e) => e.key === "parvo"), "examens proposés selon le volet et l'espèce");
+  // Résultat d'examen saisi plus tard, reporté au dossier
+  const pat = seed.patients.find((p) => p.vitalStatus !== "decede" && !!p.ownerId)!;
+  const base = { clientId: pat.ownerId, patientId: pat.id, date: now, reason: "Diarrhée", anamnesis: "", exam: "", hypotheses: "", diagnosis: "", complementaryExams: "", carePlan: "", observations: "", vetId: VET, financialStatus: "non_regle" as const, acts: [] };
+  const c1 = createCons(seed, ctx(VET), { ...base, examModules: [{ key: "digestif", values: { signes: "Diarrhée" } }], examRequests: [{ id: "exr-1", key: "parvo", label: "Test rapide parvovirose", type: "autre", requestedAt: now, status: "demande" }, { id: "exr-2", key: "nfs", label: "NFS", type: "hematologie", requestedAt: now, status: "demande", result: "Leucopénie" }] });
+  const con = c1.ok ? c1.db.consultations[0]! : undefined;
+  const pat1 = c1.ok ? c1.db.patients.find((p) => p.id === pat.id)! : undefined;
+  check(!!con && con.examRequests![0]!.status === "demande" && con.examRequests![1]!.status === "resultat" && !!pat1?.exams.some((e) => e.label === "NFS" && e.consultationId === con.id), "résultat saisi tout de suite : reporté au dossier");
+  if (c1.ok && con) {
+    const r = recordExamResult(c1.db, ctx(ASST), { consultationId: con.id, requestId: "exr-1", result: "Positif" });
+    check(r.ok && r.db.consultations[0]!.examRequests![0]!.status === "resultat" && r.db.patients.find((p) => p.id === pat.id)!.exams.some((e) => e.label === "Test rapide parvovirose" && e.result === "Positif") && !!r.db.notifications[0]!.toUserIds?.includes(VET), "résultat arrivé plus tard : dossier et vétérinaire prévenu");
+    check(!recordExamResult(c1.db, ctx(VET), { consultationId: con.id, requestId: "exr-1", result: " " }).ok, "résultat vide refusé");
+  }
+  // Ordonnance rapide sans fiche
+  const prod = seed.products.find((p) => p.status === "actif" && p.category === "medicament")!;
+  const rxLine = { productId: prod.id, form: "", route: "Orale", quantity: 1, dose: "1 cp", frequency: "2 fois par jour", duration: "5 jours", instructions: "" };
+  const qr = quickPrescription(seed, ctx(VET), { client: { name: "Client Appel Test", phone: "0700112233" }, patient: { name: "Rocky", species: "Chien" }, reason: "Vomissements depuis ce matin", notes: "Vu en vidéo", channel: "video", vetId: VET, lines: [rxLine] });
+  check(qr.ok, `ordonnance rapide créée ${qr.ok ? "" : qr.error}`);
+  if (qr.ok) {
+    const d2 = qr.db; const ids = qr.data!;
+    check(!!d2.clients.find((c) => c.id === ids.clientId)?.incomplete && !!d2.patients.find((p) => p.id === ids.patientId)?.incomplete, "client et animal créés « à compléter »");
+    check(d2.consultations.find((c) => c.id === ids.consultationId)?.context === "teleconsultation" && d2.prescriptions.some((p) => p.orderId === ids.orderId && p.consultationId === ids.consultationId), "consultation à distance et ordonnance liées");
+    check(d2.tasks.some((t) => t.assigneeId === VET && t.patientId === ids.patientId && /Compléter/.test(t.title)), "tâche de complément pour le vétérinaire");
+  }
+  check(!quickPrescription(seed, ctx(ACC), { patientId: pat.id, reason: "x", channel: "telephone", vetId: VET, lines: [rxLine] }).ok, "l'accueil ne fait pas d'ordonnance");
+  // Campagne : saisie rapide
+  const cmp = seed.campaigns![0]!;
+  const e1 = campaignEntry(seed, ctx(DG), { campaignId: cmp.id, register: { client: { name: "Awa Campagne", phone: "0500998877" }, patient: { name: "Bobby", species: "Chien" } }, acts: [{ actId: "cact-rage", price: 3000 }, { actId: "cact-vermi", price: 1000 }], paid: 4000, method: "especes" });
+  check(e1.ok, `saisie de campagne ${e1.ok ? "" : e1.error}`);
+  if (e1.ok) {
+    const d3 = e1.db; const ids = e1.data!;
+    const inv = d3.invoices.find((i) => i.id === ids.invoiceId);
+    check(!!inv && inv.campaignId === cmp.id && inv.status === "validee", "facture de campagne validée");
+    check(d3.payments.some((p) => p.campaignId === cmp.id && p.amount === 4000 && p.allocations.some((a) => a.invoiceId === inv?.id)), "encaissement affecté à la facture");
+    check(d3.patients.find((p) => p.id === ids.patientId)!.vaccinations.some((v) => v.name === "Vaccin antirabique" && !!v.nextDue), "vaccin inscrit au carnet avec son rappel");
+    check(d3.clients.find((c) => c.id === ids.clientId)?.campaignId === cmp.id, "nouveau client rattaché à la campagne");
+    const st = campaignStats(d3, cmp.id);
+    check(st.animals === 1 && st.newClients === 1 && st.billed === 4000 && st.cashed === 4000 && st.acts.length === 2 && st.incomplete === 1, "bilan de la campagne");
+    const e2 = campaignEntry(d3, ctx(DG), { campaignId: cmp.id, patientId: pat.id, acts: [{ actId: "cact-cons", price: 2000 }], paid: 0, method: "especes" });
+    check(e2.ok && campaignStats(e2.db, cmp.id).animals === 2 && campaignStats(e2.db, cmp.id).cashed === 4000, "animal déjà enregistré, payé plus tard");
+  }
+  check(!campaignEntry(seed, ctx(DG), { campaignId: cmp.id, patientId: pat.id, acts: [], paid: 0, method: "especes" }).ok, "au moins un acte");
+  check(!saveClinicCampaign(seed, ctx(DG), { name: "X", kind: "vaccination", place: "", startDate: "2026-12-01", vetId: ACC, acts: [{ id: "", label: "Vaccin", price: 1 }] }).ok, "responsable de campagne : un vétérinaire");
+  // Bibliothèque
+  check(!saveLibraryItem(seed, ctx(DG), { title: "Doc", url: "http://pas-securise", category: "Divers", audience: "client" }).ok && saveLibraryItem(seed, ctx(DG), { title: "Doc", url: "https://drive.google.com/file/d/abc", category: "Divers", audience: "client" }).ok, "bibliothèque : lien https requis");
+  // Coordonnées imprimées : jamais l'e-mail de connexion d'un membre
+  const withPersonal = { ...seed, settings: { ...seed.settings, email: seed.users[0]!.email }, establishments: seed.establishments.map((e) => ({ ...e, email: "" })) };
+  check(clinicContacts(withPersonal, withPersonal.establishments[0]).email === "", "l'e-mail personnel n'est pas imprimé");
+  check(clinicContacts(seed, seed.establishments[0]).email === seed.establishments[0]!.email, "e-mail du site imprimé");
+});
+
+test("v57 : conseils d'ordonnance, ordonnance servie au comptoir, non pris, anniversaires, comptes rendus, origine des clients", () => {
+  const seed = createSeed(new Date());
+  check(seed.schemaVersion >= 41, "schéma 41");
+  // Conseils d'ordonnance
+  const P = (name: string, activeIngredient?: string) => ({ id: name, name, activeIngredient });
+  const a1 = rxAdvice({ products: [P("Prednisolone 5 mg"), P("Méloxicam 1,5 mg/mL")] });
+  check(a1[0]?.id === "cortico-ains" && a1[0].level === "danger", "corticoïde + AINS : à éviter, en tête");
+  const a2 = rxAdvice({ products: [P("Doxy 100", "doxycycline"), P("Calcium plus")], patient: { species: "Chat", breed: "", birthDate: "2020-01-01" } });
+  check(a2.some((x) => x.id === "tetra-cations" && !!x.note && /2 à 3 heures/.test(x.note)) && a2.some((x) => x.id === "chat-doxy") && a2.some((x) => x.id === "atb-fin"), "doxycycline + calcium chez le chat : délai, œsophage, traitement complet");
+  check(rxAdvice({ products: [P("Spot-on perméthrine")], patient: { species: "Chat", breed: "", birthDate: "2020-01-01" } }).some((x) => x.id === "chat-permethrine" && x.level === "danger"), "perméthrine chez le chat");
+  check(rxAdvice({ products: [P("Ivermectine 1 %")], patient: { species: "Chien", breed: "Berger australien", birthDate: "2020-01-01" } }).some((x) => x.id === "mdr1"), "race MDR1 et ivermectine");
+  check(rxAdvice({ products: [P("Prednisolone")], recent: [{ name: "Carprofène 50", daysAgo: 2 }] }).some((x) => x.id === "cortico-ains" && /récemment/.test(x.text)), "AINS d'il y a 2 jours pris en compte");
+  check(classesOf(P("Enrofloxacine 50")).includes("atb") && classesOf(P("Enrofloxacine 50")).includes("fluoroquinolone"), "classe d'une fluoroquinolone");
+  check(rxAdvice({ products: [P("Vitamine B complexe")] }).length === 0, "pas de conseil inutile pour un seul complément");
+
+  // Ordonnance servie au comptoir : une ligne prise, une non prise
+  const pt = seed.patients.find((p) => p.vitalStatus === "vivant" && !!p.ownerId && !seed.clients.find((c) => c.id === p.ownerId)?.isWalkIn)!;
+  const prods = seed.products.filter((p) => p.salePrice > 0 && productStock(seed, p.id, "est-abj", today) >= 3).slice(0, 2);
+  const L = (id: string) => ({ productId: id, form: "", route: "PO", quantity: 1, dose: "1 cp", frequency: "", duration: "", instructions: "" });
+  const o = createPrescriptionOrder(seed, ctx(VET), { patientId: pt.id, vetId: VET, lines: prods.map((p) => L(p.id)) });
+  check(o.ok, "ordonnance créée");
+  if (o.ok && prods.length === 2) {
+    const lines = o.db.prescriptions.filter((r) => r.orderId === o.data).sort((x, y) => (x.lineNo ?? 0) - (y.lineNo ?? 0));
+    const cash = o.db.accounts.find((a) => a.type === "caisse" && a.establishmentId === "est-abj")!;
+    const sale = { clientId: pt.ownerId, lines: [{ productId: prods[0]!.id, qty: 1, unitPrice: prods[0]!.salePrice, discountPct: 0, rxId: lines[0]!.id }], rxSkipped: [lines[1]!.id], payment: { method: "especes" as const, accountId: cash.id, amount: prods[0]!.salePrice }, opKey: "t-rx-serve" };
+    check(!counterSale(o.db, ctx(ASST), sale).ok, "ordonnance en brouillon : à valider avant de la servir");
+    const v = validatePrescriptionOrder(o.db, ctx(VET), { orderId: o.data! });
+    if (v.ok) {
+      const before = productStock(v.db, prods[0]!.id, "est-abj", today);
+      const r = counterSale(v.db, ctx(ASST), sale);
+      check(r.ok, `ordonnance servie ${r.ok ? "" : r.error}`);
+      if (r.ok) {
+        const served = r.db.prescriptions.find((x) => x.id === lines[0]!.id)!;
+        check(served.status === "delivree" && served.saleInvoiceId === r.data!.invoiceId && served.deliveries.every((dl) => dl.allocations.length === 0), "ligne servie : remise avec la vente");
+        check(productStock(r.db, prods[0]!.id, "est-abj", today) === before - 1, "le stock sort une seule fois");
+        const un = untakenMeds(r.db, { patientId: pt.id });
+        check(un.length === 1 && un[0]!.id === lines[1]!.id, "ligne non prise gardée pour le rappel");
+        check(guardOperation("assistant", "crmService.followUpUntaken") === null, "l'assistant peut noter la suite");
+        const f = followUpUntaken(r.db, ctx(ASST), { ids: [lines[1]!.id], outcome: "relance" });
+        check(f.ok && untakenMeds(f.db, { patientId: pt.id }).length === 1, "relance : le rappel reste ouvert");
+        const g = f.ok ? followUpUntaken(f.db, ctx(ASST), { ids: [lines[1]!.id], outcome: "pris_ailleurs", note: "pharmacie du quartier" }) : f;
+        check(g.ok && untakenMeds(g.db, { patientId: pt.id }).length === 0, "pris ailleurs : rappel clos");
+      }
+    }
+  }
+  // Encaissement de la facture de consultation avec la vente
+  const cons = createConsultation(seed, ctx(VET), { clientId: pt.ownerId, patientId: pt.id, date: now, reason: "Contrôle", anamnesis: "", exam: "", hypotheses: "", diagnosis: "", complementaryExams: "", carePlan: "", observations: "", vetId: VET, financialStatus: "non_regle", acts: [{ id: "a1", label: "Consultation", qty: 1, unitPrice: 10000 }] });
+  if (cons.ok) {
+    const gi = createGroupedInvoice(cons.db, ctx(DG), { clientId: pt.ownerId, consultationIds: [cons.data!] });
+    const vi = gi.ok ? validateInvoice(gi.db, ctx(DG), { id: gi.data! }) : gi;
+    const prod = seed.products.find((p) => p.salePrice > 0 && productStock(seed, p.id, "est-abj", today) >= 1)!;
+    if (vi.ok && gi.ok) {
+      const cash = vi.db.accounts.find((a) => a.type === "caisse" && a.establishmentId === "est-abj")!;
+      const r = counterSale(vi.db, ctx(ASST), { clientId: pt.ownerId, lines: [{ productId: prod.id, qty: 1, unitPrice: prod.salePrice, discountPct: 0 }], settleInvoiceIds: [gi.data!], payment: { method: "especes", accountId: cash.id, amount: prod.salePrice + 10000 }, opKey: "t-settle" });
+      check(r.ok && invoiceBalance(r.db, r.db.invoices.find((i) => i.id === gi.data)!) === 0 && r.db.payments[0]!.allocations.length === 2, "la facture de consultation est réglée avec la vente");
+    }
+  }
+  // Continuité : « suite de »
+  const c2 = cons.ok ? createConsultation(cons.db, ctx(VET), { clientId: pt.ownerId, patientId: pt.id, date: now, reason: "Contrôle J7", anamnesis: "", exam: "", hypotheses: "", diagnosis: "", complementaryExams: "", carePlan: "", observations: "", vetId: VET, financialStatus: "non_regle", acts: [], followsId: cons.data! }) : cons;
+  check(c2.ok && c2.db.consultations.find((x) => x.id === c2.data)?.followsId === (cons.ok ? cons.data : ""), "consultation reliée à la précédente");
+
+  // Anniversaires
+  check(nextBirthday("2020-03-10", "2026-03-08")?.inDays === 2 && nextBirthday("2020-03-10", "2026-03-08")?.age === 6, "prochain anniversaire et âge");
+  check(nextBirthday("2020-02-29", "2027-02-27")?.date === "2027-02-28", "29 février fêté le 28 les années non bissextiles");
+  const ups = upcomingBirthdays(seed, today, 7);
+  check(ups.length >= 2 && ups.every((u) => u.patient.birthdayWish), "démo : anniversaires à venir des animaux avec accord");
+  const b0 = ups[0];
+  if (b0) {
+    const w = logBirthdayAction(seed, ctx(ACC), { patientId: b0.patient.id, kind: "voeux", withOffer: true });
+    check(w.ok && (w.db.birthdayActions ?? []).filter((x) => x.patientId === b0.patient.id).length === 2 && !!w.db.birthdayActions!.find((x) => x.kind === "offre")?.until, "vœux et offre notés, offre datée");
+    check(/joyeux anniversaire/i.test(birthdayMessage(seed, b0, "2030-01-01")) && birthdayMessage(seed, b0, "2030-01-01").includes(b0.patient.name), "message rempli");
+    const noConsent = { ...seed, patients: seed.patients.map((p) => (p.id === b0.patient.id ? { ...p, socialConsent: false } : p)) };
+    check(!logBirthdayAction(noConsent, ctx(ACC), { patientId: b0.patient.id, kind: "publication" }).ok, "publication refusée sans accord du propriétaire");
+  }
+  // Comptes rendus
+  check(!saveWrittenReport(seed, ctx(ASST), { type: "interne", title: "Réunion", date: today, participants: "", tags: [], url: "http://x" }).ok, "lien https requis");
+  check(!saveWrittenReport(seed, ctx(ASST), { type: "interne", title: "Réunion", date: today, participants: "", tags: [] }).ok, "texte ou lien requis");
+  const wr = saveWrittenReport(seed, ctx(ASST), { type: "mission", title: "Visite ferme", date: today, participants: "Équipe", tags: ["Volaille", "volaille "], body: "RAS" });
+  check(wr.ok && wr.db.writtenReports![0]!.tags.length === 1 && wr.db.writtenReports![0]!.authorId === ASST, "compte rendu enregistré, mots-clés nettoyés");
+  // Origine des clients
+  check(sourceGroup("Facebook") === "reseaux" && sourceGroup("Réseaux sociaux") === "reseaux" && sourceGroup("Campagne : rage") === "campagne" && sourceGroup("") === "inconnu", "groupes de sources, anciennes valeurs comprises");
+  const st = acquisitionStats(seed, "2000-01-01", today);
+  check(st.total > 0 && st.rows.reduce((x, r) => x + r.clients, 0) === st.total, "statistiques d'origine : chaque client compté une fois");
+  // Mise à jour 41
+  const up = migrateToV41({ ...seed, schemaVersion: 40 }, now);
+  check(up.schemaVersion === 41, "mise à jour 41");
+});
+
+test("v58 : normes des constantes, saisie rapide, campagne souple, suivi modifiable, charges fixes, marges du stock", () => {
+  const seed = createSeed(new Date());
+  check(seed.schemaVersion === 42, "schéma 42");
+  // Constantes
+  const dog = vitalNorm("Chien");
+  check(!!dog && vitalFlags({ temperature: 40.1 }, dog)[0]?.label === "Hyperthermie", "chien 40,1 °C : hyperthermie");
+  check(vitalFlags({ temperature: 41.5 }, dog)[0]?.severe === true, "41,5 °C : marquée");
+  check(vitalFlags({ temperature: 36.8 }, dog)[0]?.label === "Hypothermie", "chien 36,8 °C : hypothermie");
+  check(vitalFlags({ heartRate: 180 }, vitalNorm("Chat"))?.length === 0 && vitalFlags({ heartRate: 180 }, dog)[0]?.label === "Tachycardie", "180 bpm normal chez le chat, tachycardie chez le chien");
+  check(vitalFlags({ heartRate: 40 }, vitalNorm("Bovin")).some((f) => f.label === "Bradycardie"), "bovin 40 : bradycardie");
+  check(vitalFlags({ respRate: 70 }, vitalNorm("Porcin")).some((f) => f.label.startsWith("Tachypnée")), "porc 70 : tachypnée");
+  check(vitalFlags({ temperature: 41.5 }, vitalNorm("Volaille")).length === 0, "poule 41,5 °C : normal");
+  check((vitalNorm("Chien", { ageMonths: 3 })?.hrMax ?? 0) > (dog?.hrMax ?? 0), "chiot : FC acceptée plus haute");
+  const sv = saveVitalNorm(seed, ctx(VET), { species: "Chien", norm: { tMin: 37.8, tMax: 39.0, hrMin: 60, hrMax: 140, rrMin: 10, rrMax: 30 } });
+  check(sv.ok && vitalNorm("Chien", { overrides: sv.db.settings.vitalNorms })?.tMax === 39.0, "norme ajustée par la clinique");
+  check(!saveVitalNorm(seed, ctx(ASST), { species: "Chien", norm: null }).ok, "réservé aux vétérinaires");
+  check(!saveVitalNorm(seed, ctx(VET), { species: "Chat", norm: { tMin: 39, tMax: 38, hrMin: 1, hrMax: 2, rrMin: 1, rrMax: 2 } }).ok, "min < max exigé");
+  // Phrases rapides
+  check(addPhrase("", "Toux") === "Toux" && addPhrase("Toux", "Fièvre") === "Toux, fièvre" && addPhrase("Toux, fièvre", "fièvre") === "Toux, fièvre", "ajout de phrase sans doublon");
+  const qp = saveQuickPreset(seed, ctx(VET), { kind: "motif", text: "Morsure de serpent" });
+  check(qp.ok && presetsOf(qp.db, "motif").includes("Morsure de serpent"), "phrase de la clinique ajoutée");
+  // Campagne : soin en plus, produit vendu, consultation rapide
+  const cmp = (seed.campaigns ?? [])[0];
+  const prod = seed.products.find((p) => p.status === "actif" && p.salePrice > 0 && productStock(seed, p.id, "est-abj", today) >= 2);
+  if (cmp && prod) {
+    const before = productStock(seed, prod.id, "est-abj", today);
+    const e = campaignEntry(seed, ctx(VET), { campaignId: cmp.id, register: { client: { name: "Client campagne test", phone: "0700000099" }, patient: { name: "Toto", species: "Chien" } }, acts: [{ actId: cmp.acts[0]!.id, price: cmp.acts[0]!.price }], extraActs: [{ label: "Soin de plaie", qty: 1, unitPrice: 2000 }], products: [{ productId: prod.id, qty: 1, unitPrice: prod.salePrice }], paid: cmp.acts[0]!.price + 2000 + prod.salePrice, method: "especes", quick: { reason: "Plaie à la patte", findings: "Plaie propre", discussion: "Revenir si l'état s'aggrave" } });
+    check(e.ok, `saisie de campagne enrichie ${e.ok ? "" : e.error}`);
+    if (e.ok) {
+      const c = e.db.consultations.find((x) => x.id === e.data!.consultationId)!;
+      check(c.acts.some((a) => a.label === "Soin de plaie") && /Plaie à la patte/.test(c.reason) && /Revenir/.test(c.anamnesis) && /Plaie propre/.test(c.exam), "soin en plus et consultation rapide dans la consultation");
+      check(productStock(e.db, prod.id, "est-abj", today) === before - 1, "produit vendu : le stock sort");
+      check(e.db.invoices.filter((i) => i.campaignId === cmp.id && i.clientId === e.data!.clientId).length === 2, "facture des actes et facture de vente, rattachées à la campagne");
+    }
+    check(campaignEntry(seed, ctx(VET), { campaignId: cmp.id, register: { client: { name: "X", phone: "0700000098" }, patient: { name: "Y", species: "Chat" } }, acts: [], extraActs: [{ label: "Conseil", qty: 1, unitPrice: 0 }], paid: 0, method: "especes" }).ok, "saisie possible sans acte de campagne");
+  }
+  // Suivi : calendrier choisi puis modifié
+  const cl = seed.clients.find((c) => !c.isWalkIn)!;
+  const st = startFollowUp(seed, ctx(ACC), { clientId: cl.id, source: "manuel", label: "Test", motif: "Test", days: [0, 7, 60], recurringDays: 0 });
+  check(st.ok, "suivi démarré avec un calendrier choisi");
+  if (st.ok) {
+    const plan = st.db.followUps.find((p) => p.id === st.data)!;
+    check(plan.touches.map((t) => t.day).join(",") === "0,7,60", "J0, J7, J60 seulement");
+    const ed = editFollowUpSchedule(st.db, ctx(ACC), { planId: plan.id, days: [0, 14, 90], recurringDays: 180 });
+    check(ed.ok && ed.db.followUps.find((p) => p.id === plan.id)!.touches.map((t) => t.day).join(",") === "0,14,90", "calendrier modifié : J0, J14, J90");
+    check(!editFollowUpSchedule(st.db, ctx(ACC), { planId: plan.id, days: [] }).ok, "au moins une relance");
+  }
+  // Charges fixes
+  check(natureOf({ category: "Loyer", label: "" }) === "fixe" && natureOf({ category: "Carburant", label: "" }) === "variable" && natureOf({ category: "Carburant", label: "", nature: "fixe" }) === "fixe", "nature des charges");
+  check((seed.fixedCharges ?? []).length === 3, "démo : trois charges fixes d'exemple");
+  const day = Number(today.slice(8, 10));
+  const fc = saveFixedCharge(seed, ctx(DG), { label: "Assurance", category: "Divers", amount: 30000, frequency: "mensuel", dueDay: Math.min(28, day + 2 > 28 ? 28 : day + 2), startMonth: today.slice(0, 7), remindDays: 5 });
+  check(fc.ok, "charge fixe ajoutée");
+  if (fc.ok && day <= 26) {
+    const due = dueFixedCharges(fc.db, today).find((d) => d.charge.id === fc.data);
+    check(!!due && due.state !== "payee", "échéance proche rappelée");
+    const acc = fc.db.accounts.find((a) => a.type === "banque") ?? fc.db.accounts[0]!;
+    const pay = payFixedCharge(fc.db, ctx(DG), { id: fc.data!, period: due!.period, amount: 30000, accountId: acc.id, date: today });
+    check(pay.ok && !dueFixedCharges(pay.db, today).some((d) => d.charge.id === fc.data && d.period === due!.period), "échéance payée : plus rappelée");
+    check(pay.ok && !payFixedCharge(pay.db, ctx(DG), { id: fc.data!, period: due!.period, amount: 30000, accountId: acc.id, date: today }).ok, "pas de double paiement");
+  }
+  check(!saveFixedCharge(seed, ctx(ASST), { label: "X", category: "Divers", amount: 1, frequency: "mensuel", dueDay: 1, startMonth: today.slice(0, 7), remindDays: 1 }).ok, "échéancier réservé au DG et à la comptabilité");
+  // Marges du stock
+  const pot = stockPotential(seed, today);
+  check(pot.rows.length > 0 && pot.gain === pot.rows.reduce((t, r) => t + r.gain, 0) && pot.rows.every((r) => r.gain === Math.round(r.stock * r.unitMargin)), "gain potentiel du stock");
+  check(seed.settings.productCategories.includes("aliment_entretien") && seed.settings.productCategories.includes("complement"), "catégories d'aliments ajoutées");
+  check(migrateToV42({ ...seed, schemaVersion: 41 }, now).schemaVersion === 42, "mise à jour 42");
+});
+
+test("v59 : pièces des résultats, conseils de la consultation, suivi des traitements depuis l'ordonnance, reprises, plan de consignes, séjour relié", () => {
+  const seed = createSeed(new Date());
+  const pt = seed.patients.find((p) => p.vitalStatus === "vivant" && !seed.hospitalizations.some((h) => h.patientId === p.id && h.status === "en_cours") && !seed.clients.find((c) => c.id === p.ownerId)?.isWalkIn)!;
+  const base = { clientId: pt.ownerId, patientId: pt.id, date: now, reason: "Diarrhée", anamnesis: "", exam: "", hypotheses: "", diagnosis: "", complementaryExams: "", carePlan: "", observations: "", vetId: VET, financialStatus: "non_regle" as const, acts: [] };
+  // Résultat d'examen : image, PDF ou lien
+  const c1 = createConsultation(seed, ctx(VET), { ...base, examRequests: [{ id: "er1", label: "Radiographie", type: "radiographie", requestedAt: now, status: "demande" }], advice: [{ id: "adv1", title: "Diète", body: "Eau à volonté" } as never] });
+  check(c1.ok, "consultation avec examen et conseils");
+  if (c1.ok) {
+    const cons = c1.db.consultations.find((x) => x.id === c1.data)!;
+    check((cons.advice ?? []).length === 1, "conseils de la bibliothèque gardés avec la consultation");
+    check(!recordExamResult(c1.db, ctx(VET), { consultationId: c1.data!, requestId: "er1", result: "", files: [{ id: "f1", kind: "lien", name: "Radio", url: "http://x.fr", addedAt: now, addedById: VET }] }).ok, "lien non https refusé");
+    const r = recordExamResult(c1.db, ctx(VET), { consultationId: c1.data!, requestId: "er1", result: "", files: [{ id: "f1", kind: "lien", name: "Radio", url: "https://drive.example.com/radio", addedAt: now, addedById: VET }, { id: "f2", kind: "image", name: "cliché", dataUrl: "data:image/jpeg;base64,AAAA", addedAt: now, addedById: VET }] });
+    check(r.ok, "résultat sous forme de lien et d'image");
+    if (r.ok) {
+      const ex = r.db.patients.find((p) => p.id === pt.id)!.exams.find((e) => e.consultationId === c1.data)!;
+      check(!!ex && ex.files?.length === 2, "pièces reportées au dossier du patient");
+    }
+  }
+  // Ordonnance : à domicile, en clinique, reprises
+  const prods = seed.products.filter((p) => p.status === "actif" && p.salePrice > 0 && productStock(seed, p.id, "est-abj", today) >= 2).slice(0, 3);
+  const L = (id: string, care?: "domicile" | "clinique", repeat?: { afterDays: number; times: number }) => ({ productId: id, form: "", route: "PO", quantity: 1, dose: "1 cp", frequency: "2 fois par jour", duration: "5 jours", instructions: "", care, repeat });
+  if (prods.length === 3) {
+    const o = createPrescriptionOrder(seed, ctx(VET), { patientId: pt.id, vetId: VET, lines: [L(prods[0]!.id, "domicile"), L(prods[1]!.id, "clinique"), L(prods[2]!.id, undefined, { afterDays: 14, times: 2 })] });
+    check(o.ok, "ordonnance avec lieux et reprises");
+    if (o.ok) {
+      const lines = o.db.prescriptions.filter((r) => r.orderId === o.data).sort((a, b) => (a.lineNo ?? 0) - (b.lineNo ?? 0));
+      const t = (o.db.treatments ?? []).filter((x) => lines.some((l) => l.id === x.prescriptionId));
+      const home = t.find((x) => x.prescriptionId === lines[0]!.id && !x.repeatIndex)!;
+      const clinic = t.find((x) => x.prescriptionId === lines[1]!.id)!;
+      check(home.status === "prevu" && home.setting === "domicile" && home.slots.length === 2 && home.days === 5, "à domicile : prévu, 2 prises par jour, 5 jours");
+      check(clinic.status === "actif" && clinic.setting === "hospitalisation", "en clinique : démarré");
+      const reps = t.filter((x) => x.repeatIndex).sort((a, b) => a.startDate.localeCompare(b.startDate));
+      check(reps.length === 2 && reps[0]!.startDate === addDays(today, 14) && reps[1]!.startDate === addDays(today, 28), "reprises à J14 et J28");
+      const v = validatePrescriptionOrder(o.db, ctx(VET), { orderId: o.data! });
+      if (v.ok) {
+        const cash = v.db.accounts.find((a) => a.type === "caisse" && a.establishmentId === "est-abj")!;
+        const sale = counterSale(v.db, ctx(ASST), { clientId: pt.ownerId, lines: [{ productId: prods[0]!.id, qty: 1, unitPrice: prods[0]!.salePrice, discountPct: 0, rxId: lines[0]!.id }], payment: { method: "especes", accountId: cash.id, amount: prods[0]!.salePrice }, opKey: "t-v59-sale" });
+        check(sale.ok && sale.db.treatments!.find((x) => x.id === home.id)!.status === "actif", "produit vendu : le suivi à domicile démarre");
+      }
+    }
+  }
+  check(slotsFromFrequency("matin et soir").length === 2 && slotsFromFrequency("toutes les 8 h").length === 3 && daysFromDuration("2 semaines") === 14 && daysFromDuration("") === null, "fréquence et durée lues");
+  // Plan de consignes
+  const steps = parseCareSteps("Pendant 48 h diète hydrique. Puis 5 jours après reprendre l'alimentation normale ; revoir dans 10 jours");
+  check(steps.length === 3 && steps[0]!.day === 0 && steps[0]!.days === 2 && steps[1]!.day === 7 && steps[2]!.day === 10 && steps[2]!.kind === "controle", `consignes datées repérées (${steps.map((x) => `J${x.day}/${x.days}`).join(", ")})`);
+  const c2 = createConsultation(seed, ctx(VET), { ...base, careSteps: steps });
+  check(c2.ok, "consultation avec plan de consignes");
+  if (c2.ok) {
+    const cons = c2.db.consultations.find((x) => x.id === c2.data)!;
+    const tr = (c2.db.treatments ?? []).filter((x) => x.planId === `care-${cons.id}`);
+    check(tr.length === 3 && tr.every((x) => x.setting === "domicile" && x.status === "actif"), "étapes ajoutées au suivi à domicile");
+    check(cons.followUpDate === addDays(today, 10), "contrôle reporté en date de suivi");
+    const u = updateConsultation(c2.db, ctx(VET), { id: cons.id, patch: { careSteps: cons.careSteps!.slice(0, 2) } });
+    check(u.ok && (u.db.treatments ?? []).filter((x) => x.planId === `care-${cons.id}`).length === 2, "étape retirée : retirée du suivi");
+    // Hospitalisation reliée à la consultation
+    const h = admitPatient(c2.db, ctx(VET), { patientId: pt.id, reason: "Surveillance", cage: "Box chien 3", vetId: VET, consentSigned: true, consentBy: "Client", dailyRate: 10000, consultationId: cons.id });
+    check(h.ok && h.db.hospitalizations.find((x) => x.id === h.data)!.consultationId === cons.id, "séjour relié à sa consultation");
+  }
+});
+
+test("v60 : mode de vie, alimentation et comportement dans la consultation", () => {
+  const seed = createSeed(new Date());
+  const pt = seed.patients.find((p) => p.vitalStatus === "vivant" && !seed.clients.find((c) => c.id === p.ownerId)?.isWalkIn)!;
+  const base = { clientId: pt.ownerId, patientId: pt.id, date: now, reason: "Démangeaisons", anamnesis: "", exam: "", hypotheses: "", diagnosis: "", complementaryExams: "", carePlan: "", observations: "", vetId: VET, financialStatus: "non_regle" as const, acts: [] };
+  const lifestyle = { bathFrequency: "Tous les jours", bathProducts: "Savon de ménage", foodName: "Riz et poisson", mealsPerDay: 2, housing: ["Dans la cour"], behaviorHome: ["Stressé"], behaviorIssues: ["Destructions"], training: "souhaite" as const, photos: [{ id: "ph1", kind: "composition" as const, caption: "Étiquette", dataUrl: "data:image/jpeg;base64,AAAA", addedAt: now }] };
+  const c = createConsultation(seed, ctx(VET), { ...base, lifestyle });
+  check(c.ok, "consultation avec mode de vie");
+  if (c.ok) {
+    const cons = c.db.consultations.find((x) => x.id === c.data)!;
+    const pat = c.db.patients.find((x) => x.id === pt.id)!;
+    check(cons.lifestyle?.photos?.length === 1 && pat.lifestyle?.consultationId === cons.id && pat.lifestyle.foodName === "Riz et poisson", "gardé avec la consultation et repris sur la fiche de l'animal");
+    const t = lifestyleText(cons.lifestyle);
+    check(t.some((x) => x.startsWith("Bains : Tous les jours")) && t.some((x) => x.includes("2 repas par jour")) && t.some((x) => x.includes("le propriétaire le souhaite")), "résumé lisible");
+    const f = lifestyleFlags(cons.lifestyle);
+    check(f.some((x) => /non adapté/.test(x)) && f.some((x) => /très fréquents/.test(x)) && f.some((x) => /destructions/.test(x)) && f.some((x) => /Éducation souhaitée/.test(x)), "points d'attention signalés");
+  }
+  check(!createConsultation(seed, ctx(VET), { ...base, lifestyle: { photos: [{ id: "x", kind: "autre", dataUrl: "data:text/html,abc", addedAt: now }] } }).ok, "photo non image refusée");
+  const empty = createConsultation(seed, ctx(VET), { ...base, lifestyle: { housing: [] } });
+  check(empty.ok && !empty.db.consultations.find((x) => x.id === empty.data)!.lifestyle, "mode de vie vide non enregistré");
+});
+
+test("v61 : Mini Marc lit l'activité de la clinique, selon les droits", () => {
+  const seed = createSeed(new Date());
+  const today = now.slice(0, 10);
+  // Reconnaissance locale des questions
+  check(routeQuestion("RDV de demain ?", seed, today)?.key === "rendez_vous" && routeQuestion("RDV de demain ?", seed, today)?.args.day === dayFrom("demain", today), "RDV de demain");
+  check(routeQuestion("Qui est hospitalisé ?", seed, today)?.key === "hospitalises", "hospitalisés");
+  check(routeQuestion("Recettes de la semaine", seed, today)?.args.period === "semaine", "recettes de la semaine");
+  check(routeQuestion("Point du jour", seed, today)?.key === "point_du_jour", "point du jour");
+  check(routeQuestion("Alertes de stock", seed, today)?.key === "stock_alertes", "alertes de stock");
+  check(routeQuestion("Reformule ce texte : le chien va mieux", seed, today) === null, "rédaction : pas une question de données");
+  const prod = seed.products.find((p) => p.status === "actif" && p.name.split(/\s+/)[0]!.length >= 5)!;
+  const rq = routeQuestion(`Il reste combien de ${prod.name.split(/\s+/)[0]} ?`, seed, today);
+  check(rq?.key === "stock_produit", "stock d'un produit reconnu");
+  const pat = seed.patients.find((p) => !p.archived && p.vitalStatus === "vivant" && seed.patients.filter((x) => x.name === p.name).length === 1)!;
+  check(routeQuestion(`Fiche de ${pat.name}`, seed, today)?.key === "fiche_animal", "fiche d'un animal reconnue");
+  // Exécution et droits
+  const ctxOf = (role: RoleId) => ({ db: seed, today, role, userId: seed.users.find((u) => u.roleId === role)?.id });
+  const r = runTool(ctxOf("dg"), "recettes", { period: "mois" });
+  check(r.ok && /^Recettes ce mois-ci/.test(r.result.title), "recettes pour la direction");
+  const noFig = (["assistant", "accueil", "stagiaire"] as RoleId[]).find((ro) => !can(ro, "finances", "figures"))!;
+  const refused = runTool(ctxOf(noFig), "recettes", { period: "jour" });
+  check(!refused.ok && /chiffres/.test(refused.reason), "recettes refusées sans le droit « Chiffres »");
+  check(!toolsForRole(noFig).some((t) => t.key === "recettes"), "outil absent du catalogue de ce profil");
+  const fiche = runTool(ctxOf("dg"), "fiche_animal", { q: pat.name });
+  check(fiche.ok && fiche.result.title.includes(pat.name), "fiche résumée");
+  const owner = seed.clients.find((c) => c.id === pat.ownerId)!;
+  check(fiche.ok && (!owner.phone || !resultText(fiche.result).includes(owner.phone)), "aucun téléphone dans le résultat");
+  const point = runTool(ctxOf(noFig), "point_du_jour", {});
+  check(point.ok && !point.result.lines.some((l) => /Recettes|Impayés|Charges fixes/.test(l)), "point du jour sans les chiffres pour ce profil");
+  const full = runTool(ctxOf("dg"), "point_du_jour", {});
+  check(full.ok && resultText(full.result).length <= 3500 && full.result.lines.length >= 3, "point du jour complet et court");
+  // Réponse du modèle : outil validé contre le rôle, arguments nettoyés
+  const asked = parseReply(JSON.stringify({ type: "donnees", text: "", tool: "recettes", args: { period: "semaine", q: "x".repeat(200), day: "pas une date" } }), "dg");
+  check(asked.type === "donnees" && asked.tool?.key === "recettes" && asked.tool.args.period === "semaine" && (asked.tool.args.q ?? "").length <= 60 && !asked.tool.args.day, "demande d'outil acceptée et nettoyée");
+  const blocked = parseReply(JSON.stringify({ type: "donnees", text: "Je regarde", tool: "recettes", args: {} }), noFig);
+  check(blocked.type !== "donnees" && !blocked.tool, "outil non autorisé ignoré");
+  check(!parseReply(JSON.stringify({ type: "donnees", text: "ok", tool: "supprimer_tout" }), "dg").tool, "outil inconnu ignoré");
+  check(Object.keys(cleanArgs({ period: "annee" })).length === 0, "période inconnue écartée");
+});
+
+test("v62 : agenda (anniversaires, prophylaxie), naissance souple, conseils en liste, délais d'attente", () => {
+  const pat = db.patients.find((p) => !p.archived && p.vitalStatus === "vivant")!;
+  const bday = `${Number(today.slice(0, 4)) - 3}${addDaysT(today, 5).slice(4)}`;
+  ok(updatePatient(db, ctx(DG), { id: pat.id, patch: { birthDate: bday, birthPrecision: "jour", birthDateEstimated: false } }), "date exacte");
+  const r = agendaReminders(db, today, addDaysT(today, 10), today);
+  check(r.some((x) => x.kind === "anniversaire" && x.id.includes(pat.id) && x.date === addDaysT(today, 5) && /3 ans/.test(x.title)), "anniversaire dans l'agenda");
+  check(r.every((x) => x.kind !== "anniversaire" || x.message.includes(db.settings.clinicName)), "message signé du cabinet");
+  ok(updatePatient(db, ctx(DG), { id: pat.id, patch: { birthDate: birthDateOf({ precision: "annee", value: "2021" }, today), birthPrecision: "annee", birthDateEstimated: true } }), "année seule");
+  check(!agendaReminders(db, today, addDaysT(today, 400), today).some((x) => x.kind === "anniversaire" && x.id.includes(pat.id)), "pas d'anniversaire sans le jour");
+  check(birthDateOf({ precision: "age", value: "", years: 2, months: 6 }, "2026-12-06") === "2024-06-06", "âge → date");
+  check(birthDateOf({ precision: "mois", value: "2023-04" }, today) === "2023-04-15", "mois → milieu du mois");
+  ko(updatePatient(db, ctx(DG), { id: pat.id, patch: { mapsUrl: "https://exemple.com/x" } }), "lien non Google Maps refusé", "google maps");
+  const plan = (db.prophylaxisPlans ?? []).find((p) => p.status === "en_cours" && p.steps.some((s) => s.status === "a_faire"));
+  if (plan) {
+    const all = agendaReminders(db, addDaysT(today, -400), addDaysT(today, 400), today);
+    check(all.some((x) => x.kind === "prophylaxie" && x.id.startsWith(`prophy:${plan.id}:`)), "étape de prophylaxie dans l'agenda");
+  }
+  const g = adviceGroups("", "Pour la plaie :\n- nettoyer\n- laver\n\nPour l'environnement : nettoyer, laver et isoler");
+  check(g.length === 2 && g[0]!.title === "Pour la plaie" && g[0]!.items.join("|") === "Nettoyer|Laver" && g[1]!.items.join("|") === "Nettoyer|Laver|Isoler", "conseils groupés en liste");
+  check(adviceTextOf([{ title: "Soins", body: "Nettoyer deux fois par jour. Laver les mains." }]) === "Soins :\n- Nettoyer deux fois par jour\n- Laver les mains", "texte WhatsApp en tirets");
+  const prod = db.products.find((p) => p.withdrawalMeatDays != null) ?? db.products[0]!;
+  prod.withdrawalMeatDays = 28;
+  prod.withdrawalMilkDays = 7;
+  const w = withdrawalRows(db, [{ product: prod.name, productId: prod.id, duration: "3 jours" }], "2026-12-01", "Bovin");
+  check(w[0]?.endDate === "2026-12-03" && w[0]?.meatUntil === "2026-12-31" && w[0]?.milkUntil === "2026-12-10", "délais d'attente datés");
+});
+
+test("v62 : suivi lié à l'action, nouvelles groupées et produits conseillés", () => {
+  const c = db.consultations.find((x) => x.status === "valide" && db.clients.some((k) => k.id === x.clientId))!;
+  const id = ok(startFollowUp(db, ctx(DG), { clientId: c.clientId, patientId: c.patientId, source: "consultation", sourceId: c.id, label: "Test", motif: c.reason, startDate: c.date.slice(0, 10) }), "suivi lié")!;
+  const plan = db.followUps.find((p) => p.id === id)!;
+  const a = linkedAction(db, plan)!;
+  check(!!a && a.docs.some((d) => /Compte rendu/.test(d.label)), "action retrouvée avec ses documents");
+  const j0 = actionMessage(db, plan, plan.touches[0]!, a, "Dr Test", today, ["Ordonnance"]);
+  const pet = db.patients.find((p) => p.id === c.patientId)!;
+  check(j0.includes("Merci de nous avoir confié") && j0.includes(pet.name) && j0.includes(db.settings.clinicName) && j0.includes("ordonnance"), "J0 : remerciement, animal, signature, document joint");
+  const later = plan.touches.find((t) => t.day >= 7)!;
+  check(!actionMessage(db, plan, later, a, undefined, today).includes("Merci de nous avoir confié"), "plus tard : prise de nouvelles");
+  const withTreat = { ...a, treatments: [{ label: "Amoxicilline", end: addDaysT(later.dueDate, 3), home: true }] };
+  check(/traitement \(Amoxicilline\)/.test(actionMessage(db, plan, later, withTreat, undefined, today)), "sous traitement : nouvelles du traitement");
+  check(recentActions(db, c.clientId, today, 4000).some((x) => x.sourceId === c.id), "actions récentes du client");
+  const owner = db.clients.find((k) => k.id === c.clientId)!;
+  const pets = db.patients.filter((p) => p.ownerId === owner.id).map((p) => p.name);
+  const sale = db.products.find((p) => p.status === "actif" && p.salePrice > 0)!;
+  const msg = newsMessage(db, owner.id, pets, [{ productId: sale.id, targets: pets.slice(0, 1), why: "protège contre les tiques" }]);
+  check(msg.includes(pets[0]!) && msg.includes(sale.brandName ?? sale.name) && msg.includes("protège contre les tiques") && msg.includes(db.settings.clinicName), "un message pour tous, produit conseillé, signé");
+});
+
+test("v62 : TVA appliquée ou non, avoir taxé, chiffre d'affaires hors taxes", () => {
+  ko(saveTaxSettings(db, ctx(ACC), { regime: "Réel", taxes: [{ id: "tva", label: "TVA", ratePct: 18 }], defaultIds: ["tva"] }), "régime : DG seulement");
+  ok(saveTaxSettings(db, ctx(DG), { regime: "Réel normal", taxes: [{ id: "tva", label: "TVA", ratePct: 18 }], defaultIds: ["tva"] }), "régime fiscal");
+  const client = db.clients.find((k) => !k.isWalkIn)!;
+  const invId = ok(createInvoice(db, ctx(DG), { clientId: client.id, lines: [{ id: "l1", label: "Acte", kind: "service", qty: 1, unitPrice: 10000, discountPct: 0 }], notes: "" }), "facture")!;
+  let inv = db.invoices.find((i) => i.id === invId)!;
+  check(inv.taxes?.[0]?.ratePct === 18 && invoiceTotal(inv) === 11800, "TVA par défaut : 11 800");
+  ok(setInvoiceTaxes(db, ctx(DG), { id: invId, taxIds: [] }), "sans TVA pour ce client");
+  inv = db.invoices.find((i) => i.id === invId)!;
+  check(invoiceTotal(inv) === 10000 && !inv.taxes, "facture sans taxe");
+  ok(setInvoiceTaxes(db, ctx(DG), { id: invId, taxIds: ["tva"] }), "TVA rétablie");
+  inv = db.invoices.find((i) => i.id === invId)!;
+  check(invoiceBalance(db, inv) === 11800, "solde TTC");
+});
+
+test("v62 : mise en clinique d'un flacon, marge par flacon, retour à la pharmacie", () => {
+  const p = db.products.find((x) => x.clinicUse && productStock(db, x.id, "est-abj", today) >= 2)!;
+  check(!!p, "produit d'usage clinique en stock");
+  const before = productStock(db, p.id, "est-abj", today);
+  ok(moveToClinic(db, ctx(ASST), { productId: p.id, units: 2, opKey: "t-mvc" }), "mise en clinique");
+  check(productStock(db, p.id, "est-abj", today) === before - 2, "sort de la pharmacie");
+  const sealed = (db.openContainers ?? []).filter((c) => c.productId === p.id && c.sealed);
+  check(sealed.length === 2, "deux flacons en réserve");
+  ok(returnToPharmacy(db, ctx(ASST), { id: sealed[1]!.id, opKey: "t-ret" }), "retour d'un flacon plein");
+  check(productStock(db, p.id, "est-abj", today) === before - 1, "revenu en pharmacie");
+  const list = vialResults(db, p, today, "est-abj");
+  check(list.every((v) => v.cost === (p.purchasePrice || 0) && v.margin === v.revenue - v.cost), "marge = recette − achat");
+});
+
+test("v62 : pages masquées par rôle, prise en charge facturée avec photos, classement des éleveurs", () => {
+  ok(setRoleHiddenPages(db, ctx(DG), { role: "assistant", paths: ["/finances/charges-fixes", "/stock/usage-clinique"] }), "pages masquées");
+  ko(setRoleHiddenPages(db, ctx(DG), { role: "dg", paths: ["/stock"] }), "le DG voit tout");
+  applyRoleSettings(db.settings.permissions, db.settings.roleLabels, db.settings.subRoles, db.settings.hiddenPages, "assistant");
+  check(hiddenPages("assistant").includes("/stock/usage-clinique") && !hiddenPages("assistant").includes("/stock") && hiddenPages("dg").length === 0, "masquage par page");
+  check(canDo("assistant", "stock"), "les droits du module restent");
+  applyRoleSettings(db.settings.permissions, db.settings.roleLabels, db.settings.subRoles);
+  const cc = (db.careCases ?? [])[0];
+  if (cc) {
+    ok(setCarePhotos(db, ctx(VET), { caseId: cc.id, photos: [{ id: "ph1", dataUrl: "data:image/jpeg;base64,AAA", caption: "Lésion", at: now }, { id: "ph2", dataUrl: "javascript:alert(1)", at: now }] }), "photos");
+    check(db.careCases!.find((x) => x.id === cc.id)!.photos!.length === 1, "seules les images sont gardées");
+    const invId = ok(invoiceCareCase(db, ctx(DG), { caseId: cc.id, lines: [{ id: "c1", label: "Visite d'élevage", kind: "service", qty: 1, unitPrice: 15000, discountPct: 0 }] }), "facture de la prise en charge")!;
+    check(db.careCases!.find((x) => x.id === cc.id)!.invoiceId === invId, "facture reliée");
+    ko(invoiceCareCase(db, ctx(DG), { caseId: cc.id, lines: [{ id: "c2", label: "Encore", kind: "service", qty: 1, unitPrice: 1, discountPct: 0 }] }), "pas deux fois", "déjà facturée");
+  }
+  const farmers = rankFarmers(db, today, null);
+  check(farmers.length > 0 && farmers.every((r) => r.farms > 0 || r.client.segment === "eleveur"), "classement des éleveurs");
+});
+
+test("v63 : diagnostic proposé puis confirmé, soins regroupés sur la facture, forfaits, rapport du jour, budgets", () => {
+  const pat = db.patients.find((p) => p.species === "Chien" && p.vitalStatus === "vivant")!;
+  const base = { clientId: pat.ownerId, patientId: pat.id, date: now, reason: "Boiterie", anamnesis: "", exam: "", hypotheses: "Entorse ? fracture ?", diagnosis: "", complementaryExams: "", carePlan: "", observations: "", financialStatus: "non_regle" as const, acts: [{ id: "a1", label: "Consultation", qty: 1, unitPrice: 15000 }], vetId: VET };
+  const cid = ok(createConsultation(db, ctx(ASST), base), "consultation par l'assistant")!;
+  ok(updateConsultation(db, ctx(ASST), { id: cid, patch: { diagnosis: "Entorse du carpe" } }), "diagnostic proposé");
+  let c = db.consultations.find((x) => x.id === cid)!;
+  check(c.diagnosisProposed === "Entorse du carpe" && c.diagnosisProposedById === ASST, "proposition enregistrée");
+  ok(submitConsultation(db, ctx(ASST), { id: cid }), "soumise");
+  check(db.notifications.some((n) => n.title.includes(c.code) && /Diagnostic proposé/.test(n.body)), "le validateur voit la proposition");
+  ok(updateConsultation(db, ctx(VET), { id: cid, patch: { diagnosis: "Fracture fissuraire du radius" } }), "le vétérinaire corrige");
+  ok(validateConsultation(db, ctx(VET), { id: cid }), "validée");
+  c = db.consultations.find((x) => x.id === cid)!;
+  check(c.diagnosis === "Fracture fissuraire du radius" && c.diagnosisProposed === "Entorse du carpe", "proposition gardée, diagnostic corrigé");
+  ko(amendDiagnosis(db, ctx(VET), { id: cid, diagnosis: "Autre", reason: "" }), "motif obligatoire", "pourquoi");
+  ok(amendDiagnosis(db, ctx(DG), { id: cid, diagnosis: "Fracture du radius confirmée à la radio", reason: "Radiographie" }), "correction après validation");
+  check(db.consultations.find((x) => x.id === cid)!.diagnosisAmends?.length === 1, "historique des corrections");
+
+  const vit = db.products.find((p) => p.clinicUse && productStock(db, p.id, "est-abj", today) >= 1)!;
+  const cid2 = ok(createConsultation(db, ctx(VET), { ...base, reason: "Soins", acts: [{ id: "b1", label: "Consultation", qty: 1, unitPrice: 10000 }], administered: [{ id: "inj1", productId: vit.id, qty: 1, route: "IM", price: 4000 }] }), "consultation avec soin")!;
+  const c2 = db.consultations.find((x) => x.id === cid2)!;
+  check(c2.acts.some((a) => a.id === "inj1"), "ligne d'acte du soin");
+  const inv = ok(createGroupedInvoice(db, ctx(DG), { clientId: pat.ownerId, consultationIds: [cid2] }), "facture")!;
+  const lines = db.invoices.find((i) => i.id === inv)!.lines;
+  check(lines.some((l) => /^Soins — /.test(l.label) && l.unitPrice === 4000) && !lines.some((l) => l.label.includes(vit.name)), "facture : « Soins », sans le nom du produit");
+  check(db.consultations.find((x) => x.id === cid2)!.administered![0]!.qty === 1, "le détail reste dans le dossier");
+
+  check(unitPriceFor({ salePrice: 700, packPrices: [{ qty: 3, price: 1500 }] }, 3) === 500 && unitPriceFor({ salePrice: 700, packPrices: [{ qty: 3, price: 1500 }] }, 2) === 700, "forfait 3 pour 1 500 F");
+  const r = dailyReport(db, today, "est-abj");
+  const txt = dailyReportText(r, "Cliva");
+  check(r.consults.some((x) => x.code === c2.code) && txt.includes("Crédits clients") && txt.includes("Encaissé"), "rapport du jour");
+  check(breedsFor("Chien").includes("Berger allemand") && breedsFor("Volaille").includes("Cobb 500") && breedsFor("Ovin").some((b) => /Djallonké/.test(b)), "races");
+  check(CI_PLACES.includes("Yopougon") && districtsFor("yopougon").includes("Niangon"), "communes et quartiers");
+
+  const bid = ok(saveBud(db, ctx(DG), { title: "Budget test", period: today.slice(0, 7), lines: [{ id: "bl-t", category: "Fournitures", label: "Papeterie", amount: 50000 }], justification: "" }), "budget")!;
+  const exp = db.expenses[0]!;
+  ok(setExpenseBudgetLine(db, ctx(DG), { id: exp.id, budgetLineId: "bl-t" }), "dépense imputée");
+  ok(deleteBudget(db, ctx(DG), { id: bid }), "budget supprimé");
+  check(!db.expenses.find((e) => e.id === exp.id)!.budgetLineId, "dépense détachée");
+  const prj = (db.projects ?? [])[0];
+  if (prj) {
+    ok(deleteProject(db, ctx(DG), { id: prj.id }), "projet supprimé");
+    check(!db.expenses.some((e) => e.projectId === prj.id), "dépenses détachées du projet");
+  }
+  const g = compute({ molecule: { id: "x", name: "Test", family: "", fiches: [], synonyms: [] } as never, posology: { species: "ch", min: 10, max: 10, unit: "mg/kg", route: "PO", frequency: "1 fois", perDay: 1 } as never, species: "ch", kg: 20, dose: 10, conc: 50, concUnit: "mg/g" });
+  check(!!g && g.mainUnit === "g" && g.main.replace(",", ".") === "4", "poudre pesée : 200 mg à 50 mg/g = 4 g");
+});
+
+
+test("v64 : commande validée par le DG, devis fournisseur, molécules, ordonnance externe, reçu/facture, timbre, devis sans fiche, cas cliniques", () => {
+  const sup = db.suppliers.filter((x) => x.status === "actif");
+  const prod = db.products.find((p) => p.status === "actif" && p.purchasePrice > 0)!;
+  const poId = ok(createPurchaseOrder(db, ctx(ACC), { supplierId: sup[0]!.id, expectedDate: today, notes: "", lines: [{ id: "l1", productId: prod.id, qtyOrdered: 10, unitPrice: 1000 }, { id: "l2", productId: "", label: "Amoxicilline 500 mg", qtyOrdered: 5, unitPrice: 0 }] } as never), "commande avec une molécule à coter")!;
+  ko(createPurchaseOrder(db, ctx(ACC), { supplierId: sup[0]!.id, expectedDate: today, notes: "", lines: [{ id: "x", productId: "", qtyOrdered: 1, unitPrice: 0 }] } as never), "ligne vide refusée", "molécule");
+  ok(submitPOToDG(db, ctx(ACC), { id: poId }), "présentée au DG");
+  ko(decidePO(db, ctx(ACC), { id: poId, approve: true }), "seul le DG valide", "DG");
+  ok(decidePO(db, ctx(DG), { id: poId, approve: true }), "validée");
+  let po = db.purchaseOrders.find((x) => x.id === poId)!;
+  check(po.approval?.amount === 10000, "montant validé 10 000");
+  ok(recordSupplierQuote(db, ctx(ACC), { id: poId, ref: "DV-1", lines: [{ lineId: "l1", status: "nouveau_prix", unitPrice: 1200 }, { lineId: "l2", status: "indisponible" }] }), "devis fournisseur");
+  po = db.purchaseOrders.find((x) => x.id === poId)!;
+  check(!po.approval && poAmount(po) === 12000, "plus cher : retour au DG, indisponible hors total");
+  const other = ok(reorderElsewhere(db, ctx(ACC), { id: poId, supplierId: sup[1]!.id, lineIds: ["l2"] }), "chez un autre fournisseur")!;
+  check(db.purchaseOrders.find((x) => x.id === other)!.lines[0]!.label === "Amoxicilline 500 mg", "molécule reprise");
+
+  const pat = db.patients.find((p) => p.species === "Chien" && p.vitalStatus === "vivant")!;
+  const oid = ok(createPrescriptionOrder(db, ctx(VET), { patientId: pat.id, vetId: VET, lines: [{ productId: "", molecule: "Oméprazole 20 mg", form: "", route: "PO", quantity: 1, dose: "1 gél./j", frequency: "le matin", duration: "10 jours", instructions: "" }, { productId: prod.id, genericOnly: true, external: true, form: "", route: "", quantity: 1, dose: "1", frequency: "", duration: "", instructions: "" }] }), "ordonnance par molécule")!;
+  const rx = db.prescriptions.filter((r) => r.orderId === oid);
+  check(rx.length === 2 && rx.every((r) => r.external) && remaining(rx[0]!) === 0, "lignes à acheter en pharmacie, rien à délivrer");
+  check(rxDrugName(db, rx[0]!) === "Oméprazole 20 mg" && rxDrugName(db, rx[1]!) !== (prod.brandName ?? prod.name) || !prod.activeIngredient, "nom imprimé sans marque");
+
+  check(invoiceDocTitle({ kind: "facture" }) === "Reçu de caisse" && invoiceDocTitle({ kind: "facture", fneNumber: "FNE-1" }) === "Facture", "reçu puis facture avec le n° FNE");
+  const br = [{ upTo: 5000, amount: 0 }, { upTo: 100000, amount: 100 }, { upTo: null, amount: 1000 }];
+  check(bracketAmount(3000, br) === 0 && bracketAmount(50000, br) === 100 && bracketAmount(250000, br) === 1000, "timbre par tranches");
+  ok(saveTaxSettings(db, ctx(DG), { regime: "TEE", taxes: [{ id: "t-st", label: "Timbre", ratePct: 0, brackets: br }], defaultIds: ["t-st"] }), "timbre au régime");
+  check(invoiceTotal({ lines: [{ id: "a", label: "x", kind: "service", qty: 1, unitPrice: 50000, discountPct: 0 }], taxes: db.settings.tax!.taxes }) === 50100, "total avec timbre");
+  ok(saveTaxSettings(db, ctx(DG), { regime: "", taxes: [], defaultIds: [] }), "retour sans taxe");
+
+  const qid = ok(createQuote(db, ctx(ACC), { clientId: "", prospect: { name: "Mme Test Devis", phone: "0701020399", animal: "Rex", species: "Chien" }, lines: [{ id: "q1", label: "Castration", kind: "service", qty: 1, unitPrice: 30000, discountPct: 0 }], validDays: 15, notes: "" }), "devis sans fiche")!;
+  db = { ...db, quotes: db.quotes.map((q) => (q.id === qid ? { ...q, status: "accepte" as const } : q)) };
+  const inv = ok(convertQuote(db, ctx(ACC), { id: qid }), "converti : fiche créée")!;
+  const cl = db.clients.find((c) => c.id === db.invoices.find((i) => i.id === inv)!.clientId)!;
+  check(cl.name === "Mme Test Devis" && db.patients.some((p) => p.ownerId === cl.id && p.name === "Rex"), "client et animal créés");
+
+  const cid = ok(createConsultation(db, ctx(VET), { clientId: pat.ownerId, patientId: pat.id, date: now, reason: "Gonflement du coude", anamnesis: "", exam: "", hypotheses: "", diagnosis: "Hygroma du coude", complementaryExams: "", carePlan: "", observations: "", financialStatus: "non_regle", acts: [], vetId: VET }), "cas d'hygroma")!;
+  const found = searchClinicalCases(db, "hygroma");
+  check(found.some((k) => k.root.id === cid && k.matchedIn.includes("diagnostic")), "retrouvé par le diagnostic");
+  check(searchClinicalCases(db, "cardiaque").every((k) => /cardi/i.test(k.episode.map((e) => `${e.diagnosis} ${e.hypotheses} ${e.reason} ${e.exam} ${e.anamnesis} ${e.observations} ${e.carePlan} ${e.complementaryExams} ${e.diagnosisProposed ?? ""}`).join(" ").normalize("NFD"))), "recherche par racine");
 });
 
 console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);

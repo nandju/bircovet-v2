@@ -65,6 +65,8 @@ export const Modal: React.FC<ModalProps> = ({
       )}
       <div
         ref={modalRef}
+        role="dialog"
+        aria-modal="true"
         className={`${contentClasses} ${className}`}
         onClick={(e) => e.stopPropagation()}
       >

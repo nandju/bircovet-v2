@@ -18,6 +18,8 @@ export interface PaymentInput {
   opKey: string;
   /** Paiement d'une formation (session et participant). */
   training?: { sessionId: string; participantId: string };
+  /** Encaissement fait pendant une campagne. */
+  campaignId?: string;
 }
 
 export const recordPayment: Service<PaymentInput, string> = (db, ctx, input) =>

@@ -122,3 +122,6 @@ export function normalize(s: string): string {
     .toLowerCase()
     .trim();
 }
+
+/** Date de péremption lisible : « sans date » pour un lot entré sans péremption. */
+export const formatExpiry = (iso?: string) => (!iso ? "—" : iso >= "2099-01-01" ? "sans date" : formatDate(iso));

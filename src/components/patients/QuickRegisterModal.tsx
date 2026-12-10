@@ -3,7 +3,7 @@
 import PhotoInput from "@/components/common/PhotoInput";
 import { speciesEmoji } from "@/components/common/SpeciesIcon";
 import AppModal from "@/components/common/AppModal";
-import { FormGrid, NumberField, SelectField, TextField } from "@/components/form/Field";
+import { CheckField, FormGrid, NumberField, SelectField, TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { phoneKey } from "@/lib/clientActivity";
@@ -13,8 +13,8 @@ import type { Patient } from "@/lib/types";
 import { cn } from "@/utils";
 import { useMemo, useState } from "react";
 
-type Form = { mode: "nouveau" | "existant"; clientId: string; name: string; phone: string; city: string; pet: string; species: string; sex: Patient["sex"]; age: number; breed: string; avatar?: string };
-const EMPTY: Form = { mode: "nouveau", clientId: "", name: "", phone: "", city: "", pet: "", species: "Chien", sex: "inconnu", age: 0, breed: "" };
+type Form = { mode: "nouveau" | "existant"; clientId: string; name: string; phone: string; city: string; pet: string; species: string; sex: Patient["sex"]; age: number; birth: string; breed: string; avatar?: string; wish: boolean; social: boolean };
+const EMPTY: Form = { mode: "nouveau", clientId: "", name: "", phone: "", city: "", pet: "", species: "Chien", sex: "inconnu", age: 0, birth: "", breed: "", wish: false, social: false };
 
 /**
  * Enregistrement rapide : propriétaire (nom + téléphone) et animal (nom, espèce),
@@ -33,7 +33,7 @@ export default function QuickRegisterModal({ isOpen, onClose, onDone, submitLabe
     const input: QuickInput = {
       clientId: v.mode === "existant" ? v.clientId : undefined,
       client: v.mode === "nouveau" ? { name: v.name, phone: v.phone, city: v.city || undefined } : undefined,
-      patient: { name: v.pet, species: v.species, sex: v.sex, ageYears: v.age || undefined, breed: v.breed || undefined, avatar: v.avatar },
+      patient: { name: v.pet, species: v.species, sex: v.sex, ageYears: v.age || undefined, birthDate: v.birth || undefined, breed: v.breed || undefined, avatar: v.avatar, birthdayWish: v.wish, socialConsent: v.social },
     };
     const r = run(quickRegister, input);
     if (r.ok && r.data) {
@@ -85,8 +85,13 @@ export default function QuickRegisterModal({ isOpen, onClose, onDone, submitLabe
           <SelectField label="Espèce" value={v.species} onChange={(x) => setV({ ...v, species: x })} options={SPECIES.map((s) => ({ value: s, label: s }))} />
           <SelectField label="Sexe" value={v.sex} onChange={(x) => setV({ ...v, sex: x as Patient["sex"] })} options={optionsOf("sex")} />
           <NumberField label="Âge estimé" value={v.age} onChange={(x) => setV({ ...v, age: x })} min={0} max={40} step={0.5} suffix="an(s)" />
-          <TextField label="Race (facultatif)" value={v.breed} onChange={(x) => setV({ ...v, breed: x })} className="sm:col-span-2" />
+          <TextField label="Ou date de naissance" type="date" value={v.birth} onChange={(x) => setV({ ...v, birth: x })} />
+          <TextField label="Race (facultatif)" value={v.breed} onChange={(x) => setV({ ...v, breed: x })} />
         </FormGrid>
+        <div className="flex flex-col gap-1.5 rounded-xl bg-brand-25 p-3 dark:bg-brand-500/5">
+          <CheckField label="Le propriétaire accepte qu'on souhaite l'anniversaire de l'animal" checked={v.wish} onChange={(x) => setV({ ...v, wish: x })} />
+          <CheckField label="Il accepte que sa photo soit publiée sur nos réseaux" checked={v.social} onChange={(x) => setV({ ...v, social: x })} />
+        </div>
       </div>
     </AppModal>
   );

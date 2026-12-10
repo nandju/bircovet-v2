@@ -3,7 +3,8 @@
  * encaissement, et collecte du profil éleveur (cheptel, effectifs, lieu de la ferme)
  * rattaché au dossier client unique.
  */
-import { pickLotsFEFO } from "../calc";
+import { activatePlannedFor } from "../treatments";
+import { invoiceBalance, pickLotsFEFO, invoiceTotal } from "../calc";
 import { phoneKey, WALK_IN_ID } from "../clientActivity";
 import { addDays, uid } from "../format";
 import type { Client, DemoDB, Farm, FarmType, PaymentMethod } from "../types";
@@ -19,8 +20,15 @@ export interface CounterSaleInput {
   /** Profil éleveur : effectifs par espèce et lieu de l'exploitation. */
   herd?: { species: string; count: number }[];
   farm?: { name?: string; location: string };
-  lines: { productId: string; qty: number; unitPrice: number; discountPct: number }[];
+  /** rxId : ligne d'ordonnance servie par cette vente (le stock sort ici, pas une seconde fois). */
+  lines: { productId: string; qty: number; unitPrice: number; discountPct: number; rxId?: string }[];
+  /** Lignes d'ordonnance que le client ne prend pas aujourd'hui : gardées pour le rappel. */
+  rxSkipped?: string[];
+  /** Factures déjà validées du client (consultation…) réglées avec le même encaissement. */
+  settleInvoiceIds?: string[];
   payment: { method: PaymentMethod; accountId: string; amount: number; reference?: string };
+  /** Taxes appliquées à cette vente (TVA…), parmi celles du régime de la clinique. */
+  taxIds?: string[];
   species?: string;
   purpose?: string;
   /** Client de passage : coordonnées facultatives. */
@@ -101,19 +109,56 @@ export const counterSale: Service<CounterSaleInput, { invoiceId: string; clientI
       for (const a of pick.allocations) applyMovement(d, ctx, { lotId: a.lotId, type: "delivrance", qty: -a.qty, ref: { kind: "facture", id: invId }, note: `Vente comptoir ${code}`, opKey: `${input.opKey}-${p.id}-${a.lotId}` });
       return { id: uid("il"), label: p.brandName ?? p.name, kind: "produit" as const, productId: p.id, qty: l.qty, unitPrice: l.unitPrice, discountPct: l.discountPct, source: { kind: "vente" as const, id: invId, label: "Comptoir" } };
     });
-    const total = lines.reduce((s, l) => s + Math.round(l.qty * l.unitPrice * (1 - l.discountPct / 100)), 0);
-    d.invoices.unshift({ id: invId, code, kind: "facture", channel: "comptoir", clientId: client.id, payerName: client.isWalkIn ? input.walkIn?.name?.trim() || "Client de passage" : client.payerName || client.name, establishmentId: ctx.establishmentId, date: today(ctx), dueDate: addDays(today(ctx), 0), lines, status: "validee", authorId: ctx.user.id, validatedById: ctx.user.id, validatedAt: ctx.now, creditNoteIds: [], fiscalStatus: "a_transmettre_backend", notes: `Vente comptoir [${input.opKey}]`, saleInfo: { species: input.species, purpose: input.purpose?.trim() || undefined, sellerId: ctx.user.id, contact: client.isWalkIn && (input.walkIn?.name?.trim() || input.walkIn?.phone?.trim()) ? { name: input.walkIn?.name?.trim() || undefined, phone: input.walkIn?.phone?.trim() || undefined } : undefined } });
+    const taxes = (d.settings.tax?.taxes ?? []).filter((t) => (input.taxIds ?? []).includes(t.id)).map((t) => ({ ...t }));
+    const total = invoiceTotal({ lines, taxes });
+    d.invoices.unshift({ id: invId, code, kind: "facture", channel: "comptoir", ...(taxes.length ? { taxes } : {}), clientId: client.id, payerName: client.isWalkIn ? input.walkIn?.name?.trim() || "Client de passage" : client.payerName || client.name, establishmentId: ctx.establishmentId, date: today(ctx), dueDate: addDays(today(ctx), 0), lines, status: "validee", authorId: ctx.user.id, validatedById: ctx.user.id, validatedAt: ctx.now, creditNoteIds: [], fiscalStatus: "a_transmettre_backend", notes: `Vente comptoir [${input.opKey}]`, saleInfo: { species: input.species, purpose: input.purpose?.trim() || undefined, sellerId: ctx.user.id, contact: client.isWalkIn && (input.walkIn?.name?.trim() || input.walkIn?.phone?.trim()) ? { name: input.walkIn?.name?.trim() || undefined, phone: input.walkIn?.phone?.trim() || undefined } : undefined } });
 
-    // 4. Encaissement (total ou partiel : le reste devient une créance du client).
-    const paid = Math.min(input.payment.amount, total);
+    // 3 bis. Ordonnance servie : les lignes vendues sont remises (sans second mouvement de stock), les autres notées « non prises ».
+    for (const l of input.lines.filter((x) => x.rxId)) {
+      const rx = must(d.prescriptions.find((x) => x.id === l.rxId), "Ligne d'ordonnance introuvable.");
+      if (rx.productId !== l.productId) fail("Le produit vendu ne correspond pas à l'ordonnance.");
+      if (rx.status !== "validee" && rx.status !== "partiellement_delivree") fail(`Ordonnance ${rx.orderCode ?? rx.code} : à faire valider par le vétérinaire avant de la servir.`);
+      if (rx.clientId !== client.id) fail("Cette ordonnance est celle d'un autre client.");
+      const rest = rx.quantity - rx.deliveries.reduce((t, x) => t + x.qty, 0);
+      const qty = Math.min(rest, l.qty);
+      if (qty > 0) rx.deliveries.push({ id: uid("dl"), date: ctx.now, qty, allocations: [], userId: ctx.user.id, movementIds: [], opKey: `sale-${invId}-${rx.id}`, kind: "delivrance" });
+      rx.saleInvoiceId = invId;
+      rx.counterSkippedAt = undefined;
+      rx.counterSkippedById = undefined;
+      rx.status = rx.deliveries.reduce((t, x) => t + x.qty, 0) >= rx.quantity ? "delivree" : "partiellement_delivree";
+      activatePlannedFor(d, rx.id, ctx.now.slice(0, 10));
+    }
+    for (const id of input.rxSkipped ?? []) {
+      const rx = d.prescriptions.find((x) => x.id === id && x.clientId === client.id);
+      if (rx && rx.status !== "delivree" && rx.status !== "annulee") {
+        rx.counterSkippedAt = ctx.now;
+        rx.counterSkippedById = ctx.user.id;
+      }
+    }
+
+    // 4. Encaissement (total ou partiel : le reste devient une créance du client). Il peut régler aussi la facture de la consultation.
+    const settle = (input.settleInvoiceIds ?? []).map((id) => must(d.invoices.find((x) => x.id === id), "Facture introuvable.")).filter((i) => i.clientId === client.id && i.status === "validee" && i.kind === "facture");
+    const owed = settle.map((i) => ({ i, rest: Math.max(0, invoiceBalance(d, i)) })).filter((x) => x.rest > 0);
+    const paid = Math.min(input.payment.amount, total + owed.reduce((t, x) => t + x.rest, 0));
     if (paid > 0) {
       const acc = must(d.accounts.find((a) => a.id === input.payment.accountId), "Compte d'encaissement requis.");
       if (input.payment.method === "especes" && acc.type !== "caisse") fail("Un paiement en espèces doit être affecté à une caisse.");
       if (input.payment.method === "mobile_money" && acc.type !== "mobile_money") fail("Un paiement Mobile Money doit être affecté à un compte Mobile Money.");
       if (client.isWalkIn && paid < total) fail("Un client de passage règle la totalité : enregistrez son nom et son téléphone pour un crédit.");
-      d.payments.unshift({ id: uid("pay"), code: nextCode(d, "payment", "DEMO-ENC"), date: today(ctx), clientId: client.id, amount: paid, method: input.payment.method, accountId: acc.id, kind: "reglement", allocations: [{ invoiceId: invId, amount: paid }], reference: input.payment.reference ?? "", userId: ctx.user.id, opKey: `${input.opKey}-pay`, note: `Vente comptoir ${code}` });
+      d.payments.unshift({ id: uid("pay"), code: nextCode(d, "payment", "DEMO-ENC"), date: today(ctx), clientId: client.id, amount: paid, method: input.payment.method, accountId: acc.id, kind: "reglement", allocations: (() => {
+        const out = [{ invoiceId: invId, amount: Math.min(paid, total) }].filter((a) => a.amount > 0);
+        let left = paid - Math.min(paid, total);
+        for (const o of owed) {
+          const a = Math.min(left, o.rest);
+          if (a > 0) out.push({ invoiceId: o.i.id, amount: a });
+          left -= a;
+        }
+        return out;
+      })(), reference: input.payment.reference ?? "", userId: ctx.user.id, opKey: `${input.opKey}-pay`, note: `Vente comptoir ${code}` });
     } else if (client.isWalkIn) fail("Un client de passage règle la totalité au comptoir.");
     client.lastActivityAt = today(ctx);
     audit(d, ctx, { module: "Pharmacie", action: "Vente comptoir", target: `${code} — ${client.name}`, newValue: `${total} F (${paid} encaissés)` });
-    return { message: `Vente ${code} enregistrée : ${total.toLocaleString("fr-FR")} F CFA${paid < total ? ` (reste dû ${(total - paid).toLocaleString("fr-FR")} F)` : ""}.`, data: { invoiceId: invId, clientId: client.id } };
+    const other = paid - Math.min(paid, total);
+    const skipped = (input.rxSkipped ?? []).length;
+    return { message: `Vente ${code} enregistrée : ${total.toLocaleString("fr-FR")} F CFA${paid < total ? ` (reste dû ${(total - paid).toLocaleString("fr-FR")} F)` : ""}.${other > 0 ? ` ${other.toLocaleString("fr-FR")} F réglés sur la facture de consultation.` : ""}${skipped ? ` ${skipped} médicament(s) non pris : rappel dans Relation client.` : ""}`, data: { invoiceId: invId, clientId: client.id } };
   });

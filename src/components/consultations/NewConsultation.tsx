@@ -7,28 +7,43 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { useQueryParam } from "@/hooks/useQueryFlag";
 import { useRouter } from "@/i18n/navigation";
 import { createConsultation, submitConsultation, type ConsultationInput } from "@/lib/services/consultationsService";
+import { createPrescriptionOrder } from "@/lib/services/prescriptionsService";
+import { createGroupedInvoice } from "@/lib/services/invoicesService";
+import { useToast } from "@/context/ToastContext";
+import { emptyRx, rxFilled, rxProblem, type RxDraft } from "./RxDraftEditor";
+import type { ConsultationContext } from "@/lib/types";
 import { useEffect, useState } from "react";
 import ConsultationEditor, { emptyConsultation } from "./ConsultationEditor";
 import { baseRole } from "@/lib/permissions";
+import { canReceive } from "@/lib/consultationTeam";
 
 export default function NewConsultation() {
-  const { db, run, user } = useDemo();
+  const { db, run, user, can } = useDemo();
   const router = useRouter();
+  const toast = useToast();
   const patientParam = useQueryParam("patient");
   const rdvParam = useQueryParam("rdv");
-  const [v, setV] = useState<ConsultationInput>(() => emptyConsultation("", "", user && ["dg", "vet"].includes(baseRole(user.roleId)) ? user.id : ""));
+  const contextParam = useQueryParam("cadre") as ConsultationContext | null;
+  const suiteParam = useQueryParam("suite");
+  const [rx, setRx] = useState<RxDraft>(emptyRx);
+  // Reçu par : la personne connectée si elle fait partie de l'équipe soignante (vétérinaire ou assistant).
+  const [v, setV] = useState<ConsultationInput>(() => emptyConsultation("", "", user && ["dg", "vet"].includes(baseRole(user.roleId)) ? user.id : "", user && canReceive(user) ? user.id : ""));
 
   useEffect(() => {
     const appt = rdvParam ? db.appointments.find((a) => a.id === rdvParam) : undefined;
-    const patient = db.patients.find((p) => p.id === (appt?.patientId ?? patientParam));
+    const prevCons = suiteParam ? db.consultations.find((c) => c.id === suiteParam) : undefined;
+    const patient = db.patients.find((p) => p.id === (appt?.patientId ?? patientParam ?? prevCons?.patientId));
     if (appt || patient) {
       setV((s) => ({
         ...s,
         clientId: appt?.clientId ?? patient?.ownerId ?? "",
         patientId: patient?.id ?? "",
-        reason: appt?.reason ?? s.reason,
+        reason: appt?.reason ?? (prevCons ? `Contrôle — ${prevCons.reason}` : s.reason),
+        followsId: prevCons?.id ?? s.followsId,
         appointmentId: appt?.id,
         vetId: appt && db.users.find((u) => u.id === appt.practitionerId && ["dg", "vet"].includes(baseRole(u.roleId))) ? appt.practitionerId : s.vetId,
+        // Rendez-vous pris avec un assistant : c'est lui qui reçoit l'animal.
+        seenById: appt && db.users.find((u) => u.id === appt.practitionerId && canReceive(u)) ? appt.practitionerId : s.seenById,
         financialStatus: appt?.queueStatus === "regle" || appt?.queueStatus === "en_consultation" ? "regle_avance" : "non_regle",
         ...(appt?.home
           ? {
@@ -42,14 +57,39 @@ export default function NewConsultation() {
       }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [patientParam, rdvParam]);
+  }, [patientParam, rdvParam, suiteParam]);
 
-  const save = (submit: boolean) => {
+  useEffect(() => {
+    // Urgence ou visite sur le terrain ouverte depuis « Consultations à domicile » : le cadre est déjà choisi.
+    if (contextParam && ["urgence", "domicile", "teleconsultation", "clinique"].includes(contextParam)) {
+      setV((s) => ({
+        ...s,
+        context: contextParam,
+        acts: contextParam === "urgence" || contextParam === "domicile" ? [{ id: uid("act"), label: contextParam === "urgence" ? "Consultation d'urgence" : "Consultation à domicile", qty: 1, unitPrice: contextParam === "urgence" ? 25000 : 20000 }] : s.acts,
+      }));
+    }
+  }, [contextParam]);
+
+  /**
+   * Enregistre la consultation, puis l'ordonnance rédigée avec elle ; « facturer » établit aussitôt la facture
+   * des actes et soins (urgence, visite sur le terrain), à encaisser sur place.
+   */
+  const save = (mode: "brouillon" | "soumettre" | "facturer") => {
+    const problem = rxProblem(rx);
+    if (problem) return toast.show("error", problem);
     const r = run(createConsultation, v);
     if (!r.ok || !r.data) return;
-    if (submit) run(submitConsultation, { id: r.data });
-    router.push(`/consultations/${r.data}`);
+    const id = r.data;
+    if (rxFilled(rx).length) run(createPrescriptionOrder, { patientId: v.patientId, consultationId: id, vetId: v.vetId, lines: rxFilled(rx), note: rx.note, advice: v.advice });
+    if (mode === "soumettre") run(submitConsultation, { id });
+    if (mode === "facturer") {
+      const inv = run(createGroupedInvoice, { clientId: v.clientId, consultationIds: [id] });
+      if (inv.ok && inv.data) return router.push(`/facturation/factures/${inv.data}`);
+    }
+    router.push(`/consultations/${id}`);
   };
+  const ready = !!v.patientId && !!v.reason.trim() && !!v.vetId;
+  const fieldCase = v.context === "urgence" || v.context === "domicile";
 
   return (
     <div>
@@ -61,16 +101,26 @@ export default function NewConsultation() {
             <Button size="sm" variant="outline" onClick={() => router.back()}>
               Annuler
             </Button>
-            <Button size="sm" variant="outline" onClick={() => save(false)} disabled={!v.patientId || !v.reason.trim() || !v.vetId}>
+            <Button size="sm" variant="outline" onClick={() => save("brouillon")} disabled={!ready}>
               Enregistrer le brouillon
             </Button>
-            <Button size="sm" onClick={() => save(true)} disabled={!v.patientId || !v.reason.trim() || !v.vetId || !v.diagnosis.trim()}>
+            {can("facturation", "create") && (
+              <Button size="sm" variant={fieldCase ? "primary" : "outline"} onClick={() => save("facturer")} disabled={!ready} title="Enregistre la consultation et établit la facture des actes et soins">
+                Enregistrer et facturer
+              </Button>
+            )}
+            <Button size="sm" variant={fieldCase ? "outline" : "primary"} onClick={() => save("soumettre")} disabled={!ready || !v.diagnosis.trim()}>
               Soumettre à validation
             </Button>
           </>
         }
       />
-      <ConsultationEditor value={v} onChange={setV} />
+      {fieldCase && (
+        <p className="mb-4 rounded-2xl border border-brand-200 bg-brand-25 p-3 text-theme-sm text-brand-800 dark:border-brand-800 dark:bg-brand-500/10 dark:text-brand-200">
+          {v.context === "urgence" ? "Urgence" : "Visite sur le terrain"} : anamnèse, constantes, examen, soins faits sur place, ordonnance, puis « Enregistrer et facturer » pour établir la facture tout de suite. Les photos de l&apos;examen s&apos;ajoutent sur la fiche de la consultation.
+        </p>
+      )}
+      <ConsultationEditor value={v} onChange={setV} rx={rx} onRx={setRx} />
     </div>
   );
 }

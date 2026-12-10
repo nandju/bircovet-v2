@@ -12,7 +12,7 @@ import { cn } from "@/utils";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 import { useSidebar } from "../context/SidebarContext";
-import { NAV_GROUPS, type NavItem } from "./navigation";
+import { NAV_GROUPS, type NavItem, pageHidden } from "./navigation";
 import SidebarWidget from "./SidebarWidget";
 
 const matches = (pathname: string, path: string) => (path === "/" ? pathname === "/" : pathname === path || pathname.startsWith(`${path}/`));
@@ -37,7 +37,10 @@ const AppSidebar: React.FC = () => {
           .filter((it) => can(it.module) || (it.orModule && can(it.orModule)) || it.subItems?.some((s) => s.module && can(s.module)))
           .filter((it) => user?.roleId === "dg" || !disabledModule(db, it.module))
           .filter((it) => !simple || SIMPLE_MENU.has(it.key))
-          .map((it) => ({ ...it, subItems: it.subItems?.filter((s) => can(s.module ?? it.module) && (!simple || SIMPLE_MENU.has(s.key))) })),
+          .filter((it) => !it.figures || can(it.module, "figures"))
+          .filter((it) => !it.path || it.subItems || !pageHidden(user?.roleId, it.path))
+          .map((it) => ({ ...it, subItems: it.subItems?.filter((s) => (can(s.module ?? it.module) || (!s.module && !!it.orModule && can(it.orModule))) && (!s.figures || can(s.module ?? it.module, "figures")) && (!simple || SIMPLE_MENU.has(s.key)) && !pageHidden(user?.roleId, s.path)) }))
+          .filter((it) => !it.subItems || it.subItems.length > 0),
       })).filter((g) => g.items.length),
     [can, simple, db, user],
   );

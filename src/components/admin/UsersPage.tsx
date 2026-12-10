@@ -17,12 +17,16 @@ import { useOptions } from "@/hooks/useOptions";
 import { PlusIcon } from "@/icons";
 import { establishmentName } from "@/lib/calc";
 import { formatDate } from "@/lib/format";
-import { ROLE_LABELS } from "@/lib/permissions";
+import { ROLE_LABELS, roleLabel, subRoles } from "@/lib/permissions";
 import { createUser, setUserActive, updateUser, type UserInput } from "@/lib/services/adminService";
 import type { RoleId, User } from "@/lib/types";
 import { useEffect, useState } from "react";
 
-const ROLE_OPTIONS = (Object.keys(ROLE_LABELS) as RoleId[]).filter((r) => r !== "editeur").map((r) => ({ value: r, label: ROLE_LABELS[r] }));
+/** Rôles proposés : rôles de base puis sous-rôles créés par le DG. */
+const roleOptions = () => [
+  ...(Object.keys(ROLE_LABELS) as RoleId[]).filter((r) => r !== "editeur").map((r) => ({ value: r, label: roleLabel(r) })),
+  ...subRoles().map((s) => ({ value: s.id as RoleId, label: `${s.label} (sous-rôle de ${roleLabel(s.parent)})` })),
+];
 
 export default function UsersPage() {
   const { db, run, user: me } = useDemo();
@@ -46,7 +50,7 @@ export default function UsersPage() {
           rowKey={(u) => u.id}
           columns={[
             { key: "n", header: "Utilisateur", primary: true, sortValue: (u) => u.name, render: (u) => <span className="flex items-center gap-3"><AvatarInitials name={u.name} size="sm" /><span className="flex flex-col"><span className="font-medium">{u.name}</span><span className="text-theme-xs text-gray-500">{u.email}</span></span></span> },
-            { key: "r", header: "Rôle", sortValue: (u) => u.roleId, render: (u) => ROLE_LABELS[u.roleId] },
+            { key: "r", header: "Rôle", sortValue: (u) => u.roleId, render: (u) => roleLabel(u.roleId) },
             { key: "t", header: "Fonction", hideOnMobile: true, render: (u) => u.title },
             { key: "e", header: "Établissement", render: (u) => establishmentName(db, u.establishmentId).replace("Cliva ", "") },
             { key: "c", header: "Créé le", hideOnMobile: true, render: (u) => formatDate(u.createdAt) },
@@ -79,7 +83,7 @@ export default function UsersPage() {
         <FormGrid>
           <TextField label="Nom" required value={v.name} onChange={(name) => setV({ ...v, name })} />
           <TextField label="E-mail (identifiant)" required value={v.email} onChange={(email) => setV({ ...v, email })} />
-          <SelectField label="Rôle" value={v.roleId} onChange={(x) => setV({ ...v, roleId: x as RoleId })} options={ROLE_OPTIONS} />
+          <SelectField label="Rôle" value={v.roleId} onChange={(x) => setV({ ...v, roleId: x as RoleId })} options={roleOptions()} />
           <SelectField label="Établissement" value={v.establishmentId} onChange={(establishmentId) => setV({ ...v, establishmentId })} options={opts.establishments} />
           <TextField label="Fonction" value={v.title} onChange={(title) => setV({ ...v, title })} />
           <TextField label="Téléphone" value={v.phone} onChange={(phone) => setV({ ...v, phone })} />

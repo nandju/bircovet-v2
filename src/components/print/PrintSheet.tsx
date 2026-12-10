@@ -1,6 +1,8 @@
 "use client";
 
 import Button from "@/components/ui/button/Button";
+import { clinicContacts } from "@/lib/clinicContacts";
+import FollowUs from "./FollowUs";
 import { useDemo } from "@/context/DemoStoreContext";
 import { PrinterIcon } from "@/icons";
 import { formatDateTime, isoLocal } from "@/lib/format";
@@ -32,6 +34,7 @@ interface Props<T> {
 
 /** Cadre d'impression A4 réutilisable : superpose l'aperçu et n'imprime que lui. */
 export function PrintFrame({ open, onClose, title, toolbar, children, landscape }: { open: boolean; onClose: () => void; title: string; toolbar?: ReactNode; children: ReactNode; landscape?: boolean }) {
+  const { db } = useDemo();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   useEffect(() => {
@@ -56,28 +59,41 @@ export function PrintFrame({ open, onClose, title, toolbar, children, landscape 
         </div>
       </div>
       {toolbar && <div className={cn("mx-auto mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-white p-2 print:hidden dark:bg-gray-900", landscape ? "max-w-[297mm]" : "max-w-[210mm]")}>{toolbar}</div>}
-      <article className={cn("relative mx-auto bg-white p-[12mm] text-[12px] text-gray-900 shadow-xl print:max-w-none print:p-0 print:shadow-none", landscape ? "max-w-[297mm]" : "max-w-[210mm]")}>{children}</article>
+      <article className={cn("relative mx-auto bg-white p-[12mm] text-[12px] text-gray-900 shadow-xl print:max-w-none print:p-0 print:shadow-none", landscape ? "max-w-[297mm]" : "max-w-[210mm]")}>
+        {children}
+        <FollowUs />
+        <p className="mt-4 text-center text-[9px] text-gray-400">Document édité avec {db.settings.branding?.platformName || "Cliva"}</p>
+      </article>
       <Watermark inFrame />
     </div>,
     document.body,
   );
 }
 
-/** En-tête commun des documents imprimés. */
-export function PrintHeader({ title, sub }: { title: string; sub?: ReactNode }) {
+/**
+ * En-tête commun des documents imprimés.
+ * forClient : document remis au client (ordonnance, fiche, rapport, programme) — la personne qui l'a édité n'apparaît pas.
+ */
+export function PrintHeader({ title, sub, forClient }: { title: string; sub?: ReactNode; forClient?: boolean }) {
   const { db, user, establishment } = useDemo();
+  const cc = clinicContacts(db, establishment);
   return (
     <header className="flex items-start justify-between gap-4 border-b-2 border-gray-900 pb-3">
-      <div>
-        <p className="text-base font-bold tracking-wide">{(db.settings.branding?.platformName || "Cliva").toUpperCase()}</p>
-        <p>{db.settings.legalName}</p>
-        <p>{establishment?.name} · {establishment?.address}</p>
-        <p>{db.settings.phone} · {db.settings.email}</p>
+      <div className="flex items-start gap-3">
+        {/* eslint-disable-next-line @next/next/no-img-element -- logo de la clinique, local */}
+        {db.settings.branding?.logoDataUrl && <img src={db.settings.branding.logoDataUrl} alt="" className="h-14 w-auto max-w-[35mm] object-contain" />}
+        <div>
+        <p className="text-base font-bold tracking-wide">{(db.settings.clinicName || db.settings.legalName || "").toUpperCase()}</p>
+        {db.settings.legalName && db.settings.legalName !== db.settings.clinicName && <p>{db.settings.legalName}</p>}
+        <p>{cc.name}{cc.address ? ` · ${cc.address}` : ""}</p>
+        <p>{[cc.phone, cc.email].filter(Boolean).join(" · ")}</p>
+        {cc.others.length > 0 && <p className="text-[10px] text-gray-600">Autres sites : {cc.others.map((o) => `${o.name} ${o.phone}`).join(" · ")}</p>}
+        </div>
       </div>
       <div className="text-end">
         <h1 className="text-lg font-bold">{title}</h1>
         {sub}
-        <p>Édité le {formatDateTime(isoLocal())} par {user?.name}</p>
+        <p>{forClient ? `Le ${formatDateTime(isoLocal()).slice(0, 10)}` : `Édité le ${formatDateTime(isoLocal())} par ${user?.name ?? ""}`}</p>
       </div>
     </header>
   );

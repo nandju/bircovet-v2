@@ -17,7 +17,7 @@ const T = ({ head, rows }: { head: string[]; rows: (string | number)[][] }) => (
 export default function NutritionReference() {
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <ComponentCard title="Besoin énergétique (kcal d'énergie métabolisable par jour)">
+      <ComponentCard collapsible="open" foldKey="nutritionreference-besoin-energetique-kcal-d-ener" title="Besoin énergétique (kcal d'énergie métabolisable par jour)">
         <T
           head={["Situation", "Équation"]}
           rows={[
@@ -34,7 +34,7 @@ export default function NutritionReference() {
         />
         <p className="mt-2 text-theme-xs text-gray-500">Poids maigre estimé = poids × 100 / (100 + (NEC − 5) × 10), sur une note d&apos;état corporel en 9 points.</p>
       </ComponentCard>
-      <ComponentCard title="Coefficients k">
+      <ComponentCard collapsible="open" foldKey="nutritionreference-coefficients-k" title="Coefficients k">
         <T head={["Facteur", "Chien", "Chat"]} rows={[["Stérilisation", "0,8", "0,9 (adulte) · 0,8 (jeune)"], ["Senior", "0,9", "—"], ["Programme d'amaigrissement", "0,8", "0,8"]]} />
         <p className="mt-3 mb-1 text-theme-xs font-medium text-gray-500">Activité</p>
         <T head={["Chien", "k"]} rows={DOG_ACTIVITY.map((a) => [a.label, a.k])} />
@@ -42,13 +42,13 @@ export default function NutritionReference() {
         <p className="mt-3 mb-1 text-theme-xs font-medium text-gray-500">Race</p>
         <T head={["Race", "k"]} rows={[...DOG_BREEDS, ...CAT_BREEDS].filter((b) => b.k !== 1).map((b) => [b.label, b.k])} />
       </ComponentCard>
-      <ComponentCard title="Énergie d'un aliment (NRC 2006)">
+      <ComponentCard collapsible="open" foldKey="nutritionreference-energie-d-un-aliment-nrc-2006" title="Énergie d'un aliment (NRC 2006)">
         <p className="text-sm text-gray-700 dark:text-gray-300">Énergie brute = 5,7 × protéines + 9,4 × matières grasses + 4,1 × (extractif non azoté + cellulose), en g/kg.</p>
         <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">Digestibilité : chien 91,2 − 1,43 × cellulose (% MS) ; chat 87,9 − 0,88 × cellulose (% MS).</p>
         <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">Énergie métabolisable = énergie digestible − 1,04 × protéines (chien) ou − 0,77 × protéines (chat), en g/kg.</p>
         <p className="mt-2 text-theme-xs text-gray-500">Quantité à donner (g/j) = besoin (kcal/j) × 1 000 / énergie de l&apos;aliment (kcal/kg). Teneur en g/Mcal = % brut × 10 / (kcal/kg ÷ 1 000).</p>
       </ComponentCard>
-      <ComponentCard title="Densité énergétique conseillée (aliment sec, kcal/kg)">
+      <ComponentCard collapsible="open" foldKey="nutritionreference-densite-energetique-conseillee" title="Densité énergétique conseillée (aliment sec, kcal/kg)">
         <T
           head={["Profil", "Sec", "Humide"]}
           rows={[
@@ -61,7 +61,7 @@ export default function NutritionReference() {
           ]}
         />
       </ComponentCard>
-      <ComponentCard title="Besoins minimaux (g pour 1 000 kcal, FEDIAF 2020)" className="lg:col-span-2">
+      <ComponentCard collapsible="open" foldKey="nutritionreference-besoins-minimaux-g-pour-1-000-" title="Besoins minimaux (g pour 1 000 kcal, FEDIAF 2020)" className="lg:col-span-2">
         <T
           head={["Nutriment", "Chien adulte (110)", "Chiot < 14 sem.", "Chiot ≥ 14 sem.", "Chat adulte (100)", "Chaton"]}
           rows={[
@@ -76,7 +76,7 @@ export default function NutritionReference() {
         />
         <p className="mt-2 text-theme-xs text-gray-500">Chez l&apos;adulte, plus l&apos;apport d&apos;énergie est réduit (stérilisation, sédentarité, amaigrissement), plus l&apos;aliment doit être concentré : Cliva divise ces minimums par k = besoin calculé / besoin de référence.</p>
       </ComponentCard>
-      <ComponentCard title="Sources" className="lg:col-span-2">
+      <ComponentCard collapsible="open" foldKey="nutritionreference-sources" title="Sources" className="lg:col-span-2">
         <ul className="list-disc space-y-1 ps-5 text-sm text-gray-700 dark:text-gray-300">
           <li>FEDIAF, Guide nutritionnel pour les aliments complets et complémentaires pour chats et chiens, septembre 2020 (traduction janvier 2021) : tableaux III-3b, III-4b, VII-6 à VII-10.</li>
           <li>NRC 2006, Nutrient Requirements of Dogs and Cats : équations de densité énergétique et besoin du chaton.</li>

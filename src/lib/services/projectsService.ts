@@ -27,6 +27,18 @@ export const saveProject: Service<ProjectInput, string> = (db, ctx, input) =>
     return { message: `Projet ${code} créé.`, data: id };
   });
 
+/** Supprimer un projet (DG). Ses dépenses restent, sans projet. */
+export const deleteProject: Service<{ id: string }> = (db, ctx, { id }) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg"], "suppression de projet");
+    const p = must((d.projects ?? []).find((x) => x.id === id), "Projet introuvable.");
+    let n = 0;
+    for (const e of d.expenses) if (e.projectId === id) { e.projectId = undefined; n++; }
+    d.projects = (d.projects ?? []).filter((x) => x.id !== id);
+    audit(d, ctx, { module: "Projets", action: "Suppression", target: `${p.code} ${p.name}`, newValue: n ? `${n} dépense(s) détachée(s)` : undefined });
+    return { message: n ? `Projet supprimé ; ${n} dépense(s) restent sans projet.` : "Projet supprimé." };
+  });
+
 /** Rattache (ou détache) une dépense à un projet. */
 export const setExpenseProject: Service<{ id: string; projectId?: string }> = (db, ctx, { id, projectId }) =>
   produce(db, (d) => {

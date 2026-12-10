@@ -1,5 +1,7 @@
 "use client";
 
+import { unitPriceFor } from "@/lib/packPrice";
+
 import Thumb from "@/components/common/Thumb";
 import { PillIcon } from "@/icons";
 import SpeciesIcon, { speciesEmoji } from "@/components/common/SpeciesIcon";
@@ -9,7 +11,7 @@ import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
-import { productStock } from "@/lib/calc";
+import { productStock, invoiceTotal, taxLabel, taxAmountFor } from "@/lib/calc";
 import { equivalentsOf } from "@/lib/prophylaxisCost";
 import { ACTIVITY_META, activitiesOf, findClients, phoneKey } from "@/lib/clientActivity";
 import { formatXOF, uid } from "@/lib/format";
@@ -18,17 +20,21 @@ import { counterSale, HERD_SPECIES } from "@/lib/services/counterSaleService";
 import type { Client, PaymentMethod } from "@/lib/types";
 import { cn } from "@/utils";
 import { PrescriptionModal } from "@/components/prescriptions/PrescriptionModals";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import CounterRxPanel, { type RxServe } from "./CounterRxPanel";
+import { useQueryParam } from "@/hooks/useQueryFlag";
+import { activeBirthdayOffer } from "@/lib/birthdays";
+import { invoiceBalance } from "@/lib/calc";
+import { sourceOptions } from "@/lib/acquisition";
 
 const input = "h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 focus:border-brand-300 focus:ring-3 focus:ring-brand-500/10 focus:outline-hidden dark:border-gray-700 dark:text-white/90";
-const ACQ = ["Bouche-à-oreille", "Recommandé par un client", "Réseaux sociaux", "Passage devant la pharmacie", "Délégué / laboratoire", "Autre"];
 const METHODS: { value: PaymentMethod; label: string }[] = [
   { value: "especes", label: "Espèces" },
   { value: "mobile_money", label: "Mobile Money" },
   { value: "carte", label: "Carte" },
 ];
 
-type Line = { productId: string; qty: number; unitPrice: number; discountPct: number };
+type Line = { productId: string; qty: number; unitPrice: number; discountPct: number; rxId?: string };
 type Mode = "existant" | "nouveau" | "passage";
 
 export default function CounterSalePage() {
@@ -49,6 +55,17 @@ export default function CounterSalePage() {
   const [received, setReceived] = useState("");
   const [done, setDone] = useState<{ code: string; total: number; clientName: string; clientId?: string; invoiceId?: string; lines: Line[] } | null>(null);
   const [rxOpen, setRxOpen] = useState(false);
+  /** Ordonnance chargée : lignes non prises (rappel) et factures de consultation réglées en même temps. */
+  const [served, setServed] = useState<{ orderCode: string; skipped: { id: string; name: string; line: Line }[]; settle: string[] } | null>(null);
+  const qClient = useQueryParam("client");
+  useEffect(() => {
+    const c = qClient ? db.clients.find((x) => x.id === qClient) : undefined;
+    if (c) {
+      setMode("existant");
+      setClient(c);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qClient]);
 
   const matches = useMemo(() => findClients(db, q), [db, q]);
   const dupOfNew = nc.phone.replace(/\D/g, "").length >= 8 ? db.clients.find((c) => !c.isWalkIn && phoneKey(c.phone) === phoneKey(nc.phone)) : undefined;
@@ -60,7 +77,29 @@ export default function CounterSalePage() {
   const products = db.products.filter((p) => p.status === "actif" && p.salePrice > 0);
   const needle = pq.trim().toLowerCase();
   const hits = needle.length >= 2 ? products.filter((p) => `${p.name} ${p.brandName ?? ""} ${p.activeIngredient ?? ""} ${p.code} ${shelfLabel(p.shelf)}`.toLowerCase().includes(needle)).slice(0, 8) : [];
-  const total = lines.reduce((s, l) => s + Math.round(l.qty * l.unitPrice * (1 - l.discountPct / 100)), 0);
+  const taxCatalogue = db.settings.tax?.taxes ?? [];
+  const [taxIds, setTaxIds] = useState<string[]>(() => db.settings.tax?.defaultIds ?? []);
+  const saleTaxes = taxCatalogue.filter((t) => taxIds.includes(t.id));
+  const salesHT = lines.reduce((s, l) => s + Math.round(l.qty * l.unitPrice * (1 - l.discountPct / 100)), 0);
+  const salesTotal = invoiceTotal({ lines: lines.map((l, i) => ({ id: String(i), label: "", kind: "produit" as const, qty: l.qty, unitPrice: l.unitPrice, discountPct: l.discountPct })), taxes: saleTaxes });
+  const settleInv = (served?.settle ?? []).map((id) => db.invoices.find((i) => i.id === id)).filter((i): i is NonNullable<typeof i> => !!i).map((i) => ({ inv: i, due: Math.max(0, invoiceBalance(db, i)) })).filter((x) => x.due > 0);
+  const total = salesTotal + settleInv.reduce((s, x) => s + x.due, 0);
+  const offer = client ? activeBirthdayOffer(db, client.id, today) : null;
+  const serve = (r: RxServe) => {
+    const c = db.clients.find((x) => x.id === r.clientId);
+    if (!c) return;
+    setMode("existant");
+    setClient(c);
+    setLines(r.lines);
+    setServed({ orderCode: r.orderCode, skipped: [], settle: r.settleInvoiceIds });
+    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  /** Retirer une ligne du panier : si elle vient de l'ordonnance, elle part dans « non pris » (rappel). */
+  const removeLine = (i: number) => {
+    const l = lines[i];
+    if (l.rxId && served) setServed({ ...served, skipped: [...served.skipped, { id: l.rxId, name: products.find((x) => x.id === l.productId)?.name ?? "", line: l }] });
+    setLines(lines.filter((_, j) => j !== i));
+  };
   const recv = Number(received.replace(/\s/g, "")) || 0;
   const account = db.accounts.find((a) => (method === "especes" ? a.type === "caisse" && a.establishmentId === establishment?.id : method === "mobile_money" ? a.type === "mobile_money" : a.type === "banque"));
   const herdList = HERD_SPECIES.map((s) => ({ species: s, count: Number(herd[s] || 0) })).filter((h) => h.count > 0);
@@ -88,7 +127,7 @@ export default function CounterSalePage() {
   };
   const add = (id: string) => {
     const p = products.find((x) => x.id === id)!;
-    setLines((ls) => (ls.some((l) => l.productId === id) ? ls.map((l) => (l.productId === id ? { ...l, qty: l.qty + 1 } : l)) : [...ls, { productId: id, qty: 1, unitPrice: p.salePrice, discountPct: 0 }]));
+    setLines((ls) => (ls.some((l) => l.productId === id) ? ls.map((l) => (l.productId === id ? { ...l, qty: l.qty + 1, unitPrice: unitPriceFor(p, l.qty + 1) } : l)) : [...ls, { productId: id, qty: 1, unitPrice: unitPriceFor(p, 1), discountPct: 0 }]));
     setPq("");
   };
   const reset = () => {
@@ -103,6 +142,7 @@ export default function CounterSalePage() {
     setSpecies("");
     setPurpose("");
     setReceived("");
+    setServed(null);
   };
   const canSell = lines.length > 0 && (mode === "passage" || (mode === "existant" && client) || (mode === "nouveau" && nc.name.trim() && nc.phone.trim() && !dupOfNew)) && (mode !== "passage" || recv >= total);
   const submit = () => {
@@ -112,7 +152,10 @@ export default function CounterSalePage() {
       herd: mode === "passage" ? [] : herdList,
       farm: { name: farm.name, location: farm.location || (mode === "nouveau" ? nc.city : client?.city ?? "") },
       lines,
+      rxSkipped: served?.skipped.map((x) => x.id),
+      settleInvoiceIds: settleInv.map((x) => x.inv.id),
       payment: { method, accountId: account?.id ?? "", amount: Math.min(recv || total, total) },
+      taxIds,
       species: species || undefined,
       purpose,
       walkIn: mode === "passage" ? wk : undefined,
@@ -155,6 +198,14 @@ export default function CounterSalePage() {
         />
       )}
 
+      {!served && <CounterRxPanel clientId={mode === "existant" ? client?.id : undefined} onServe={serve} />}
+      {served && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-brand-200 bg-brand-25 px-4 py-3 text-sm dark:border-brand-900 dark:bg-brand-500/10">
+          <span className="text-brand-800 dark:text-brand-200">Ordonnance <strong>{served.orderCode}</strong> chargée : retirez ce que le client ne prend pas aujourd&apos;hui, il sera rappelé.</span>
+          <button type="button" onClick={() => { setServed(null); setLines([]); }} className="text-theme-xs font-medium text-brand-700 underline dark:text-brand-300">Annuler le chargement</button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-5 xl:gap-6">
         {/* Client */}
         <section className="space-y-4 rounded-3xl border border-gray-200/70 bg-white shadow-cliva p-4 sm:p-5 xl:col-span-2 dark:border-gray-800 dark:bg-white/3">
@@ -183,6 +234,12 @@ export default function CounterSalePage() {
                   <div className="mt-2 flex flex-wrap gap-1">
                     {activitiesOf(db, client).map((a) => <span key={a} className={cn("rounded-full px-1.5 py-0.5 text-[11px] font-medium", ACTIVITY_META[a].cls)}>{ACTIVITY_META[a].short}</span>)}
                   </div>
+                  {offer && (
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-success-50 px-2.5 py-1.5 text-theme-xs text-success-800 dark:bg-success-500/10 dark:text-success-300">
+                      <span>🎂 Offre anniversaire de {offer.patient.name} : {offer.settings.offer || `${offer.settings.discountPct} %`} (jusqu&apos;au {offer.action.until?.split("-").reverse().join("/")})</span>
+                      {offer.settings.discountPct > 0 && lines.length > 0 && <button type="button" onClick={() => setLines(lines.map((l) => ({ ...l, discountPct: Math.max(l.discountPct, offer.settings.discountPct) })))} className="font-medium underline">Appliquer {offer.settings.discountPct} %</button>}
+                    </div>
+                  )}
                   {latestHerd.length > 0 && <p className="mt-2 text-theme-xs text-gray-600 dark:text-gray-400">Cheptel connu : {latestHerd.map((h) => `${h.species} ${h.count}`).join(" · ")}{clientFarm?.location ? ` · ${clientFarm.location}` : ""}</p>}
                 </div>
               ) : (
@@ -224,7 +281,7 @@ export default function CounterSalePage() {
               <input aria-label="Commune ou village" placeholder="Commune ou village" value={nc.city} onChange={(e) => setNc({ ...nc, city: e.target.value })} className={input} />
               <select aria-label="Comment nous a-t-il connus ?" value={nc.acquisition} onChange={(e) => setNc({ ...nc, acquisition: e.target.value })} className={input}>
                 <option value="">Comment nous a-t-il connus ?</option>
-                {ACQ.map((a) => <option key={a}>{a}</option>)}
+                {sourceOptions().map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
               </select>
               <input aria-label="Recommandé par" placeholder="Recommandé par (nom)" value={nc.referredBy} onChange={(e) => setNc({ ...nc, referredBy: e.target.value })} className={cn(input, "sm:col-span-2")} />
             </div>
@@ -312,21 +369,33 @@ export default function CounterSalePage() {
               {lines.map((l, i) => {
                 const p = products.find((x) => x.id === l.productId)!;
                 const st = stockOf(l.productId);
-                const set = (patch: Partial<Line>) => setLines(lines.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+                // Forfait (« 3 comprimés pour 1 500 F ») : le prix suit la quantité tant qu'il n'a pas été changé à la main.
+                const set = (patch: Partial<Line>) => setLines(lines.map((x, j) => (j === i ? { ...x, ...patch, ...(patch.qty !== undefined && !x.rxId ? { unitPrice: unitPriceFor(p, patch.qty) } : {}) } : x)));
                 return (
                   <li key={l.productId} className="cliva-rise flex flex-wrap items-center gap-3 py-2.5">
                     <Thumb src={p.photo} alt={p.name} size="sm" fallback={<PillIcon className="size-4" />} />
                     <span className="min-w-0 flex-1 basis-40">
                       <span className="block truncate text-sm font-medium text-gray-800 dark:text-white/90">{p.brandName ?? p.name}</span>
                       <span className={cn("text-[11px]", l.qty > st ? "text-error-600" : "text-gray-500")}>{st} en stock{p.humanUse ? " · usage humain" : ""}</span>
+                      {l.rxId && <span className="ms-1.5 rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">ordonnance</span>}
+                      {l.rxId && <button type="button" onClick={() => removeLine(i)} className="ms-1.5 text-[11px] font-medium text-error-600 hover:underline">Ne le prend pas</button>}
                       <Equivalents id={l.productId} need={l.qty} />
                     </span>
                     <span className="flex items-center rounded-lg border border-gray-200 dark:border-gray-700">
-                      <button aria-label="Moins" onClick={() => (l.qty > 1 ? set({ qty: l.qty - 1 }) : setLines(lines.filter((_, j) => j !== i)))} className="size-8 text-gray-600 dark:text-gray-400">−</button>
+                      <button aria-label="Moins" onClick={() => (l.qty > 1 ? set({ qty: l.qty - 1 }) : removeLine(i))} className="size-8 text-gray-600 dark:text-gray-400">−</button>
                       <input aria-label="Quantité" inputMode="numeric" value={l.qty} onChange={(e) => set({ qty: Math.max(1, Number(e.target.value.replace(/\D/g, "")) || 1) })} className="h-8 w-10 border-x border-gray-200 bg-transparent text-center text-sm tabular-nums dark:border-gray-700 dark:text-white/90" />
                       <button aria-label="Plus" onClick={() => set({ qty: l.qty + 1 })} className="size-8 text-gray-600 dark:text-gray-400">+</button>
                     </span>
-                    <span className="w-20 text-end text-theme-xs text-gray-500 tabular-nums">× {formatXOF(l.unitPrice)}</span>
+                    <span className="w-20 text-end text-theme-xs text-gray-500 tabular-nums">× {formatXOF(Math.round(l.unitPrice))}</span>
+                    {(p.packPrices ?? []).length > 0 && (
+                      <span className="flex flex-wrap gap-1">
+                        {p.packPrices!.map((pk) => (
+                          <button key={pk.qty} type="button" onClick={() => set({ qty: pk.qty })} className={cn("rounded-full border px-2 py-0.5 text-[11px]", l.qty === pk.qty ? "border-success-500 bg-success-50 text-success-700" : "border-gray-200 text-gray-600 dark:border-gray-700 dark:text-gray-400")}>
+                            {pk.label || `${pk.qty} pour ${formatXOF(pk.price)}`}
+                          </button>
+                        ))}
+                      </span>
+                    )}
                     <label className="flex items-center gap-1 text-theme-xs text-gray-500">
                       Remise
                       <input aria-label="Remise %" inputMode="numeric" value={l.discountPct || ""} onChange={(e) => set({ discountPct: Math.min(100, Number(e.target.value.replace(/\D/g, "")) || 0) })} className="h-8 w-11 rounded-md border border-gray-200 bg-transparent px-1 text-end tabular-nums dark:border-gray-700 dark:text-white/90" />%
@@ -338,6 +407,20 @@ export default function CounterSalePage() {
             </ul>
           )}
 
+          {served && served.skipped.length > 0 && (
+            <div className="rounded-xl border border-warning-200 bg-warning-25 p-3 text-theme-sm dark:border-warning-800 dark:bg-warning-500/10">
+              <p className="font-medium text-warning-800 dark:text-warning-300">Non pris aujourd&apos;hui (rappel au client et au vétérinaire)</p>
+              <ul className="mt-1 space-y-0.5">
+                {served.skipped.map((x) => (
+                  <li key={x.id} className="flex items-center justify-between gap-2">
+                    <span>{x.name} × {x.line.qty}</span>
+                    <button type="button" onClick={() => { setLines([...lines, x.line]); setServed({ ...served, skipped: served.skipped.filter((y) => y.id !== x.id) }); }} className="text-theme-xs font-medium text-brand-600 hover:underline">Remettre dans le panier</button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <select aria-label="Pour quel animal" value={species} onChange={(e) => setSpecies(e.target.value)} className={input}>
               <option value="">Pour quel animal ? (facultatif)</option>
@@ -347,6 +430,28 @@ export default function CounterSalePage() {
           </div>
 
           <div className="space-y-3 rounded-xl bg-gray-50 p-3 dark:bg-white/5">
+            {settleInv.length > 0 && (
+              <div className="space-y-1 text-theme-sm">
+                <p className="flex justify-between"><span className="text-gray-600 dark:text-gray-400">Médicaments et produits</span><span className="tabular-nums">{formatXOF(salesTotal)}</span></p>
+                {settleInv.map((x) => (
+                  <p key={x.inv.id} className="flex items-center justify-between gap-2">
+                    <span className="text-gray-600 dark:text-gray-400">Consultation {x.inv.code} (reste dû) <button type="button" onClick={() => served && setServed({ ...served, settle: served.settle.filter((id) => id !== x.inv.id) })} className="ms-1 text-[11px] font-medium text-error-600 hover:underline">ne pas encaisser ici</button></span>
+                    <span className="tabular-nums">{formatXOF(x.due)}</span>
+                  </p>
+                ))}
+              </div>
+            )}
+            {taxCatalogue.length > 0 && (
+              <div className="space-y-0.5 text-theme-sm">
+                <p className="flex justify-between text-gray-600 dark:text-gray-400"><span>Hors taxes</span><span className="tabular-nums">{formatXOF(salesHT)}</span></p>
+                {taxCatalogue.map((t) => (
+                  <label key={t.id} className="flex items-center justify-between gap-2 text-gray-600 dark:text-gray-400">
+                    <span className="flex items-center gap-1.5"><input type="checkbox" checked={taxIds.includes(t.id)} onChange={(e) => setTaxIds(e.target.checked ? [...taxIds, t.id] : taxIds.filter((x) => x !== t.id))} />{taxLabel(t)}</span>
+                    <span className="tabular-nums">{taxIds.includes(t.id) ? formatXOF(taxAmountFor(salesHT, t)) : "—"}</span>
+                  </label>
+                ))}
+              </div>
+            )}
             <div className="flex items-baseline justify-between">
               <span className="text-sm text-gray-600 dark:text-gray-400">Total</span>
               <span className="text-2xl font-semibold text-gray-900 tabular-nums dark:text-white">{formatXOF(total)}</span>
