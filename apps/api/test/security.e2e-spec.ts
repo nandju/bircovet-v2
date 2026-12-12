@@ -14,7 +14,7 @@ import { createSeed, SCHEMA_VERSION, stripDemoPasswords, type DemoDB } from "@cl
 import { PrismaClient } from "../src/generated/prisma/client";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
-import { hotp, totpStep } from "../src/auth/totp";
+import { base32Decode, base32Encode, hotp, totpStep } from "../src/auth/totp";
 
 const TEST_DB_URL = process.env.DATABASE_URL_TEST;
 const CLINIC = "00000000-0000-4000-8000-000000000077";
@@ -27,6 +27,15 @@ const LCK_EMAIL = "sec.lck@cliva.demo"; // 5 échecs → blocage + alerte DG
 const POL_EMAIL = "sec.pol@cliva.demo"; // règle « obligatoire pour ce rôle »
 
 describe("Sécurité — journal des connexions et 2FA (e2e)", () => {
+  // Régression : encode/décode base32 corrompaient les secrets > 4 octets (int32) —
+  // les codes d'une vraie application étaient toujours refusés à l'activation.
+  it("codec base32 et HOTP conformes (vecteurs RFC 4648/6238 — comme une vraie application)", () => {
+    expect(base32Decode("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ").toString("latin1")).toBe("12345678901234567890");
+    expect(base32Encode(Buffer.from("12345678901234567890"))).toBe("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
+    expect(hotp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", 1)).toBe("287082"); // RFC 6238, T=59 s : 94287082
+    expect(base32Encode(base32Decode("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"))).toBe("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567");
+  });
+
   let app: INestApplication;
   let prisma: PrismaClient;
   let tokenDg: string;
@@ -218,6 +227,31 @@ describe("Sécurité — journal des connexions et 2FA (e2e)", () => {
     expect(res.status).toBe(200);
     expect(res.body.accessToken).toBeDefined();
     expect(res.body.mustEnableTwoFactor).toBe(true);
+  });
+
+  it("cycle complet : activation → déconnexion → reconnexion EXIGE le code ; mauvais code refusé ; secours une seule fois", async () => {
+    // MFA_EMAIL a la double authentification active depuis le test « activation ».
+    const t = (await login(MFA_EMAIL, PASSWORD, await freshTotp(MFA_EMAIL))).body.accessToken as string;
+    // Des codes de secours frais pour ce compte.
+    const codes = (await authed(t).post("/api/auth/backup-codes")).body.codes as string[];
+    // Déconnexion réelle.
+    const out = await agent().post("/api/auth/logout").set("Authorization", `Bearer ${t}`);
+    expect(out.status).toBe(200);
+    // Reconnexion e-mail + mot de passe : l'étape du code est OBLIGATOIRE.
+    const relog = await login(MFA_EMAIL);
+    expect(relog.status).toBe(200);
+    expect(relog.body.twoFactorRequired).toBe(true);
+    expect(relog.body.accessToken).toBeUndefined();
+    expect(relog.headers["set-cookie"]).toBeUndefined(); // aucune session n'est ouverte
+    // Mauvais code : refusé (même réponse qu'un mauvais mot de passe).
+    const bad = await login(MFA_EMAIL, PASSWORD, "999999");
+    expect(bad.status).toBe(401);
+    // Code de secours : accepté une seule fois.
+    const ok = await login(MFA_EMAIL, PASSWORD, codes[0]);
+    expect(ok.status).toBe(200);
+    expect(ok.body.accessToken).toBeDefined();
+    const again = await login(MFA_EMAIL, PASSWORD, codes[0]);
+    expect(again.status).toBe(401);
   });
 
   it("déconnexion tracée", async () => {

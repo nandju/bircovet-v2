@@ -75,7 +75,10 @@ export class TwoFactorService {
     if (!a.totpPendingEnc) throw new UnauthorizedException("Commencez par afficher le QR code.");
     const secret = decryptToken(a.totpPendingEnc);
     const step = verifyTotp(secret, code, null);
-    if (step === null) throw new UnauthorizedException(BAD);
+    if (step === null) {
+      await this.logs.record({ ...meta, kind: "2fa_activee", result: "echec", email: a.email, clinicId: a.clinicId, accountId: a.id, userId: a.userId, detail: "code de confirmation invalide" });
+      throw new UnauthorizedException(BAD);
+    }
     await this.prisma.account.update({
       where: { id: a.id },
       data: { totpSecret: encryptToken(secret), totpPendingEnc: null, totpEnabledAt: new Date(), totpLastStep: step },

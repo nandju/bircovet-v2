@@ -16,6 +16,9 @@ export function base32Encode(buf: Buffer): string {
       out += B32[(value >>> (bits - 5)) & 31];
       bits -= 5;
     }
+    // Ne garder que les bits non émis : « value » reste < 2^13 et ne déborde jamais
+    // de l'int32 que « << » et « >>> » imposent (bug : secret > 4 octets corrompu).
+    value &= (1 << bits) - 1;
   }
   if (bits > 0) out += B32[(value << (5 - bits)) & 31];
   return out;
@@ -33,6 +36,7 @@ export function base32Decode(s: string): Buffer {
     if (bits >= 8) {
       out.push((value >>> (bits - 8)) & 255);
       bits -= 8;
+      value &= (1 << bits) - 1; // idem encode : les bits consommés sont retirés
     }
   }
   return Buffer.from(out);

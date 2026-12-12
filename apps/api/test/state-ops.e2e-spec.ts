@@ -60,6 +60,7 @@ const clientInput = {
 };
 
 describe("State & Ops (e2e)", () => {
+  jest.setTimeout(400_000); // graine volumineuse sur Neon distant à latence élevée
   let app: INestApplication;
   let prisma: PrismaClient;
   let tokenDg: string;
@@ -118,7 +119,7 @@ describe("State & Ops (e2e)", () => {
         create: { clinicId: CLINIC1, version: 1, schemaVersion: SCHEMA_VERSION, data: db1 as object, tablesMigrated: true },
       });
       await writeAllToTables(tx, CLINIC1, db1 as unknown as Record<string, unknown>);
-    }, { timeout: 60_000 });
+    }, { timeout: 300_000 }); // réécriture complète des tables sur Neon distant
     for (const [userId, email, roleId] of [
       ["u-dg", "dg.e2e@cliva.demo", "dg"],
       ["u-asst1", "asst.e2e@cliva.demo", "assistant"],
