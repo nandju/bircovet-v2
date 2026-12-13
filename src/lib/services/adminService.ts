@@ -46,6 +46,8 @@ export type UserInput = Pick<User, "name" | "email" | "roleId" | "establishmentI
 export const createUser: Service<UserInput, string> = (db, ctx, input) =>
   produce(db, (d) => {
     requireRole(ctx, ["dg"], "administration des utilisateurs");
+    const lic = d.settings.licence?.payload;
+    if (lic && lic.maxUsers > 0 && d.users.filter((u) => u.active && u.roleId !== "editeur").length >= lic.maxUsers) fail(`Votre abonnement « ${lic.plan} » compte ${lic.maxUsers} utilisateur(s) actif(s). Désactivez un compte ou demandez une extension à l'éditeur.`);
     if (!input.name.trim()) fail("Nom requis.");
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.email)) fail("E-mail invalide.");
     if (d.users.some((u) => u.email.toLowerCase() === input.email.toLowerCase())) fail("Un utilisateur utilise déjà cet e-mail.");
@@ -91,6 +93,8 @@ export const updateEstablishment: Service<{ id: string; patch: Partial<Omit<Esta
 export const createEstablishment: Service<Omit<Establishment, "id">, string> = (db, ctx, input) =>
   produce(db, (d) => {
     requireRole(ctx, ["dg"], "établissements");
+    const lic = d.settings.licence?.payload;
+    if (lic && lic.maxSites > 0 && d.establishments.length >= lic.maxSites) fail(`Votre abonnement « ${lic.plan} » compte ${lic.maxSites} site(s). Demandez une extension à l'éditeur.`);
     if (!input.name.trim()) fail("Nom requis.");
     const id = uid("est");
     d.establishments.push({ ...input, id });
@@ -182,6 +186,7 @@ export type AnnouncementInput = Omit<Announcement, "id" | "createdAt" | "views" 
 export const saveAnnouncement: Service<AnnouncementInput, string> = (db, ctx, input) =>
   produce(db, (d) => {
     requireRole(ctx, ["dg"], "annonces");
+    if (input.kind === "pub") fail("Les publicités sont diffusées par l'éditeur Cliva, depuis sa console : la clinique publie seulement ses actualités.");
     if (!input.title.trim() && !input.imageDataUrl) fail("Ajoutez au moins un titre ou une image.");
     if (!input.placements.length) fail("Choisissez où afficher l'annonce.");
     if (input.from && input.to && input.to < input.from) fail("La date de fin précède la date de début.");
@@ -382,3 +387,43 @@ export const saveRevenueFamilies: Service<{ families: import("../types").Revenue
     audit(d, ctx, { module: "Rapports", action: "Familles de recettes", target: `${clean.length} famille(s)` });
     return { message: "Familles de recettes enregistrées." };
   });
+
+/** Publicité reçue de la console de l'éditeur. */
+export interface EditorAd { id: string; title: string; sponsor: string; text?: string; image?: string; link?: string; placements: Announcement["placements"]; from?: string; to?: string }
+
+/**
+ * Publicités de l'éditeur reçues (serveur ou code de diffusion) : elles remplacent les précédentes ;
+ * les vues et clics déjà comptés pour une même publicité sont gardés.
+ */
+export const syncEditorAds: Service<{ ads: EditorAd[] }> = (db, ctx, { ads }) =>
+  produce(db, (d) => {
+    const clean = ads.filter((a) => a && typeof a.id === "string" && (a.title || a.image)).slice(0, 30).map((a) => ({
+      ...a,
+      link: a.link && /^https:\/\//.test(a.link) ? a.link : undefined,
+      placements: (a.placements ?? []).filter((p) => ["dashboard", "connexion", "pharmacie"].includes(p)) as Announcement["placements"],
+    }));
+    const old = new Map((d.announcements ?? []).filter((a) => a.fromEditor).map((a) => [a.id, a]));
+    const mine = (d.announcements ?? []).filter((a) => !a.fromEditor);
+    const received: Announcement[] = clean.map((a, i) => ({
+      id: `ed-${a.id}`.slice(0, 60), kind: "pub", sponsor: a.sponsor?.slice(0, 80), title: (a.title ?? "").slice(0, 120), text: (a.text ?? "").slice(0, 400),
+      imageDataUrl: typeof a.image === "string" && a.image.startsWith("data:image/") ? a.image : undefined, link: a.link, placements: a.placements.length ? a.placements : ["dashboard"],
+      from: a.from, to: a.to, active: true, order: -100 + i, createdAt: old.get(`ed-${a.id}`)?.createdAt ?? ctx.now,
+      views: old.get(`ed-${a.id}`)?.views ?? 0, clicks: old.get(`ed-${a.id}`)?.clicks ?? 0, platform: true, fromEditor: true,
+    }));
+    d.announcements = [...received, ...mine];
+    d.settings.adsReceivedAt = ctx.now;
+    return { message: received.length ? `${received.length} publicité(s) de l'éditeur reçue(s).` : "Aucune publicité de l'éditeur en ce moment." };
+  });
+
+/** Code de diffusion collé depuis la console (démonstration sans serveur). */
+export const importEditorAdsCode: Service<{ code: string }> = (db, ctx, { code }) => {
+  const raw = code.trim();
+  if (!raw.startsWith("CLIVA-PUB.")) return { ok: false, error: "Ce n'est pas un code de diffusion Cliva." } as ReturnType<typeof syncEditorAds>;
+  let data: { ads?: EditorAd[] };
+  try {
+    data = JSON.parse(decodeURIComponent(escape(atob(raw.slice("CLIVA-PUB.".length)))));
+  } catch {
+    return { ok: false, error: "Code illisible." } as ReturnType<typeof syncEditorAds>;
+  }
+  return syncEditorAds(db, ctx, { ads: Array.isArray(data.ads) ? data.ads : [] });
+};

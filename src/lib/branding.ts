@@ -11,9 +11,9 @@ import type { Branding } from "./types";
 /** Identité par défaut : reprend la palette et l'identité actuelles du projet. */
 export const DEFAULT_BRANDING: Branding = {
   platformName: "Cliva",
-  slogan: "Cliva — la clinique vétérinaire qui avance avec vous.",
+  slogan: "Cliva — la clinique ou le cabinet vétérinaire qui avance avec vous.",
   logoDataUrl: "",
-  colors: { primary: "#04A154", secondary: "#6AB391", tertiary: "#019CC8" },
+  colors: { primary: "#1F3A52", secondary: "#8A4238", tertiary: "#019CC8" },
   font: "outfit",
 };
 
@@ -86,13 +86,24 @@ const CHANNELS: { key: "primary" | "secondary" | "tertiary"; varName: string }[]
  * Applique l'identité visuelle sur `document.documentElement` (navigateur uniquement).
  * Ne modifie aucun fichier du projet : la personnalisation vit dans les paramètres.
  */
+/** Anciennes couleurs par défaut (vert Cliva, avant v73) : une clinique qui ne les a pas changées passe à « Nuit & lime ». */
+export const CLASSIC_COLORS = { primary: "#04A154", secondary: "#6AB391", tertiary: "#019CC8" };
+const SHADES = ["25", "50", "100", "200", "300", "400", "500", "600", "700", "800", "900", "950"];
+
 export function applyBranding(branding: Branding | undefined) {
   if (typeof document === "undefined") return;
-  const b = { ...DEFAULT_BRANDING, ...branding, colors: { ...DEFAULT_BRANDING.colors, ...branding?.colors } };
+  const saved = { ...DEFAULT_BRANDING.colors, ...branding?.colors };
+  const untouchedClassic = !branding?.classic && (["primary", "secondary", "tertiary"] as const).every((k) => saved[k].toLowerCase() === CLASSIC_COLORS[k].toLowerCase());
+  const b = { ...DEFAULT_BRANDING, ...branding, colors: untouchedClassic ? DEFAULT_BRANDING.colors : saved };
   const root = document.documentElement;
   for (const ch of CHANNELS) {
-    const scale = palette(isValidHex(b.colors[ch.key]) ? b.colors[ch.key] : DEFAULT_BRANDING.colors[ch.key]);
-    for (const [shade, value] of Object.entries(scale)) root.style.setProperty(`${ch.varName}-${shade}`, value);
+    const hex = isValidHex(b.colors[ch.key]) ? b.colors[ch.key] : DEFAULT_BRANDING.colors[ch.key];
+    // Couleur par défaut : échelle dessinée à la main dans le thème (et sa variante sombre) — aucune surcharge.
+    if (hex.toLowerCase() === DEFAULT_BRANDING.colors[ch.key].toLowerCase()) {
+      for (const s of SHADES) root.style.removeProperty(`${ch.varName}-${s}`);
+      continue;
+    }
+    for (const [shade, value] of Object.entries(palette(hex))) root.style.setProperty(`${ch.varName}-${shade}`, value);
   }
   const font = FONT_OPTIONS.find((f) => f.value === b.font) ?? FONT_OPTIONS[0];
   document.body.style.fontFamily = font.css;

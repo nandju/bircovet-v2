@@ -39,6 +39,9 @@ import { migrateToV39 } from "../migrateV39";
 import { migrateToV40 } from "../migrateV40";
 import { migrateToV41 } from "../migrateV41";
 import { migrateToV42 } from "../migrateV42";
+import { migrateToV43 } from "../migrateV43";
+import { migrateToV44 } from "../migrateV44";
+import { migrateToV45 } from "../migrateV45";
 import { docTotal } from "../calc";
 import { addDays, isoDay, isoLocal } from "../format";
 import type {
@@ -71,7 +74,7 @@ import type {
 import { ACCOUNTS, ESTABLISHMENTS, PRODUCTS, SETTINGS, SUPPLIERS, TEMPLATES, TRAININGS, USERS } from "./base";
 import { baseRole } from "../permissions";
 
-export const SCHEMA_VERSION = 42;
+export const SCHEMA_VERSION = 45;
 
 function rng(seed: number) {
   let a = seed;
@@ -1208,5 +1211,5 @@ export function createSeed(now: Date = new Date()): DemoDB {
     },
   } as unknown as DemoDB;
   // Suivi client : parcours de relance et prospects construits à partir des données ci-dessus.
-  return migrateToV42(migrateToV41(migrateToV40(migrateToV39(migrateToV38(migrateToV37(migrateToV36(migrateToV35(migrateToV34(migrateToV33(migrateToV32(migrateToV31(migrateToV30(migrateToV29(migrateToV28(migrateToV27(migrateToV26(migrateToV25(migrateToV24(migrateToV23(migrateToV22(migrateToV21(migrateToV20(migrateToV19(migrateToV18(migrateToV17(migrateToV16(migrateToV15(migrateToV14(migrateToV13(migrateToV12(migrateToV11(migrateToV10(migrateToV9(migrateToV8(migrateToV7(migrateToV6(base, today), isoLocal(now))), today), today), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now))))), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true);
+  return migrateToV45(migrateToV44(migrateToV43(migrateToV42(migrateToV41(migrateToV40(migrateToV39(migrateToV38(migrateToV37(migrateToV36(migrateToV35(migrateToV34(migrateToV33(migrateToV32(migrateToV31(migrateToV30(migrateToV29(migrateToV28(migrateToV27(migrateToV26(migrateToV25(migrateToV24(migrateToV23(migrateToV22(migrateToV21(migrateToV20(migrateToV19(migrateToV18(migrateToV17(migrateToV16(migrateToV15(migrateToV14(migrateToV13(migrateToV12(migrateToV11(migrateToV10(migrateToV9(migrateToV8(migrateToV7(migrateToV6(base, today), isoLocal(now))), today), today), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now))))), isoLocal(now)), isoLocal(now)), isoLocal(now)), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true), isoLocal(now), true);
 }

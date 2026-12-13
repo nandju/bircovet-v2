@@ -28,10 +28,11 @@ export default function SignInForm() {
   const [forgot, setForgot] = useState(false);
 
   useEffect(() => {
-    if (user) router.replace(user.roleId === "editeur" ? "/editeur" : "/");
+    if (user) router.replace("/");
   }, [user, router]);
 
-  const profiles = [...db.users.filter((u) => u.active), ...(db.platform?.editor ? [db.platform.editor] : [])];
+  // L'éditeur a sa propre console (application à part) : il n'a pas de profil dans Cliva.
+  const profiles = db.users.filter((u) => u.active && u.roleId !== "editeur");
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -81,7 +82,7 @@ export default function SignInForm() {
             {errors.password && <p className="mt-1.5 text-xs text-error-500">{errors.password}</p>}
             <button type="button" onClick={() => setForgot(true)} className="mt-1.5 text-theme-sm font-medium text-brand-600 hover:underline dark:text-brand-400">Mot de passe oublié ?</button>
           </div>
-          <Button type="submit" className="w-full" loading={loading}>
+          <Button type="submit" variant="accent" className="w-full" loading={loading}>
             {loading ? "Connexion…" : "Se connecter"}
           </Button>
         </form>

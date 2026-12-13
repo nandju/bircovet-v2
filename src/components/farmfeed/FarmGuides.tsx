@@ -1,5 +1,6 @@
 "use client";
 
+import { waText } from "@/lib/humanText";
 import AdviceBlocks from "@/components/advice/AdviceBlocks";
 import { adviceTextOf } from "@/lib/adviceFormat";
 import { clinicSignature } from "@/lib/messageSignature";
@@ -63,7 +64,7 @@ export default function FarmGuides() {
                     </div>
                     <div className="flex shrink-0 flex-wrap gap-1">
                       <Button size="xs" variant="outline" onClick={() => copy(text)}>Copier</Button>
-                      {n && <a className="inline-flex h-8 items-center rounded-lg border border-success-300 px-2.5 text-theme-xs font-medium text-success-700 hover:bg-success-50 dark:text-success-300" href={`https://wa.me/${n}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">WhatsApp</a>}
+                      {n && <a className="inline-flex h-8 items-center rounded-lg border border-success-300 px-2.5 text-theme-xs font-medium text-success-700 hover:bg-success-50 dark:text-success-300" href={`https://wa.me/${n}?text=${waText(text)}`} target="_blank" rel="noreferrer">WhatsApp</a>}
                       {(r.byId === user?.id || user?.roleId === "dg") && <Button size="xs" variant="ghost" onClick={() => run(removeFarmRation, { id: r.id })}>Retirer</Button>}
                     </div>
                   </div>
@@ -95,7 +96,7 @@ export default function FarmGuides() {
                           <AdviceBlocks list={[{ id: a.id, body: a.body }]} className="mt-2" />
                           <div className="mt-2 flex flex-wrap gap-2">
                             <Button size="xs" variant="outline" onClick={() => copy(text)}>Copier</Button>
-                            {wa && <a className="inline-flex h-8 items-center rounded-lg border border-success-300 px-2.5 text-theme-xs font-medium text-success-700 hover:bg-success-50 dark:text-success-300" href={`https://wa.me/${wa}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">Envoyer à {farm?.managerName}</a>}
+                            {wa && <a className="inline-flex h-8 items-center rounded-lg border border-success-300 px-2.5 text-theme-xs font-medium text-success-700 hover:bg-success-50 dark:text-success-300" href={`https://wa.me/${wa}?text=${waText(text)}`} target="_blank" rel="noreferrer">Envoyer à {farm?.managerName}</a>}
                           </div>
                         </details>
                       </li>

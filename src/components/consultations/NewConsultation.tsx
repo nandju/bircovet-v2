@@ -13,6 +13,8 @@ import { useToast } from "@/context/ToastContext";
 import { emptyRx, rxFilled, rxProblem, type RxDraft } from "./RxDraftEditor";
 import type { ConsultationContext } from "@/lib/types";
 import { useEffect, useState } from "react";
+import { useFormDraft } from "@/hooks/useFormDraft";
+import { formatDateTime } from "@/lib/format";
 import ConsultationEditor, { emptyConsultation } from "./ConsultationEditor";
 import { baseRole } from "@/lib/permissions";
 import { canReceive } from "@/lib/consultationTeam";
@@ -50,7 +52,7 @@ export default function NewConsultation() {
               reason: `${appt.home.reason === "urgence" ? "Urgence à domicile" : "Consultation à domicile"} — ${appt.reason}`,
               acts: [
                 { id: uid("act"), label: appt.home.reason === "urgence" ? "Consultation d'urgence à domicile" : "Consultation à domicile", qty: 1, unitPrice: appt.home.reason === "urgence" ? 25000 : 20000 },
-                ...(appt.home.travelFee > 0 ? [{ id: uid("act"), label: `Frais de déplacement — ${appt.home.address}`, qty: 1, unitPrice: appt.home.travelFee }] : []),
+                ...(appt.home.travelFee > 0 && appt.home.travelFeeTo !== "intervenant" ? [{ id: uid("act"), label: `Frais de déplacement — ${appt.home.address}`, qty: 1, unitPrice: appt.home.travelFee }] : []),
               ],
             }
           : {}),
@@ -74,12 +76,20 @@ export default function NewConsultation() {
    * Enregistre la consultation, puis l'ordonnance rédigée avec elle ; « facturer » établit aussitôt la facture
    * des actes et soins (urgence, visite sur le terrain), à encaisser sur place.
    */
+  // Brouillon gardé sur le poste : on peut aller calculer une ration ou consulter le dossier et revenir sans rien perdre.
+  const draftKey = `consultation.${rdvParam ? `rdv-${rdvParam}` : patientParam ? `pt-${patientParam}` : suiteParam ? `suite-${suiteParam}` : "nouvelle"}`;
+  const draft = useFormDraft<{ v: ConsultationInput; rx: RxDraft }>(draftKey, { v, rx }, (d) => {
+    setV(d.v);
+    setRx(d.rx);
+  }, { isEmpty: (d) => !d.v.reason.trim() && !d.v.anamnesis.trim() && !d.v.exam.trim() && !d.v.diagnosis.trim() && !rxFilled(d.rx).length });
+
   const save = (mode: "brouillon" | "soumettre" | "facturer") => {
     const problem = rxProblem(rx);
     if (problem) return toast.show("error", problem);
     const r = run(createConsultation, v);
     if (!r.ok || !r.data) return;
     const id = r.data;
+    draft.clear();
     if (rxFilled(rx).length) run(createPrescriptionOrder, { patientId: v.patientId, consultationId: id, vetId: v.vetId, lines: rxFilled(rx), note: rx.note, advice: v.advice });
     if (mode === "soumettre") run(submitConsultation, { id });
     if (mode === "facturer") {
@@ -98,7 +108,7 @@ export default function NewConsultation() {
         trail={[{ label: "Consultations", href: "/consultations" }]}
         actions={
           <>
-            <Button size="sm" variant="outline" onClick={() => router.back()}>
+            <Button size="sm" variant="outline" onClick={() => { draft.clear(); router.back(); }}>
               Annuler
             </Button>
             <Button size="sm" variant="outline" onClick={() => save("brouillon")} disabled={!ready}>
@@ -118,6 +128,12 @@ export default function NewConsultation() {
       {fieldCase && (
         <p className="mb-4 rounded-2xl border border-brand-200 bg-brand-25 p-3 text-theme-sm text-brand-800 dark:border-brand-800 dark:bg-brand-500/10 dark:text-brand-200">
           {v.context === "urgence" ? "Urgence" : "Visite sur le terrain"} : anamnèse, constantes, examen, soins faits sur place, ordonnance, puis « Enregistrer et facturer » pour établir la facture tout de suite. Les photos de l&apos;examen s&apos;ajoutent sur la fiche de la consultation.
+        </p>
+      )}
+      {draft.restoredAt && (
+        <p data-testid="draft-restored" className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-accent-300 bg-accent-50 p-3 text-theme-sm text-brand-800">
+          Saisie reprise là où vous l&apos;aviez laissée ({formatDateTime(new Date(draft.restoredAt))}).
+          <button type="button" className="font-medium underline" onClick={() => { draft.clear(); router.refresh(); window.location.reload(); }}>Repartir d&apos;une fiche vide</button>
         </p>
       )}
       <ConsultationEditor value={v} onChange={setV} rx={rx} onRx={setRx} />

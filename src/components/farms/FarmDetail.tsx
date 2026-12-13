@@ -1,5 +1,7 @@
 "use client";
 
+import RecordNotFound from "@/components/common/RecordNotFound";
+import FarmVaccinationModal, { type FarmVaccinationPreset } from "./FarmVaccinationModal";
 import PhotoStrip from "@/components/common/PhotoStrip";
 import { setFarmPhotos } from "@/lib/services/farmsService";
 
@@ -26,6 +28,8 @@ import type { FarmIntervention } from "@/lib/types";
 import { farmScale, HERD, INTERVENTION_KINDS, mapsLink, SCALE_META, scaleLabel, speciesOf } from "@/lib/farmProfile";
 import { cn } from "@/utils";
 import FarmTimeline from "./FarmTimeline";
+import BroodTracker from "@/components/litters/BroodTracker";
+import { addFarmBroodRecord } from "@/lib/services/litterService";
 import FarmCareTab from "@/components/care/FarmCareTab";
 import CareCaseModal, { type CarePrefill } from "@/components/care/CareCaseModal";
 import CareCaseDetail from "@/components/care/CareCaseDetail";
@@ -42,9 +46,11 @@ export default function FarmDetail({ id }: { id: string }) {
   const [modal, setModal] = useState<ModalKind>(null);
   const [form, setForm] = useState<Record<string, string | number>>({});
   const [care, setCare] = useState<CarePrefill | null>(null);
+  const [vacc, setVacc] = useState<FarmVaccinationPreset | null>(null);
   const [careOpen, setCareOpen] = useState<string | null>(null);
+  const [brood, setBrood] = useState<string | null>(null);
   const f = db.farms.find((x) => x.id === id);
-  if (!f) return <p className="text-sm text-gray-500">Exploitation introuvable.</p>;
+  if (!f) return <RecordNotFound what="Exploitation" href="/exploitations" list="exploitations" />;
   const missions = db.missions.filter((m) => m.farmIds.includes(f.id));
   const prof = farmScale(db, f, today);
   const maps = mapsLink(f);
@@ -75,6 +81,7 @@ export default function FarmDetail({ id }: { id: string }) {
         pageTitle={f.name}
         subtitle={`${f.code} · ${f.location} (${f.region})`}
         trail={[{ label: "Exploitations", href: "/exploitations" }]}
+        records={{ clientId: f.clientId }}
         actions={
           <Can module="exploitations" action="update">
             {maps && <a href={maps} target="_blank" rel="noopener noreferrer" className="cliva-press inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-300 px-3 text-sm font-medium text-gray-700 dark:border-gray-700 dark:text-gray-300"><MapPinIcon className="size-4 text-tertiary-500" />Itinéraire</a>}
@@ -83,6 +90,10 @@ export default function FarmDetail({ id }: { id: string }) {
             </Button>
             <Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => open("visit")}>
               Visite
+            </Button>
+            <Link href={`/consultations/autopsies?farm=${f.id}`} className="inline-flex items-center rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300">Autopsie</Link>
+            <Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => setVacc({ farmId: f.id })}>
+              Séance de vaccination
             </Button>
             <Button size="sm" startIcon={<PlusIcon />} onClick={() => setCare({ farmId: f.id })}>
               Consultation / prise en charge
@@ -107,6 +118,7 @@ export default function FarmDetail({ id }: { id: string }) {
 
       {tab === "prophylaxis" && <FarmProphylaxisTab farm={f} />}
       {tab === "care" && <FarmCareTab farm={f} onNew={(p) => setCare(p)} onOpen={setCareOpen} />}
+      <FarmVaccinationModal preset={vacc} onClose={() => setVacc(null)} onDone={() => setTab("interventions")} />
       <CareCaseModal prefill={care} onClose={() => setCare(null)} onSaved={(id) => { setTab("care"); setCareOpen(id); }} />
       <CareCaseDetail id={careOpen} onClose={() => setCareOpen(null)} onExtend={(p) => { setCareOpen(null); setCare(p); }} />
 
@@ -172,7 +184,7 @@ export default function FarmDetail({ id }: { id: string }) {
 
       {tab === "lots" && (
         <ComponentCard collapsible="open" foldKey="farmdetail-lots-et-troupeaux" title="Lots et troupeaux" actions={<Can module="exploitations" action="update"><Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => open("lot", { species: prof.herd[0]?.species ?? "Volaille" })}>Ajouter un lot</Button></Can>}>
-          <DataTable rows={[...f.lots].sort((a, b) => speciesOf(a.species).localeCompare(speciesOf(b.species)))} rowKey={(l) => l.id} columns={[{ key: "s", header: "Espèce", primary: true, render: (l) => <SpeciesIcon species={speciesOf(l.species)} withLabel /> }, { key: "n", header: "Lot", render: (l) => l.name }, { key: "c", header: "Catégorie / âge", render: (l) => [l.category, l.ageRange].filter(Boolean).join(" · ") || "—" }, { key: "d", header: "Mise en place", render: (l) => formatDate(l.startDate) }, { key: "e", header: "Effectif actuel", align: "end", render: (l) => currentHeadcount(f, l.id).toLocaleString("fr-FR") }, { key: "st", header: "Statut", render: (l) => (l.status === "actif" ? "Actif" : "Clôturé") }, { key: "x", header: "", render: (l) => can("exploitations", "update") && <Button size="xs" variant="soft" onClick={() => open("count", { lotId: l.id, count: currentHeadcount(f, l.id), status: l.status })}>Mettre à jour</Button> }]} emptyTitle="Aucun lot" />
+          <DataTable rows={[...f.lots].sort((a, b) => speciesOf(a.species).localeCompare(speciesOf(b.species)))} rowKey={(l) => l.id} columns={[{ key: "s", header: "Espèce", primary: true, render: (l) => <SpeciesIcon species={speciesOf(l.species)} withLabel /> }, { key: "n", header: "Lot", render: (l) => l.name }, { key: "c", header: "Catégorie / âge", render: (l) => [l.category, l.ageRange].filter(Boolean).join(" · ") || "—" }, { key: "d", header: "Mise en place", render: (l) => formatDate(l.startDate) }, { key: "e", header: "Effectif actuel", align: "end", render: (l) => currentHeadcount(f, l.id).toLocaleString("fr-FR") }, { key: "st", header: "Statut", render: (l) => (l.status === "actif" ? "Actif" : "Clôturé") }, { key: "x", header: "", render: (l) => <span className="flex justify-end gap-1.5">{speciesOf(l.species) === "Volaille" && <Button size="xs" variant="outline" onClick={() => setBrood(l.id)}>Suivi du lot</Button>}{can("exploitations", "update") && <Button size="xs" variant="soft" onClick={() => open("count", { lotId: l.id, count: currentHeadcount(f, l.id), status: l.status })}>Mettre à jour</Button>}</span> }]} emptyTitle="Aucun lot" />
         </ComponentCard>
       )}
 
@@ -190,7 +202,7 @@ export default function FarmDetail({ id }: { id: string }) {
       {tab === "interventions" && (
         <ComponentCard collapsible="open" foldKey="farmdetail-interventions-du-cabinet-sur-l" title="Interventions du cabinet sur l'exploitation" actions={<Can module="exploitations" action="update"><Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => open("intervention", { kind: "vaccination", species: prof.herd[0]?.species ?? "Volaille" })}>Enregistrer</Button></Can>}>
           <p className="mb-3 text-theme-xs text-gray-500">Vaccinations, traitements, déparasitages, prélèvements… Le détail clinique reste dans les rapports de visite.</p>
-          <DataTable rows={[...(f.interventions ?? [])].sort((a, b) => b.date.localeCompare(a.date))} rowKey={(x) => x.id} columns={[{ key: "d", header: "Date", primary: true, render: (x) => formatDate(x.date) }, { key: "k", header: "Type", render: (x) => INTERVENTION_KINDS.find((k) => k.value === x.kind)?.label ?? x.kind }, { key: "s", header: "Espèce / lot", render: (x) => <span className="inline-flex items-center gap-1"><SpeciesIcon species={x.species} />{x.species}{x.lotId ? ` · ${lotName(x.lotId)}` : ""}</span> }, { key: "c", header: "Animaux", align: "end", render: (x) => x.count.toLocaleString("fr-FR") }, { key: "p", header: "Produit", render: (x) => x.product ?? "—" }, { key: "pb", header: "Problème / résultat", render: (x) => <span className="block max-w-72">{x.problem ?? "—"}{x.lab && <span className="mt-0.5 block text-[11px] text-gray-500">{[x.lab.name, x.lab.test].filter(Boolean).join(" · ")}{x.lab.status === "envoye" ? " · en attente du résultat" : x.lab.result ? ` · ${x.lab.result}` : ""}{x.lab.reportUrl && <> · <a href={x.lab.reportUrl} target="_blank" rel="noopener noreferrer" className="text-tertiary-600 hover:underline">compte rendu ↗</a></>}</span>}</span> }, { key: "b", header: "Par", render: (x) => userName(db, x.byId) }]} emptyTitle="Aucune intervention enregistrée" />
+          <DataTable rows={[...(f.interventions ?? [])].sort((a, b) => b.date.localeCompare(a.date))} rowKey={(x) => x.id} columns={[{ key: "d", header: "Date", primary: true, render: (x) => formatDate(x.date) }, { key: "k", header: "Type", render: (x) => INTERVENTION_KINDS.find((k) => k.value === x.kind)?.label ?? x.kind }, { key: "s", header: "Espèce / lot", render: (x) => <span className="inline-flex items-center gap-1"><SpeciesIcon species={x.species} />{x.species}{x.lotId ? ` · ${lotName(x.lotId)}` : ""}</span> }, { key: "c", header: "Animaux", align: "end", render: (x) => x.count.toLocaleString("fr-FR") }, { key: "p", header: "Produit", render: (x) => <span>{x.product ?? "—"}{x.stockOut?.length ? <span className="block text-[11px] text-gray-500">sorti du stock : {x.stockOut.map((o) => `${o.qty} (lot ${o.lotRef})`).join(", ")}{x.wastedDoses ? ` · ${x.wastedDoses} dose(s) perdue(s)` : ""}</span> : null}</span> }, { key: "pb", header: "Problème / résultat", render: (x) => <span className="block max-w-72">{x.problem ?? "—"}{x.lab && <span className="mt-0.5 block text-[11px] text-gray-500">{[x.lab.name, x.lab.test].filter(Boolean).join(" · ")}{x.lab.status === "envoye" ? " · en attente du résultat" : x.lab.result ? ` · ${x.lab.result}` : ""}{x.lab.reportUrl && <> · <a href={x.lab.reportUrl} target="_blank" rel="noopener noreferrer" className="text-tertiary-600 hover:underline">compte rendu ↗</a></>}</span>}</span> }, { key: "b", header: "Par", render: (x) => userName(db, x.byId) }]} emptyTitle="Aucune intervention enregistrée" />
         </ComponentCard>
       )}
 
@@ -273,6 +285,16 @@ export default function FarmDetail({ id }: { id: string }) {
           )}
         </FormGrid>
       </AppModal>
+      {brood && (() => {
+        const lot = f.lots.find((l) => l.id === brood);
+        if (!lot) return null;
+        const first = [...f.headcounts].filter((h) => h.lotId === lot.id).sort((a, b) => a.date.localeCompare(b.date))[0]?.count ?? 0;
+        return (
+          <AppModal isOpen onClose={() => setBrood(null)} size="xl" title={`Suivi du lot ${lot.name}`} description="Relevé du jour : les morts mettent l'effectif à jour ; pesée d'échantillon, eau, aliment, chaleur, signes">
+            <BroodTracker start={first} records={(f.broodRecords ?? []).filter((r) => r.lotId === lot.id)} young="sujets" current={currentHeadcount(f, lot.id)} canEdit={can("exploitations", "update")} onAdd={(record) => run(addFarmBroodRecord, { farmId: f.id, lotId: lot.id, record }).ok} />
+          </AppModal>
+        );
+      })()}
     </div>
   );
 }

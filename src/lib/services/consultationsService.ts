@@ -1,3 +1,4 @@
+import { checkVaccinesChange, syncVaccines } from "./vaccinationService";
 import { syncAdministered } from "./clinicUseService";
 import { settingsOf } from "../followup";
 import { startPlanInDraft } from "./followUpService";
@@ -11,7 +12,7 @@ import { audit, fail, must, nextCode, notify, produce, requireOnline, requireRol
 
 export type ConsultationInput = Omit<
   Consultation,
-  "id" | "code" | "authorId" | "status" | "validatedById" | "validatedAt" | "invoiceId" | "paymentException" | "establishmentId" | "syncStatus" | "photos"
+  "id" | "code" | "authorId" | "status" | "validatedById" | "validatedAt" | "invoiceId" | "paymentException" | "establishmentId" | "syncStatus"
 > & { establishmentId?: string };
 
 const MAX_EXAM_FILES = 8;
@@ -115,6 +116,7 @@ export const createConsultation: Service<ConsultationInput, string> = (db, ctx, 
     if (!input.patientId || !input.clientId) fail("Client et patient requis.");
     if (!input.reason.trim()) fail("Motif requis.");
     checkVet(d, input.vetId);
+    checkPhotos(input.photos);
     // Reçu par : la personne indiquée, sinon celle qui saisit si elle fait partie de l'équipe soignante, sinon le responsable.
     const me = d.users.find((u) => u.id === ctx.user.id);
     const seenById = input.seenById || (me && canReceive(me) ? me.id : input.vetId);
@@ -132,12 +134,16 @@ export const createConsultation: Service<ConsultationInput, string> = (db, ctx, 
       seenById,
       authorId: ctx.user.id,
       status: "brouillon",
-      acts: input.acts.length ? input.acts : [{ id: uid("act"), label: "Consultation", qty: 1, unitPrice: 15000 }],
+      acts: input.acts.length || input.vaccines?.length ? input.acts : [{ id: uid("act"), label: "Consultation", qty: 1, unitPrice: 15000 }],
       syncStatus: ctx.offline ? "en_attente" : undefined,
     });
     if (input.administered?.length) {
       if (ctx.offline) fail("Soins administrés : le prélèvement dans les flacons demande d'être en ligne.");
       syncAdministered(d, ctx, d.consultations[0], []);
+    }
+    if (input.vaccines?.length) {
+      if (ctx.offline) fail("Vaccins : la sortie de stock demande d'être en ligne.");
+      syncVaccines(d, ctx, d.consultations[0]!, []);
     }
     syncExamResults(d, ctx, d.consultations[0]!);
     syncCareSteps(d, ctx, d.consultations[0]!);
@@ -156,9 +162,12 @@ export const updateConsultation: Service<{ id: string; patch: Partial<Consultati
     if (c.status === "valide") fail("Consultation validée : modification verrouillée. Ajoutez une observation complémentaire si nécessaire.");
     if (patch.vetId) checkVet(d, patch.vetId);
     if (patch.seenById) checkSeenBy(d, patch.seenById);
+    checkPhotos(patch.photos);
     if (patch.seenById && patch.seenById !== seenByOf(c)) audit(d, ctx, { module: "Consultations", action: "Reçu par modifié", target: c.code, oldValue: d.users.find((u) => u.id === seenByOf(c))?.name, newValue: d.users.find((u) => u.id === patch.seenById)?.name });
     if (c.invoiceId && patch.administered) fail("Consultation déjà facturée : les soins administrés ne peuvent plus changer.");
     const before = (c.administered ?? []).map((x) => ({ ...x }));
+    checkVaccinesChange(c, patch.vaccines, ctx.offline);
+    const vaccinesBefore = (c.vaccines ?? []).map((x) => ({ ...x }));
     // Diagnostic écrit par un assistant : c'est une proposition, confirmée ou corrigée à la validation.
     if (patch.diagnosis !== undefined && patch.diagnosis.trim() && patch.diagnosis !== c.diagnosis && !roleIn(ctx.user.roleId, CLINICAL_VALIDATORS)) {
       c.diagnosisProposed = patch.diagnosis.trim();
@@ -170,6 +179,7 @@ export const updateConsultation: Service<{ id: string; patch: Partial<Consultati
       if (ctx.offline && JSON.stringify(before.map((x) => [x.id, x.qty, x.productId])) !== JSON.stringify(patch.administered.map((x) => [x.id, x.qty, x.productId]))) fail("Soins administrés : le prélèvement dans les flacons demande d'être en ligne.");
       syncAdministered(d, ctx, c, before);
     }
+    if (patch.vaccines) syncVaccines(d, ctx, c, vaccinesBefore);
     syncExamResults(d, ctx, c);
     if (patch.careSteps) syncCareSteps(d, ctx, c);
     if (patch.lifestyle) syncLifestyle(d, c);
@@ -326,8 +336,18 @@ export const recordEuthanasia: Service<{ id: string }> = (db, ctx, { id }) =>
 /* ---------------- Photos de l'examen et conseils ---------------- */
 
 /** 5 photos au plus par consultation, réduites sur l'appareil (≈ 100 Ko chacune). */
-export const MAX_CONSULT_PHOTOS = 5;
+export const MAX_CONSULT_PHOTOS = 12;
 const MAX_PHOTO_CHARS = 600_000; // ≈ 450 Ko une fois décodée
+
+/** Photos jointes pendant la saisie de la consultation : format, poids et nombre contrôlés. */
+function checkPhotos(list: ConsultationPhoto[] | undefined) {
+  if (!list) return;
+  if (list.length > MAX_CONSULT_PHOTOS) fail(`${MAX_CONSULT_PHOTOS} photos au plus par consultation.`);
+  for (const p of list) {
+    if (!/^data:image\/(jpeg|png|webp);base64,/.test(p.dataUrl)) fail("Photo invalide (JPG ou PNG).");
+    if (p.dataUrl.length > MAX_PHOTO_CHARS) fail("Photo trop lourde : reprenez-la depuis Cliva, elle sera réduite automatiquement.");
+  }
+}
 
 export const addConsultationPhoto: Service<{ consultationId: string; dataUrl: string; caption?: string; section?: ConsultationPhoto["section"] }, string> = (db, ctx, input) =>
   produce(db, (d) => {

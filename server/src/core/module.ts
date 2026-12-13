@@ -22,7 +22,10 @@ export type Role =
   | "comptable"
   | "stagiaire"
   | "confrere"
-  | "editeur";
+  | "editeur"
+  /** Équipe de l'éditeur (console) : technique, ou suivi des paiements et licences. */
+  | "editeur_tech"
+  | "editeur_paiements";
 
 /**
  * Espace de l'éditeur de Cliva (licences, maintenance des cabinets).

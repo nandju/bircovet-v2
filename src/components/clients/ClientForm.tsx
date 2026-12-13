@@ -1,5 +1,6 @@
 "use client";
 
+import RecordNotFound from "@/components/common/RecordNotFound";
 import { CI_PLACES, districtsFor } from "@/lib/ciPlaces";
 
 import { sourceOptions } from "@/lib/acquisition";
@@ -14,6 +15,8 @@ import { PlusIcon, TrashBinIcon } from "@/icons";
 import { uid } from "@/lib/format";
 import { optionsOf } from "@/lib/labels";
 import { createClient, findDuplicates, updateClient, type ClientInput } from "@/lib/services/clientsService";
+import { linkVisitorClient } from "@/lib/services/appointmentsService";
+import { useQueryParam } from "@/hooks/useQueryFlag";
 import type { Client } from "@/lib/types";
 import { useMemo, useState } from "react";
 
@@ -36,13 +39,16 @@ export default function ClientForm({ clientId }: { clientId?: string }) {
   const { db, run } = useDemo();
   const router = useRouter();
   const existing = clientId ? db.clients.find((c) => c.id === clientId) : undefined;
-  const [v, setV] = useState<ClientInput>(() => (existing ? { ...EMPTY_CLIENT, ...pick(existing) } : EMPTY_CLIENT));
+  // Rendez-vous d'une personne sans fiche : nom et téléphone repris, rendez-vous rattaché à la création.
+  const rdvParam = useQueryParam("rdv");
+  const visitorAppt = !existing && rdvParam ? db.appointments.find((a) => a.id === rdvParam && !a.clientId) : undefined;
+  const [v, setV] = useState<ClientInput>(() => (existing ? { ...EMPTY_CLIENT, ...pick(existing) } : visitorAppt?.visitor ? { ...EMPTY_CLIENT, name: visitorAppt.visitor.name, phone: visitorAppt.visitor.phone ?? "" } : EMPTY_CLIENT));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = <K extends keyof ClientInput>(k: K, val: ClientInput[K]) => setV((s) => ({ ...s, [k]: val }));
 
   const duplicates = useMemo(() => (v.name.length > 3 || v.phone.replace(/\D/g, "").length >= 8 ? findDuplicates(db, { id: clientId ?? "", name: v.name, phone: v.phone }) : []), [db, v.name, v.phone, clientId]);
 
-  if (clientId && !existing) return <p className="text-sm text-gray-500">Client introuvable.</p>;
+  if (clientId && !existing) return <RecordNotFound what="Client" href="/clients" list="clients" />;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,7 +64,10 @@ export default function ClientForm({ clientId }: { clientId?: string }) {
       if (r.ok) router.push(`/clients/${existing.id}`);
     } else {
       const r = run(createClient, input);
-      if (r.ok && r.data) router.push(`/clients/${r.data}`);
+      if (r.ok && r.data) {
+        if (visitorAppt) run(linkVisitorClient, { id: visitorAppt.id, clientId: r.data });
+        router.push(`/clients/${r.data}`);
+      }
     }
   };
 
@@ -82,7 +91,20 @@ export default function ClientForm({ clientId }: { clientId?: string }) {
             <FormGrid>
               <SelectField label="Type" required value={v.type} onChange={(x) => set("type", x as ClientInput["type"])} options={optionsOf("clientType")} />
               <SelectField label="Segment client" value={v.segment} onChange={(x) => set("segment", x as ClientInput["segment"])} options={optionsOf("segment")} />
-              <TextField className="sm:col-span-2" label={v.type === "entreprise" ? "Raison sociale" : "Nom et prénoms"} required value={v.name} onChange={(x) => set("name", x)} error={errors.name} />
+              {v.type !== "entreprise" && (
+                <div className="sm:col-span-2">
+                  <p className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-400">Civilité</p>
+                  <div role="radiogroup" aria-label="Civilité" className="flex flex-wrap gap-2">
+                    {([["M.", "Monsieur"], ["Mme", "Madame"], ["Mlle", "Mademoiselle"]] as const).map(([k, lbl]) => (
+                      <button key={k} type="button" role="radio" aria-checked={v.civility === k} onClick={() => set("civility", v.civility === k ? undefined : k)} className={`rounded-full border px-3.5 py-1.5 text-sm ${v.civility === k ? "border-brand-500 bg-brand-500 text-white" : "border-gray-300 text-gray-700 dark:border-gray-700 dark:text-gray-300"}`}>
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-1 text-theme-xs text-gray-500">Les messages commenceront par « Bonjour {v.civility === "M." ? "Monsieur" : v.civility === "Mme" ? "Madame" : v.civility === "Mlle" ? "Mademoiselle" : "…"} {v.name.trim().split(/\s+/)[0] || "Kouassi"} ».</p>
+                </div>
+              )}
+              <TextField className="sm:col-span-2" label={v.type === "entreprise" ? "Raison sociale" : "Nom et prénoms"} required value={v.name} onChange={(x) => set("name", x)} error={errors.name} hint={v.type === "entreprise" ? undefined : "Le nom de famille en premier (ex. KOUASSI Jean) : c'est lui qui suit « Monsieur » ou « Madame »."} />
               <div className="grid grid-cols-[6rem_1fr] gap-2">
                 <TextField label="Indicatif" value={v.phoneCode} onChange={(x) => set("phoneCode", x)} />
                 <TextField label="Téléphone" required type="tel" value={v.phone} onChange={(x) => set("phone", x)} error={errors.phone} placeholder="07 00 00 00 00" />
@@ -141,6 +163,6 @@ export default function ClientForm({ clientId }: { clientId?: string }) {
 }
 
 function pick(c: Client): ClientInput {
-  const { type, name, phoneCode, phone, email, address, city, contacts, commPrefs, segment, payerName, payerTaxId, mapsUrl, acquisition, referredBy } = c;
-  return { type, name, phoneCode, phone, email, address, city, contacts, commPrefs, segment, payerName, payerTaxId, mapsUrl, acquisition, referredBy };
+  const { type, civility, name, phoneCode, phone, email, address, city, contacts, commPrefs, segment, payerName, payerTaxId, mapsUrl, acquisition, referredBy } = c;
+  return { type, civility, name, phoneCode, phone, email, address, city, contacts, commPrefs, segment, payerName, payerTaxId, mapsUrl, acquisition, referredBy };
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { PatientLink } from "@/components/common/RecordLinks";
 import { rxDrugName } from "@/lib/services/prescriptionsService";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import StatusBadge from "@/components/common/StatusBadge";
@@ -8,6 +9,7 @@ import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { lotRef, patientName, productName, userName } from "@/lib/calc";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { cn } from "@/utils";
 import { CLINICAL_VALIDATORS, roleIn } from "@/lib/permissions";
 import { cancelPrescription, delivered, orderLines, remaining, submitPrescription, validatePrescription, validatePrescriptionOrder } from "@/lib/services/prescriptionsService";
 import { OrderPrint } from "./OrderSheet";
@@ -31,7 +33,7 @@ export default function PrescriptionsTable({ rows, onDeliver, showPatient }: { r
         emptyTitle="Aucune prescription"
         columns={[
           { key: "d", header: "Ordonnance", primary: true, sortValue: (p) => p.date, render: (p) => { const n = orderLines(db, p).length; return <span className="flex flex-col"><span className="font-medium">{p.orderCode ?? p.code}</span><span className="text-theme-xs text-gray-500">{formatDate(p.date)}{n > 1 ? ` · médicament ${p.lineNo}/${n}` : ""}{p.saleInvoiceId ? " · remis à la vente" : ""}</span></span>; } },
-          ...(showPatient ? [{ key: "pt", header: "Patient", render: (p: Prescription) => patientName(db, p.patientId) }] : []),
+          ...(showPatient ? [{ key: "pt", header: "Patient", render: (p: Prescription) => <PatientLink id={p.patientId} /> }] : []),
           {
             key: "p",
             header: "Produit",
@@ -56,7 +58,7 @@ export default function PrescriptionsTable({ rows, onDeliver, showPatient }: { r
           { key: "r", header: "Reste", align: "center", render: (p) => <strong className={remaining(p) > 0 && p.status !== "annulee" ? "text-warning-600" : ""}>{remaining(p)}</strong> },
           { key: "lots", header: "Lots utilisés", hideOnMobile: true, render: (p) => Array.from(new Set(p.deliveries.flatMap((d) => d.allocations.map((a) => lotRef(db, a.lotId))))).join(", ") || "—" },
           { key: "v", header: "Responsable", hideOnMobile: true, render: (p) => `${userName(db, p.vetId)}${p.authorId !== p.vetId ? ` (saisie ${userName(db, p.authorId)})` : ""}` },
-          { key: "s", header: "Statut", render: (p) => <StatusBadge kind="prescription" value={p.status} /> },
+          { key: "s", header: "Statut", render: (p) => <span className="flex flex-col items-start gap-1"><StatusBadge kind="prescription" value={p.status} />{p.servedUnvalidated && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", p.servedUnvalidated.checkedAt ? "bg-gray-100 text-gray-600 dark:bg-white/5 dark:text-gray-400" : "bg-warning-50 text-warning-800 dark:bg-warning-500/15 dark:text-warning-300")}>{p.servedUnvalidated.checkedAt ? "Servie puis confirmée" : "Servie avant validation"}</span>}</span> },
           {
             key: "a",
             header: "Actions",
@@ -66,6 +68,9 @@ export default function PrescriptionsTable({ rows, onDeliver, showPatient }: { r
                   <Button size="xs" variant="outline" onClick={() => run(submitPrescription, { id: p.id })}>
                     Soumettre
                   </Button>
+                )}
+                {p.servedUnvalidated && !p.servedUnvalidated.checkedAt && validator && (
+                  <Button size="xs" variant="soft" onClick={() => (p.orderId ? run(validatePrescriptionOrder, { orderId: p.orderId }) : run(validatePrescription, { id: p.id }))}>Confirmer</Button>
                 )}
                 {(p.status === "brouillon" || p.status === "a_valider") && validator && (
                   orderLines(db, p).length > 1 ? (

@@ -1,5 +1,8 @@
 "use client";
 
+import { labelDoseRule, STORAGE_LABEL } from "@/lib/pharma/labelDose";
+import { ELIM_LABEL, organMetaFor } from "@/lib/pharma/organs";
+import type { LabelDose } from "@/lib/types";
 import AppModal from "@/components/common/AppModal";
 import ComponentCard from "@/components/common/ComponentCard";
 import { CheckField, FormGrid, SelectField, TextAreaField, TextField } from "@/components/form/Field";
@@ -15,7 +18,7 @@ import { updateProduct } from "@/lib/services/inventoryService";
 import type { Product } from "@/lib/types";
 import { useEffect, useMemo, useState } from "react";
 
-type Form = Pick<Product, "brandName" | "laboratory" | "activeIngredient" | "excipients" | "indications" | "posologie" | "contraIndications" | "humanUse" | "concentration" | "composition" | "withdrawalMeatDays" | "withdrawalMilkDays" | "shelf" | "shelves" | "targetSpecies" | "routes" | "vial">;
+type Form = Pick<Product, "brandName" | "laboratory" | "activeIngredient" | "excipients" | "indications" | "posologie" | "contraIndications" | "humanUse" | "concentration" | "composition" | "withdrawalMeatDays" | "withdrawalMilkDays" | "shelf" | "shelves" | "targetSpecies" | "routes" | "vial" | "sideEffects" | "precautions" | "presentations" | "storageTemp" | "lightSensitive" | "conservation" | "labelDoses">;
 
 const ROUTES = ["IV", "IM", "SC", "PO", "IR", "Topique", "Ophtalmo.", "Intramammaire", "Eau de boisson"];
 
@@ -26,8 +29,8 @@ function PharmaModal({ product, isOpen, onClose }: { product: Product; isOpen: b
   const molecules = useMemo(() => allMolecules(db), [db]);
   useEffect(() => {
     if (isOpen) {
-      const { brandName, laboratory, activeIngredient, excipients, indications, posologie, contraIndications, humanUse, concentration, composition, withdrawalMeatDays, withdrawalMilkDays, shelf, shelves, targetSpecies, routes, vial } = product;
-      setV({ brandName, laboratory, activeIngredient, excipients, indications, posologie, contraIndications, humanUse, concentration, composition: composition ?? [], withdrawalMeatDays, withdrawalMilkDays, shelf, shelves, targetSpecies, routes, vial });
+      const { brandName, laboratory, activeIngredient, excipients, indications, posologie, contraIndications, humanUse, concentration, composition, withdrawalMeatDays, withdrawalMilkDays, shelf, shelves, targetSpecies, routes, vial, sideEffects, precautions, presentations, storageTemp, lightSensitive, conservation, labelDoses } = product;
+      setV({ brandName, laboratory, activeIngredient, excipients, indications, posologie, contraIndications, humanUse, concentration, composition: composition ?? [], withdrawalMeatDays, withdrawalMilkDays, shelf, shelves, targetSpecies, routes, vial, sideEffects, precautions, presentations, storageTemp, lightSensitive, conservation, labelDoses: labelDoses ?? [] });
       setQ("");
     }
   }, [isOpen, product]);
@@ -141,9 +144,37 @@ function PharmaModal({ product, isOpen, onClose }: { product: Product; isOpen: b
           <TextField label="Délai d'attente lait (jours)" value={v.withdrawalMilkDays?.toString() ?? ""} onChange={(x) => setV({ ...v, withdrawalMilkDays: n(x) })} />
           <TextAreaField label="Excipients" value={v.excipients ?? ""} onChange={(x) => setV({ ...v, excipients: x || undefined })} rows={2} />
           <TextAreaField label="Indications" value={v.indications ?? ""} onChange={(x) => setV({ ...v, indications: x || undefined })} rows={2} />
-          <TextAreaField label="Posologie recommandée par le fabricant" value={v.posologie ?? ""} onChange={(x) => setV({ ...v, posologie: x || undefined })} rows={2} />
+          <TextAreaField label="Posologie recommandée par le fabricant (texte de la notice)" value={v.posologie ?? ""} onChange={(x) => setV({ ...v, posologie: x || undefined })} rows={2} />
           <TextAreaField label="Contre-indications" value={v.contraIndications ?? ""} onChange={(x) => setV({ ...v, contraIndications: x || undefined })} rows={2} />
+          <TextAreaField label="Effets indésirables" value={v.sideEffects ?? ""} onChange={(x) => setV({ ...v, sideEffects: x || undefined })} rows={2} />
+          <TextAreaField label="Précautions d'emploi" value={v.precautions ?? ""} onChange={(x) => setV({ ...v, precautions: x || undefined })} rows={2} />
+          <TextAreaField label="Présentations" value={v.presentations ?? ""} onChange={(x) => setV({ ...v, presentations: x || undefined })} rows={2} placeholder="Ex. boîte de 10 comprimés sécables de 50 mg ; flacon de 100 mL" />
+          <div className="space-y-2">
+            <SelectField label="Conservation" value={v.storageTemp ?? ""} onChange={(x) => setV({ ...v, storageTemp: (x || undefined) as Form["storageTemp"] })} options={Object.entries(STORAGE_LABEL).map(([value, label]) => ({ value, label }))} allowEmpty placeholder="Non précisée" />
+            <CheckField label="À l'abri de la lumière" checked={!!v.lightSensitive} onChange={(x) => setV({ ...v, lightSensitive: x || undefined })} />
+            <TextField label="Après ouverture" value={v.conservation ?? ""} onChange={(x) => setV({ ...v, conservation: x || undefined })} placeholder="Ex. 28 jours après ouverture" />
+          </div>
         </FormGrid>
+        <div className="rounded-2xl border border-gray-200 p-3 dark:border-gray-700">
+          <p className="text-sm font-medium text-gray-700 dark:text-gray-400">Posologie du fabricant par poids</p>
+          <p className="mb-2 text-[11px] text-gray-500">Ex. « 1 comprimé pour 5 kg, 2 fois par jour » : l&apos;ordonnance propose alors la dose selon le poids de l&apos;animal (au quart de comprimé).</p>
+          {(v.labelDoses ?? []).map((d, i) => {
+            const set = (patch: Partial<LabelDose>) => setV({ ...v, labelDoses: v.labelDoses!.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+            return (
+              <div key={i} className="mb-2 flex flex-wrap items-center gap-1.5 text-sm">
+                <input aria-label="Quantité" inputMode="decimal" value={d.qty || ""} onChange={(e) => set({ qty: n(e.target.value) ?? 0 })} className="h-9 w-16 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
+                <input aria-label="Unité" value={d.unit} onChange={(e) => set({ unit: e.target.value })} placeholder="comprimé" className="h-9 w-28 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
+                <span>pour</span>
+                <input aria-label="Kilos" inputMode="decimal" value={d.perKg || ""} onChange={(e) => set({ perKg: n(e.target.value) ?? 0 })} className="h-9 w-16 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
+                <span>kg</span>
+                <input aria-label="Fréquence" value={d.frequency ?? ""} onChange={(e) => set({ frequency: e.target.value || undefined })} placeholder="2 fois par jour" className="h-9 w-36 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
+                <input aria-label="Espèce" value={d.species ?? ""} onChange={(e) => set({ species: e.target.value || undefined })} placeholder="Espèce (facultatif)" className="h-9 w-32 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
+                <button type="button" aria-label="Retirer" onClick={() => setV({ ...v, labelDoses: v.labelDoses!.filter((_, j) => j !== i) })} className="rounded-lg px-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-white/5">×</button>
+              </div>
+            );
+          })}
+          <button type="button" onClick={() => setV({ ...v, labelDoses: [...(v.labelDoses ?? []), { qty: 1, unit: "comprimé", perKg: 10 }] })} className="text-theme-sm font-medium text-brand-600 hover:underline dark:text-brand-400">Ajouter une posologie par poids</button>
+        </div>
       </div>
     </AppModal>
   );
@@ -164,6 +195,8 @@ export default function ProductPharmaCard({ product }: { product: Product }) {
   const [open, setOpen] = useState(false);
   const comp = product.composition ?? [];
   const first = comp[0]?.moleculeId;
+  const todo = <span className="text-gray-400">à compléter</span>;
+  const metas = organMetaFor(`${product.activeIngredient ?? ""} ${comp.map((c) => findMolecule(db, c.moleculeId)?.name ?? "").join(" ")} ${product.name}`);
   return (
     <ComponentCard
       title="Fiche pharmaceutique"
@@ -201,8 +234,27 @@ export default function ProductPharmaCard({ product }: { product: Product }) {
         <Row k={(product.vial?.unit ?? "mL") === "mL" ? "Flacon à reconstituer" : "Produit pesé"} v={product.vial ? `${product.vial.components.map((c) => `${c.name} ${c.mg} mg`).join(" + ")} dans ${product.vial.volumeMl} ${product.vial.unit ?? "mL"}${product.vial.note ? ` · ${product.vial.note}` : ""}` : undefined} />
         <Row k="Excipients" v={product.excipients} />
         <Row k="Indications" v={product.indications} />
-        <Row k="Posologie (fabricant)" v={product.posologie} />
-        <Row k="Contre-indications" v={product.contraIndications} />
+        <Row k="Posologie (fabricant)" v={product.posologie ?? todo} />
+        <Row k="Dose par poids" v={product.labelDoses?.length ? product.labelDoses.map(labelDoseRule).join(" · ") : undefined} />
+        <Row k="Contre-indications" v={product.contraIndications ?? todo} />
+        <Row k="Effets indésirables" v={product.sideEffects ?? todo} />
+        <Row k="Précautions" v={product.precautions ?? todo} />
+        <Row k="Présentations" v={product.presentations ?? todo} />
+        <Row k="Conservation" v={product.storageTemp || product.lightSensitive || product.conservation ? [product.storageTemp && STORAGE_LABEL[product.storageTemp], product.lightSensitive && "à l'abri de la lumière", product.conservation].filter(Boolean).join(" · ") : todo} />
+        {metas.length > 0 && (
+          <Row
+            k="Repères de l'index (à valider)"
+            v={
+              <span className="block space-y-0.5">
+                {metas.map((m) => (
+                  <span key={m.label} className="block">
+                    <strong>{m.label}</strong> : élimination {ELIM_LABEL[m.elimination]}{m.nephrotoxic ? " · toxique pour le rein" : ""}{m.hepatotoxic ? " · toxique pour le foie" : ""}{m.ti ? ` · index thérapeutique ${m.ti === "etroit" ? "étroit" : m.ti}` : ""}
+                  </span>
+                ))}
+              </span>
+            }
+          />
+        )}
         <Row k="Délais d'attente" v={product.withdrawalMeatDays != null || product.withdrawalMilkDays != null ? `Viande ${product.withdrawalMeatDays ?? "—"} j · Lait ${product.withdrawalMilkDays ?? "—"} j` : undefined} />
         <Row k="Rayons" v={shelvesOf(product).length ? shelvesOf(product).map((k) => shelfLabel(k)).join(" · ") : undefined} />
       </dl>

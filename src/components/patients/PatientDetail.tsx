@@ -1,5 +1,14 @@
 "use client";
 
+import LittersCard from "@/components/litters/LittersCard";
+import HeatCard from "@/components/litters/HeatCard";
+import { normText, weightVsBreed } from "@/lib/breedNorms";
+import PatientReports from "@/components/reports/PatientReports";
+import TravelSheetModal from "./TravelSheetModal";
+import PatientReminderCard from "./PatientReminderCard";
+import { OrderGroupsList } from "@/components/prescriptions/OrdersView";
+import RecordNotFound from "@/components/common/RecordNotFound";
+import ArchiveBanner from "@/components/clients/ArchiveBanner";
 import ConsentButton from "./ConsentForms";
 import { rxDrugName } from "@/lib/services/prescriptionsService";
 import { birthText } from "@/lib/birthInput";
@@ -22,6 +31,7 @@ import LinkedDocuments from "@/components/documents/LinkedDocuments";
 import DataTable from "@/components/tables/DataTable";
 import Button from "@/components/ui/button/Button";
 import Tabs from "@/components/ui/tabs/Tabs";
+import HealthBook from "./HealthBook";
 import { PatientValueCard } from "@/components/clients/ValueCard";
 import { seenByOf } from "@/lib/consultationTeam";
 import { useDemo } from "@/context/DemoStoreContext";
@@ -53,7 +63,8 @@ export default function PatientDetail({ id }: { id: string }) {
   const transfer = useModal();
   const death = useModal();
   const p = db.patients.find((x) => x.id === id);
-  if (!p) return <p className="text-sm text-gray-500">Patient introuvable.</p>;
+  const [travel, setTravel] = useState(false);
+  if (!p) return <RecordNotFound what="Patient" href="/patients" list="patients" />;
   if (user?.roleId === "confrere" && !(user.sharedPatientIds ?? []).includes(p.id)) return <AccessDenied what="Ce dossier (non partagé)" />;
 
   const consultations = db.consultations.filter((c) => c.patientId === p.id).sort((a, b) => b.date.localeCompare(a.date));
@@ -70,6 +81,7 @@ export default function PatientDetail({ id }: { id: string }) {
       <PageBreadcrumb
         pageTitle={p.name}
         trail={[{ label: "Patients", href: "/patients" }]}
+        records={{ clientId: p.ownerId }}
         actions={
           !readOnly && (
             <>
@@ -79,6 +91,9 @@ export default function PatientDetail({ id }: { id: string }) {
                 </Button>
                 <Button size="sm" variant="outline" startIcon={<ActivityIcon />} onClick={vital.openModal} disabled={dead}>
                   Constantes
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setTravel(true)} disabled={dead}>
+                  Fiche de voyage
                 </Button>
                 <Button size="sm" variant="outline" startIcon={<TransferIcon />} onClick={transfer.openModal} disabled={dead}>
                   Cession
@@ -90,6 +105,7 @@ export default function PatientDetail({ id }: { id: string }) {
                 </Button>
               )}
               {!dead && <ConsentButton patientId={p.id} />}
+              <Button size="sm" variant="outline" onClick={() => router.push(`/consultations/autopsies?patient=${p.id}`)}>Autopsie</Button>
               <Can module="consultations" action="create">
                 <Button size="sm" startIcon={<PlusIcon />} onClick={() => router.push(`/consultations/nouvelle?patient=${p.id}`)} disabled={dead}>
                   Consultation
@@ -100,6 +116,7 @@ export default function PatientDetail({ id }: { id: string }) {
         }
       />
 
+      {!readOnly && <ArchiveBanner patientId={p.id} />}
       {(p.incomplete || owner?.incomplete) && !readOnly && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warning-200 bg-warning-50 px-4 py-3 text-theme-sm text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300">
           <span>
@@ -173,11 +190,13 @@ export default function PatientDetail({ id }: { id: string }) {
         onChange={setTab}
         tabs={[
           { key: "general", label: "Vue générale" },
+          { key: "carnet", label: "Carnet de santé" },
           { key: "consultations", label: "Consultations", count: consultations.length },
           { key: "prescriptions", label: "Prescriptions", count: prescriptions.length },
           { key: "vaccins", label: "Vaccins et prophylaxie", count: p.vaccinations.length },
           { key: "hosp", label: "Hospitalisations", count: stays.length },
           { key: "media", label: "Photos et examens", count: p.photos.length + p.exams.length },
+          { key: "rapports", label: "Rapports", count: (db.examReports ?? []).filter((r) => r.patientId === p.id).length },
           { key: "docs", label: "Documents et liens" },
           { key: "history", label: "Historique" },
         ]}
@@ -204,7 +223,7 @@ export default function PatientDetail({ id }: { id: string }) {
           </ComponentCard>
           <PatientCrmCard patient={p} />
           <PatientLifestyleCard patient={p} />
-          <ComponentCard collapsible="open" foldKey="patientdetail-evolution-du-poids" title="Évolution du poids" className="lg:col-span-2">
+          <ComponentCard collapsible="open" foldKey="patientdetail-evolution-du-poids" title="Évolution du poids" className="lg:col-span-2" desc={(() => { const lastW = [...p.vitals].sort((a, b) => b.date.localeCompare(a.date))[0]?.weightKg; const r = weightVsBreed(p.species, p.breed, lastW, p.birthDate ? (Date.parse(today) - Date.parse(p.birthDate)) / (30.44 * 864e5) : undefined); return r ? `Repère ${p.breed} adulte : ${normText(r.norm)}${r.flag === "bas" ? " · dernier poids en dessous" : r.flag === "haut" ? " · dernier poids au-dessus" : ""} (indicatif, à valider)` : undefined; })()}>
             <WeightChart patient={p} plans={(db.nutritionPlans ?? []).filter((n) => n.patientId === p.id)} today={today} />
           </ComponentCard>
           {/^(chien|chat)/i.test(p.species) && <PatientNutritionCard patient={p} />}
@@ -272,22 +291,17 @@ export default function PatientDetail({ id }: { id: string }) {
         </ComponentCard>
       )}
       {tab === "prescriptions" && (
-        <ComponentCard collapsible="open" foldKey="patientdetail-prescriptions" title="Prescriptions" actions={<Link href="/prescriptions" className="text-sm font-medium text-brand-600">Prescriptions et délivrances</Link>}>
-          <DataTable
-            rows={prescriptions}
-            rowKey={(x) => x.id}
-            columns={[
-              { key: "c", header: "Ordonnance", primary: true, render: (x) => `${x.code} — ${formatDate(x.date)}` },
-              { key: "p", header: "Produit", render: (x) => rxDrugName(db, x) },
-              { key: "q", header: "Prescrit / délivré / reste", render: (x) => `${x.quantity} / ${delivered(x)} / ${remaining(x)}` },
-              { key: "v", header: "Responsable", render: (x) => userName(db, x.vetId), hideOnMobile: true },
-              { key: "s", header: "Statut", render: (x) => <StatusBadge kind="prescription" value={x.status} /> },
-            ]}
-            emptyTitle="Aucune prescription"
-          />
+        <ComponentCard collapsible="open" foldKey="patientdetail-prescriptions" title="Ordonnances" desc="Une ligne par ordonnance : dépliez pour voir les produits, les consignes et les conseils, puis imprimez ou envoyez au propriétaire." actions={<Link href="/prescriptions" className="text-sm font-medium text-brand-600">Prescriptions et délivrances</Link>}>
+          <OrderGroupsList rows={prescriptions} emptyText="Aucune ordonnance pour cet animal." />
         </ComponentCard>
       )}
 
+      {travel && <TravelSheetModal patient={p} open onClose={() => setTravel(false)} />}
+      {tab === "carnet" && <HealthBook patientId={p.id} />}
+      {tab === "rapports" && <PatientReports patient={p} />}
+      {tab === "general" && <LittersCard patient={p} />}
+      {tab === "general" && <HeatCard patient={p} />}
+      {tab === "general" && p.vitalStatus !== "decede" && <PatientReminderCard patient={p} />}
       {tab === "vaccins" && <PatientProphylaxis patientId={p.id} species={p.species} />}
       {tab === "vaccins" && (
         <ComponentCard
@@ -308,7 +322,7 @@ export default function PatientDetail({ id }: { id: string }) {
             rows={p.vaccinations}
             rowKey={(v) => v.id}
             columns={[
-              { key: "n", header: "Vaccin", primary: true, render: (v) => v.name },
+              { key: "n", header: "Vaccin", primary: true, render: (v) => (v.consultationId ? <Link href={`/consultations/${v.consultationId}`} className="hover:underline">{v.name}</Link> : v.name) },
               { key: "d", header: "Date", render: (v) => formatDate(v.date) },
               { key: "l", header: "Lot", render: (v) => v.lotRef ?? "—" },
               {

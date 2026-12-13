@@ -1,5 +1,5 @@
 /**
- * Mini Marc sur le serveur Cliva : DeepSeek est remplacé par un faux service local pour vérifier
+ * CLIVA AI sur le serveur Cliva : DeepSeek est remplacé par un faux service local pour vérifier
  * la connexion obligatoire, le rôle pris dans le jeton, les messages d'erreur et le découpage de la dictée.
  */
 import assert from "node:assert/strict";
@@ -42,7 +42,7 @@ function wav(seconds: number) {
   return b.toString("base64");
 }
 
-describe("Mini Marc (DeepSeek) sur le serveur", () => {
+describe("CLIVA AI (DeepSeek) sur le serveur", () => {
   before(async () => {
     fake = createServer((req, res) => {
       let body = "";

@@ -1,5 +1,7 @@
 "use client";
 
+import { VaccinationModal } from "@/components/patients/PatientModals";
+import FarmVaccinationModal, { type FarmVaccinationPreset } from "@/components/farms/FarmVaccinationModal";
 import AppModal from "@/components/common/AppModal";
 import { CheckField, FormGrid, SelectField, TextAreaField, TextField } from "@/components/form/Field";
 import { PrintFrame, PrintHeader } from "@/components/print/PrintSheet";
@@ -108,8 +110,11 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
   const [print, setPrint] = useState(false);
   const [gcal, setGcal] = useState<GcalTarget | null>(null);
   const [lines, setLines] = useState<ProphyProduct[]>([]);
+  const [vacc, setVacc] = useState<FarmVaccinationPreset | null>(null);
+  const [petVacc, setPetVacc] = useState<ProphyPlanStep | null>(null);
   const p = id ? (db.prophylaxisPlans ?? []).find((x) => x.id === id) : undefined;
   if (!p) return null;
+  const ptn = p.patientId ? db.patients.find((x) => x.id === p.patientId) : undefined;
   const gst = gcalSettingsOf(db, user?.id);
   const toGoogle = p.steps.filter((x) => x.status === "a_faire" && x.dueDate >= today);
   const prog = planProgress(p);
@@ -182,6 +187,19 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
                 {panel.mode === "stop" && "Arrêter le programme"}
                 {panel.mode === "model" && "Enregistrer ce programme comme modèle réutilisable"}
               </h4>
+              {panel.mode === "done" && panel.step.kind === "vaccination" && p.target !== "patient" && p.farmId && (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl bg-white px-3 py-2 text-theme-sm dark:bg-white/5">
+                  <span className="text-gray-700 dark:text-gray-300">Le vaccin vient du stock du cabinet ?</span>
+                  <Button size="xs" onClick={() => setVacc({ farmId: p.farmId!, lotId: p.lotId, species: p.species, count: p.count, productId: panel.step.productId ?? panel.step.products?.find((l) => l.role === "principal")?.productId, planId: p.id, stepId: panel.step.id, title: `Séance : ${panel.step.label}` })}>Séance avec sortie de stock</Button>
+                </div>
+              )}
+              {panel.mode === "done" && panel.step.kind === "vaccination" && p.target === "patient" && ptn && (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl bg-white px-3 py-2 text-theme-sm dark:bg-white/5">
+                  <span className="text-gray-700 dark:text-gray-300">Vaccin fait ici, avec un vaccin du stock ?</span>
+                  <Button size="xs" onClick={() => setPetVacc(panel.step)}>Fait ici (stock + facture)</Button>
+                  <span className="text-theme-xs text-gray-500">Sinon (vaccin apporté ou fait ailleurs), remplissez ci-dessous.</span>
+                </div>
+              )}
               {panel.mode === "done" && (
                 <FormGrid cols={2}>
                   <TextField label="Fait le" type="date" value={s("date")} onChange={set("date")} max={today} />
@@ -283,6 +301,16 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
       <PrintFrame open={print} onClose={() => setPrint(false)} title={`Prophylaxie ${p.code}`}>
         <ProphySheet p={p} />
       </PrintFrame>
+      {ptn && petVacc && (
+        <VaccinationModal
+          patient={ptn}
+          isOpen
+          onClose={() => setPetVacc(null)}
+          onDone={() => setPanel(null)}
+          preset={{ planId: p.id, stepId: petVacc.id, label: petVacc.label, productId: petVacc.productId ?? petVacc.products?.find((l) => l.role === "principal")?.productId, nextDue: p.steps.filter((x) => x.status === "a_faire" && x.kind === "vaccination" && x.id !== petVacc.id).sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0]?.dueDate }}
+        />
+      )}
+      <FarmVaccinationModal preset={vacc} onClose={() => setVacc(null)} onDone={() => setPanel(null)} />
     </>
   );
 }

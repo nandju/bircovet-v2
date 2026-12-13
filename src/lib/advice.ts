@@ -3,6 +3,7 @@
  * Les exemples sont des textes de départ, généraux, à relire et adapter par le vétérinaire avant usage.
  */
 import { FARM_ADVICE_EXAMPLES, type AdviceExample } from "./adviceFarm";
+import { YOUNG_ADVICE_EXAMPLES } from "./adviceYoung";
 import { normalize } from "./format";
 import type { AdviceCategory, AdviceTemplate } from "./types";
 
@@ -23,6 +24,13 @@ export const ADVICE_CATEGORIES: Record<AdviceCategory, string> = {
 };
 
 const PET_EXAMPLES: AdviceExample[] = [
+  {
+    title: "Voyager avec son animal",
+    category: "prevention",
+    species: ["Chien", "Chat", "Oiseau"],
+    keywords: ["voyage", "avion", "passeport", "certificat", "rage", "titrage", "demenagement"],
+    body: "À préparer plusieurs semaines avant le départ :\n- Renseignez-vous sur les règles du pays d'arrivée et de la compagnie de transport (ambassade, services vétérinaires, transporteur) : elles changent d'un pays à l'autre.\n- Identification par puce électronique, posée avant le vaccin contre la rage si le pays le demande.\n- Vaccin contre la rage à jour ; certains pays exigent une prise de sang (titrage des anticorps) et un délai avant le départ.\n- Déparasitage interne et externe récent.\n- Certificat de bonne santé, établi après examen par le vétérinaire, peu de jours avant le départ.\n\nLe jour du voyage :\n- Repas léger quelques heures avant, eau disponible.\n- Caisse de transport aérée, à laquelle l'animal est habitué.\n- Gardez sur vous le carnet de santé, les certificats et la fiche de voyage remise par le cabinet.",
+  },
   {
     title: "Avant la castration ou la stérilisation",
     category: "avant_chirurgie",
@@ -93,7 +101,7 @@ const PET_EXAMPLES: AdviceExample[] = [
 ];
 
 /** Tous les conseils d'exemple fournis avec Cliva (compagnie, élevage, naissances, méthodes). */
-export const ADVICE_EXAMPLES: AdviceExample[] = [...PET_EXAMPLES, ...FARM_ADVICE_EXAMPLES];
+export const ADVICE_EXAMPLES: AdviceExample[] = [...PET_EXAMPLES, ...FARM_ADVICE_EXAMPLES, ...YOUNG_ADVICE_EXAMPLES];
 
 /** Espèces d'élevage (animaux de rente). */
 export const FARM_SPECIES = ["Bovin", "Ovin", "Caprin", "Porcin", "Volaille", "Lapin", "Équidé", "Poisson"];

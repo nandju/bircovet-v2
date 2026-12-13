@@ -38,6 +38,9 @@ import { migrateToV39 } from "./migrateV39";
 import { migrateToV40 } from "./migrateV40";
 import { migrateToV41 } from "./migrateV41";
 import { migrateToV42 } from "./migrateV42";
+import { migrateToV43 } from "./migrateV43";
+import { migrateToV44 } from "./migrateV44";
+import { migrateToV45 } from "./migrateV45";
 import { migrateToV7 } from "./rural";
 import { isoLocal } from "./format";
 import { SCHEMA_VERSION } from "./seed";
@@ -51,7 +54,7 @@ const nowLocal = () => {
 export function isValidDb(x: unknown): x is DemoDB {
   if (!x || typeof x !== "object") return false;
   const d = x as Partial<DemoDB>;
-  return (d.schemaVersion === SCHEMA_VERSION || d.schemaVersion === 5 || d.schemaVersion === 6 || d.schemaVersion === 7 || d.schemaVersion === 8 || d.schemaVersion === 9 || d.schemaVersion === 10 || d.schemaVersion === 11 || d.schemaVersion === 12 || d.schemaVersion === 13 || d.schemaVersion === 14 || d.schemaVersion === 15 || d.schemaVersion === 16 || d.schemaVersion === 17 || d.schemaVersion === 18 || d.schemaVersion === 19 || d.schemaVersion === 20 || d.schemaVersion === 21 || d.schemaVersion === 22 || d.schemaVersion === 23 || d.schemaVersion === 24 || d.schemaVersion === 25 || d.schemaVersion === 26 || d.schemaVersion === 27 || d.schemaVersion === 28 || d.schemaVersion === 29 || d.schemaVersion === 30 || d.schemaVersion === 31 || d.schemaVersion === 32 || d.schemaVersion === 33 || d.schemaVersion === 34 || d.schemaVersion === 35 || d.schemaVersion === 36 || d.schemaVersion === 37 || d.schemaVersion === 38 || d.schemaVersion === 39 || d.schemaVersion === 40 || d.schemaVersion === 41) && Array.isArray(d.clients) && Array.isArray(d.users) && Array.isArray(d.invoices) && !!d.settings && !!d.counters;
+  return (d.schemaVersion === SCHEMA_VERSION || d.schemaVersion === 5 || d.schemaVersion === 6 || d.schemaVersion === 7 || d.schemaVersion === 8 || d.schemaVersion === 9 || d.schemaVersion === 10 || d.schemaVersion === 11 || d.schemaVersion === 12 || d.schemaVersion === 13 || d.schemaVersion === 14 || d.schemaVersion === 15 || d.schemaVersion === 16 || d.schemaVersion === 17 || d.schemaVersion === 18 || d.schemaVersion === 19 || d.schemaVersion === 20 || d.schemaVersion === 21 || d.schemaVersion === 22 || d.schemaVersion === 23 || d.schemaVersion === 24 || d.schemaVersion === 25 || d.schemaVersion === 26 || d.schemaVersion === 27 || d.schemaVersion === 28 || d.schemaVersion === 29 || d.schemaVersion === 30 || d.schemaVersion === 31 || d.schemaVersion === 32 || d.schemaVersion === 33 || d.schemaVersion === 34 || d.schemaVersion === 35 || d.schemaVersion === 36 || d.schemaVersion === 37 || d.schemaVersion === 38 || d.schemaVersion === 39 || d.schemaVersion === 40 || d.schemaVersion === 41 || d.schemaVersion === 42 || d.schemaVersion === 43 || d.schemaVersion === 44) && Array.isArray(d.clients) && Array.isArray(d.users) && Array.isArray(d.invoices) && !!d.settings && !!d.counters;
 }
 
 /** Met à niveau une base enregistrée par une version précédente sans perdre les données saisies. */
@@ -94,6 +97,9 @@ export function upgrade(d: DemoDB): DemoDB {
   if (x.schemaVersion === 39) x = migrateToV40(x, isoLocal());
   if (x.schemaVersion === 40) x = migrateToV41(x, isoLocal());
   if (x.schemaVersion === 41) x = migrateToV42(x, isoLocal());
+  if (x.schemaVersion === 42) x = migrateToV43(x, isoLocal());
+  if (x.schemaVersion === 43) x = migrateToV44(x, isoLocal());
+  if (x.schemaVersion === 44) x = migrateToV45(x, isoLocal());
   return x;
 }
 

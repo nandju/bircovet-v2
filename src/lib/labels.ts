@@ -273,6 +273,7 @@ export const SPECIES = [
   "Caprin",
   "Porcin",
   "Volaille",
+  "Oiseau",
   "Lapin",
   "Équidé",
   "NAC",

@@ -1,5 +1,6 @@
 "use client";
 
+import { ClientLink } from "@/components/common/RecordLinks";
 import { PatientThumb } from "./PatientAvatar";
 import SpeciesIcon from "@/components/common/SpeciesIcon";
 import Can from "@/components/common/Can";
@@ -78,7 +79,7 @@ export default function PatientsList() {
     { key: "species", header: "Espèce / race", sortValue: (p) => p.species, render: (p) => <span className="inline-flex items-center gap-1.5"><SpeciesIcon species={p.species} />{p.species} — {p.breed || "—"}</span> },
     { key: "sex", header: "Sexe", render: (p) => labelOf("sex", p.sex), hideOnMobile: true },
     { key: "age", header: "Âge", sortValue: (p) => p.birthDate, render: (p) => `${ageFrom(p.birthDate)}${p.birthDateEstimated ? " (est.)" : ""}` },
-    { key: "owner", header: "Propriétaire", sortValue: (p) => clientName(db, p.ownerId), render: (p) => clientName(db, p.ownerId) },
+    { key: "owner", header: "Propriétaire", sortValue: (p) => clientName(db, p.ownerId), render: (p) => <ClientLink id={p.ownerId} /> },
     { key: "weight", header: "Dernier poids", align: "end", render: (p) => (p.vitals.length ? `${p.vitals[p.vitals.length - 1].weightKg} kg` : "—"), hideOnMobile: true },
     { key: "vital", header: "Statut", render: (p) => <StatusBadge kind="vital" value={p.vitalStatus} /> },
   ];

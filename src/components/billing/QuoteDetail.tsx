@@ -1,5 +1,6 @@
 "use client";
 
+import RecordNotFound from "@/components/common/RecordNotFound";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import StatusBadge from "@/components/common/StatusBadge";
 import Button from "@/components/ui/button/Button";
@@ -22,7 +23,7 @@ export default function QuoteDetail({ id }: { id: string }) {
   const edit = useModal();
   const [conv, setConv] = useState(false);
   const q = db.quotes.find((x) => x.id === id);
-  if (!q) return <p className="text-sm text-gray-500">Devis introuvable.</p>;
+  if (!q) return <RecordNotFound what="Devis" href="/facturation/devis" list="devis" />;
   if (!can("facturation", "figures") && q.authorId !== user?.id) return <AccessDenied what="Ce devis" figures />;
   const canBill = can("facturation", "create");
   const who = q.clientId ? clientName(db, q.clientId) : `${q.prospect?.name ?? "—"} (sans fiche)`;
@@ -32,6 +33,7 @@ export default function QuoteDetail({ id }: { id: string }) {
         pageTitle={`Devis / pro forma ${q.code}`}
         subtitle={who}
         trail={[{ label: "Devis / pro forma", href: "/facturation/devis" }]}
+        records={{ clientId: q.clientId || undefined, patientId: q.patientId }}
         actions={
           <>
             <StatusBadge kind="quote" value={q.status} size="md" />

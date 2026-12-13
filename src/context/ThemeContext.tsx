@@ -13,6 +13,9 @@ type ThemeContextType = {
   toggleTheme: () => void;
 };
 
+/** Nuit : de 19 h à 7 h. */
+export const isNightHour = (h: number) => h >= 19 || h < 7;
+
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
@@ -40,19 +43,11 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
     localStorage.setItem("theme-mode", themeMode);
 
     if (themeMode === "auto") {
-      const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-
-      const handleChange = () => {
-        const resolved = mediaQuery.matches ? "dark" : "light";
-        setTheme(resolved);
-      };
-
+      // Automatique selon l'heure : nuit de 19 h à 7 h (heure du poste), vérifié chaque minute.
+      const handleChange = () => setTheme(isNightHour(new Date().getHours()) ? "dark" : "light");
       handleChange();
-
-      mediaQuery.addEventListener("change", handleChange);
-      return () => {
-        mediaQuery.removeEventListener("change", handleChange);
-      };
+      const t = window.setInterval(handleChange, 60_000);
+      return () => window.clearInterval(t);
     } else {
       setTheme(themeMode as ResolvedTheme);
     }

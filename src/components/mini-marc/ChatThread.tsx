@@ -3,7 +3,7 @@
 import { CopyIcon, RefreshIcon } from "@/icons";
 import { sourceNote, type ChatMessage } from "./useMiniMarcChat";
 
-/** Fil de discussion de Mini Marc (bulle et page « Assistant IA »). */
+/** Fil de discussion de CLIVA AI (bulle et page « Assistant IA »). */
 export default function ChatThread({
   messages,
   loading,
@@ -61,7 +61,7 @@ export default function ChatThread({
       })}
       {loading && (
         <div className="flex justify-start">
-          <div className="flex items-center gap-1.5 rounded-2xl bg-gray-100 px-3.5 py-2.5 dark:bg-gray-800" aria-label="Mini Marc réfléchit">
+          <div className="flex items-center gap-1.5 rounded-2xl bg-gray-100 px-3.5 py-2.5 dark:bg-gray-800" aria-label="CLIVA AI réfléchit">
             {[0, 1, 2].map((d) => (
               <span key={d} className="size-1.5 animate-bounce rounded-full bg-gray-400" style={{ animationDelay: `${d * 150}ms` }} />
             ))}

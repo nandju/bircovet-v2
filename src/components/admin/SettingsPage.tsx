@@ -14,7 +14,7 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { useTheme } from "@/context/ThemeContext";
 import WatermarkFields from "@/components/print/WatermarkFields";
 import { DEFAULT_WATERMARK } from "@/components/print/Watermark";
-import { contrastRatio, DEFAULT_BRANDING, FONT_OPTIONS, isValidHex } from "@/lib/branding";
+import { CLASSIC_COLORS, contrastRatio, DEFAULT_BRANDING, FONT_OPTIONS, isValidHex } from "@/lib/branding";
 import { formatXOF } from "@/lib/format";
 import { labelOf } from "@/lib/labels";
 import { updateSettings } from "@/lib/services/adminService";
@@ -156,6 +156,15 @@ export default function SettingsPage() {
               </div>
             </FormGrid>
             <div className="space-y-4">
+              <div className="flex flex-wrap items-center gap-2 text-theme-sm">
+                <span className="text-gray-600 dark:text-gray-400">Palettes prêtes :</span>
+                <button type="button" onClick={() => setBranding({ colors: { ...DEFAULT_BRANDING.colors }, classic: false })} className="inline-flex items-center gap-2 rounded-full border border-gray-300 px-3 py-1 hover:bg-gray-50 dark:border-gray-700">
+                  <span className="flex"><span className="size-3.5 rounded-full bg-[#0B1620]" /><span className="-ms-1 size-3.5 rounded-full bg-[#DDE066]" /><span className="-ms-1 size-3.5 rounded-full bg-[#8A4238]" /></span>Nuit &amp; lime (par défaut)
+                </button>
+                <button type="button" onClick={() => setBranding({ colors: { ...CLASSIC_COLORS }, classic: true })} className="inline-flex items-center gap-2 rounded-full border border-gray-300 px-3 py-1 hover:bg-gray-50 dark:border-gray-700">
+                  <span className="flex"><span className="size-3.5 rounded-full bg-[#04A154]" /><span className="-ms-1 size-3.5 rounded-full bg-[#019CC8]" /></span>Vert Cliva (classique)
+                </button>
+              </div>
               <FormGrid>
                 {([["primary", "Couleur principale"], ["secondary", "Secondaire"], ["tertiary", "Accentuation"]] as const).map(([k, lbl]) => (
                   <div key={k}>

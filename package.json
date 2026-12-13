@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test:rules": "tsc scripts/test-business-rules.ts --outDir scripts/tmp --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck --strict --resolveJsonModule && node scripts/tmp/scripts/test-business-rules.js"
+    "test:rules": "tsc scripts/test-business-rules.ts --outDir scripts/tmp --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck --strict --resolveJsonModule && node scripts/tmp/scripts/test-business-rules.js",
+    "console:build": "node console/build.mjs"
   },
   "dependencies": {
     "@fullcalendar/react": "^7.1.0",
@@ -42,7 +43,8 @@
     "prettier": "^3.9.6",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "^4.1.17",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "esbuild": "^0.25.10"
   },
   "overrides": {
     "@react-jvectormap/core": {

@@ -1,5 +1,6 @@
 "use client";
 
+import { waText } from "@/lib/humanText";
 import { ScheduleEditor } from "./ScheduleEditor";
 import { settingsOf } from "@/lib/followup";
 import AppModal from "@/components/common/AppModal";
@@ -35,7 +36,7 @@ const OUTCOMES: { value: TouchOutcome; label: string; tone: string }[] = [
 
 export function waLink(phoneCode: string | undefined, phone: string, text: string) {
   const n = waNumber(phoneCode, phone);
-  return n ? `https://wa.me/${n}?text=${encodeURIComponent(text)}` : "";
+  return n ? `https://wa.me/${n}?text=${waText(text)}` : "";
 }
 
 /** Copie dans le presse-papiers ; sélectionne le texte si l'accès est refusé. */

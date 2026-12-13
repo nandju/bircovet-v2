@@ -1,5 +1,6 @@
 "use client";
 
+import RecordNotFound from "@/components/common/RecordNotFound";
 import ComponentCard from "@/components/common/ComponentCard";
 import EntityHistory from "@/components/common/EntityHistory";
 import InfoGrid from "@/components/common/InfoGrid";
@@ -22,7 +23,7 @@ export default function SessionDetail({ id }: { id: string }) {
   const { db, run, can } = useDemo();
   const [tab, setTab] = useState("participants");
   const s = db.sessions.find((x) => x.id === id);
-  if (!s) return <p className="text-sm text-gray-500">Session introuvable.</p>;
+  if (!s) return <RecordNotFound what="Session" href="/formations" list="formations" />;
   const editable = can("formations", "update");
   const dates = Array.from({ length: Math.max(1, daysBetween(s.startDate, s.endDate) + 1) }, (_, i) => addDays(s.startDate, i));
   const t = sessionTotals(db, s);

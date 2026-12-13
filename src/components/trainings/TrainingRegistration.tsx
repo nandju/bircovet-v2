@@ -1,5 +1,6 @@
 "use client";
 
+import { waText } from "@/lib/humanText";
 import ComponentCard from "@/components/common/ComponentCard";
 import { TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
@@ -56,7 +57,7 @@ export default function TrainingRegistration({ s }: { s: TrainingSession }) {
           {editable && (form !== (s.formUrl ?? "") || sheet !== (s.sheetUrl ?? "")) && <Button size="sm" onClick={() => run(setSessionLinks, { sessionId: s.id, formUrl: form, sheetUrl: sheet })}>Enregistrer les liens</Button>}
           {s.formUrl && <a className={linkBtn} href={s.formUrl} target="_blank" rel="noreferrer">Ouvrir le formulaire</a>}
           {s.sheetUrl && <a className={linkBtn} href={s.sheetUrl} target="_blank" rel="noreferrer">Ouvrir les réponses</a>}
-          {s.formUrl && <a className={linkBtn} href={`https://wa.me/?text=${encodeURIComponent(invite)}`} target="_blank" rel="noreferrer">Partager le lien par WhatsApp</a>}
+          {s.formUrl && <a className={linkBtn} href={`https://wa.me/?text=${waText(invite)}`} target="_blank" rel="noreferrer">Partager le lien par WhatsApp</a>}
           {s.formUrl && <Button size="sm" variant="ghost" onClick={() => void navigator.clipboard?.writeText(invite)}>Copier l&apos;invitation</Button>}
         </div>
         <p className="mt-3 text-theme-xs text-gray-500">

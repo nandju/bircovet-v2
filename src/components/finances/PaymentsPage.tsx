@@ -1,5 +1,7 @@
 "use client";
 
+import { paymentMethodLabel } from "@/lib/mobileMoney";
+import { ClientLink } from "@/components/common/RecordLinks";
 import AppModal from "@/components/common/AppModal";
 import Can from "@/components/common/Can";
 import FilterBar from "@/components/common/FilterBar";
@@ -55,7 +57,7 @@ export default function PaymentsPage() {
         trail={[{ label: "Finances", href: "/finances" }]}
         actions={
           <>
-            <Button size="sm" variant="outline" startIcon={<DownloadIcon />} onClick={() => exportCsv("cliva-encaissements-demo", ["Réf.", "Date", "Client", "Montant", "Moyen", "Compte", "Nature", "Non affecté", "Référence"], rows.map((p) => [p.code, formatDate(p.date), clientName(db, p.clientId), p.amount, labelOf("paymentMethod", p.method), accountName(db, p.accountId), labelOf("paymentKind", p.kind), paymentUnallocated(p), p.reference]))}>
+            <Button size="sm" variant="outline" startIcon={<DownloadIcon />} onClick={() => exportCsv("cliva-encaissements-demo", ["Réf.", "Date", "Client", "Montant", "Moyen", "Compte", "Nature", "Non affecté", "Référence"], rows.map((p) => [p.code, formatDate(p.date), clientName(db, p.clientId), p.amount, paymentMethodLabel(p), accountName(db, p.accountId), labelOf("paymentKind", p.kind), paymentUnallocated(p), p.reference]))}>
               Export CSV
             </Button>
             <Can module="finances" action="create">
@@ -85,8 +87,8 @@ export default function PaymentsPage() {
           columns={[
             { key: "c", header: "Réf.", primary: true, render: (p) => <span className="font-medium">{p.code}</span> },
             { key: "d", header: "Date", sortValue: (p) => p.date, render: (p) => formatDate(p.date) },
-            { key: "cl", header: "Client", render: (p) => (p.training ? <span className="flex flex-col"><span>{clientName(db, p.clientId)}</span><span className="text-theme-xs text-tertiary-600 dark:text-tertiary-400">Formation {db.sessions.find((s) => s.id === p.training!.sessionId)?.code ?? ""}</span></span> : clientName(db, p.clientId)) },
-            { key: "m", header: "Moyen", render: (p) => <StatusBadge kind="paymentMethod" value={p.method} /> },
+            { key: "cl", header: "Client", render: (p) => (p.training ? <span className="flex flex-col"><span>{<ClientLink id={p.clientId} />}</span><span className="text-theme-xs text-tertiary-600 dark:text-tertiary-400">Formation {db.sessions.find((s) => s.id === p.training!.sessionId)?.code ?? ""}</span></span> : <ClientLink id={p.clientId} />) },
+            { key: "m", header: "Moyen", render: (p) => (p.method === "mobile_money" && p.operator ? <span className="text-theme-sm">{paymentMethodLabel(p)}</span> : <StatusBadge kind="paymentMethod" value={p.method} />) },
             { key: "ac", header: "Compte", render: (p) => accountName(db, p.accountId), hideOnMobile: true },
             { key: "k", header: "Nature", render: (p) => <StatusBadge kind="paymentKind" value={p.kind} /> },
             { key: "al", header: "Affectation", hideOnMobile: true, render: (p) => p.allocations.map((a) => db.invoices.find((i) => i.id === a.invoiceId)?.code ?? db.openingReceivables.find((r) => r.id === a.receivableId)?.code).filter(Boolean).join(", ") || "—" },

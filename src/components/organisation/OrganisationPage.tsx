@@ -46,6 +46,7 @@ export default function OrganisationPage() {
         actions={
           <>
             <Button size="sm" variant="outline" startIcon={<PrinterIcon />} onClick={() => setPrint(tab)}>Imprimer {TITLES[tab].toLowerCase()}</Button>
+            <Link href="/partage" className="inline-flex h-9 items-center rounded-xl border border-gray-300 px-3 text-sm font-medium hover:bg-gray-50 dark:border-gray-700">Importer / exporter</Link>
             {isDG && <Button size="sm" startIcon={<PlusIcon />} onClick={() => setEdit({ ...EMPTY_POSITION, parentId: positions.find((p) => !p.parentId)?.id })}>Ajouter un poste</Button>}
           </>
         }

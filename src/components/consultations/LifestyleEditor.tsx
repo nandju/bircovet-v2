@@ -110,7 +110,7 @@ export default function LifestyleEditor({ value, onChange, patient }: { value?: 
           <NumberField label="Repas par jour" value={l.mealsPerDay ?? NaN} onChange={(x) => set({ mealsPerDay: Number.isFinite(x) ? x : undefined })} min={0} max={10} />
         </div>
         <div className="mt-2"><TextField label="Friandises, restes de table, eau, changements récents" value={l.foodNotes ?? ""} onChange={(foodNotes) => set({ foodNotes })} /></div>
-        {patient && <Link href="/alimentation" className="mt-1 inline-block text-theme-xs font-medium text-brand-600 hover:underline">Calculer une ration adaptée</Link>}
+        {patient && <Link href={`/alimentation?patient=${patient.id}&retour=1`} className="mt-1 inline-block text-theme-xs font-medium text-brand-600 hover:underline">Calculer une ration adaptée (votre saisie est gardée)</Link>}
       </fieldset>
 
       <fieldset>

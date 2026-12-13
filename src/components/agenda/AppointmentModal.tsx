@@ -29,6 +29,7 @@ import GcalModal, { type GcalTarget } from "@/components/gcal/GcalModal";
 import { eventFromAppointment } from "@/lib/gcal";
 import { gcalSettingsOf, sentFor } from "@/lib/services/gcalService";
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "@/i18n/navigation";
 
 interface Props {
   isOpen: boolean;
@@ -39,6 +40,7 @@ interface Props {
 
 export default function AppointmentModal({ isOpen, onClose, appointment, defaultStart }: Props) {
   const { db, run, establishment, can, user } = useDemo();
+  const router = useRouter();
   const opts = useOptions();
   const cancel = useModal();
   const [v, setV] = useState<AppointmentInput | null>(null);
@@ -46,15 +48,18 @@ export default function AppointmentModal({ isOpen, onClose, appointment, default
   const [moveReason, setMoveReason] = useState("");
   const [note, setNote] = useState("");
   const [gcal, setGcal] = useState<GcalTarget | null>(null);
+  /** Rendez-vous simple : une personne sans fiche (prospect), nom et téléphone seulement. */
+  const [simple, setSimple] = useState(false);
 
   useEffect(() => {
     if (!isOpen || !establishment) return;
     setForce(false);
     setMoveReason("");
     setNote("");
+    setSimple(!!appointment && !appointment.clientId);
     setV(
       appointment
-        ? { establishmentId: appointment.establishmentId, clientId: appointment.clientId, patientId: appointment.patientId, practitionerId: appointment.practitionerId, start: appointment.start, durationMin: appointment.durationMin, reason: appointment.reason, resource: appointment.resource, reminder: { ...appointment.reminder }, kind: appointment.kind }
+        ? { establishmentId: appointment.establishmentId, clientId: appointment.clientId, patientId: appointment.patientId, practitionerId: appointment.practitionerId, start: appointment.start, durationMin: appointment.durationMin, reason: appointment.reason, resource: appointment.resource, reminder: { ...appointment.reminder }, kind: appointment.kind, visitor: appointment.visitor }
         : {
             establishmentId: establishment.id,
             clientId: "",
@@ -79,7 +84,7 @@ export default function AppointmentModal({ isOpen, onClose, appointment, default
   const ask = !appointment && !!v.practitionerId && !!user && needsApproval(db, v.practitionerId, user.id, user.roleId);
 
   const save = () => {
-    const input = { ...v, patientId: v.patientId || undefined };
+    const input = simple ? { ...v, clientId: "", patientId: undefined, visitor: { name: v.visitor?.name ?? "", phone: v.visitor?.phone } } : { ...v, patientId: v.patientId || undefined, visitor: undefined };
     const r = appointment ? run(updateAppointment, { id: appointment.id, input, reason: moveReason, force }) : run(createAppointment, { input, force, note });
     if (r.ok) onClose();
   };
@@ -118,7 +123,7 @@ export default function AppointmentModal({ isOpen, onClose, appointment, default
               Fermer
             </Button>
             {editable && (
-              <Button size="sm" onClick={save} disabled={(conflicts.length > 0 && !force && !ask) || !v.clientId || !v.practitionerId || !v.start || !v.reason.trim()}>
+              <Button size="sm" onClick={save} disabled={(conflicts.length > 0 && !force && !ask) || (simple ? !v.visitor?.name.trim() : !v.clientId) || !v.practitionerId || !v.start || !v.reason.trim()}>
                 {appointment ? (moved ? "Déplacer" : "Enregistrer") : ask ? "Envoyer la demande" : "Créer"}
               </Button>
             )}
@@ -146,9 +151,28 @@ export default function AppointmentModal({ isOpen, onClose, appointment, default
               {appointment.cancelReason && <span className="text-sm text-gray-500">Motif : {appointment.cancelReason}</span>}
             </div>
           )}
+          {editable && !appointment && (
+            <div className="inline-flex rounded-xl border border-gray-200 p-0.5 text-theme-xs dark:border-gray-700" role="group" aria-label="Pour qui">
+              <button type="button" onClick={() => setSimple(false)} className={cn("rounded-lg px-3 py-1.5", !simple ? "bg-brand-500 text-white" : "text-gray-600")}>Client enregistré</button>
+              <button type="button" onClick={() => setSimple(true)} className={cn("rounded-lg px-3 py-1.5", simple ? "bg-brand-500 text-white" : "text-gray-600")}>Personne sans fiche (prospect)</button>
+            </div>
+          )}
+          {simple && appointment && !appointment.clientId && (
+            <p className="rounded-xl bg-gray-50 p-2.5 text-theme-xs text-gray-600 dark:bg-white/5">
+              Rendez-vous simple, sans fiche client. Quand la personne vient,{" "}
+              <a href={`clients/nouveau?rdv=${appointment.id}`} onClick={(e) => { e.preventDefault(); onClose(); router.push(`/clients/nouveau?rdv=${appointment.id}`); }} className="font-medium text-brand-600 underline">créez sa fiche</a> : le rendez-vous y sera rattaché.
+            </p>
+          )}
           <FormGrid>
+            {simple ? (
+              <>
+                <TextField label="Nom de la personne" required value={v.visitor?.name ?? ""} onChange={(x) => setV({ ...v, visitor: { name: x, phone: v.visitor?.phone } })} disabled={!editable} placeholder="Ex. M. Koné" />
+                <TextField label="Téléphone (facultatif)" value={v.visitor?.phone ?? ""} onChange={(x) => setV({ ...v, visitor: { name: v.visitor?.name ?? "", phone: x } })} disabled={!editable} />
+              </>
+            ) : <>
             <SelectField label="Client" required value={v.clientId} onChange={(x) => setV({ ...v, clientId: x, patientId: "" })} options={opts.clients} disabled={!editable || !!appointment} />
             <SelectField label="Patient" value={v.patientId ?? ""} onChange={(x) => set("patientId", x)} options={opts.patientsOf(v.clientId)} disabled={!editable || !v.clientId} allowEmpty placeholder="(non précisé)" />
+            </>}
             <SelectField label="Intervenant" required value={v.practitionerId} onChange={(x) => set("practitionerId", x)} options={opts.staff} disabled={!editable} />
             <SelectField label="Établissement" value={v.establishmentId} onChange={(x) => set("establishmentId", x)} options={opts.establishments} disabled={!editable} />
             <TextField label="Date et heure" required type="datetime-local" value={v.start} onChange={(x) => set("start", x)} disabled={!editable} />

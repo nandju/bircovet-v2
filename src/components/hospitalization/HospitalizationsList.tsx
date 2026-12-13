@@ -1,5 +1,6 @@
 "use client";
 
+import { ClientLink, PatientLink } from "@/components/common/RecordLinks";
 import AppModal from "@/components/common/AppModal";
 import Can from "@/components/common/Can";
 import ComponentCard from "@/components/common/ComponentCard";
@@ -89,8 +90,8 @@ export default function HospitalizationsList() {
           rowKey={(h) => h.id}
           onRowClick={(h) => router.push(`/hospitalisation/${h.id}`)}
           columns={[
-            { key: "c", header: "Séjour", primary: true, render: (h) => <span className="flex flex-col"><span className="font-medium">{h.code} — {patientName(db, h.patientId)}</span><span className="text-theme-xs text-gray-500">{h.reason}</span></span> },
-            { key: "cl", header: "Client payeur", render: (h) => clientName(db, h.clientId) },
+            { key: "c", header: "Séjour", primary: true, render: (h) => <span className="flex flex-col"><span className="font-medium">{h.code} — {<PatientLink id={h.patientId} />}</span><span className="text-theme-xs text-gray-500">{h.reason}</span></span> },
+            { key: "cl", header: "Client payeur", render: (h) => <ClientLink id={h.clientId} /> },
             { key: "a", header: "Admission", sortValue: (h) => h.admittedAt, render: (h) => formatDateTime(h.admittedAt) },
             { key: "d", header: "Jours", align: "center", render: (h) => stayDays(h, today) },
             { key: "e", header: "Emplacement", render: (h) => h.cage },

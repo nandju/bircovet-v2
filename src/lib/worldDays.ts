@@ -128,6 +128,19 @@ export interface WorldDay {
   title: string;
   cat: WorldDayCat;
   idea: string;
+  /** Journée ajoutée par la clinique. */
+  own?: boolean;
+  kind?: import("./types").ClinicDay["kind"];
+  remindDays?: number;
+}
+
+export const CLINIC_DAY_KINDS: Record<import("./types").ClinicDay["kind"], string> = { mondiale: "Journée mondiale", nationale: "Journée nationale", campagne: "Campagne", evenement: "Événement" };
+
+/** Règle de calcul d'une journée de la clinique. */
+function ruleOf(d: import("./types").ClinicDay): Rule | null {
+  if (d.recurrence === "annuelle" && d.md) return { md: d.md };
+  if (d.recurrence === "regle" && d.nth && d.weekday != null && d.month) return { nth: d.nth, weekday: d.weekday, month: d.month };
+  return null;
 }
 
 const addDays = (d: string, n: number) => {
@@ -137,8 +150,26 @@ const addDays = (d: string, n: number) => {
 };
 
 /** Toutes les journées entre deux dates incluses (AAAA-MM-JJ). */
-export function worldDaysBetween(from: string, to: string, cats?: WorldDayCat[]): WorldDay[] {
+export function worldDaysBetween(from: string, to: string, cats?: WorldDayCat[], extra: import("./types").ClinicDay[] = []): WorldDay[] {
   const out: WorldDay[] = [];
+  for (const c of extra) {
+    if (cats && !cats.includes(c.cat)) continue;
+    const base = { title: c.title, cat: c.cat, idea: c.idea ?? "", own: true, kind: c.kind, remindDays: c.remindDays };
+    if (c.recurrence === "unique") {
+      if (!c.date) continue;
+      const end = c.days && c.days > 1 ? addDays(c.date, c.days - 1) : c.date;
+      if (end >= from && c.date <= to) out.push({ ...base, id: `own-${c.id}`, date: c.date, end });
+      continue;
+    }
+    const rule = ruleOf(c);
+    if (!rule) continue;
+    for (let y = Number(from.slice(0, 4)) - 1; y <= Number(to.slice(0, 4)); y++) {
+      const date = dateOf(rule, y);
+      if (!date) continue;
+      const end = c.days && c.days > 1 ? addDays(date, c.days - 1) : date;
+      if (end >= from && date <= to) out.push({ ...base, id: `own-${c.id}-${y}`, date, end });
+    }
+  }
   for (let y = Number(from.slice(0, 4)) - 1; y <= Number(to.slice(0, 4)); y++) {
     for (const d of DEFS) {
       if (cats && !cats.includes(d.cat)) continue;
@@ -154,7 +185,13 @@ export function worldDaysBetween(from: string, to: string, cats?: WorldDayCat[])
 export const worldDaysOn = (list: WorldDay[], day: string) => list.filter((w) => w.date <= day && w.end >= day);
 
 /** Prochaines journées (par défaut 45 jours) pour préparer la communication. */
-export const upcomingWorldDays = (today: string, horizon = 45, cats?: WorldDayCat[]) => worldDaysBetween(today, addDays(today, horizon), cats);
+export const upcomingWorldDays = (today: string, horizon = 45, cats?: WorldDayCat[], extra: import("./types").ClinicDay[] = []) => worldDaysBetween(today, addDays(today, horizon), cats, extra);
+
+/** Journées de la clinique dont le rappel tombe aujourd'hui ou plus tôt (dans leur fenêtre de rappel). */
+export function clinicDaysToPrepare(today: string, extra: import("./types").ClinicDay[] = []) {
+  const max = Math.max(0, ...extra.map((c) => c.remindDays ?? 0));
+  return worldDaysBetween(today, addDays(today, max), undefined, extra).filter((w) => w.own && w.remindDays != null && w.date <= addDays(today, w.remindDays));
+}
 
 /** Texte de publication prêt à adapter (page Facebook / WhatsApp du cabinet). */
 export function postDraft(w: WorldDay, clinic: string) {

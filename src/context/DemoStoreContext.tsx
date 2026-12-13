@@ -7,6 +7,8 @@
  * - données absentes / corrompues / d'une ancienne version → jeu initial restauré.
  * Point d'intégration backend : remplacer `run` par des appels API.
  */
+import { maintenanceRefusal } from "@/lib/services/guard";
+import { serviceName } from "@/lib/services/registry";
 import { useToast } from "@/context/ToastContext";
 import { LogoMark } from "@/icons";
 import { isoLocal } from "@/lib/format";
@@ -19,6 +21,7 @@ import type { ActionCtx, DemoDB, Establishment, ServiceResult, SessionState, Use
 import { idbGet, idbSet, requestPersistence } from "@/lib/idb";
 import { installGlobalHandlers, reportIncident } from "@/lib/incidents";
 import { downloadText } from "@/utils/export";
+import { activeFeatures, applyFeatures } from "@/lib/licence";
 import { markNotificationsRead as markReadSvc } from "@/lib/services/notificationsService";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import ServerGate from "./ServerGate";
@@ -61,7 +64,7 @@ interface DemoStore {
   connectServer: (url: string) => void;
   leaveServer: () => Promise<void>;
   syncNow: () => Promise<void>;
-  /** Mini Marc : par le serveur de la clinique (connexion vérifiée) s'il y en a un, sinon par les routes de démonstration. */
+  /** CLIVA AI : par le serveur de la clinique (connexion vérifiée) s'il y en a un, sinon par les routes de démonstration. */
   assistantFetch: (path: "/chat" | "/transcription", body: unknown) => Promise<Response>;
 }
 
@@ -309,6 +312,11 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       const offline = serverMode ? (typeof navigator !== "undefined" && navigator.onLine === false) || sync.info?.online === false : session.offline;
       const ctx: ActionCtx = { user, establishmentId: establishment.id, offline, now };
       let r: ServiceResult<T>;
+      const maint = maintenanceRefusal(current.settings, user.roleId, serviceName(svc));
+      if (maint) {
+        if (!opts?.silent) toast.show("error", maint);
+        return { ok: false, error: maint };
+      }
       try {
         r = serverMode ? sync.submit(svc, current, ctx, input) : svc(current, ctx, input);
       } catch (e) {
@@ -349,6 +357,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
 
   // Réglages du DG (droits, libellés) appliqués avant tout rendu.
   applyRoleSettings(db?.settings.permissions, db?.settings.roleLabels, db?.settings.subRoles, db?.settings.hiddenPages, user?.roleId);
+  applyFeatures(db?.settings.licence ? activeFeatures(db.settings.licence.payload, new Date().toISOString().slice(0, 10), db.settings.revokedLicenceIds) : null);
   applyLabelOverrides({ category: db?.settings.categoryLabels ?? {} });
   applyCategoryList(db?.settings.productCategories);
   const value = useMemo<DemoStore | null>(() => {

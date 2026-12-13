@@ -46,18 +46,23 @@ export default function NutritionEditor({ value, onChange, defaultOpen }: { valu
               <input className={cn(ctl, "mt-1")} type="number" min={0} step="any" inputMode="decimal" placeholder={v.per === "kg" ? "Ex. 15 pour un sac de 15 kg" : "Ex. 1"} value={v.packSize ?? ""} onChange={(e) => onChange({ ...v, packSize: e.target.value === "" ? undefined : Number(e.target.value) })} />
             </label>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {shown.map((n) => (
-              <label key={n.key} className="text-[11px] font-medium text-gray-500">
-                {n.label} <span className="font-normal">({unitOf(n.key, v.per)})</span>
-                <input className={cn(ctl, "mt-1")} type="number" min={0} step="any" inputMode="decimal" value={v.values[n.key] ?? ""} onChange={(e) => setVal(n.key, e.target.value)} />
-              </label>
-            ))}
-          </div>
+          {[...new Set(shown.map((n) => n.group))].map((g) => (
+            <div key={g}>
+              <p className="mb-1 text-theme-xs font-semibold text-gray-600 dark:text-gray-400">{g === "Oligo-éléments" ? "Oligo-éléments (additifs nutritionnels)" : g}</p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {shown.filter((n) => n.group === g).map((n) => (
+                  <label key={n.key} className="text-[11px] font-medium text-gray-500">
+                    {n.label} <span className="font-normal">({unitOf(n.key, v.per)})</span>
+                    <input className={cn(ctl, "mt-1")} type="number" min={0} step="any" inputMode="decimal" value={v.values[n.key] ?? ""} onChange={(e) => setVal(n.key, e.target.value)} />
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
           <button type="button" className="text-theme-xs font-medium text-brand-600 underline" onClick={() => setMore(!more)}>
-            {more ? "Moins de nutriments" : "Plus de nutriments (humidité, sodium, acides aminés, vitamines B, K3, C)"}
+            {more ? "Moins de nutriments" : "Plus de nutriments (humidité, magnésium, potassium, oméga 3 et 6, fer, zinc, cuivre, manganèse, iode, sélénium, cobalt, vitamines B, K3, C, taurine…)"}
           </button>
-          <p className="text-[11px] text-gray-500">Vitamines en UI ou mg par {v.per} de produit, comme sur l&apos;étiquette. Les pourcentages sont exprimés sur le produit brut.</p>
+          <p className="text-[11px] text-gray-500">Vitamines et oligo-éléments en UI ou mg par {v.per} de produit, comme dans les « additifs nutritionnels » de l&apos;étiquette. Les pourcentages sont exprimés sur le produit brut.</p>
         </div>
       )}
     </section>

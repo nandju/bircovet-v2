@@ -1,5 +1,6 @@
 "use client";
 
+import { waText } from "@/lib/humanText";
 import AppModal from "@/components/common/AppModal";
 import { SelectField, TextAreaField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
@@ -139,7 +140,7 @@ export default function NewsModal({ isOpen, onClose, clientId: preset }: { isOpe
               {edited && <button type="button" onClick={() => setEdited(false)} className="mt-1 text-theme-xs text-brand-600 hover:underline">Revenir au message proposé</button>}
             </div>
             {n && (
-              <a href={`https://wa.me/${n}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center rounded-lg bg-success-600 px-3 py-2 text-sm font-medium text-white hover:bg-success-700">
+              <a href={`https://wa.me/${n}?text=${waText(text)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center rounded-lg bg-success-600 px-3 py-2 text-sm font-medium text-white hover:bg-success-700">
                 Ouvrir WhatsApp avec ce message
               </a>
             )}

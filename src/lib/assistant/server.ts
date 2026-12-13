@@ -3,7 +3,7 @@ import { cleanArgs, isToolKey, toolAllowed, toolCatalogForModel, type ToolArgs, 
 import type { RoleId } from "../types";
 
 /**
- * Accès serveur à DeepSeek pour Mini Marc (conversation, rédaction, dictée).
+ * Accès serveur à DeepSeek pour CLIVA AI (conversation, rédaction, dictée).
  * ⚠️ Serveur uniquement — la clé API ne quitte jamais ce module et n'est
  * jamais exposée dans les réponses, les erreurs ou les journaux.
  * Utilisé par le serveur Cliva (module « assistant », avec connexion) et, en démonstration, par les routes /api/assistant.
@@ -53,7 +53,7 @@ export class AssistantError extends Error {
 
 /** Messages montrés à l'équipe (mêmes textes pour le serveur Cliva et les routes de démonstration). */
 export const ASSISTANT_MESSAGES: Record<AssistantErrorCode, string> = {
-  not_configured: "Mini Marc n'est pas encore configuré : la clé DeepSeek est absente sur le serveur (variable DEEPSEEK_API_KEY). La navigation locale et la dictée du navigateur restent disponibles.",
+  not_configured: "CLIVA AI n'est pas encore configuré : la clé DeepSeek est absente sur le serveur (variable DEEPSEEK_API_KEY). La navigation locale et la dictée du navigateur restent disponibles.",
   invalid_key: "La clé DeepSeek configurée est invalide ou refusée. Vérifiez DEEPSEEK_API_KEY sur le serveur.",
   model_unavailable: "Le modèle configuré n'est pas disponible pour ce compte. Ajustez DEEPSEEK_MODEL (ex. deepseek-flash).",
   quota: "Le solde ou le quota DeepSeek est épuisé. Rechargez le compte DeepSeek ou réessayez plus tard.",
@@ -173,7 +173,7 @@ function systemPrompt(roleId: RoleId | undefined, today: string): string {
     .map((a) => `- ${a.key} : ${a.label} — ${a.hint}`)
     .join("\n");
   const tools = toolCatalogForModel(roleId);
-  return `Tu es Mini Marc, l'assistant intelligent de Cliva, une plateforme de gestion de clinique vétérinaire. Nous sommes le ${today}.
+  return `Tu es CLIVA AI, l'assistant intelligent de Cliva, un logiciel de gestion de clinique ou de cabinet vétérinaire. Nous sommes le ${today}.
 RÈGLES :
 - Réponds en français, de façon concise et pratique (quelques phrases sauf demande contraire).
 - Tu peux : répondre aux questions sur l'utilisation de Cliva, reformuler, corriger l'orthographe, résumer, structurer des notes, préparer des brouillons (anamnèse, compte rendu, rapport de visite, plan d'actions).

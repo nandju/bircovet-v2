@@ -5,6 +5,7 @@
  * Elle est enregistrée en même temps que la consultation (brouillon, à valider par le vétérinaire) ;
  * elle ne touche pas au stock tant qu'elle n'est pas délivrée.
  */
+import LabelDoseHint from "@/components/prescriptions/LabelDoseHint";
 import { cn } from "@/utils";
 import { FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
@@ -29,7 +30,7 @@ export const rxProblem = (r?: RxDraft) => {
   return i < 0 ? "" : `Ordonnance, médicament ${i + 1} : saisissez la dose et la quantité.`;
 };
 
-export default function RxDraftEditor({ value, onChange, patientId }: { value: RxDraft; onChange: (r: RxDraft) => void; patientId?: string }) {
+export default function RxDraftEditor({ value, onChange, patientId, contextText }: { value: RxDraft; onChange: (r: RxDraft) => void; patientId?: string; contextText?: string }) {
   const { db } = useDemo();
   const opts = useOptions();
   const set = (i: number, patch: Partial<OrderLineInput>) => onChange({ ...value, lines: value.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
@@ -45,6 +46,7 @@ export default function RxDraftEditor({ value, onChange, patientId }: { value: R
             </div>
             <FormGrid>
               <RxSourceFields line={l} onPatch={(patch) => set(i, patch)} productOptions={opts.products} />
+              <LabelDoseHint productId={l.productId} patientId={patientId} onApply={(dose, frequency, duration) => set(i, { dose, frequency: frequency ?? l.frequency, duration: duration ?? l.duration })} />
               <TextField label="Dose" required value={l.dose} onChange={(x) => set(i, { dose: x })} placeholder="Ex. 1 cp/10 kg · 0,5 mL" />
               <NumberField label={`Quantité${p ? ` (${p.saleUnit})` : ""}`} required value={l.quantity} onChange={(x) => set(i, { quantity: x })} min={1} />
               <TextField label="Fréquence" value={l.frequency} onChange={(x) => set(i, { frequency: x })} placeholder="Ex. 2 fois par jour" />
@@ -87,7 +89,7 @@ export default function RxDraftEditor({ value, onChange, patientId }: { value: R
         <Button size="sm" variant="soft" onClick={() => onChange({ ...value, lines: [...value.lines, { ...EMPTY_RX_LINE }] })}>{value.lines.length ? "Ajouter un médicament" : "Rédiger une ordonnance"}</Button>
         {value.lines.length > 0 && <span className="text-theme-xs text-gray-500">Enregistrée avec la consultation, en brouillon : à valider puis imprimer depuis le dossier.</span>}
       </div>
-      {rxFilled(value).length > 0 && <RxAdvicePanel productIds={rxFilled(value).map((l) => l.productId).filter(Boolean)} patientId={patientId} note={value.note} onAddNote={(t) => onChange({ ...value, note: appendNote(value.note, t) })} />}
+      {rxFilled(value).length > 0 && <RxAdvicePanel productIds={rxFilled(value).map((l) => l.productId).filter(Boolean)} patientId={patientId} contextText={contextText} note={value.note} onAddNote={(t) => onChange({ ...value, note: appendNote(value.note, t) })} />}
       {value.lines.length > 0 && <TextAreaField label="Consignes générales de l'ordonnance (facultatif)" value={value.note} onChange={(note) => onChange({ ...value, note })} rows={2} placeholder="Ex. revoir dans 7 jours, mettre une collerette…" />}
     </div>
   );

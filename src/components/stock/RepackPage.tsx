@@ -1,5 +1,6 @@
 "use client";
 
+import { REPACK_FUND, setAsideRepackSurplus, validateRepackThreshold } from "@/lib/services/repackService";
 import AppModal from "@/components/common/AppModal";
 import Can from "@/components/common/Can";
 import EmptyState from "@/components/common/EmptyState";
@@ -79,6 +80,7 @@ function OpCard({ s, onSurplus }: { s: RepackStats; onSurplus: (lotId: string) =
           <>Encore <strong>{toGo} unité(s)</strong> à vendre pour retrouver le prix du conditionnement entier ({money(s.target)}). Gain attendu si tout se vend : <strong>{s.potentialGain >= 0 ? "+" : ""}{money(s.potentialGain)}</strong>.</>
         )}
       </p>
+      {s.reachedAt && <RepackThreshold s={s} />}
       {s.remaining > 0 && kits.length > 0 && (
         <Can module="stock" action="update">
           <div className="mt-2 flex justify-end">
@@ -288,6 +290,41 @@ export default function RepackPage() {
 
       <RepackModal key={open ? "o" : "c"} isOpen={open} onClose={() => setOpen(false)} />
       <SurplusModal key={surplus ?? "none"} lotId={surplus} onClose={() => setSurplus(null)} />
+    </div>
+  );
+}
+
+/**
+ * Prix du flacon atteint : le DG le constate (le flacon entier est « vendu » en gestion), puis met le surplus de côté
+ * dans la caisse de reconditionnement. Chaque vente au détail reste une vente facturée normalement (FNE).
+ */
+function RepackThreshold({ s }: { s: RepackStats }) {
+  const { db, run, user } = useDemo();
+  const money = useMoney("stock");
+  const isDg = user?.roleId === "dg";
+  const cashes = db.accounts.filter((a) => a.type === "caisse" && a.name !== REPACK_FUND);
+  const [from, setFrom] = useState(cashes[0]?.id ?? "");
+  const toSetAside = Math.max(0, s.gainVsWhole) - (s.op.surplusSetAside ?? 0);
+  return (
+    <div data-testid="repack-threshold" className="mt-2 rounded-xl border border-accent-300 bg-accent-50 px-3 py-2 text-theme-sm text-brand-800">
+      {!s.op.thresholdValidatedAt ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span>Le prix du conditionnement entier est atteint : à constater (comme la vente d&apos;un flacon entier).</span>
+          {isDg && <Button size="xs" variant="accent" onClick={() => run(validateRepackThreshold, { id: s.op.id })}>Constater</Button>}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <span>Constaté le {formatDate(s.op.thresholdValidatedAt.slice(0, 10))}. Surplus mis de côté : <strong>{money(s.op.surplusSetAside ?? 0)}</strong>{toSetAside > 0 ? <> · <strong>{money(toSetAside)}</strong> à mettre de côté</> : null}.</span>
+          {isDg && toSetAside > 0 && (
+            <>
+              <select aria-label="Depuis la caisse" value={from} onChange={(e) => setFrom(e.target.value)} className="h-8 rounded-lg border border-gray-300 bg-white px-2 text-theme-xs dark:border-gray-700 dark:bg-gray-900">
+                {cashes.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+              <Button size="xs" variant="accent" onClick={() => run(setAsideRepackSurplus, { id: s.op.id, fromAccountId: from })}>Mettre de côté</Button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

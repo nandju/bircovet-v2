@@ -12,6 +12,7 @@
  * 5. Données : chaque clinique est isolée par les règles RLS de PostgreSQL.
  */
 import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { verifyToken } from "./auth.ts";
 import { BreakerOpenError, CircuitBreaker } from "./breaker.ts";
@@ -54,6 +55,25 @@ export interface Kernel {
   recordIncident(module: string, kind: string, err: unknown, ctx?: { requestId?: string; clinicId?: string }): Promise<string>;
 }
 
+/** Message de maintenance du serveur, ou null : variable CLIVA_MAINTENANCE=1, ou fichier (CLIVA_MAINTENANCE_FILE, défaut ./maintenance.flag) dont le texte est le message. */
+let maintCache: { at: number; value: string | null } = { at: 0, value: null };
+export function serverMaintenance(): string | null {
+  const now = Date.now();
+  if (now - maintCache.at < 3000) return maintCache.value;
+  let value: string | null = null;
+  if (process.env.CLIVA_MAINTENANCE === "1") value = process.env.CLIVA_MAINTENANCE_MESSAGE || "Cliva est en maintenance : mise à jour en cours, revenez dans quelques minutes.";
+  else {
+    const file = process.env.CLIVA_MAINTENANCE_FILE || "maintenance.flag";
+    try {
+      if (existsSync(file)) value = readFileSync(file, "utf8").trim().slice(0, 300) || "Cliva est en maintenance : mise à jour en cours, revenez dans quelques minutes.";
+    } catch {
+      value = null;
+    }
+  }
+  maintCache = { at: now, value };
+  return value;
+}
+
 export async function createKernel(opts: KernelOptions): Promise<Kernel> {
   const { db, secret } = opts;
   const ttl = opts.flagTtlMs ?? 5000;
@@ -67,6 +87,12 @@ export async function createKernel(opts: KernelOptions): Promise<Kernel> {
       reply.header("access-control-allow-headers", "authorization, content-type, idempotency-key").header("access-control-allow-methods", "GET, POST, PATCH, OPTIONS").header("access-control-max-age", "600");
     }
     if (req.method === "OPTIONS") return reply.code(204).send();
+    // Maintenance du serveur (mise à jour par l'éditeur) : fichier « maintenance.flag » présent ou CLIVA_MAINTENANCE=1.
+    // L'API répond 503 avec le message ; /health et les webhooks des prestataires restent servis.
+    const flag = serverMaintenance();
+    if (flag && req.url.startsWith("/api/") && !req.url.includes("/webhook")) {
+      return reply.code(503).header("retry-after", "300").send({ error: flag, code: "MAINTENANCE" });
+    }
   });
   // Corps gardé tel que reçu : les webhooks des intégrateurs sont signés sur le texte exact.
   const badBody = () => Object.assign(new Error("Corps de requête illisible."), { statusCode: 400 });

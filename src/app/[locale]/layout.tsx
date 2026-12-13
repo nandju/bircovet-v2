@@ -23,7 +23,7 @@ const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dm-sans" });
 
 export const metadata: Metadata = {
   title: { template: "%s | Cliva", default: "Cliva — Gestion vétérinaire (démonstration)" },
-  description: "Cliva — plateforme de gestion de clinique vétérinaire. Environnement de démonstration frontend avec données fictives.",
+  description: "Cliva — logiciel de gestion de clinique ou de cabinet vétérinaire. Environnement de démonstration frontend avec données fictives.",
 };
 
 export function generateStaticParams() {

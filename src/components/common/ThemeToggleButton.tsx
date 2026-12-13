@@ -2,11 +2,18 @@ import { useTheme } from "@/context/ThemeContext";
 import React from "react";
 
 export const ThemeToggleButton: React.FC = () => {
-  const { toggleTheme } = useTheme();
+  const { themeMode, setThemeMode } = useTheme();
+  // Trois réglages : jour, nuit, automatique (nuit de 19 h à 7 h).
+  const next = themeMode === "light" ? "dark" : themeMode === "dark" ? "auto" : "light";
+  const label = themeMode === "auto" ? "Affichage automatique (nuit de 19 h à 7 h)" : themeMode === "dark" ? "Affichage de nuit" : "Affichage de jour";
+  const nextLabel = next === "auto" ? "automatique selon l'heure" : next === "dark" ? "de nuit" : "de jour";
 
   return (
     <button
-      onClick={toggleTheme}
+      type="button"
+      onClick={() => setThemeMode(next)}
+      title={`${label}. Cliquer : passer en affichage ${nextLabel}.`}
+      aria-label={`${label}. Passer en affichage ${nextLabel}.`}
       className="hover:text-dark-900 relative flex h-11 w-11 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
     >
       <svg
@@ -37,6 +44,7 @@ export const ThemeToggleButton: React.FC = () => {
           fill="currentColor"
         />
       </svg>
+      {themeMode === "auto" && <span aria-hidden className="absolute -end-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full bg-accent-400 text-[9px] font-bold text-brand-800">A</span>}
     </button>
   );
 };

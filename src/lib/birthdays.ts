@@ -2,6 +2,7 @@
  * Anniversaires des animaux : qui fête bientôt son anniversaire, ce qui a déjà été fait cette année,
  * et le message prêt à envoyer. Seulement les animaux dont le propriétaire a accepté (case cochée sur la fiche).
  */
+import { greetName } from "./humanText";
 import type { BirthdaySettings, DemoDB, Patient } from "./types";
 
 export const DEFAULT_BIRTHDAY: BirthdaySettings = {
@@ -70,7 +71,7 @@ export function birthdayMessage(db: DemoDB, b: UpcomingBirthday, until: string):
   return s.message
     .split("{animal}").join(b.patient.name)
     .split("{age}").join(ageText(b.age))
-    .split("{client}").join(client?.name ?? "")
+    .split("{client}").join(greetName(client))
     .split("{clinique}").join(db.settings.clinicName)
     .split("{offre}").join(s.offer || (s.discountPct ? `${s.discountPct} % de remise` : "une petite attention"))
     .split("{jusquau}").join(fr(until));

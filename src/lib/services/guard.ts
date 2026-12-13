@@ -8,7 +8,7 @@
  * (création, modification, validation ou administration) sur au moins un. « * » : toute l'équipe.
  */
 import { can, type ModuleId } from "../permissions";
-import type { RoleId } from "../types";
+import type { RoleId, Settings } from "../types";
 
 type Rule = ModuleId[] | "*";
 
@@ -65,6 +65,19 @@ const BY_FILE: Record<string, Rule> = {
   prophylaxisService: ["patients", "exploitations", "consultations"],
   protocolsService: ["consultations", "hospitalisation"],
   quickRegisterService: ["clients", "patients"],
+  legacyService: ["clients", "patients"],
+  closingService: ["finances"],
+  licenceService: "*",
+  necropsyService: ["consultations", "exploitations"],
+  vaccinationService: ["consultations", "patients", "exploitations", "stock"],
+  travelFeesService: ["agenda"],
+  bonusService: ["finances"],
+  litterService: ["patients", "exploitations"],
+  heatService: ["patients", "exploitations"],
+  examReportService: ["consultations", "patients"],
+  clinicDaysService: ["agenda"],
+  lexiconService: "*",
+  shareService: "*",
   repackService: ["stock"],
   reportsService: ["rapports"],
   staffService: ["admin"],
@@ -117,3 +130,13 @@ export function guardOperation(roleId: RoleId, name: string): string | null {
 }
 
 export const GUARDED_FILES = Object.keys(BY_FILE);
+
+/** Opérations permises pendant la maintenance (lire ses notifications, se déconnecter proprement). */
+const DURING_MAINTENANCE = new Set(["notificationsService.markNotificationRead", "notificationsService.markNotificationsRead", "healthService.setMaintenance"]);
+
+/** Refus pendant le mode maintenance : seul le DG enregistre (pour corriger) ; null si permis. */
+export function maintenanceRefusal(settings: Pick<Settings, "maintenance"> | undefined, roleId: RoleId, name: string | undefined): string | null {
+  const m = settings?.maintenance;
+  if (!m?.active || roleId === "dg" || (name && DURING_MAINTENANCE.has(name))) return null;
+  return `Cliva est en maintenance${m.until ? ` jusqu'à ${m.until}` : ""} : ${m.message || "les enregistrements sont suspendus"}. Vous pouvez consulter, mais rien n'est enregistré pour l'instant.`;
+}

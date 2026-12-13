@@ -58,6 +58,8 @@ export const FOOD_NUTRIENTS: { key: PetFoodNutrient; label: string; main?: boole
   { key: "calcium", label: "Calcium", main: true },
   { key: "phosphore", label: "Phosphore", main: true },
   { key: "sodium", label: "Sodium" },
+  { key: "magnesium", label: "Magnésium" },
+  { key: "potassium", label: "Potassium" },
   { key: "omega3", label: "Oméga 3" },
   { key: "omega6", label: "Oméga 6" },
   { key: "epa_dha", label: "EPA + DHA" },

@@ -1,4 +1,5 @@
 import { normalize } from "./format";
+import { systemExamSummary } from "./systemExam";
 import type { Consultation, DemoDB, Prescription } from "./types";
 
 /**
@@ -62,7 +63,8 @@ export function searchClinicalCases(db: DemoDB, q: string, opts: { species?: str
     if (opts.species && db.patients.find((p) => p.id === c.patientId)?.species !== opts.species) continue;
     let score = 0;
     const matchedIn: string[] = [];
-    const all = normalize(FIELDS.map((f) => String(c[f.key] ?? "")).join(" "));
+    const sysText = systemExamSummary(c.systemExam, db.patients.find((p) => p.id === c.patientId)?.species);
+    const all = normalize(FIELDS.map((f) => String(c[f.key] ?? "")).join(" ") + " " + sysText);
     if (!tokens.every((t) => all.includes(t))) continue;
     for (const f of FIELDS) {
       const v = normalize(String(c[f.key] ?? ""));
@@ -71,6 +73,10 @@ export function searchClinicalCases(db: DemoDB, q: string, opts: { species?: str
         score += hits * f.w;
         matchedIn.push(f.label);
       }
+    }
+    if (tokens.some((t) => normalize(sysText).includes(t))) {
+      score += 1;
+      matchedIn.push("examen par appareil");
     }
     const episode = episodeOf(db, c);
     const root = episode[0];

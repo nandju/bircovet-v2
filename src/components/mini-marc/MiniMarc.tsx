@@ -20,7 +20,7 @@ const TEXT_TOOLS: { label: string; prefix: string }[] = [
 ];
 
 /**
- * Mini Marc — assistant flottant de Cliva.
+ * CLIVA AI — assistant flottant de Cliva.
  * Chat + rédaction : DeepSeek via le serveur Cliva (clé côté serveur, connexion vérifiée). Si le service n'est
  * pas configuré, repli transparent sur le moteur d'intentions local (navigation
  * uniquement, clairement identifié).
@@ -75,7 +75,7 @@ export default function MiniMarc() {
           open ? "pointer-events-auto scale-100 opacity-100" : "pointer-events-none scale-95 opacity-0"
         }`}
         role="dialog"
-        aria-label="Mini Marc — assistant"
+        aria-label="CLIVA AI — assistant"
         style={{ height: "min(560px, calc(100vh - 8rem))" }}
       >
         <div className="flex items-center gap-2.5 border-b border-gray-200 bg-brand-500 px-4 py-3 dark:border-gray-700">
@@ -83,7 +83,7 @@ export default function MiniMarc() {
             <SparklesIcon className="size-5" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-white">Mini Marc</p>
+            <p className="truncate text-sm font-semibold text-white">CLIVA AI</p>
             <p className="truncate text-[11px] text-white/75">Assistant {platform}{localMode ? " — mode local (IA non configurée)" : " — activité, rédaction, dictée"}</p>
           </div>
           <button type="button" onClick={() => setOpen(false)} className="rounded-full p-1.5 text-white/80 hover:bg-white/15 hover:text-white" aria-label="Réduire">
@@ -168,7 +168,7 @@ export default function MiniMarc() {
         type="button"
         onClick={() => setOpen((o) => !o)}
         className="fixed bottom-5 end-5 z-999 flex size-13 items-center justify-center rounded-full bg-brand-500 text-white shadow-theme-xl transition hover:bg-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-500/30 sm:bottom-6 sm:end-6 print:hidden"
-        aria-label={open ? "Réduire Mini Marc" : "Ouvrir Mini Marc, l'assistant"}
+        aria-label={open ? "Réduire CLIVA AI" : "Ouvrir CLIVA AI, l'assistant"}
         aria-expanded={open}
       >
         {open ? <ChevronDownIcon className="size-6" /> : <span className="relative"><SparklesIcon className="size-6" /><MicrophoneIcon className="absolute -bottom-0.5 -end-1 size-3.5 text-white/90" /></span>}

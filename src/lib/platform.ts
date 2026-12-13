@@ -34,7 +34,7 @@ export function selfUsage(db: DemoDB, month: string): UsageMonth {
     month,
     activeUsers: new Set(aud.map((a) => a.userId)).size || db.users.filter((u) => u.active && u.roleId !== "confrere").length,
     actions: aud.length,
-    consultations: db.consultations.filter((c) => inM(c.date)).length,
+    consultations: db.consultations.filter((c) => !c.legacy && inM(c.date)).length,
     appointments: db.appointments.filter((a) => inM(a.start)).length,
     sales: db.invoices.filter((i) => i.channel === "comptoir" && inM(i.date)).length,
     invoices: db.invoices.filter((i) => i.kind === "facture" && inM(i.date)).length,

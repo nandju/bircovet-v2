@@ -6,7 +6,7 @@
  */
 import { refreshObjectives } from "../objectives";
 import { roleIn, roleLabel } from "../permissions";
-import { deriveInvoiceStatus } from "../calc";
+import { deriveInvoiceStatus, mutationEnd, mutationStart } from "../calc";
 import { uid } from "../format";
 import type { ActionCtx, AppNotification, AuditEntry, DemoDB, RoleId, ServiceResult } from "../types";
 
@@ -20,12 +20,15 @@ export function produce<T = undefined>(
   fn: (draft: DemoDB) => { message?: string; data?: T } | void,
 ): ServiceResult<T> {
   const draft = structuredClone(db);
+  mutationStart();
   try {
     const out = fn(draft) || {};
     return { ok: true, db: draft, message: out.message, data: out.data };
   } catch (e) {
     if (e instanceof ServiceError) return { ok: false, error: e.message };
     throw e;
+  } finally {
+    mutationEnd();
   }
 }
 
@@ -88,3 +91,15 @@ export function refreshDerived(db: DemoDB, todayIso: string): DemoDB {
 export const positive = (n: number, label: string) => {
   if (!Number.isFinite(n) || n <= 0) fail(`${label} doit être un nombre strictement positif.`);
 };
+
+/**
+ * Période clôturée : une opération datée dans un mois clôturé est refusée, sauf pour le DG
+ * (son opération reste tracée dans le journal, comme toute opération).
+ */
+export function checkOpenPeriod(draft: DemoDB, ctx: ActionCtx, date: string | undefined, what: string) {
+  const lock = draft.settings.lockedUntil;
+  if (!lock || !date) return;
+  if (date.slice(0, 10) > lock) return;
+  if (ctx.user.roleId === "dg") return;
+  fail(`${what} : la période jusqu'au ${lock.split("-").reverse().join("/")} est clôturée. Seul le DG peut y intervenir.`);
+}

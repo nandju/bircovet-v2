@@ -1,5 +1,6 @@
 "use client";
 
+import { waText } from "@/lib/humanText";
 import { signed } from "@/lib/messageSignature";
 
 import AppModal from "@/components/common/AppModal";
@@ -74,7 +75,7 @@ export default function CareCaseDetail({ id, onClose, onExtend }: { id: string |
   if (!c) return null;
   const f = db.farms.find((x) => x.id === c.farmId);
   const phone = (f?.managerPhone ?? "").replace(/[^\d+]/g, "");
-  const wa = phone ? `https://wa.me/${phone.replace(/^\+/, "").replace(/^0/, "225")}?text=${encodeURIComponent(signed(db, `Bonjour ${f?.managerName ?? ""}, c'est ${db.settings.clinicName || "le cabinet vétérinaire"}. Comment vont les animaux depuis notre passage (${careTarget(db, c)}) ?`))}` : "";
+  const wa = phone ? `https://wa.me/${phone.replace(/^\+/, "").replace(/^0/, "225")}?text=${waText(signed(db, `Bonjour ${f?.managerName ?? ""}, c'est ${db.settings.clinicName || "le cabinet vétérinaire"}. Comment vont les animaux depuis notre passage (${careTarget(db, c)}) ?`))}` : "";
   const parent = c.parentId ? db.careCases?.find((x) => x.id === c.parentId) : undefined;
   const children = (db.careCases ?? []).filter((x) => x.parentId === c.id);
   const open = c.status === "en_cours";

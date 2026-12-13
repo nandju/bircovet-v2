@@ -1,5 +1,6 @@
 "use client";
 
+import { Link } from "@/i18n/navigation";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import SpeciesIcon from "@/components/common/SpeciesIcon";
 import { stepsCost } from "@/lib/prophylaxisCost";
@@ -102,6 +103,7 @@ export default function ProphylaxisPage() {
         subtitle="Programmes de vaccins, déparasitages et soins préventifs, avec les dates de chaque action"
         actions={
           <>
+            {editModels && <Link href="/partage" className="inline-flex h-9 items-center rounded-xl border border-gray-300 px-3 text-sm font-medium hover:bg-gray-50 dark:border-gray-700">Importer / exporter</Link>}
             {editModels && <Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => setEdit({ ...EMPTY_PROGRAM, steps: [] })}>Nouveau modèle</Button>}
             {(can("exploitations", "update") || can("patients", "update")) && <Button size="sm" startIcon={<PlusIcon />} onClick={() => setAssign({})}>Appliquer un programme</Button>}
           </>

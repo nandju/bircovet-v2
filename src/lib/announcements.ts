@@ -18,7 +18,7 @@ export function liveAnnouncements(db: DemoDB, placement: Announcement["placement
 
 function ownAnnouncements(db: DemoDB, placement: Announcement["placements"][number], today: string): Announcement[] {
   return (db.announcements ?? [])
-    .filter((a) => a.active && a.placements.includes(placement) && (!a.from || a.from <= today) && (!a.to || a.to >= today) && (a.imageDataUrl || a.title))
+    .filter((a) => (a.kind === "actualite" || a.platform) && a.active && a.placements.includes(placement) && (!a.from || a.from <= today) && (!a.to || a.to >= today) && (a.imageDataUrl || a.title))
     .sort((a, b) => a.order - b.order);
 }
 

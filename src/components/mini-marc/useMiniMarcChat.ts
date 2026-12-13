@@ -20,7 +20,7 @@ export interface ChatMessage {
 
 export const WELCOME: ChatMessage = {
   role: "assistant",
-  text: "Bonjour, je suis Mini Marc. Posez-moi vos questions sur l'activité : « point du jour », « RDV de demain ? », « qui est hospitalisé ? », « stock d'ivermectine ? », « recettes de la semaine ? », « fiche de Rex »… Je peux aussi reformuler ou résumer un texte, transcrire votre voix (onglet « Dictée ») et vous guider vers les pages.",
+  text: "Bonjour, je suis CLIVA AI. Posez-moi vos questions sur l'activité : « point du jour », « RDV de demain ? », « qui est hospitalisé ? », « stock d'ivermectine ? », « recettes de la semaine ? », « fiche de Rex »… Je peux aussi reformuler ou résumer un texte, transcrire votre voix (onglet « Dictée ») et vous guider vers les pages.",
 };
 
 /** Questions d'exemple sur l'activité, avec l'outil qui y répond (filtrées selon les droits). */
@@ -45,7 +45,7 @@ type ServerReply = {
 };
 
 /**
- * Conversation de Mini Marc, partagée par la bulle et la page « Assistant IA ».
+ * Conversation de CLIVA AI, partagée par la bulle et la page « Assistant IA ».
  * 1. Question reconnue (« stock de… », « RDV de demain »…) : Cliva répond seul, rien ne part à l'IA.
  * 2. Sinon, l'IA (DeepSeek, via le serveur) répond ; si elle demande un outil, Cliva l'exécute avec les droits
  *    de l'utilisateur et lui transmet seulement ce résultat pour formuler la réponse.

@@ -10,14 +10,14 @@ import { PlusIcon } from "@/icons";
 import { PLACEMENTS } from "@/lib/announcements";
 import { platformAnnouncements } from "@/lib/platform";
 import { formatDate } from "@/lib/format";
-import { deleteAnnouncement, moveAnnouncement, saveAnnouncement, type AnnouncementInput } from "@/lib/services/adminService";
+import { deleteAnnouncement, importEditorAdsCode, moveAnnouncement, saveAnnouncement, type AnnouncementInput } from "@/lib/services/adminService";
 import type { Announcement } from "@/lib/types";
 import { cn } from "@/utils";
 import { fitImage } from "@/utils/image";
 import { useEffect, useState } from "react";
 
 const MAX_GIF = 1_500_000;
-const EMPTY: AnnouncementInput = { kind: "pub", sponsor: "", title: "", text: "", imageDataUrl: undefined, link: "", placements: ["dashboard"], from: undefined, to: undefined, active: true };
+const EMPTY: AnnouncementInput = { kind: "actualite", sponsor: "", title: "", text: "", imageDataUrl: undefined, link: "", placements: ["dashboard"], from: undefined, to: undefined, active: true };
 
 function Editor({ value, onClose }: { value: AnnouncementInput | null; onClose: () => void }) {
   const { run } = useDemo();
@@ -54,8 +54,8 @@ function Editor({ value, onClose }: { value: AnnouncementInput | null; onClose: 
       isOpen
       onClose={onClose}
       size="lg"
-      title={v.id ? "Modifier l'annonce" : "Nouvelle annonce"}
-      description="Publicité d'un laboratoire partenaire ou actualité de la clinique, affichée en rotation."
+      title={v.id ? "Modifier l'actualité" : "Nouvelle actualité"}
+      description="Information de la clinique pour l'équipe (campagne, fermeture, nouveau service), affichée en rotation. Les publicités viennent de l'éditeur Cliva."
       footer={
         <>
           <Button size="sm" variant="outline" onClick={onClose}>Annuler</Button>
@@ -80,8 +80,6 @@ function Editor({ value, onClose }: { value: AnnouncementInput | null; onClose: 
             {err ? <p className="mt-1 text-theme-xs text-error-600">{err}</p> : <ImageSpecHint spec="pub" />}
           </div>
           <FormGrid cols={1}>
-            <SelectField label="Type" value={v.kind} onChange={(x) => setV({ ...v, kind: x as Announcement["kind"] })} options={[{ value: "pub", label: "Publicité partenaire" }, { value: "actualite", label: "Actualité de la clinique" }]} />
-            {v.kind === "pub" && <TextField label="Laboratoire / partenaire" value={v.sponsor ?? ""} onChange={(x) => setV({ ...v, sponsor: x })} placeholder="Ex. : Laboratoire X" />}
             <TextField label="Titre" value={v.title} onChange={(x) => setV({ ...v, title: x })} />
           </FormGrid>
         </div>
@@ -110,7 +108,9 @@ function Editor({ value, onClose }: { value: AnnouncementInput | null; onClose: 
 export default function AnnouncementsPage() {
   const { db, run, user, today } = useDemo();
   const [edit, setEdit] = useState<AnnouncementInput | null>(null);
-  const list = [...(db.announcements ?? [])].sort((a, b) => a.order - b.order);
+  const list = [...(db.announcements ?? [])].filter((a) => !a.platform).sort((a, b) => a.order - b.order);
+  const editorAds = (db.announcements ?? []).filter((a) => a.platform);
+  const [code, setCode] = useState("");
   const isDG = user?.roleId === "dg";
   const cliva = [...new Map((["dashboard", "connexion", "pharmacie"] as const).flatMap((pl) => platformAnnouncements(db, pl, today)).map((c) => [c.id, c])).values()];
   const live = (a: Announcement) => a.active && (!a.from || a.from <= today) && (!a.to || a.to >= today);
@@ -118,9 +118,9 @@ export default function AnnouncementsPage() {
     <div className="space-y-4 md:space-y-6">
       <PageBreadcrumb
         pageTitle="Annonces et partenaires"
-        subtitle="Publicités de laboratoires et actualités affichées en rotation dans l'application"
+        subtitle="Actualités de la clinique et publicités des partenaires de Cliva, affichées en rotation"
         trail={[{ label: "Administration", href: "/administration/parametres" }]}
-        actions={isDG && <Button size="sm" startIcon={<PlusIcon />} onClick={() => setEdit({ ...EMPTY })}>Nouvelle annonce</Button>}
+        actions={isDG && <Button size="sm" startIcon={<PlusIcon />} onClick={() => setEdit({ ...EMPTY })}>Nouvelle actualité</Button>}
       />
       <ImageSpecs />
       {!isDG && <p className="text-sm text-gray-500">Consultation seule : la gestion des annonces est réservée au DG.</p>}
@@ -133,6 +133,22 @@ export default function AnnouncementsPage() {
           </ul>
         </section>
       )}
+      <section className="rounded-3xl border border-gray-200/70 bg-white p-4 shadow-cliva dark:border-gray-800 dark:bg-white/3" data-testid="editor-ads">
+        <p className="text-sm font-semibold text-gray-800 dark:text-white/90">Publicités de l&apos;éditeur Cliva</p>
+        <p className="mb-2 text-theme-xs text-gray-500">Les publicités sont créées par l&apos;éditeur, dans sa console, et poussées dans l&apos;application des cliniques ; elles ne se créent pas ici. Avec le serveur, elles arrivent seules chaque jour.{db.settings.adsReceivedAt ? ` Dernière réception : ${formatDate(db.settings.adsReceivedAt.slice(0, 10))}.` : ""}</p>
+        {editorAds.length ? (
+          <ul className="mb-3 space-y-1.5">
+            {editorAds.map((a) => <li key={a.id} className="flex flex-wrap items-center gap-x-3 text-theme-sm"><span className="font-medium">{a.title || "(image)"}</span><span className="text-gray-500">{a.sponsor}</span><span className="text-theme-xs text-gray-500 tabular-nums">{a.views} vue(s) · {a.clicks} clic(s)</span><span className={cn("rounded-full px-1.5 py-0.5 text-[11px]", live(a) ? "bg-success-50 text-success-700" : "bg-gray-100 text-gray-600")}>{live(a) ? "En diffusion" : "Hors période"}</span></li>)}
+          </ul>
+        ) : <p className="mb-3 text-theme-sm text-gray-500">Aucune publicité reçue.</p>}
+        {isDG && (
+          <div className="flex flex-wrap items-center gap-2">
+            <input aria-label="Code de diffusion" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code de diffusion de l'éditeur (CLIVA-PUB.…), sans serveur" className="h-9 min-w-64 flex-1 rounded-lg border border-gray-300 bg-transparent px-2 text-sm dark:border-gray-700" />
+            <Button size="sm" variant="outline" disabled={!code.trim()} onClick={() => { if (run(importEditorAdsCode, { code }).ok) setCode(""); }}>Recevoir</Button>
+          </div>
+        )}
+      </section>
+      <p className="text-sm font-semibold text-gray-800 dark:text-white/90">Actualités de la clinique</p>
       <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {list.map((a, k) => (
           <li key={a.id} className="cliva-rise flex gap-4 rounded-3xl border border-gray-200/70 bg-white shadow-cliva p-3 dark:border-gray-800 dark:bg-white/3">
@@ -163,7 +179,7 @@ export default function AnnouncementsPage() {
           </li>
         ))}
       </ul>
-      {list.length === 0 && <p className="rounded-2xl border border-dashed border-gray-200 px-5 py-10 text-center text-sm text-gray-500 dark:border-gray-700">Aucune annonce.</p>}
+      {list.length === 0 && <p className="rounded-2xl border border-dashed border-gray-200 px-5 py-10 text-center text-sm text-gray-500 dark:border-gray-700">Aucune actualité.</p>}
       <Editor value={edit} onClose={() => setEdit(null)} />
     </div>
   );

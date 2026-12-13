@@ -1,5 +1,6 @@
 "use client";
 
+import RecordNotFound from "@/components/common/RecordNotFound";
 import ComponentCard from "@/components/common/ComponentCard";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import InfoGrid from "@/components/common/InfoGrid";
@@ -35,7 +36,7 @@ export default function PurchaseOrderDetail({ id }: { id: string }) {
   const [other, setOther] = useState("");
   const isDG = user?.roleId === "dg";
   const po = db.purchaseOrders.find((p) => p.id === id);
-  if (!po) return <p className="text-sm text-gray-500">Commande introuvable.</p>;
+  if (!po) return <RecordNotFound what="Commande" href="/achats" list="achats" />;
   const receptions = db.receptions.filter((r) => r.poId === po.id);
   const total = poAmount(po);
   const missing = po.lines.filter((l) => l.quote?.status === "indisponible");

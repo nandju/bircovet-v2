@@ -1,5 +1,6 @@
 "use client";
 
+import { waText } from "@/lib/humanText";
 import AppModal from "@/components/common/AppModal";
 import { TextAreaField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
@@ -51,7 +52,7 @@ export default function ReminderModal({ reminder, onClose }: { reminder: AgendaR
             </div>
             <TextAreaField label="Message (modifiable)" value={text} onChange={setText} rows={5} />
             {n && (
-              <a href={`https://wa.me/${n}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center rounded-lg bg-success-600 px-3 py-2 text-sm font-medium text-white hover:bg-success-700">
+              <a href={`https://wa.me/${n}?text=${waText(text)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center rounded-lg bg-success-600 px-3 py-2 text-sm font-medium text-white hover:bg-success-700">
                 Ouvrir WhatsApp avec ce message
               </a>
             )}

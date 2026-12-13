@@ -3,7 +3,7 @@ import { docTotal, invoiceCredited, invoiceTotal, isActiveInvoice } from "../cal
 import { addDays, formatXOF, uid } from "../format";
 import { belowFloor, effectiveUnit } from "../tariffs";
 import type { ActionCtx, DemoDB, Invoice, InvoiceLine, InvoiceTax, Patient, Quote, TaxSettings } from "../types";
-import { audit, fail, must, nextCode, produce, requireOnline, requireRole, today, type Service } from "./core";
+import { audit, fail, must, nextCode, produce, requireOnline, requireRole, today, type Service, checkOpenPeriod } from "./core";
 
 function checkLines(lines: InvoiceLine[]) {
   if (!lines.length) fail("Au moins une ligne est requise.");
@@ -200,6 +200,7 @@ export const cancelInvoice: Service<{ id: string; reason: string }> = (db, ctx, 
     const inv = must(d.invoices.find((x) => x.id === id));
     if (!reason.trim()) fail("Motif requis.");
     if (inv.status !== "brouillon" && inv.status !== "a_valider") fail("Une facture validée ne s'annule pas : créez un avoir lié.");
+    checkOpenPeriod(d, ctx, inv.date, "Annulation de facture");
     inv.status = "annulee";
     inv.correctionReason = reason;
     d.consultations.forEach((c) => {
@@ -406,4 +407,15 @@ export const setInvoiceTaxes: Service<{ id: string; taxIds: string[] }> = (db, c
     inv.taxes = taxes.length ? taxes : undefined;
     audit(d, ctx, { module: "Facturation", action: "Taxes de la facture", target: inv.code, newValue: taxes.map((t) => `${t.label} ${t.ratePct} %`).join(", ") || "sans taxe" });
     return { message: taxes.length ? `Taxes appliquées : ${taxes.map((t) => t.label).join(", ")}.` : "Facture sans taxe." };
+  });
+
+/** Le DG a vérifié une vente faite sans son accord (remise hors délégation…). Les corrections passent par un avoir. */
+export const markInvoiceReviewed: Service<{ id: string; note?: string }> = (db, ctx, { id, note }) =>
+  produce(db, (d) => {
+    if (ctx.user.roleId !== "dg") fail("Seul le DG vérifie ces ventes.");
+    const inv = must(d.invoices.find((x) => x.id === id));
+    if (!inv.review || inv.review.doneAt) fail("Rien à vérifier sur cette vente.");
+    inv.review = { ...inv.review, doneAt: ctx.now, doneById: ctx.user.id };
+    audit(d, ctx, { module: "Facturation", action: "Vente vérifiée", target: inv.code, decision: note?.trim() || "Acceptée" });
+    return { message: "Vente vérifiée." };
   });

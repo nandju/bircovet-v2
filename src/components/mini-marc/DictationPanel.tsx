@@ -32,7 +32,7 @@ const ACCEPTED_AUDIO = "audio/webm,audio/ogg,audio/mpeg,audio/mp3,audio/mp4,audi
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 /**
- * Onglet « Dictée » de Mini Marc.
+ * Onglet « Dictée » de CLIVA AI.
  * - Enregistrement micro → transcription réelle via /api/assistant/transcribe
  *   (DeepSeek via le serveur, fichier converti en WAV sur l'appareil, traité en mémoire, jamais conservé).
  * - Import d'un fichier audio via le même service.

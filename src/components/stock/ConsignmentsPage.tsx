@@ -1,5 +1,6 @@
 "use client";
 
+import { ClientLink } from "@/components/common/RecordLinks";
 import AppModal from "@/components/common/AppModal";
 import Can from "@/components/common/Can";
 import ComponentCard from "@/components/common/ComponentCard";
@@ -79,7 +80,7 @@ export default function ConsignmentsPage() {
           columns={[
             { key: "c", header: "Réf.", primary: true, render: (c) => <span className="font-medium">{c.code}</span> },
             { key: "d", header: "Date", sortValue: (c) => c.date, render: (c) => formatDate(c.date) },
-            { key: "cl", header: "Client", render: (c) => clientName(db, c.clientId) },
+            { key: "cl", header: "Client", render: (c) => <ClientLink id={c.clientId} /> },
             { key: "p", header: "Produit", render: (c) => `${productName(db, c.productId)} × ${c.qty}`, hideOnMobile: true },
             { key: "m", header: "Valeur", align: "end", render: (c) => money(c.qty * c.unitPrice) },
             { key: "s", header: "Situation", render: (c) => <StatusBadge kind="consignment" value={c.status} /> },

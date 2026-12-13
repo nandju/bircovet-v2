@@ -5,7 +5,7 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { apptKind, missionKind } from "@/lib/activityKinds";
 import { WORLD_DAY_CATS, worldDaysOn, type WorldDay } from "@/lib/worldDays";
 import { REMINDER_KINDS, remindersOn, type AgendaReminder } from "@/lib/agendaReminders";
-import { clientName, patientName, userName } from "@/lib/calc";
+import { apptConsultHref, apptWho, clientName, patientName, userName } from "@/lib/calc";
 import { formatTime, isoDay } from "@/lib/format";
 import { useEffect, useState } from "react";
 import { AGENDA_COLORS, apptCategory, missionCategory, missionsOn } from "@/lib/agendaCategory";
@@ -269,7 +269,7 @@ export default function AgendaGrid({ days, appointments, unavailabilities, confl
                       onClick={() => onOpen(a)}
                       className={cn("cliva-rise absolute flex flex-col overflow-hidden rounded-lg border border-s-4 px-2 py-1 text-start leading-snug shadow-theme-xs transition hover:z-9 hover:-translate-y-px hover:shadow-theme-lg", dayMode ? "text-xs" : "text-[11px]", cat.block, STATUS_MOD[a.status], conflictIds.has(a.id) && "ring-2 ring-error-500")}
                       style={{ top: top(s) + 1, height: h, insetInlineStart: `calc(${(idx < 0 ? i : idx) * width}% + 2px)`, width: `calc(${width}% - 4px)` }}
-                      title={`${formatTime(a.start)}–${end} ${a.reason} — ${patientName(db, a.patientId)} (${clientName(db, a.clientId)}) · ${userName(db, a.practitionerId)} · ${cat.label} · ${STATUS_LABEL[a.status] ?? a.status}`}
+                      title={`${formatTime(a.start)}–${end} ${a.reason} — ${patientName(db, a.patientId)} (${apptWho(db, a)}) · ${userName(db, a.practitionerId)} · ${cat.label} · ${STATUS_LABEL[a.status] ?? a.status}`}
                     >
                       <span className="flex min-w-0 items-center gap-1 font-semibold">
                         <ActivityIcon kind={apptKind(a)} className="shrink-0 !text-current opacity-80" />
@@ -277,7 +277,7 @@ export default function AgendaGrid({ days, appointments, unavailabilities, confl
                         <span className="truncate">{patientName(db, a.patientId)}</span>
                       </span>
                       {h >= 34 && <span className="truncate opacity-90">{a.reason}</span>}
-                      {h >= 50 && <span className="truncate opacity-70">{clientName(db, a.clientId)}{dayMode || !c.userId ? ` · ${userName(db, a.practitionerId)}` : ""}</span>}
+                      {h >= 50 && <span className="truncate opacity-70">{apptWho(db, a)}{dayMode || !c.userId ? ` · ${userName(db, a.practitionerId)}` : ""}</span>}
                       {h >= 70 && (
                         <span className="mt-auto flex items-center gap-1.5 text-[10px] opacity-80">
                           <span className="tabular-nums">{formatTime(a.start)}–{end}</span>

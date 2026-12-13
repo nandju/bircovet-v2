@@ -46,7 +46,7 @@ const AppHeader: React.FC = () => {
           </button>
 
           <Link href="/" className="xl:hidden" aria-label="Cliva">
-            <ClivaLogo hideSlogan className="[&_svg]:size-8" />
+            <ClivaLogo hideSlogan size="sm" />
           </Link>
 
           <button

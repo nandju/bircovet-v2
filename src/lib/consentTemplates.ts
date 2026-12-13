@@ -66,6 +66,18 @@ Je certifie être le propriétaire de l'animal ou habilité à prendre cette dé
 Le vétérinaire m'a expliqué le déroulement de l'acte. Devenir du corps choisi : {devenir}.`,
   },
   {
+    id: "autopsie",
+    title: "Demande et autorisation d'autopsie",
+    needsAct: true,
+    body: `Je soussigné(e), propriétaire ou représentant du propriétaire de l'animal ou du lot désigné ci-dessus, demande et autorise la réalisation d'une autopsie : {acte}.
+
+Le vétérinaire m'a expliqué que l'autopsie consiste à examiner le corps et les organes pour rechercher la cause de la mort, que des prélèvements peuvent être envoyés à un laboratoire, et qu'elle ne permet pas toujours de conclure, notamment si le cadavre n'est pas frais.
+
+Le corps ne pourra pas être restitué dans son état d'origine. Devenir du corps après l'autopsie : {devenir}.
+
+Coût estimé (autopsie et analyses éventuelles) : {cout}.`,
+  },
+  {
     id: "refus",
     title: "Refus de soins ou sortie contre avis",
     needsAct: true,

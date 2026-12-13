@@ -25,6 +25,7 @@ import {
   WalletIcon,
 } from "@/icons";
 import { currentRole, hiddenPages, type ModuleId, type PermAction } from "@/lib/permissions";
+import { pathNotInPlan } from "@/lib/licence";
 import type { RoleId } from "@/lib/types";
 
 export interface NavSubItem {
@@ -54,16 +55,7 @@ export interface NavGroup {
 
 /** Structure de navigation Cliva (libellés dans messages/fr.json → sidebar.items). */
 export const NAV_GROUPS: NavGroup[] = [
-  {
-    key: "plateforme",
-    items: [
-      { key: "editorOverview", icon: <GridIcon />, module: "plateforme", path: "/editeur" },
-      { key: "editorClinics", icon: <UsersIcon />, module: "plateforme", path: "/editeur/cliniques" },
-      { key: "editorLicences", icon: <WalletIcon />, module: "plateforme", path: "/editeur/licences" },
-      { key: "editorCampaigns", icon: <DocsIcon />, module: "plateforme", path: "/editeur/campagnes" },
-      { key: "editorOffer", icon: <WalletIcon />, module: "plateforme", path: "/editeur/offre" },
-    ],
-  },
+
   {
     key: "pilotage",
     items: [
@@ -103,6 +95,7 @@ export const NAV_GROUPS: NavGroup[] = [
           { key: "clientsRanking", path: "/clients/classement", figures: true },
           { key: "clientsOrigins", path: "/clients/origines" },
           { key: "clientsNew", path: "/clients/nouveau" },
+          { key: "clientsLegacy", path: "/clients/reprise-dossiers" },
           { key: "clientsMerge", path: "/clients/fusion" },
         ],
       },
@@ -134,6 +127,7 @@ export const NAV_GROUPS: NavGroup[] = [
           { key: "consultationsNew", path: "/consultations/nouvelle" },
           { key: "consultationsHome", path: "/consultations/domicile" },
           { key: "clinicalCases", path: "/consultations/cas-cliniques" },
+          { key: "necropsies", path: "/consultations/autopsies" },
           { key: "prescriptions", path: "/prescriptions", module: "prescriptions" },
           { key: "quickRx", path: "/prescriptions/rapide", module: "prescriptions" },
         ],
@@ -249,6 +243,8 @@ export const NAV_GROUPS: NavGroup[] = [
           { key: "fundings", path: "/finances/apports", figures: true },
           { key: "credits", path: "/finances/credits", figures: true },
           { key: "receivables", path: "/finances/creances", figures: true },
+          { key: "monthClosing", path: "/finances/cloture", figures: true },
+          { key: "teamBonuses", path: "/finances/primes", figures: true },
         ],
       },
       { key: "budgets", icon: <WalletIcon />, module: "dashboard", path: "/budgets", figures: true },
@@ -274,6 +270,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { key: "organisation", icon: <LayersIcon />, module: "dashboard", path: "/organisation" },
       { key: "processes", icon: <ListIcon />, module: "dashboard", path: "/processus" },
       { key: "protocols", icon: <DocsIcon />, module: "dashboard", path: "/protocoles" },
+      { key: "lexicon", icon: <GraduationIcon />, module: "dashboard", path: "/lexique" },
+      { key: "share", icon: <LayersIcon />, module: "dashboard", path: "/partage" },
       { key: "documents", icon: <DocsIcon />, module: "documents", path: "/documents" },
       { key: "library", icon: <DocsIcon />, module: "documents", path: "/bibliotheque" },
       { key: "writtenReports", icon: <DocsIcon />, module: "documents", orModule: "relation", path: "/comptes-rendus" },
@@ -376,5 +374,5 @@ export function canOpenPath(can: (m: ModuleId, a?: PermAction) => boolean, href:
   const mod = moduleForPath(path);
   const alt = altModuleForPath(path);
   const fig = figuresForPath(path);
-  return (!mod || can(mod) || (!!alt && can(alt))) && (!fig || can(fig, "figures")) && !pageHidden(currentRole(), path);
+  return (!mod || can(mod) || (!!alt && can(alt))) && (!fig || can(fig, "figures")) && !pageHidden(currentRole(), path) && !pathNotInPlan(path);
 }

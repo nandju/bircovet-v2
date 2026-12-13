@@ -1,5 +1,6 @@
 "use client";
 
+import { Link } from "@/i18n/navigation";
 import AppModal from "@/components/common/AppModal";
 import ComponentCard from "@/components/common/ComponentCard";
 import DemoNotice from "@/components/common/DemoNotice";
@@ -26,7 +27,7 @@ export default function AccountsPage() {
   const [modal, setModal] = useState<Modal>(null);
   const [newAcc, setNewAcc] = useState<{ name: string; type: "caisse" | "banque" | "mobile_money"; establishmentId: string; openingBalance: number; provider: string } | null>(null);
   const [tr, setTr] = useState({ fromAccountId: "", toAccountId: "", amount: NaN, fees: 0, note: "" });
-  const [cl, setCl] = useState({ accountId: "", counted: NaN, note: "" });
+  const [cl, setCl] = useState({ accountId: "", counted: NaN, note: "", adjust: true });
   const [op, setOp] = useState({ accountId: "", amount: NaN, date: "" });
 
   const history = useMemo(() => {
@@ -50,7 +51,7 @@ export default function AccountsPage() {
         actions={
           <>
             {can("finances", "create") && (
-              <Button size="sm" variant="outline" onClick={() => { setCl({ accountId: db.accounts.find((a) => a.type === "caisse")?.id ?? "", counted: NaN, note: "" }); setModal("closing"); }}>
+              <Button size="sm" variant="outline" onClick={() => { setCl({ accountId: db.accounts.find((a) => a.type === "caisse")?.id ?? "", counted: NaN, note: "", adjust: true }); setModal("closing"); }}>
                 Clôture de caisse
               </Button>
             )}
@@ -97,7 +98,7 @@ export default function AccountsPage() {
         <ComponentCard title="Transferts entre comptes">
           <DataTable rows={db.accountTransfers} rowKey={(t) => t.id} pageSize={5} columns={[{ key: "c", header: "Réf.", primary: true, render: (t) => t.code }, { key: "d", header: "Date", render: (t) => formatDate(t.date) }, { key: "w", header: "De → vers", render: (t) => `${accountName(db, t.fromAccountId)} → ${accountName(db, t.toAccountId)}` }, { key: "a", header: "Montant", align: "end", render: (t) => formatXOF(t.amount) }]} emptyTitle="Aucun transfert" />
         </ComponentCard>
-        <ComponentCard title="Clôtures de caisse">
+        <ComponentCard title="Clôtures de caisse" actions={<Link href="/finances/cloture" className="text-theme-sm text-brand-600 hover:underline">Clôture du mois</Link>}>
           <DataTable rows={db.closings} rowKey={(c) => c.id} pageSize={5} columns={[{ key: "d", header: "Date", primary: true, render: (c) => formatDate(c.date) }, { key: "a", header: "Caisse", render: (c) => accountName(db, c.accountId) }, { key: "e", header: "Attendu / compté", render: (c) => `${formatXOF(c.expected)} / ${formatXOF(c.counted)}` }, { key: "g", header: "Écart", align: "end", render: (c) => <span className={c.counted - c.expected ? "font-medium text-error-600" : "text-success-600"}>{formatXOF(c.counted - c.expected)}</span> }, { key: "u", header: "Par", render: (c) => userName(db, c.userId) }]} emptyTitle="Aucune clôture" />
         </ComponentCard>
       </div>
@@ -136,6 +137,7 @@ export default function AccountsPage() {
             {cl.accountId && <p className="text-sm text-gray-600 dark:text-gray-400">Solde théorique : <strong>{formatXOF(accountBalance(db, cl.accountId))}</strong></p>}
             <NumberField label="Montant compté" suffix="FCFA" value={cl.counted} onChange={(x) => setCl({ ...cl, counted: x })} min={0} />
             <TextField label="Justification de l'écart (si écart)" value={cl.note} onChange={(x) => setCl({ ...cl, note: x })} />
+            <label className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300"><input type="checkbox" className="mt-1" checked={cl.adjust} onChange={(e) => setCl({ ...cl, adjust: e.target.checked })} /> <span>Corriger le solde : la caisse repart du montant compté<span className="block text-theme-xs text-gray-500">Décochez si l&apos;écart vient d&apos;une opération oubliée que vous allez saisir.</span></span></label>
           </div>
         )}
         {modal === "opening" && (

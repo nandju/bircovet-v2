@@ -1,5 +1,15 @@
 "use client";
 
+import ExamReportModal from "@/components/reports/ExamReportModal";
+import ClientReportModal from "@/components/reports/ClientReportModal";
+import { EXAM_REPORT_KINDS } from "@/lib/services/examReportService";
+
+import PaymentModal from "@/components/finances/PaymentModal";
+import { OrderGroupsList } from "@/components/prescriptions/OrdersView";
+import { validateInvoice } from "@/lib/services/invoicesService";
+import { invoiceBalance } from "@/lib/calc";
+import { useFormDraft } from "@/hooks/useFormDraft";
+import RecordNotFound from "@/components/common/RecordNotFound";
 import ConsentButton from "@/components/patients/ConsentForms";
 import { lifestyleText } from "@/lib/lifestyle";
 import PatientNutritionCard from "@/components/nutrition/PatientNutritionCard";
@@ -49,6 +59,7 @@ import ExamRequestsCard from "./ExamRequestsCard";
 import { createPrescriptionOrder } from "@/lib/services/prescriptionsService";
 import { emptyRx, rxFilled, rxProblem, type RxDraft } from "./RxDraftEditor";
 import { CONTEXT_LABELS, examModule, moduleText } from "@/lib/consultationExam";
+import { systemExamSummary } from "@/lib/systemExam";
 import { useToast } from "@/context/ToastContext";
 import { baseRole } from "@/lib/permissions";
 import DeleteWithReason from "@/components/common/DeleteWithReason";
@@ -68,12 +79,18 @@ export default function ConsultationDetail({ id }: { id: string }) {
   const [sheet, setSheet] = useState(false);
   const [amend, setAmend] = useState<{ diagnosis: string; reason: string } | null>(null);
   const [rxDraft, setRxDraft] = useState<RxDraft>(emptyRx);
+  const [payInvoice, setPayInvoice] = useState<string | null>(null);
   const toast = useToast();
   useEffect(() => {
     if (c && c.status !== "valide") setDraft({ ...c });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [c?.id, c?.status]);
-  if (!c) return <p className="text-sm text-gray-500">Consultation introuvable.</p>;
+  // Saisie en cours gardée sur le poste (aller au calculateur de ration et revenir sans rien perdre).
+  const local = useFormDraft<{ v: ConsultationInput | null; rx: RxDraft }>(c && c.status !== "valide" ? `consultation.edit-${c.id}` : null, { v: draft, rx: rxDraft }, (d) => {
+    if (d.v) setDraft(d.v);
+    setRxDraft(d.rx);
+  }, { enabled: !!draft, isEmpty: (d) => !d.v });
+  if (!c) return <RecordNotFound what="Consultation" href="/consultations" list="consultations" />;
   if (user?.roleId === "confrere" && (!(user.sharedPatientIds ?? []).includes(c.patientId) || c.status !== "valide")) return <AccessDenied what="Cette consultation (non partagée)" />;
 
   const prescriptions = db.prescriptions.filter((p) => p.consultationId === c.id);
@@ -90,6 +107,7 @@ export default function ConsultationDetail({ id }: { id: string }) {
     }
     if (!run(updateConsultation, { id: c.id, patch: draft }, { silent }).ok) return false;
     if (rxFilled(rxDraft).length && run(createPrescriptionOrder, { patientId: c.patientId, consultationId: c.id, vetId: draft.vetId, lines: rxFilled(rxDraft), note: rxDraft.note, advice: draft.advice }).ok) setRxDraft(emptyRx());
+    local.clear();
     return true;
   };
 
@@ -98,10 +116,12 @@ export default function ConsultationDetail({ id }: { id: string }) {
       <PrintFrame open={sheet} onClose={() => setSheet(false)} title={`Consultation ${c.code}`}>
         <ConsultationSheet c={c} />
       </PrintFrame>
+      {c.legacy && <p className="rounded-2xl border border-blue-light-200 bg-blue-light-50 px-4 py-2.5 text-theme-sm text-blue-light-800 dark:border-blue-light-500/30 dark:bg-blue-light-500/10 dark:text-blue-light-300"><strong>Visite reprise du dossier papier</strong>, hors comptabilité{c.legacy.amount ? ` · montant noté : ${c.legacy.amount.toLocaleString("fr-FR")} F (estimation, non compté dans le chiffre d'affaires)` : ""}.</p>}
       <PageBreadcrumb
         pageTitle={`${c.code} — ${patientName(db, c.patientId)}`}
         subtitle={`${formatDateTime(c.date)} · ${c.reason}`}
         trail={[{ label: "Consultations", href: "/consultations" }]}
+        records={{ clientId: c.clientId, patientId: c.patientId }}
         actions={
           <>
             <Button size="sm" variant="outline" startIcon={<PrinterIcon />} onClick={() => setSheet(true)}>
@@ -168,8 +188,46 @@ export default function ConsultationDetail({ id }: { id: string }) {
         <StatusBadge kind="clinical" value={c.status} size="md" />
         <span className="ms-3 text-sm text-gray-500">Statut financier :</span>
         <StatusBadge kind="financial" value={c.financialStatus} size="md" />
+        {(() => {
+          // Raccourcis : facturer, encaisser, voir la facture, sans descendre en bas de la fiche.
+          const inv = c.invoiceId ? db.invoices.find((i) => i.id === c.invoiceId) : undefined;
+          const bal = inv && inv.kind === "facture" && inv.status !== "brouillon" && inv.status !== "annulee" ? invoiceBalance(db, inv) : 0;
+          const canBill = can("facturation", "create");
+          const canValidate = user?.roleId === "dg" || (!!user && baseRole(user.roleId) === "accueil");
+          if (!inv && c.financialStatus !== "regle_avance" && canBill && c.acts.length > 0)
+            return (
+              <span className="flex flex-wrap gap-2" data-testid="quick-billing">
+                <Button size="xs" variant="outline" onClick={() => { const r = run(createGroupedInvoice, { clientId: c.clientId, consultationIds: [c.id] }); if (r.ok && r.data) router.push(`/facturation/factures/${r.data}`); }}>Facturer</Button>
+                <Button size="xs" variant="accent" onClick={() => {
+                  const r = run(createGroupedInvoice, { clientId: c.clientId, consultationIds: [c.id] }, { silent: true });
+                  if (!r.ok || !r.data) return;
+                  if (canValidate && run(validateInvoice, { id: r.data }, { silent: true }).ok) setPayInvoice(r.data);
+                  else router.push(`/facturation/factures/${r.data}`);
+                }}>Facturer et encaisser ({formatXOF(total)})</Button>
+              </span>
+            );
+          if (inv && bal > 0 && can("finances", "create"))
+            return (
+              <span className="flex flex-wrap gap-2" data-testid="quick-billing">
+                <Button size="xs" variant="accent" onClick={() => setPayInvoice(inv.id)}>Encaisser {formatXOF(bal)}</Button>
+                <Link href={`/facturation/factures/${inv.id}`} className="inline-flex h-8 items-center rounded-xl border border-gray-300 px-3 text-theme-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300">Facture {inv.code}</Link>
+              </span>
+            );
+          if (inv) return <Link href={`/facturation/factures/${inv.id}`} className="text-theme-sm font-medium text-brand-600 hover:underline">Facture {inv.code}{inv.status === "brouillon" ? " (à valider)" : bal === 0 ? " · réglée" : ""}</Link>;
+          return null;
+        })()}
         {c.syncStatus && <StatusBadge kind="sync" value={c.syncStatus} />}
       </div>
+
+      {payInvoice && <PaymentModal isOpen onClose={() => setPayInvoice(null)} invoiceId={payInvoice} />}
+
+      {!editing && prescriptions.length > 0 && (
+        <ComponentCard title="Ordonnance remise au propriétaire" desc="Dépliez pour relire ; imprimez ou envoyez-la avec les conseils" className="print:hidden" collapsible="open" foldKey="cons-ordonnance-rapide" summary={`${new Set(prescriptions.map((p) => p.orderId ?? p.id)).size} ordonnance(s)`}>
+          <OrderGroupsList rows={prescriptions} openFirst />
+        </ComponentCard>
+      )}
+
+      {!editing && <ConsultationReportsCard consultationId={c.id} patientId={c.patientId} />}
 
       <ConsultationTeamCard c={c} />
       {!editing && <ConsultationChainCard c={c} />}
@@ -190,6 +248,7 @@ export default function ConsultationDetail({ id }: { id: string }) {
                   { label: "Contrôle recommandé", value: c.followUpDate ? formatDate(c.followUpDate) : "—" },
                   { label: "Anamnèse", value: c.anamnesis, wide: true },
                   { label: "Cadre", value: CONTEXT_LABELS[c.context ?? "clinique"] },
+                  ...((c.systemExam ?? []).length ? [{ label: "Examen par appareil", value: <span className="whitespace-pre-line">{systemExamSummary(c.systemExam, db.patients.find((x) => x.id === c.patientId)?.species)}</span>, wide: true }] : []),
                   { label: "Examen clinique", value: c.exam, wide: true },
                   ...(c.examModules ?? []).map((m) => ({ label: `Volet ${examModule(m.key)?.label ?? m.key}`, value: moduleText(m).replace(/^[^—]+— /, ""), wide: true })),
                   { label: "Hypothèses", value: c.hypotheses, wide: true },
@@ -234,6 +293,17 @@ export default function ConsultationDetail({ id }: { id: string }) {
                   </ul>
                 </div>
               )}
+              {(c.vaccines?.length ?? 0) > 0 && (
+                <div data-testid="consult-vaccines" className="mt-3 rounded-xl border border-gray-200 p-3 dark:border-gray-700">
+                  <p className="text-theme-xs font-semibold uppercase tracking-wide text-gray-500">Vaccins faits</p>
+                  <ul className="mt-1 space-y-0.5 text-sm text-gray-700 dark:text-gray-300">
+                    {c.vaccines!.map((x) => {
+                      const p = db.products.find((y) => y.id === x.productId);
+                      return <li key={x.id}>{p?.brandName ?? p?.name} — {x.qty} {(p?.stockUnit ?? "dose").toLowerCase()}{x.draws?.length ? ` · lot ${x.draws.map((d) => d.lotRef).join(", ")}` : ""}{x.nextDue ? ` · rappel le ${formatDate(x.nextDue)}` : ""}</li>;
+                    })}
+                  </ul>
+                </div>
+              )}
               {c.euthanasiaRecorded && <DemoNotice tone="warning">Un acte d&apos;euthanasie a été saisi. Conformément aux règles de la démonstration, le statut vital du patient n&apos;est pas modifié automatiquement.</DemoNotice>}
               <p className="hidden text-theme-xs text-gray-500 print:block">{db.settings.documentFooter}</p>
             </ComponentCard>
@@ -253,7 +323,7 @@ export default function ConsultationDetail({ id }: { id: string }) {
       )}
 
       {!editing && <ExamRequestsCard c={c} />}
-      <ConsultationPhotos c={c} />
+      {!editing && <ConsultationPhotos c={c} />}
       {!editing && <ConsultationAdvice c={c} live={draft ? [draft.reason, draft.anamnesis, draft.exam, draft.diagnosis].filter(Boolean).join(" \n ") : undefined} />}
       {(() => {
         const pt = db.patients.find((x) => x.id === c.patientId);
@@ -342,5 +412,23 @@ export default function ConsultationDetail({ id }: { id: string }) {
       <ConfirmDialog isOpen={exc.isOpen} onClose={exc.closeModal} title="Exception au paiement préalable" message="La demande sera soumise à l'approbation du DG." reasonLabel="Motif" onConfirm={(reason) => run(requestPaymentException, { id: c.id, reason }).ok} />
       <ConfirmDialog isOpen={euth.isOpen} onClose={euth.closeModal} title="Saisir un acte d'euthanasie" tone="danger" message="L'acte est tracé. Le statut vital du patient NE sera PAS modifié automatiquement : une déclaration de décès distincte reste nécessaire." confirmLabel="Saisir l'acte" onConfirm={() => run(recordEuthanasia, { id: c.id }).ok} />
     </div>
+  );
+}
+
+/** Rapports d'examens complémentaires faits pendant ou après cette consultation. */
+function ConsultationReportsCard({ consultationId, patientId }: { consultationId: string; patientId: string }) {
+  const { db } = useDemo();
+  const [open, setOpen] = useState(false);
+  const [print, setPrint] = useState<string | null>(null);
+  const patient = db.patients.find((p) => p.id === patientId);
+  if (!patient) return null;
+  const list = (db.examReports ?? []).filter((r) => r.consultationId === consultationId);
+  return (
+    <ComponentCard title="Rapports d'examen" desc="Échographie, radiographie, autopsie… avec images, ordonnance et conseils, à imprimer pour le propriétaire" className="print:hidden" collapsible={list.length ? "open" : "closed"} foldKey="cons-rapports" summary={list.length ? `${list.length} rapport(s)` : "Aucun"}
+      actions={<Button size="xs" variant="accent" onClick={() => setOpen(true)}>Nouveau rapport</Button>}>
+      {list.length ? <ul className="space-y-1.5 text-theme-sm">{list.map((r) => <li key={r.id} className="flex flex-wrap items-center gap-2"><span className="font-medium">{r.code}</span><span>{EXAM_REPORT_KINDS[r.kind]}</span><span className="text-gray-500">{r.conclusion.slice(0, 80)}</span><Button size="xs" variant="outline" onClick={() => setPrint(r.id)}>Imprimer / PDF</Button></li>)}</ul> : <p className="text-theme-sm text-gray-500">Aucun rapport pour cette consultation.</p>}
+      <ExamReportModal patient={patient} open={open} consultationId={consultationId} onClose={() => setOpen(false)} />
+      <ClientReportModal patient={patient} open={!!print} examReportId={print ?? undefined} onClose={() => setPrint(null)} />
+    </ComponentCard>
   );
 }

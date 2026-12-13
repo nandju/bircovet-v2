@@ -2,7 +2,8 @@
  * Tests des règles métier de la simulation (services purs, sans navigateur).
  * Lancer : npm run test:rules
  */
-import { accountBalance, docTotal, invoiceBalance, lineTotal, productStock } from "../src/lib/calc";
+import { accountBalance, docTotal, invoiceBalance, isActiveInvoice, lineTotal, productStock } from "../src/lib/calc";
+import type { Prescription } from "../src/lib/types";
 import { isoLocal, withIdTape } from "../src/lib/format";
 import { SERVICE_FILES, serviceByName, serviceName } from "../src/lib/services/registry";
 import { GUARDED_FILES, guardOperation } from "../src/lib/services/guard";
@@ -23,6 +24,44 @@ import { allocateTrainingPayments, recordTrainingPayment } from "../src/lib/serv
 import { directoryCsv, fillTemplate, guessField, parseTable, participantBalance, rosterRows, sessionTotals, trainingDirectory } from "../src/lib/trainings";
 const db0User = (id: string) => createSeed(new Date()).users.find((x) => x.id === id)!;
 import { rxAdvice, classesOf } from "../src/lib/rxAdvice";
+import { healthBook } from "../src/lib/healthBook";
+import { litterAlerts, puppiesOf, weighings } from "../src/lib/litter";
+import { addBroodRecord, addFarmBroodRecord, createLitter, examLitter, litterGroupCare, saveYoungBounds, weighLitter } from "../src/lib/services/litterService";
+import { addHeat, addMating, saveReproRefs, setPregnancy } from "../src/lib/services/heatService";
+import { forecast as reproForecast, reproAlerts } from "../src/lib/repro";
+import { broodAlive, outOfBounds, sampleStats, youngKey, youngNameOf } from "../src/lib/young";
+import { linkVisitorClient } from "../src/lib/services/appointmentsService";
+import { importEditorAdsCode, saveAnnouncement, syncEditorAds } from "../src/lib/services/adminService";
+import { deleteExamReport, saveExamReport, validateExamReport } from "../src/lib/services/examReportService";
+import { saveClinicDay } from "../src/lib/services/clinicDaysService";
+import { periodKpis, periodRange } from "../src/lib/periodKpis";
+import { sanitaryStats } from "../src/lib/usage";
+import { exportMessage, exportOrgchart, exportProcess, exportProphylaxis, exportProtocol, parseShareFile, shareFile } from "../src/lib/share";
+import { importSharedItems } from "../src/lib/services/shareService";
+import { saveLexiconTerm } from "../src/lib/services/lexiconService";
+import { newbornRef } from "../src/lib/newbornRefs";
+import { weightVsBreed } from "../src/lib/breedNorms";
+import { NUTRIENTS } from "../src/lib/nutrition";
+import { LEXICON } from "../src/lib/lexicon";
+import { readFileSync } from "fs";
+import { healthStats, pathologyKey } from "../src/lib/usage";
+import { setShareHealthStats } from "../src/lib/services/licenceService";
+import { apptWho } from "../src/lib/calc";
+import { appendToOrder } from "../src/lib/services/prescriptionsService";
+import { addTravelFee, markTravelFeeCollected, travelFeesByUser } from "../src/lib/services/travelFeesService";
+import { bonusFigures } from "../src/lib/bonuses";
+import { saveBonusProposal } from "../src/lib/services/bonusService";
+import { setAsideRepackSurplus, validateRepackThreshold } from "../src/lib/services/repackService";
+import { suggestDose } from "../src/lib/pharma/suggest";
+import { greetName, humanize } from "../src/lib/humanText";
+import { paymentMethodLabel } from "../src/lib/mobileMoney";
+import { signatureOf } from "../src/lib/followup";
+import { setMaintenance } from "../src/lib/services/healthService";
+import { maintenanceRefusal } from "../src/lib/services/guard";
+import { addVaccination } from "../src/lib/services/patientsService";
+import { labelDoseFor } from "../src/lib/pharma/labelDose";
+import { dosesPerUnit, farmVaccination, quickVaccination } from "../src/lib/services/vaccinationService";
+import { patientOrganStatus, type OrganStatus } from "../src/lib/pharma/organs";
 import { nextBirthday, upcomingBirthdays, birthdayMessage } from "../src/lib/birthdays";
 import { followUpUntaken, logBirthdayAction, saveWrittenReport, untakenMeds } from "../src/lib/services/crmService";
 import { acquisitionStats, sourceGroup } from "../src/lib/acquisition";
@@ -195,6 +234,25 @@ import { rxDrugName } from "../src/lib/services/prescriptionsService";
 import { bracketAmount } from "../src/lib/calc";
 import { invoiceDocTitle } from "../src/lib/invoiceTitle";
 import { searchClinicalCases } from "../src/lib/clinicalCases";
+import { importLegacyRecord, legacySpend, setArchiveLink } from "../src/lib/services/legacyService";
+import { saveNecropsy, validateNecropsy } from "../src/lib/services/necropsyService";
+import { examSystems, speciesFamily, systemExamSummary } from "../src/lib/systemExam";
+import { necropsyOrgans } from "../src/lib/necropsy";
+import { closeMonth, reopenMonth } from "../src/lib/services/closingService";
+import { monthEnd, monthSnapshot, prevMonth } from "../src/lib/monthClosing";
+import * as fin66 from "../src/lib/services/financesService";
+import * as calc66 from "../src/lib/calc";
+import { crc32 } from "../src/utils/zip";
+import { necropsyPhotos } from "../src/lib/necropsy";
+import { MAX_CONSULT_PHOTOS } from "../src/lib/services/consultationsService";
+import { markNotificationRead } from "../src/lib/services/notificationsService";
+import { isRead } from "../src/lib/notifications";
+import { markInvoiceReviewed } from "../src/lib/services/invoicesService";
+import { activeFeatures, featureForPath, licenceState, readLicenceKey, signLicence, verifyLicenceKey, DEMO_PUBLIC_KEY, type LicencePayload } from "../src/lib/licence";
+import { installLicence } from "../src/lib/services/licenceService";
+import { usageCounters } from "../src/lib/usage";
+import { DEMO_PRIVATE_KEY } from "../console/src/demoKey";
+import { createUser } from "../src/lib/services/adminService";
 let db: DemoDB = createSeed(new Date());
 const now = isoLocal(new Date());
 const today = now.slice(0, 10);
@@ -226,6 +284,25 @@ function test(name: string, fn: () => void) {
     db = snapshot;
     console.log(`  ✘ ${name}\n      ${(e as Error).message}`);
   }
+}
+
+const pending: Promise<void>[] = [];
+/** Test asynchrone (signatures WebCrypto) : attendu avant le bilan. */
+function atest(name: string, fn: () => Promise<void>) {
+  const snapshot = db;
+  pending.push(
+    fn().then(
+      () => {
+        passed++;
+        console.log(`  ✔ ${name}`);
+      },
+      (e) => {
+        failed++;
+        db = snapshot;
+        console.log(`  ✘ ${name}\n      ${(e as Error).message}`);
+      },
+    ),
+  );
 }
 
 const addDaysT = (d: string, n: number) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
@@ -1524,21 +1601,21 @@ test("Prophylaxie : produits, coûts par animal, prix figés, équivalents inter
   check(!bad.ok, "« pour n animaux » sans n refusé");
 });
 
-test("Consultations : 5 photos au plus, figées après validation ; conseils sur consultation et ordonnance", () => {
+test("Consultations : 12 photos au plus, figées après validation ; conseils sur consultation et ordonnance", () => {
   let d = createSeed(new Date());
   const open = d.consultations.find((c) => c.status !== "valide")!;
   const img = "data:image/jpeg;base64," + "A".repeat(2000);
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < MAX_CONSULT_PHOTOS; i++) {
     const r = addConsultationPhoto(d, ctx(VET), { consultationId: open.id, dataUrl: img, caption: `vue ${i + 1}` });
     check(r.ok, r.ok ? `photo ${i + 1} ajoutée` : r.error);
     if (r.ok) d = r.db;
   }
-  check(!addConsultationPhoto(d, ctx(VET), { consultationId: open.id, dataUrl: img }).ok, "6e photo refusée");
+  check(!addConsultationPhoto(d, ctx(VET), { consultationId: open.id, dataUrl: img }).ok, "photo de trop refusée");
   check(!addConsultationPhoto(d, ctx(VET), { consultationId: open.id, dataUrl: "data:text/html;base64,AAAA" }).ok, "fichier qui n'est pas une image refusé");
   check(!addConsultationPhoto(d, ctx(VET), { consultationId: open.id, dataUrl: "data:image/jpeg;base64," + "A".repeat(700_000) }).ok, "photo trop lourde refusée");
   const ph = d.consultations.find((c) => c.id === open.id)!.photos![0]!;
   const rm = removeConsultationPhoto(d, ctx(VET), { consultationId: open.id, photoId: ph.id });
-  check(rm.ok && rm.db.consultations.find((c) => c.id === open.id)!.photos!.length === 4, "photo retirée avant validation");
+  check(rm.ok && rm.db.consultations.find((c) => c.id === open.id)!.photos!.length === MAX_CONSULT_PHOTOS - 1, "photo retirée avant validation");
   const done = d.consultations.find((c) => c.status === "valide")!;
   const r2 = addConsultationPhoto(d, ctx(VET), { consultationId: done.id, dataUrl: img });
   check(r2.ok, "ajout possible après validation (complément du dossier)");
@@ -2040,7 +2117,13 @@ test("v57 : conseils d'ordonnance, ordonnance servie au comptoir, non pris, anni
     const lines = o.db.prescriptions.filter((r) => r.orderId === o.data).sort((x, y) => (x.lineNo ?? 0) - (y.lineNo ?? 0));
     const cash = o.db.accounts.find((a) => a.type === "caisse" && a.establishmentId === "est-abj")!;
     const sale = { clientId: pt.ownerId, lines: [{ productId: prods[0]!.id, qty: 1, unitPrice: prods[0]!.salePrice, discountPct: 0, rxId: lines[0]!.id }], rxSkipped: [lines[1]!.id], payment: { method: "especes" as const, accountId: cash.id, amount: prods[0]!.salePrice }, opKey: "t-rx-serve" };
-    check(!counterSale(o.db, ctx(ASST), sale).ok, "ordonnance en brouillon : à valider avant de la servir");
+    // v67 : le vétérinaire peut être sur le terrain, l'ordonnance non validée se sert quand même et il est prévenu.
+    const early = counterSale(o.db, ctx(ASST), { ...sale, opKey: "t-rx-early" });
+    check(early.ok && !!early.db.prescriptions.find((r) => r.id === lines[0]!.id)!.servedUnvalidated && early.db.notifications.some((n) => n.title.startsWith("Ordonnance servie avant votre validation")), "ordonnance non validée servie, vétérinaire et DG prévenus");
+    if (early.ok) {
+      const conf = validatePrescriptionOrder(early.db, ctx(VET), { orderId: o.data! });
+      check(conf.ok && !!conf.db.prescriptions.find((r) => r.id === lines[0]!.id)!.servedUnvalidated?.checkedAt, "confirmée ensuite par le vétérinaire");
+    }
     const v = validatePrescriptionOrder(o.db, ctx(VET), { orderId: o.data! });
     if (v.ok) {
       const before = productStock(v.db, prods[0]!.id, "est-abj", today);
@@ -2105,7 +2188,7 @@ test("v57 : conseils d'ordonnance, ordonnance servie au comptoir, non pris, anni
 
 test("v58 : normes des constantes, saisie rapide, campagne souple, suivi modifiable, charges fixes, marges du stock", () => {
   const seed = createSeed(new Date());
-  check(seed.schemaVersion === 42, "schéma 42");
+  check(seed.schemaVersion === 45, "schéma 45");
   // Constantes
   const dog = vitalNorm("Chien");
   check(!!dog && vitalFlags({ temperature: 40.1 }, dog)[0]?.label === "Hyperthermie", "chien 40,1 °C : hyperthermie");
@@ -2253,7 +2336,7 @@ test("v60 : mode de vie, alimentation et comportement dans la consultation", () 
   check(empty.ok && !empty.db.consultations.find((x) => x.id === empty.data)!.lifestyle, "mode de vie vide non enregistré");
 });
 
-test("v61 : Mini Marc lit l'activité de la clinique, selon les droits", () => {
+test("v61 : CLIVA AI lit l'activité de la clinique, selon les droits", () => {
   const seed = createSeed(new Date());
   const today = now.slice(0, 10);
   // Reconnaissance locale des questions
@@ -2266,7 +2349,7 @@ test("v61 : Mini Marc lit l'activité de la clinique, selon les droits", () => {
   const prod = seed.products.find((p) => p.status === "actif" && p.name.split(/\s+/)[0]!.length >= 5)!;
   const rq = routeQuestion(`Il reste combien de ${prod.name.split(/\s+/)[0]} ?`, seed, today);
   check(rq?.key === "stock_produit", "stock d'un produit reconnu");
-  const pat = seed.patients.find((p) => !p.archived && p.vitalStatus === "vivant" && seed.patients.filter((x) => x.name === p.name).length === 1)!;
+  const pat = seed.patients.find((p) => !p.archived && !p.litterId && p.vitalStatus === "vivant" && seed.patients.filter((x) => x.name === p.name).length === 1)!;
   check(routeQuestion(`Fiche de ${pat.name}`, seed, today)?.key === "fiche_animal", "fiche d'un animal reconnue");
   // Exécution et droits
   const ctxOf = (role: RoleId) => ({ db: seed, today, role, userId: seed.users.find((u) => u.roleId === role)?.id });
@@ -2478,5 +2561,522 @@ test("v64 : commande validée par le DG, devis fournisseur, molécules, ordonnan
   check(searchClinicalCases(db, "cardiaque").every((k) => /cardi/i.test(k.episode.map((e) => `${e.diagnosis} ${e.hypotheses} ${e.reason} ${e.exam} ${e.anamnesis} ${e.observations} ${e.carePlan} ${e.complementaryExams} ${e.diagnosisProposed ?? ""}`).join(" ").normalize("NFD"))), "recherche par racine");
 });
 
-console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);
-if (failed) process.exit(1);
+
+test("v65 : reprise des dossiers papier, examen par espèce, autopsies", () => {
+  const invBefore = db.invoices.length;
+  const paysBefore = db.payments.length;
+  const cid = ok(importLegacyRecord(db, ctx(ACC), { client: { name: "M. Reprise Papier", phone: "0505050505" }, archiveUrl: "https://drive.google.com/drive/folders/abc", animals: [{ ref: "a1", name: "Bobby", species: "Chien" }, { ref: "a2", name: "Étoile", species: "Équidé" }], visits: [{ animalRef: "a1", date: "2025-03-10", reason: "Boiterie", diagnosis: "Hygroma du coude", treatment: "Pansement, AINS", amount: 15000 }, { animalRef: "a2", date: "2024-11-02", reason: "Coliques", amount: 25000 }] }), "dossier repris")!;
+  const c = db.clients.find((x) => x.id === cid)!;
+  check(c.archive?.url.includes("drive.google.com") === true, "lien Drive sur la fiche");
+  const legacy = db.consultations.filter((x) => x.clientId === cid);
+  check(legacy.length === 2 && legacy.every((x) => x.legacy && x.status === "valide" && x.financialStatus === "facture" && !x.invoiceId), "visites reprises, validées, non facturables");
+  check(db.invoices.length === invBefore && db.payments.length === paysBefore, "hors comptabilité : ni facture ni paiement");
+  const sp = legacySpend(db, cid);
+  check(sp.total === 40000 && sp.average === 20000, "dépenses antérieures estimées");
+  ko(importLegacyRecord(db, ctx(ACC), { client: { name: "Autre", phone: "0505050505" }, animals: [], visits: [] }), "téléphone déjà connu", "appartient déjà");
+  ko(importLegacyRecord(db, ctx(ACC), { clientId: cid, animals: [{ ref: "x", id: legacy[0]!.patientId, name: "", species: "" }], visits: [{ animalRef: "x", date: "2099-01-01", reason: "Futur" }] }), "visite dans le futur refusée", "futur");
+  ko(setArchiveLink(db, ctx(ACC), { kind: "client", id: cid, url: "http://pas-securise" }), "lien https requis", "https");
+  check(searchClinicalCases(db, "hygroma").some((k) => k.root.clientId === cid), "visite reprise retrouvée dans les cas cliniques");
+
+  check(speciesFamily("Bovin") === "ruminant" && speciesFamily("Équidé") === "equide" && speciesFamily("Autruche") === "oiseau" && speciesFamily("Chat") === "carnivore", "familles d'espèces");
+  check(examSystems("Équidé").some((s) => s.key === "pied") && examSystems("Bovin").some((s) => s.key === "rumen") && examSystems("Chien").some((s) => s.key === "anus"), "grilles par espèce (pied, rumen, digestif jusqu'à l'anus)");
+  const sum = systemExamSummary([{ key: "rumen", chips: ["Météorisation"], note: "flanc gauche tendu" }, { key: "general", normal: true, chips: [] }], "Bovin");
+  check(sum.includes("Rumen et pré-estomacs : Météorisation, flanc gauche tendu") && sum.includes("Sans anomalie : État général"), "résumé de l'examen");
+
+  check(necropsyOrgans("Autruche").some((o) => o.key === "gesier") && !necropsyOrgans("Autruche").some((o) => o.key === "jabot") && necropsyOrgans("Bovin").some((o) => o.key === "caillette") && necropsyOrgans("Chien").some((o) => o.key === "pancreas"), "grilles d'autopsie par espèce");
+  ko(saveNecropsy(db, ctx(VET), { date: today, species: "Volaille", subjects: 3, requestedBy: "eleveur", history: "", findings: [], samples: "", hypotheses: "", conclusion: "", advice: "", vetId: VET }), "sujet requis", "Indiquez");
+  const farm = db.farms[0]!;
+  const nid = ok(saveNecropsy(db, ctx(VET), { date: today, species: "Dinde", farmId: farm.id, lotLabel: "Bande 4", subjects: 3, requestedBy: "eleveur", history: "Mortalité brutale", findings: [{ key: "caeca", chips: ["Contenu sanglant (coccidiose)"] }], samples: "", hypotheses: "Coccidiose", conclusion: "", advice: "", vetId: VET }), "autopsie d'un lot de dindes")!;
+  ok(validateNecropsy(db, ctx(VET), { id: nid }), "autopsie validée");
+  check(db.necropsies!.find((n) => n.id === nid)!.status === "valide", "statut validé");
+  ko(saveNecropsy(db, ctx(VET), { ...db.necropsies!.find((n) => n.id === nid)!, conclusion: "x" }), "fiche validée : DG seul", "DG");
+});
+
+
+test("v66 : clôture de caisse qui corrige le solde, clôture du mois, période verrouillée", () => {
+  const caisse = db.accounts.find((a) => a.type === "caisse" && !a.closedAt)!;
+  const before = calc66.accountBalance(db, caisse.id);
+  db = { ...db, closings: db.closings.filter((c) => !(c.accountId === caisse.id && c.date === today)) };
+  const counted = before >= 2000 ? before - 2000 : 5000;
+  ok(fin66.closeCash(db, ctx(DG), { accountId: caisse.id, counted, note: "Monnaie rendue en trop" }), "clôture avec écart");
+  check(calc66.accountBalance(db, caisse.id) === counted, "le solde repart du montant compté");
+  const m = prevMonth(today.slice(0, 7));
+  const end = monthEnd(m);
+  check(end.startsWith(m) && Number(end.slice(8)) >= 28, "dernier jour du mois");
+  const snap = monthSnapshot(db, m, today);
+  check(snap.accounts.length > 0 && typeof snap.revenueHT === "number", "chiffres du mois calculés");
+  ko(closeMonth(db, ctx(ACC), { month: m, checks: {} }), "accueil ne clôture pas", "");
+  ko(closeMonth(db, ctx(DG), { month: today.slice(0, 7), checks: {} }), "mois en cours refusé", "terminé");
+  ko(closeMonth(db, ctx(DG), { month: m, checks: { caisse: false } }), "contrôle manquant sans note", "expliquez");
+  ok(closeMonth(db, ctx(DG), { month: m, checks: { caisse: true, banque: false }, note: "Relevé bancaire pas encore reçu" }), "mois clôturé par le DG");
+  check(db.settings.lockedUntil === end, "période verrouillée");
+  ko(fin66.createExpense(db, ctx(ACC), { accountId: caisse.id, category: "Divers", label: "Oubli", amount: 1000, date: `${m}-10` }), "dépense datée dans le mois clos refusée", "clôturée");
+  ok(fin66.createExpense(db, ctx(DG), { accountId: caisse.id, category: "Divers", label: "Correction DG", amount: 1000, date: `${m}-10` }), "le DG peut intervenir (tracé)");
+  ok(fin66.createExpense(db, ctx(ACC), { accountId: caisse.id, category: "Divers", label: "Dépense du jour", amount: 500, date: today }), "dépense du mois ouvert acceptée");
+  ko(reopenMonth(db, ctx(DG), { month: m, reason: "" }), "motif requis", "Motif");
+  ok(reopenMonth(db, ctx(DG), { month: m, reason: "Facture fournisseur oubliée" }), "mois rouvert");
+  check(!db.settings.lockedUntil || db.settings.lockedUntil < `${m}-01`, "verrou levé");
+});
+
+
+test("v67 : photos de consultation à la saisie, photos par lésion d'autopsie, téléchargement", () => {
+  check(crc32(new TextEncoder().encode("123456789")) === 0xcbf43926, "CRC-32 du zip");
+  const img = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+  const pat = db.patients.find((p) => p.species === "Chien" && p.vitalStatus === "vivant")!;
+  const cid = ok(createConsultation(db, ctx(VET), { clientId: pat.ownerId, patientId: pat.id, date: now, reason: "Plaie", anamnesis: "", exam: "", hypotheses: "", diagnosis: "", complementaryExams: "", carePlan: "", observations: "", financialStatus: "non_regle", acts: [], vetId: VET, photos: [{ id: "ph1", dataUrl: img, caption: "Plaie patte avant", section: "examen", takenAt: now, byId: VET }] } as never), "consultation avec photo dès la saisie")!;
+  check(db.consultations.find((c) => c.id === cid)!.photos?.length === 1, "photo enregistrée");
+  ko(updateConsultation(db, ctx(VET), { id: cid, patch: { photos: [{ id: "x", dataUrl: "data:text/plain;base64,AA==", caption: "", takenAt: now, byId: VET }] } as never }), "format refusé", "invalide");
+  const farm = db.farms[0]!;
+  const lesion = { key: "foie", chips: ["Foyers blancs"], photos: [{ id: "l1", dataUrl: img, caption: "", at: now }] };
+  const nid = ok(saveNecropsy(db, ctx(VET), { date: today, species: "Volaille", farmId: farm.id, subjects: 2, requestedBy: "eleveur", history: "", findings: [lesion], photos: [{ id: "g1", dataUrl: img, caption: "Vue d'ensemble", at: now }], samples: "", hypotheses: "", conclusion: "", advice: "", vetId: VET }), "autopsie avec photo de lésion")!;
+  const ph = necropsyPhotos(db.necropsies!.find((n) => n.id === nid)!);
+  check(ph.length === 2 && ph[0]!.caption === "Foie : Foyers blancs", "photo de lésion légendée avec l'organe");
+  ko(saveNecropsy(db, ctx(VET), { date: today, species: "Volaille", farmId: farm.id, subjects: 1, requestedBy: "eleveur", history: "", findings: [{ key: "foie", chips: [], photos: Array.from({ length: 7 }, (_, i) => ({ id: `p${i}`, dataUrl: img, at: now })) }], samples: "", hypotheses: "", conclusion: "", advice: "", vetId: VET }), "6 photos au plus par organe", "par organe");
+});
+
+
+test("v67 : notification ouverte = lue ; une alerte lue ne revient pas tant que rien ne change", () => {
+  db = { ...db, alertLog: {} };
+  ok(runAlertScan(db, ctx(DG), {}), "scan");
+  const mine = db.notifications.filter((n) => n.rule && (n.toRoles ?? []).includes("dg"));
+  check(mine.length > 0, "des alertes pour le DG");
+  const first = mine[0]!;
+  ok(markNotificationRead(db, ctx(DG), { id: first.id }), "clic sur la notification");
+  check(isRead(db.notifications.find((n) => n.id === first.id)!, DG), "marquée comme lue");
+  // Le lendemain, même situation : rien de nouveau.
+  const tomorrow = { ...ctx(DG), now: new Date(Date.parse(ctx(DG).now) + 86_400_000).toISOString() };
+  const before = db.notifications.filter((n) => n.rule === first.rule).length;
+  ok(runAlertScan(db, tomorrow, {}), "scan du lendemain");
+  check(db.notifications.filter((n) => n.rule === first.rule).length === before && isRead(db.notifications.find((n) => n.id === first.id)!, DG), "pas de nouvelle alerte identique le lendemain");
+});
+
+
+test("v67 : comptoir fluide (remise hors délégation signalée au DG), fiches client et patient accessibles", () => {
+  const prod = db.products.find((p) => p.status === "actif" && productStock(db, p.id, "est-abj", today) >= 1 && p.salePrice > 0)!;
+  const cash = db.accounts.find((a) => a.type === "caisse" && a.establishmentId === "est-abj")!;
+  const pct = db.settings.discountDelegationPct + 10;
+  const price = Math.round(prod.salePrice * (1 - pct / 100));
+  const r = ok(counterSale(db, ctx(ACC), { lines: [{ productId: prod.id, qty: 1, unitPrice: prod.salePrice, discountPct: pct }], payment: { method: "especes", accountId: cash.id, amount: price + 10 }, opKey: "t-review" }), "vente avec remise hors délégation")!;
+  const inv = db.invoices.find((i) => i.id === r.invoiceId)!;
+  check(!!inv.review && !inv.review.doneAt && db.notifications.some((n) => n.title === `Vente ${inv.code} à vérifier`), "DG prévenu, vente à vérifier");
+  ko(markInvoiceReviewed(db, ctx(ACC), { id: inv.id }), "seul le DG vérifie", "DG");
+  ok(markInvoiceReviewed(db, ctx(DG), { id: inv.id }), "vérifiée par le DG");
+});
+
+
+atest("v69 : clés de licence signées, fonctions par abonnement, limites, compteurs d'usage sans données personnelles", async () => {
+  const p: LicencePayload = { v: 1, id: "LIC-T-1", clinicId: "cl-test", clinicName: "Clinique test", plan: "Pro", features: ["hospitalisation", "crm"], maxUsers: 2, maxSites: 1, issuedAt: now, expiresAt: "2099-01-31", graceDays: 15 };
+  const key = await signLicence(p, DEMO_PRIVATE_KEY);
+  const ok1 = await verifyLicenceKey(key, DEMO_PUBLIC_KEY);
+  check(ok1?.id === "LIC-T-1", "clé signée vérifiée avec la clé publique");
+  const [body, sig] = key.split(".");
+  const forged = Buffer.from(JSON.stringify({ ...p, features: ["formations", "elevage"] })).toString("base64url") + "." + sig;
+  check((await verifyLicenceKey(forged, DEMO_PUBLIC_KEY)) === null && readLicenceKey(forged)?.features.includes("formations") === true, "clé modifiée refusée");
+  check(body!.length > 10, "contenu lisible");
+  check(licenceState({ expiresAt: "2026-12-20", graceDays: 15 }, "2026-12-09").state === "a_renouveler" && licenceState({ expiresAt: "2026-12-01", graceDays: 15 }, "2026-12-09").state === "tolerance" && licenceState({ expiresAt: "2026-11-01", graceDays: 15 }, "2026-12-09").state === "echue", "états de la licence");
+  check(activeFeatures(undefined, today).size >= 15 && activeFeatures(p, today).has("crm") && !activeFeatures(p, today).has("formations") && activeFeatures({ ...p, expiresAt: "2000-01-01" }, today).size === 0, "fonctions actives selon la licence (cœur toujours)");
+  check(featureForPath("/formations/contacts")?.key === "formations" && featureForPath("/consultations") === undefined, "fonction d'une page");
+  ko(installLicence(db, ctx(ACC), { key, verified: ok1! }), "seul le DG installe", "");
+  const d2 = ok(installLicence(db, ctx(DG), { key, verified: ok1! }), "licence installée");
+  check(db.settings.licence?.payload.plan === "Pro", "licence enregistrée");
+  void d2;
+  ko(createUser(db, ctx(DG), { name: "Trop", email: "trop@exemple.ci", roleId: "accueil", establishmentId: db.establishments[0]!.id, title: "", phone: "", password: "x12345678" } as never), "limite d'utilisateurs de la formule", "abonnement");
+  db = { ...db, settings: { ...db.settings, licence: undefined } };
+  const u = usageCounters(db, today.slice(0, 7));
+  const text = JSON.stringify(u);
+  check(typeof u.consultations === "number" && !db.clients.slice(0, 20).some((c) => c.name.length > 3 && text.includes(c.name)) && !db.patients.slice(0, 20).some((x) => x.name.length > 3 && text.includes(`"${x.name}"`)), "compteurs : des nombres, aucun nom");
+});
+
+test("v70 : posologie du fabricant au poids, alertes rein et foie selon le dossier, compléments de l'index", () => {
+  const cp = labelDoseFor({ labelDoses: [{ qty: 1, unit: "comprimé", perKg: 5 }] }, 12);
+  check(cp?.text === "2 ½ comprimés" && cp.value === 2.5, "1 cp / 5 kg → 2 ½ comprimés pour 12 kg");
+  check(labelDoseFor({ labelDoses: [{ qty: 1, unit: "pipette", perKg: 10, maxKg: 10 }] }, 12)?.warning?.includes("maximum") === true, "pipette : poids hors notice signalé");
+  check(labelDoseFor({ labelDoses: [{ qty: 0.5, unit: "mL", perKg: 10 }] }, 7)?.text === "0,4 mL", "liquide au dixième");
+  check(labelDoseFor({ labelDoses: [{ qty: 1, unit: "comprimé", perKg: 5 }] }, 0) === null, "sans poids : pas de dose");
+  const P = (name: string) => ({ id: name, name });
+  const renal: OrganStatus = { renal: ["Insuffisance rénale chronique"], hepatic: [] };
+  const a = rxAdvice({ products: [P("Gentamicine 4 %")], organ: renal });
+  check(a.some((x) => x.id.startsWith("rein-") && x.level === "danger" && /Alternative/.test(x.text + (x.note ?? ""))), "aminoside chez un insuffisant rénal : danger avec alternative");
+  check(!rxAdvice({ products: [P("Gentamicine 4 %")] }).some((x) => x.id.startsWith("rein-")), "pas d'alerte rein sans atteinte rénale");
+  const pt = db.patients[0]!;
+  const st = patientOrganStatus(db, pt.id, today, "suspicion d'insuffisance rénale, créatinine élevée");
+  check(st.renal.length > 0, "atteinte rénale lue dans la consultation en cours");
+  const names = allMolecules(db).map((m) => m.name.toLowerCase());
+  check(["fipronil", "charbon activé", "apomorphine"].every((n) => names.some((x) => x.startsWith(n))), "fipronil, charbon activé, apomorphine dans l'index");
+  check(allMolecules(db).filter((m) => m.fiches.some((f) => f.source === "complement")).every((m) => m.posologies.length === 0 || m.fiches.some((f) => f.source !== "complement")), "compléments sans dose chiffrée");
+});
+
+test("v71 : vaccin fait en consultation (stock, carnet, facture, pas d'ordonnance), vaccination seule, séance en élevage", () => {
+  const pat = db.patients.find((p) => p.species === "Chien" && p.vitalStatus === "vivant")!;
+  const vac = db.products.find((p) => p.id === "prd-07")!;
+  const s0 = productStock(db, vac.id, "est-abj", today);
+  const rx0 = db.prescriptions.length;
+  const nextDue = addDays(today, 365);
+  const base = { clientId: pat.ownerId, patientId: pat.id, date: now, reason: "Consultation pré-vaccinale", anamnesis: "", exam: "", hypotheses: "", diagnosis: "", complementaryExams: "", carePlan: "", observations: "", financialStatus: "non_regle" as const, vetId: VET, acts: [{ id: "act-pv", label: "Consultation", qty: 1, unitPrice: 10000 }] };
+  const cid = ok(createConsultation(db, ctx(VET), { ...base, vaccines: [{ id: "vg-1", productId: vac.id, qty: 1, price: 9000, nextDue }] }), "consultation avec vaccin")!;
+  const c = db.consultations.find((x) => x.id === cid)!;
+  const pv = db.patients.find((p) => p.id === pat.id)!.vaccinations.find((v) => v.consultationId === cid);
+  check(productStock(db, vac.id, "est-abj", today) === s0 - 1, "une dose sortie du stock");
+  check(!!pv && pv.nextDue === nextDue && !!pv.lotRef && pv.productId === vac.id, "carnet rempli avec lot et rappel");
+  check(c.acts.some((a) => a.id === "vg-1" && a.unitPrice === 9000) && db.prescriptions.length === rx0, "ligne facturable, aucune ordonnance");
+  ok(updateConsultation(db, ctx(VET), { id: cid, patch: { vaccines: [{ ...c.vaccines![0]!, nextDue: addDays(today, 28) }] } }), "rappel changé");
+  check(productStock(db, vac.id, "est-abj", today) === s0 - 1 && db.patients.find((p) => p.id === pat.id)!.vaccinations.find((v) => v.consultationId === cid)?.nextDue === addDays(today, 28), "rappel mis à jour sans nouvelle sortie");
+  ok(updateConsultation(db, ctx(VET), { id: cid, patch: { vaccines: [] } }), "vaccin retiré");
+  check(productStock(db, vac.id, "est-abj", today) === s0 && !db.patients.find((p) => p.id === pat.id)!.vaccinations.some((v) => v.consultationId === cid) && !db.consultations.find((x) => x.id === cid)!.acts.some((a) => a.id === "vg-1"), "dose remise, carnet et facture corrigés");
+  ko(createConsultation(db, ctx(VET), { ...base, vaccines: [{ id: "vg-x", productId: vac.id, qty: 9999, price: 0 }] }), "plus de doses que le stock", "insuffisant");
+  // Vaccination seule, validée tout de suite par le vétérinaire.
+  const q = ok(quickVaccination(db, ctx(VET), { patientId: pat.id, vetId: VET, date: today, vaccines: [{ id: "vg-2", productId: vac.id, qty: 1, price: 9000, nextDue }], examPrice: 5000, fit: true }), "vaccination seule")!;
+  const qc = db.consultations.find((x) => x.id === q)!;
+  check(qc.status === "valide" && qc.acts.reduce((t, a) => t + a.unitPrice * a.qty, 0) === 14000 && productStock(db, vac.id, "est-abj", today) === s0 - 1, "fiche validée, examen + vaccin facturables, dose sortie");
+  ok(deleteConsultation(db, ctx(DG), { id: q, reason: "Erreur de saisie : mauvais animal" }), "fiche supprimée");
+  check(productStock(db, vac.id, "est-abj", today) === s0 && !db.patients.find((p) => p.id === pat.id)!.vaccinations.some((v) => v.consultationId === q), "suppression : dose remise en stock");
+  // Séance en élevage : flacons de 1000 doses.
+  const farm = db.farms.find((f) => f.lots.some((l) => /volaille|poulet/i.test(l.species)))!;
+  const lot = farm.lots.find((l) => /volaille|poulet/i.test(l.species))!;
+  const nd = db.products.find((p) => p.id === "prd-09")!;
+  check(dosesPerUnit(nd) === 1000, "1000 doses lues dans le nom");
+  const f0 = productStock(db, nd.id, "est-abj", today);
+  ko(farmVaccination(db, ctx(VET), { farmId: farm.id, lotId: lot.id, species: lot.species, count: 1500, productId: nd.id, units: 1, dosesPerUnit: 1000, date: today, opKey: "fv-0" }), "pas assez de doses", "pas assez");
+  const invId = ok(farmVaccination(db, ctx(VET), { farmId: farm.id, lotId: lot.id, species: lot.species, count: 1500, productId: nd.id, units: 2, dosesPerUnit: 1000, date: today, pricePerHead: 50, invoice: true, opKey: "fv-1" }), "séance de vaccination")!;
+  const it = db.farms.find((f) => f.id === farm.id)!.interventions!.find((x) => x.productId === nd.id && x.count === 1500)!;
+  check(productStock(db, nd.id, "est-abj", today) === f0 - 2 && it.wastedDoses === 500 && it.stockOut!.reduce((t, o) => t + o.qty, 0) === 2, "2 flacons sortis, 500 doses perdues notées");
+  const inv = db.invoices.find((i) => i.id === invId)!;
+  check(inv.clientId === farm.clientId && inv.lines[0]!.qty === 1500 && inv.lines[0]!.unitPrice === 50, "facture de l'éleveur préparée");
+  // Programme de l'animal : l'étape est cochée par la vaccination faite ici ; l'annulation renvoie vers la fiche.
+  const pl = (db.prophylaxisPlans ?? []).find((x) => x.target === "patient" && x.status === "en_cours" && x.steps.some((st) => st.status === "a_faire" && st.kind === "vaccination"));
+  if (pl) {
+    const st = pl.steps.find((x) => x.status === "a_faire" && x.kind === "vaccination")!;
+    const q2 = ok(quickVaccination(db, ctx(VET), { patientId: pl.patientId!, vetId: VET, date: today, vaccines: [{ id: "vg-3", productId: vac.id, qty: 1, price: 9000 }], examPrice: 0, fit: true, planId: pl.id, stepId: st.id }), "vaccination d'une étape du programme")!;
+    const st2 = db.prophylaxisPlans!.find((x) => x.id === pl.id)!.steps.find((x) => x.id === st.id)!;
+    const vline = db.patients.find((x) => x.id === pl.patientId)!.vaccinations.filter((v) => v.id === st2.logId);
+    check(st2.status === "fait" && vline.length === 1 && vline[0]!.consultationId === q2, "étape faite, une seule ligne au carnet");
+    ko(undoProphyStep(db, ctx(DG), { planId: pl.id, stepId: st.id }), "annulation d'une étape liée à une fiche", "retirez-le");
+  }
+  // Séance liée à un programme d'élevage, puis annulée : les flacons reviennent.
+  const fpl = (db.prophylaxisPlans ?? []).find((x) => x.target !== "patient" && x.farmId && x.status === "en_cours" && x.steps.some((st) => st.status === "a_faire" && st.kind === "vaccination"));
+  if (fpl) {
+    const st = fpl.steps.find((x) => x.status === "a_faire" && x.kind === "vaccination")!;
+    const g0 = productStock(db, nd.id, "est-abj", today);
+    ok(farmVaccination(db, ctx(VET), { farmId: fpl.farmId!, species: fpl.species, count: 800, productId: nd.id, units: 1, dosesPerUnit: 1000, date: today, planId: fpl.id, stepId: st.id, opKey: "fv-2" }), "séance d'une étape du programme");
+    check(db.prophylaxisPlans!.find((x) => x.id === fpl.id)!.steps.find((x) => x.id === st.id)!.status === "fait" && productStock(db, nd.id, "est-abj", today) === g0 - 1, "étape faite, flacon sorti");
+    ok(undoProphyStep(db, ctx(DG), { planId: fpl.id, stepId: st.id }), "séance annulée");
+    check(productStock(db, nd.id, "est-abj", today) === g0, "flacon remis en stock");
+  }
+  check(!!pl || !!fpl, "au moins un programme testé");
+});
+
+test("v72 : carnet de santé (vaccins, déparasitages, traitements maison/clinique, pathologies diagnostiquées ou suspectées)", () => {
+  const pat = db.patients.find((p) => p.species === "Chien" && p.vitalStatus === "vivant")!;
+  const base = { clientId: pat.ownerId, patientId: pat.id, date: now, anamnesis: "", exam: "", complementaryExams: "", carePlan: "", observations: "", financialStatus: "non_regle" as const, vetId: VET, acts: [] };
+  const c1 = ok(createConsultation(db, ctx(VET), { ...base, reason: "Diarrhée", hypotheses: "Parvovirose, giardiose", diagnosis: "Gastro-entérite aiguë" }), "consultation")!;
+  ok(validateConsultation(db, ctx(VET), { id: c1 }), "validée");
+  ok(createConsultation(db, ctx(VET), { ...base, reason: "Contrôle", hypotheses: "", diagnosis: "Gastro-entérite aiguë ; otite externe" }), "consultation non validée");
+  ok(addVaccination(db, ctx(VET), { patientId: pat.id, vac: { name: "Vermifuge démo comprimé", date: today } }), "vermifuge au carnet");
+  const vermi = db.products.find((p) => p.id === "prd-12")!;
+  const amox = db.products.find((p) => p.category !== "antiparasitaire" && p.category !== "vaccin" && p.status === "actif")!;
+  ok(createPrescriptionOrder(db, ctx(VET), { patientId: pat.id, consultationId: c1, vetId: VET, lines: [{ productId: amox.id, form: "", route: "PO", quantity: 1, dose: "1 cp", frequency: "2 fois par jour", duration: "7 jours", instructions: "" }, { productId: vermi.id, form: "", route: "PO", quantity: 1, dose: "1 cp", frequency: "", duration: "", instructions: "" }] }), "ordonnance");
+  const b = healthBook(db, pat.id);
+  const ge = b.conditions.find((c) => c.label.toLowerCase() === "gastro-entérite aiguë");
+  check(!!ge && ge.status === "diagnostiquee" && ge.sources.length === 2, "pathologie diagnostiquée, regroupée sur deux fiches");
+  check(b.conditions.some((c) => c.label === "Parvovirose" && c.status === "suspectee") && b.conditions.some((c) => /otite externe/i.test(c.label) && c.status === "a_confirmer"), "suspectée et à confirmer");
+  check(b.antiparasitic.some((e) => e.label.startsWith("Vermifuge") && e.where === "ailleurs") && b.antiparasitic.some((e) => e.where === "maison"), "déparasitages : carnet et ordonnance");
+  check(b.treatments.some((e) => e.label === (amox.brandName ?? amox.name) && e.where === "maison" && /7 jours/.test(e.detail ?? "")) && !b.treatments.some((e) => e.label.startsWith("Vermifuge")), "traitement à la maison, sans le vermifuge");
+  check(b.vaccines.every((v) => !/vermifug/i.test(v.label)), "vaccins sans les vermifuges");
+});
+
+test("v73 : mode maintenance (consultation seule, accès fermé, DG seul à enregistrer, serveur aussi)", () => {
+  ko(setMaintenance(db, ctx(VET), { active: true }), "seul le DG active la maintenance", "");
+  ok(setMaintenance(db, ctx(DG), { active: true, mode: "lecture", message: "Mise à jour", until: "15 h" }), "maintenance activée");
+  check(db.settings.maintenance?.active === true && db.settings.maintenance.mode === "lecture", "état enregistré");
+  const refus = maintenanceRefusal(db.settings, "vet", "consultationsService.createConsultation");
+  check(!!refus && /maintenance jusqu'à 15 h/.test(refus), "équipe : enregistrement refusé avec le message");
+  check(maintenanceRefusal(db.settings, "dg", "consultationsService.createConsultation") === null, "le DG enregistre toujours");
+  check(maintenanceRefusal(db.settings, "accueil", "notificationsService.markNotificationRead") === null, "lire ses notifications reste permis");
+  ok(setMaintenance(db, ctx(DG), { active: false }), "maintenance terminée");
+  check(maintenanceRefusal(db.settings, "vet", "consultationsService.createConsultation") === null, "équipe : de nouveau permis");
+});
+
+test("v74 : civilité dans les messages, textes sans tirets, opérateur Mobile Money", () => {
+  check(greetName({ name: "KOUASSI Jean", civility: "M.", type: "particulier" }) === "Monsieur Kouassi", "Monsieur + nom de famille");
+  check(greetName({ name: "Awa Traoré", civility: "Mme", type: "particulier" }) === "Madame Awa", "Madame + premier mot");
+  check(greetName({ name: "Jean Konan Brou", type: "particulier" }) === "Jean Konan", "sans civilité : deux premiers mots");
+  const t = humanize("Bonjour Monsieur Kouassi, merci — à bientôt.\n\n— Dr Yao, Cliva");
+  check(!/[—–]/.test(t) && t.endsWith("Dr Yao, Cliva") && t.includes("merci, à bientôt."), "plus de tiret cadratin : " + t);
+  check(!signatureOf(db).includes("—"), "signature sans tiret");
+  const cli = db.clients.find((c) => c.type === "particulier")!;
+  const acc = db.accounts.find((a) => a.type === "mobile_money")!;
+  const pid = ok(recordPayment(db, ctx(ACC), { clientId: cli.id, amount: 1000, method: "mobile_money", operator: "wave", accountId: acc.id, kind: "acompte", allocations: [], reference: "W1", note: "", opKey: "mm-v74" }), "paiement Wave")!;
+  const pay = db.payments.find((p) => p.id === pid)!;
+  check(pay.operator === "wave" && paymentMethodLabel(pay) === "Wave", "opérateur enregistré et affiché");
+});
+
+test("v74 : ordonnance complétée (ration), frais de déplacement hors caisse, primes, surplus de reconditionnement, dose au poids", () => {
+  // Ajouter une ligne à une ordonnance existante
+  const order = groupOrdersTest(db.prescriptions.filter((r) => r.status !== "annulee"))[0]!;
+  const food = db.products.find((p) => p.status === "actif" && /aliment/.test(p.category))!;
+  const n0 = order.lines.length;
+  ok(appendToOrder(db, ctx(VET), { orderId: order.key, lines: [{ productId: food.id, form: "", route: "Voie orale", quantity: 1, dose: "250 g par jour", frequency: "en 2 repas", duration: "1 mois", instructions: "" }], advice: [{ id: "adn-t", title: "Alimentation", body: "250 g par jour" }] }), "ration ajoutée à l'ordonnance");
+  const after = db.prescriptions.filter((r) => (r.orderId ?? r.id) === order.key);
+  check(after.length === n0 + 1 && after.every((l) => (l.orderAdvice ?? []).some((a) => a.title === "Alimentation")), "une ligne de plus, conseil sur toute l'ordonnance");
+  ko(appendToOrder(db, ctx(ACC), { orderId: order.key, lines: [], advice: [] }), "accueil ne modifie pas une ordonnance");
+  // Frais de déplacement remis à l'intervenant
+  const cli = db.clients.find((c) => c.type === "particulier")!;
+  const inv0 = db.invoices.length;
+  const pay0 = db.payments.length;
+  const fid = ok(addTravelFee(db, ctx(ASST), { date: today, userId: ASST, clientId: cli.id, amount: 3000 }), "frais notés")!;
+  check(db.invoices.length === inv0 && db.payments.length === pay0, "ni facture ni encaissement");
+  check(travelFeesByUser(db.travelFees, today.slice(0, 7)).get(ASST)?.total === 3000, "total par intervenant");
+  ok(markTravelFeeCollected(db, ctx(ASST), { id: fid, collected: true }), "perçu par l'intervenant");
+  ko(markTravelFeeCollected(db, ctx(VET), { id: fid, collected: false }), "un autre ne modifie pas", "");
+  // Primes
+  const month = today.slice(0, 7);
+  const figs = bonusFigures(db, month, { weekendPct: 10, outingPct: 10, overallPct: 0, threshold: 0 });
+  check(figs.length > 0 && figs.every((f) => f.weekend <= Math.max(0, f.revenue) + 1 && f.proposed >= 0), "chiffre attribué par personne");
+  ko(saveBonusProposal(db, ctx(VET), { month, lines: [] }), "seul le DG propose les primes");
+  ok(saveBonusProposal(db, ctx(DG), { month, lines: [{ userId: figs[0]!.userId, final: 12345, note: "bravo" }], validate: true }), "primes validées");
+  const bp = db.bonusProposals!.find((x) => x.month === month)!;
+  check(bp.status === "validee" && bp.lines.find((l) => l.userId === figs[0]!.userId)!.final === 12345, "montant ajusté gardé");
+  ko(saveBonusProposal(db, ctx(DG), { month, lines: [] }), "plus de modification après validation", "déjà");
+  // Reconditionnement : constat et surplus mis de côté
+  const st = allRepackStats(db).find((x) => x.reachedAt && !x.op.thresholdValidatedAt && x.gainVsWhole > 0) ?? allRepackStats(db).find((x) => x.reachedAt && !x.op.thresholdValidatedAt)!;
+  ko(setAsideRepackSurplus(db, ctx(DG), { id: st.op.id, fromAccountId: "acc-caisse-abj" }), "constat d'abord", "Constatez");
+  ok(validateRepackThreshold(db, ctx(DG), { id: st.op.id }), "prix du flacon constaté");
+  const gain = repackStats(db, db.repackagings!.find((r) => r.id === st.op.id)!).gainVsWhole;
+  if (gain > 0) {
+    const rev0 = db.invoices.filter((i) => isActiveInvoice(i)).length;
+    ok(setAsideRepackSurplus(db, ctx(DG), { id: st.op.id, fromAccountId: "acc-caisse-abj" }), "surplus mis de côté");
+    const fund = db.accounts.find((a) => a.name === "Caisse reconditionnement")!;
+    check(!!fund && accountBalance(db, fund.id) === gain && db.invoices.filter((i) => isActiveInvoice(i)).length === rev0, "virement interne vers la caisse de reconditionnement, chiffre inchangé");
+    ko(setAsideRepackSurplus(db, ctx(DG), { id: st.op.id, fromAccountId: "acc-caisse-abj" }), "pas deux fois", "Pas de nouveau");
+  }
+  // Dose au poids : notice puis index
+  const inj = db.products.find((p) => p.clinicUse && p.concentration && /mg\/mL/i.test(p.concentration.unit) && p.composition?.length);
+  if (inj) {
+    const sg = suggestDose(db, inj, "Chien", 20);
+    check(!sg || (sg.qty > 0 && /mL/.test(sg.text)), "dose proposée en mL : " + (sg?.text ?? "aucune posologie mg/kg pour ce produit"));
+  }
+  const oxy = db.products.find((p) => p.composition?.[0]?.moleculeId === "oxytetracycline" && p.clinicUse);
+  if (oxy) check(suggestDose(db, oxy, "Bovin", 300, "IM")?.qty === 30, "oxytétracycline 20 mg/kg à 200 mg/mL : 30 mL pour 300 kg");
+  const lab = suggestDose(db, { ...food, labelDoses: [{ qty: 1, unit: "mL", perKg: 10 }] } as typeof food, "Chien", 25);
+  check(lab?.qty === 2.5 && lab.source === "notice", "notice : 1 mL / 10 kg → 2,5 mL pour 25 kg");
+});
+
+test("v74 : portée de chiots rattachée à la mère, pesée de groupe, alertes, soin de groupe", () => {
+  const demo = (db.litters ?? [])[0];
+  check(!!demo && puppiesOf(db, demo.id).length === 5, "portée de démonstration : 5 chiots");
+  check(litterAlerts(puppiesOf(db, demo!.id)).some((a) => a.kind === "leger"), "le chiot le plus léger est signalé");
+  const mother = db.patients.find((p) => p.species === "Chat" && p.sex === "femelle" && p.vitalStatus === "vivant") ?? db.patients.find((p) => p.sex === "femelle" && p.vitalStatus === "vivant")!;
+  const male = db.patients.find((p) => p.sex === "male")!;
+  ko(createLitter(db, ctx(VET), { motherId: male.id, birthDate: today, puppies: [{ sex: "male", mark: "rouge" }] }), "un mâle n'a pas de portée", "femelle");
+  ko(createLitter(db, ctx(VET), { motherId: mother.id, birthDate: today, puppies: [{ sex: "male", mark: "rouge" }, { sex: "femelle", mark: "Rouge" }] }), "marques en double refusées", "même marque");
+  const lid = ok(createLitter(db, ctx(VET), { motherId: mother.id, birthDate: today, stillborn: 1, puppies: [{ sex: "male", mark: "collier rouge", weightG: 100 }, { sex: "femelle", mark: "collier bleu", weightG: 95 }, { sex: "inconnu", mark: "collier vert", weightG: 60 }] }), "portée déclarée")!;
+  const pups = puppiesOf(db, lid);
+  check(pups.length === 3 && pups.every((p) => p.motherId === mother.id && p.ownerId === mother.ownerId && p.species === mother.species) && pups[0]!.name.includes("(collier"), "dossiers provisoires rattachés à la mère");
+  ok(weighLitter(db, ctx(ASST), { litterId: lid, date: today, weightsG: { [pups[0]!.id]: 130, [pups[1]!.id]: 90, [pups[2]!.id]: 70 } }), "pesée de groupe");
+  check(weighings(puppiesOf(db, lid)).length === 1 || weighings(puppiesOf(db, lid)).length === 2, "pesées regroupées par date");
+  const al = litterAlerts(puppiesOf(db, lid));
+  check(al.some((a) => a.patientId === pups[2]!.id && a.kind === "leger"), "petit nettement plus léger signalé");
+  const vermi = db.products.find((p) => p.category === "antiparasitaire" && p.status === "actif" && productStock(db, p.id, "est-abj", today) >= 4)!;
+  const s0 = productStock(db, vermi.id, "est-abj", today);
+  ok(litterGroupCare(db, ctx(VET), { litterId: lid, patientIds: [...pups.map((p) => p.id), mother.id], label: "Vermifuge", date: today, productId: vermi.id, qtyEach: 1 }), "vermifuge de groupe");
+  check(productStock(db, vermi.id, "est-abj", today) === s0 - 4 && puppiesOf(db, lid).every((p) => p.vaccinations[0]?.name === "Vermifuge"), "4 doses sorties, carnet de chacun");
+  check(healthBook(db, pups[0]!.id).antiparasitic.some((e) => e.label === "Vermifuge"), "le vermifuge apparaît au carnet de santé");
+});
+
+test("v75 : portées toutes espèces, examen groupé, couvée en lot, suivi des chaleurs", () => {
+  const demo = (db.litters ?? []).find((l) => l.id === "lit-demo-1")!;
+  check(puppiesOf(db, demo.id).every((p) => (p.youngExams ?? []).length === 1), "examen de démonstration au dossier de chaque chiot");
+  // Naissance chez une vache : « Veau », poids en kilos (au-delà de 5 kg accepté).
+  const cow = db.patients.find((p) => p.sex === "femelle" && p.vitalStatus === "vivant")!;
+  const bovine = { ...cow, id: "pat-test-cow", species: "Bovin", breed: "Zébu", litterId: undefined, heats: [] };
+  db = { ...db, patients: [bovine, ...db.patients] };
+  const lid = ok(createLitter(db, ctx(VET), { motherId: bovine.id, birthDate: today, puppies: [{ sex: "male", mark: "boucle 1", weightG: 32000 }] }), "vêlage déclaré")!;
+  const calf = puppiesOf(db, lid)[0]!;
+  check(calf.name.startsWith("Veau 1"), "le petit s'appelle « Veau 1 »");
+  ok(weighLitter(db, ctx(ASST), { litterId: lid, date: today, weightsG: { [calf.id]: 35000 } }), "pesée d'un veau en kilos");
+  ko(examLitter(db, ctx(ASST), { litterId: lid, date: today, values: { [calf.id]: { temperature: 55 } } }), "température aberrante refusée", "température");
+  ok(examLitter(db, ctx(ASST), { litterId: lid, date: today, values: { [calf.id]: { temperature: 39.2, colostrum: "oui", heartRate: 999 } } }), "examen du veau");
+  const ex = db.patients.find((p) => p.id === calf.id)!.youngExams![0]!;
+  check(ex.values.colostrum === "oui" && ex.values.heartRate === undefined, "paramètres de l'espèce seulement (pas de FC au profil bovin)");
+  check(outOfBounds(db.settings, "bovin", "temperature", 39.2) === undefined, "sans repère saisi, pas d'alerte chiffrée");
+  ok(saveYoungBounds(db, ctx(VET), { species: "Bovin", bounds: { temperature: { min: 38, max: 39 } } }), "repères de la clinique");
+  check(outOfBounds(db.settings, "bovin", "temperature", 39.2) === "haut", "valeur au-dessus du repère saisi");
+  ko(saveYoungBounds(db, ctx(ASST), { species: "Bovin", bounds: {} }), "repères réservés au vétérinaire");
+  // Couvée de cane suivie en lot.
+  const duck = { ...cow, id: "pat-test-duck", species: "Volaille", breed: "Canard de Barbarie", litterId: undefined };
+  db = { ...db, patients: [duck, ...db.patients] };
+  check(youngNameOf(duck).one === "Caneton", "les petits de la cane sont des canetons");
+  const cid = ok(createLitter(db, ctx(ASST), { motherId: duck.id, birthDate: today, puppies: [], hatched: 12 }), "couvée déclarée")!;
+  const n0 = db.patients.length;
+  ok(addBroodRecord(db, ctx(ASST), { litterId: cid, record: { date: today, dead: 2, cause: "écrasés", sampleG: [40, 42, 44, 60] } }), "relevé du jour");
+  check(db.patients.length === n0, "aucun dossier individuel pour une couvée");
+  const c = db.litters!.find((l) => l.id === cid)!;
+  check(broodAlive(c.hatched!, c.records).alive === 10, "10 canetons vivants sur 12");
+  check(sampleStats([40, 42, 44, 60])!.homogeneity === 50, "homogénéité : 2 sur 4 à ±10 % de la moyenne (46,5 g)");
+  ko(addBroodRecord(db, ctx(ASST), { litterId: cid, record: { date: today, dead: 11 } }), "plus de morts que d'éclos refusé", "éclos");
+  // Lot de poussins d'une exploitation : les morts mettent l'effectif à jour.
+  const farm = db.farms.find((f) => f.lots.some((l) => /volaill|poul|chair/i.test(`${l.species} ${l.category ?? ""}`)));
+  if (farm) {
+    const lot = farm.lots.find((l) => /volaill|poul|chair/i.test(`${l.species} ${l.category ?? ""}`))!;
+    const before = [...farm.headcounts].filter((h) => h.lotId === lot.id).sort((a, b) => b.date.localeCompare(a.date))[0]?.count ?? 0;
+    if (before > 5) {
+      ok(addFarmBroodRecord(db, ctx(VET), { farmId: farm.id, lotId: lot.id, record: { date: today, dead: 5, waterL: 40 } }), "relevé du lot");
+      const f2 = db.farms.find((f) => f.id === farm.id)!;
+      check([...f2.headcounts].filter((h) => h.lotId === lot.id).sort((a, b) => b.date.localeCompare(a.date))[0]!.count === before - 5, "effectif du lot diminué des morts");
+    }
+  }
+  // Chaleurs : prévision des suivantes, mise bas après saillie, femelle gestante.
+  check(youngKey("Bovin") === "bovin", "profil bovin");
+  const start = addDays(today, -20);
+  const hid = ok(addHeat(db, ctx(ASST), { patientId: bovine.id, date: start, signs: ["accepte le chevauchement"], method: "observation" }), "chaleurs notées")!;
+  check(reproForecast(db, db.patients.find((p) => p.id === bovine.id)!).nextHeat === addDays(start, 21), "chaleurs suivantes à J21 (repère usuel)");
+  check(reproAlerts(db, today).some((a) => a.patientId === bovine.id && a.kind === "chaleurs"), "alerte : chaleurs attendues");
+  ok(addMating(db, ctx(ASST), { patientId: bovine.id, heatId: hid, date: start, kind: "ia", male: "Semence test" }), "IA notée");
+  ok(setPregnancy(db, ctx(VET), { patientId: bovine.id, heatId: hid, date: today, result: "gestante", method: "palpation" }), "gestation confirmée");
+  const fc = reproForecast(db, db.patients.find((p) => p.id === bovine.id)!);
+  check(fc.pregnant === true && !fc.nextHeat && fc.birth === addDays(start, 283), "mise bas prévue à 283 jours, plus de chaleurs attendues");
+  ok(saveReproRefs(db, ctx(VET), { species: "Bovin", gestationDays: 285 }), "repère de la clinique");
+  check(reproForecast(db, db.patients.find((p) => p.id === bovine.id)!).birth === addDays(start, 285), "le repère de la clinique remplace le repère usuel");
+  const male = db.patients.find((p) => p.sex === "male")!;
+  ko(addHeat(db, ctx(ASST), { patientId: male.id, date: today, signs: [], method: "observation" }), "pas de chaleurs pour un mâle", "femelle");
+});
+
+test("v75 : compteurs pour l'éditeur (missions, ventes, diagnostics), maladies seulement si la clinique l'accepte", () => {
+  check(pathologyKey("  PARVOVIROSE. ") === "Parvovirose", "libellé ramené à une forme commune");
+  const month = today.slice(0, 7);
+  const c0 = db.consultations.find((c) => !c.legacy)!;
+  db = { ...db, consultations: db.consultations.map((c) => (c.id === c0.id ? { ...c, date: `${today}T10:00:00`, diagnosis: "Parvovirose", hypotheses: "Parvovirose, coronavirose" } : c)) };
+  const h = healthStats(db, month);
+  check((h.pathologies["Parvovirose"]?.d ?? 0) >= 1 && (h.pathologies["Coronavirose"]?.s ?? 0) >= 1, "diagnostic posé et suspicion comptés séparément");
+  check(!JSON.stringify(h).includes(db.patients.find((p) => p.id === c0.patientId)!.name), "aucun nom d'animal");
+  check(usageCounters(db, month).pathologies === undefined, "maladies non envoyées par défaut");
+  ok(setShareHealthStats(db, ctx(DG), { on: true }), "le DG accepte le partage");
+  const u = usageCounters(db, month);
+  check(!!u.pathologies && typeof u.pharmacySales === "number" && typeof u.missions === "number", "maladies, ventes et missions dans les compteurs");
+  ko(setShareHealthStats(db, ctx(VET), { on: false }), "réservé au DG");
+});
+
+test("v76 : publicités seulement depuis la console, reçues avec leurs compteurs", () => {
+  ko(saveAnnouncement(db, ctx(DG), { kind: "pub", sponsor: "Labo", title: "Pub", text: "", placements: ["dashboard"], active: true }), "la clinique ne crée pas de publicité", "éditeur");
+  ok(saveAnnouncement(db, ctx(DG), { kind: "actualite", title: "Fermeture le 25", text: "", placements: ["dashboard"], active: true }), "actualité de la clinique");
+  ok(syncEditorAds(db, ctx(DG), { ads: [{ id: "pub-1", title: "Vaccin (exemple)", sponsor: "Labo", link: "http://pas-https", placements: ["dashboard"] }] }), "publicités reçues");
+  let a = db.announcements!.find((x) => x.id === "ed-pub-1")!;
+  check(!!a && a.platform === true && a.link === undefined, "publicité de l'éditeur, lien non https retiré");
+  db = { ...db, announcements: db.announcements!.map((x) => (x.id === "ed-pub-1" ? { ...x, views: 7, clicks: 2 } : x)) };
+  const code = `CLIVA-PUB.${Buffer.from(JSON.stringify({ ads: [{ id: "pub-1", title: "Vaccin (exemple)", sponsor: "Labo", placements: ["pharmacie"] }, { id: "pub-2", title: "Aliment", sponsor: "Distributeur", placements: ["dashboard"] }] })).toString("base64")}`;
+  ok(importEditorAdsCode(db, ctx(DG), { code }), "code de diffusion");
+  a = db.announcements!.find((x) => x.id === "ed-pub-1")!;
+  check(a.views === 7 && a.placements[0] === "pharmacie" && db.announcements!.some((x) => x.id === "ed-pub-2"), "compteurs gardés, publicité mise à jour, nouvelle reçue");
+  check(db.announcements!.some((x) => x.title === "Fermeture le 25"), "les actualités de la clinique restent");
+  check(!!usageCounters(db, today.slice(0, 7)).ads?.["pub-1"], "vues et clics remontés à l'éditeur");
+});
+
+test("v76 : rapport d'examen avec images, ordonnance liée, validation par le vétérinaire", () => {
+  const p = db.patients.find((x) => x.vitalStatus === "vivant" && !x.litterId)!;
+  const vet = db.users.find((u) => u.id === VET)!;
+  const img = "data:image/png;base64,iVBORw0KGgo=";
+  ko(saveExamReport(db, ctx(VET), { patientId: p.id, kind: "echographie", title: "", date: today, indication: "", findings: "", images: [], conclusion: "", advice: [], vetId: vet.id }), "rapport vide refusé", "observations");
+  const id = ok(saveExamReport(db, ctx(ASST), { patientId: p.id, kind: "radiographie", title: "Thorax", date: today, indication: "Toux", findings: "Opacités", images: [{ id: "i1", dataUrl: img, caption: "Profil" }], conclusion: "Image compatible avec une bronchopneumonie (exemple)", advice: [], vetId: vet.id }), "rapport créé par un assistant")!;
+  const r = db.examReports!.find((x) => x.id === id)!;
+  check(r.code.startsWith("RAP-") && r.status === "brouillon" && r.clientId === p.ownerId, "code, brouillon, propriétaire");
+  ko(validateExamReport(db, ctx(ASST), { id }), "validation réservée au vétérinaire");
+  ok(validateExamReport(db, ctx(VET), { id }), "validé");
+  ko(saveExamReport(db, ctx(VET), { ...r, findings: "modifié" }), "rapport validé non modifiable sauf DG", "DG");
+  ko(deleteExamReport(db, ctx(VET), { id }), "suppression d'un rapport validé réservée au DG", "DG");
+  ko(saveExamReport(db, ctx(VET), { ...r, id: undefined, orderId: "ord-inexistant" }), "ordonnance d'un autre animal refusée", "ordonnance");
+});
+
+test("v76 : journées de la clinique récurrentes, export, indicateurs et statistiques sanitaires", () => {
+  ok(saveClinicDay(db, ctx(ACC), { title: "Journée test", kind: "mondiale", cat: "sante", recurrence: "annuelle", md: "09-28", remindDays: 10 }), "journée annuelle");
+  ok(saveClinicDay(db, ctx(ACC), { title: "Fête test", kind: "evenement", cat: "fete", recurrence: "regle", nth: 2, weekday: 6, month: 5 }), "journée selon une règle");
+  ko(saveClinicDay(db, ctx(ACC), { title: "Sans date", kind: "evenement", cat: "fete", recurrence: "unique" }), "date requise", "date");
+  const y = Number(today.slice(0, 4)) + 1;
+  const list = worldDaysBetween(`${y}-01-01`, `${y}-12-31`, undefined, db.clinicDays);
+  check(list.some((w) => w.own && w.title === "Journée test" && w.date === `${y}-09-28`), "revient chaque année à la même date");
+  const sat = list.find((w) => w.title === "Fête test")!;
+  check(!!sat && new Date(`${sat.date}T00:00:00Z`).getUTCDay() === 6 && sat.date.slice(5, 7) === "05" && Number(sat.date.slice(8, 10)) >= 8 && Number(sat.date.slice(8, 10)) <= 14, "2e samedi de mai");
+  const w = periodRange("semaine", "2026-12-10");
+  check(w.from === "2026-12-07" && w.to === "2026-12-13" && w.prevFrom === "2026-11-30", "semaine du lundi au dimanche");
+  const m = periodRange("mois", "2026-03-15");
+  check(m.from === "2026-03-01" && m.to === "2026-03-31" && m.prevFrom === "2026-02-01" && m.prevTo === "2026-02-28", "mois et mois précédent");
+  const k = periodKpis(db, "mois", today);
+  check(k.kpis.length >= 8 && k.kpis.every((x) => Number.isFinite(x.value)), "indicateurs calculés");
+  db = { ...db, settings: { ...db.settings, shareHealthStats: false } };
+  const off = sanitaryStats(db, today.slice(0, 7));
+  check(!("molecules" in off) && !("mdo" in off), "sans accord du DG : ni molécules ni maladies");
+  db = { ...db, settings: { ...db.settings, shareHealthStats: true } };
+  const c0 = db.consultations.find((c) => !c.legacy)!;
+  db = { ...db, consultations: db.consultations.map((c) => (c.id === c0.id ? { ...c, date: `${today}T09:00:00`, diagnosis: "Rage (suspicion forte)", hypotheses: "" } : c)) };
+  const on = sanitaryStats(db, today.slice(0, 7));
+  check(!!on.mdo && Object.keys(on.mdo).includes("Rage"), "la rage est comptée parmi les maladies à déclaration obligatoire");
+});
+
+test("v77 : fiches partagées entre cabinets (format Cliva), lexique, repères des nouveau-nés et des races, oligo-éléments", () => {
+  const raw = readFileSync(require("path").join(process.cwd(), "scripts/fixture-protocole-parvovirose.json"), "utf8");
+  const parsed = parseShareFile(raw);
+  check(parsed.items.length === 1 && parsed.items[0]!.kind === "protocol" && parsed.items[0]!.title === "Parvovirose canine suspectée" && !parsed.errors.length, "le fichier reçu est reconnu");
+  const before = (db.protocols ?? []).length;
+  ok(importSharedItems(db, ctx(ASST), { items: parsed.items, from: "Cabinet test" }), "import du protocole");
+  const imp = db.protocols![0]!;
+  check(db.protocols!.length === before + 1 && imp.status === "brouillon" && imp.steps.length === 8 && imp.steps.filter((x) => x.critical).length === 3 && imp.summary.includes("Cabinet test"), "importé en brouillon, étapes et points critiques gardés");
+  check(parseShareFile("{pas du json").errors.length === 1 && parseShareFile(JSON.stringify({ format: "autre" })).errors.length === 1, "fichier étranger refusé");
+  const bad = parseShareFile(JSON.stringify({ format: "cliva-sheet", version: 1, kind: "protocol", data: { title: "X", steps: [{ text: "a" }], links: [{ label: "x", url: "javascript:alert(1)" }], extra: "<script>" } }));
+  check(bad.items.length === 1 && (bad.items[0]!.data.links as unknown[]).length === 0 && !("extra" in bad.items[0]!.data), "liens dangereux et champs inconnus retirés");
+  // Paquet : protocole + process + organigramme + terme, aller-retour.
+  ok(saveLexiconTerm(db, ctx(VET), { term: "Terme test", cat: "general", def: "Définition test" }), "terme de la clinique");
+  const pack = shareFile([{ kind: "protocol", data: exportProtocol(imp) }, ...(db.processes?.[0] ? [{ kind: "process" as const, data: exportProcess(db, db.processes[0]) }] : []), ...((db.orgPositions ?? []).length ? [{ kind: "orgchart" as const, data: exportOrgchart(db) }] : []), { kind: "lexicon", data: { term: "Terme test", cat: "general", def: "Définition test" } }], "Clinique A");
+  check(!pack.includes(db.users[0]!.name) || !(db.orgPositions ?? []).some((p) => p.holderIds.length), "aucun nom de membre de l'équipe dans le fichier");
+  const p2 = parseShareFile(pack);
+  check(p2.from === "Clinique A" && p2.items.length >= 2, "paquet relu");
+  const other = createSeed(new Date());
+  const r = importSharedItems(other, ctx(DG), { items: p2.items, from: p2.from });
+  check(r.ok, "un autre cabinet importe le paquet");
+  // Prophylaxie et modèles de messages : sans prix, rattachés au stock du cabinet par nom de produit.
+  const src = createSeed(new Date());
+  const pg = src.prophylaxisPrograms!.find((x) => x.steps.some((st) => st.products?.length)) ?? src.prophylaxisPrograms![0]!;
+  const pmsg = src.templates[0]!;
+  const f2 = parseShareFile(shareFile([{ kind: "prophylaxis", data: exportProphylaxis(pg) }, { kind: "message", data: exportMessage(pmsg) }], "Clinique A"));
+  check(f2.items.length === 2 && !JSON.stringify(f2.items).includes("unitPrice") && !JSON.stringify(f2.items).includes(pg.id), "programme exporté sans prix ni identifiant");
+  const other2 = createSeed(new Date());
+  const nPg = other2.prophylaxisPrograms!.length;
+  const r2 = importSharedItems(other2, ctx(VET), { items: f2.items.filter((i) => i.kind === "prophylaxis"), from: "Clinique A" });
+  if (!r2.ok) throw new Error(r2.error);
+  const got = r2.db.prophylaxisPrograms![nPg]!;
+  check(got.steps.length === pg.steps.length && got.description!.includes("relisez") && got.name.includes("importé"), "programme importé, signalé à relire");
+  const named = got.steps.flatMap((st) => st.products ?? []).filter((x) => r2.db.products.some((y) => y.name === x.name));
+  check(named.every((x) => !!x.productId), "produits rattachés au stock par leur nom");
+  check(!importSharedItems(other2, ctx(VET), { items: f2.items.filter((i) => i.kind === "message"), from: "Clinique A" }).ok, "modèle de message déjà présent : rien de nouveau");
+  check((parseShareFile(JSON.stringify({ format: "cliva-sheet", version: 1, kind: "protocol", data: { title: "X", steps: [{ text: "a" }], links: [{ label: "x", url: "http://exemple.ci" }] } })).items[0]!.data.links as unknown[]).length === 0, "lien http retiré");
+  check(LEXICON.length >= 150, "lexique de plus de 150 termes");
+  check(newbornRef("chien", "temperature", 3)?.min === 35 && newbornRef("chien", "temperature", 25)?.max === 38.3, "température du chiot selon l'âge");
+  check(weightVsBreed("Chien", "Labrador Retriever", 45, 36)?.flag === "haut" && weightVsBreed("Chien", "Labrador Retriever", 30, 36)?.flag === undefined && weightVsBreed("Chien", "Labrador Retriever", 10, 4)?.flag === undefined, "poids situé par rapport à la race, seulement chez l'adulte");
+  check(["magnesium", "zinc", "fer", "cobalt", "cuivre", "selenium", "iode", "manganese"].every((k) => NUTRIENTS.some((n) => n.key === k)), "oligo-éléments dans la composition analytique");
+});
+
+test("v75 : rendez-vous simple pour une personne sans fiche (prospect)", () => {
+  const vet = db.users.find((u) => u.roleId === "vet")!;
+  const base = { establishmentId: "est-abj", clientId: "", practitionerId: vet.id, start: `${addDays(today, 5)}T07:05:00`, durationMin: 20, reason: "Renseignements vaccination", resource: "", reminder: { enabled: false, channel: "sms" as const, offsetHours: 24 } };
+  ko(createAppointment(db, ctx(ASST), { input: base, force: true }), "ni client ni nom : refusé", "nom");
+  const id = ok(createAppointment(db, ctx(ASST), { input: { ...base, visitor: { name: "M. Koné", phone: "07 00 00 00 00" } }, force: true }), "rendez-vous sans fiche")!;
+  const a = db.appointments.find((x) => x.id === id)!;
+  check(!a.clientId && a.visitor?.name === "M. Koné" && apptWho(db, a) === "M. Koné (sans fiche)", "nom affiché, sans fiche client");
+  const cid = ok(createClient(db, ctx(ASST), { ...db.clients[0]!, name: "Koné Ali", phone: "07 00 00 00 00", email: "" }), "fiche créée")!;
+  ok(linkVisitorClient(db, ctx(ASST), { id, clientId: cid }), "rendez-vous rattaché");
+  const b = db.appointments.find((x) => x.id === id)!;
+  check(b.clientId === cid && !b.visitor, "le rendez-vous a maintenant son client");
+});
+
+function groupOrdersTest(rows: Prescription[]) {
+  const m = new Map<string, { key: string; lines: Prescription[] }>();
+  for (const r of rows) {
+    const k = r.orderId ?? r.id;
+    const g = m.get(k) ?? { key: k, lines: [] };
+    g.lines.push(r);
+    m.set(k, g);
+  }
+  return [...m.values()];
+}
+void Promise.all(pending).then(() => {
+  console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);
+  if (failed) process.exit(1);
+});

@@ -5,6 +5,7 @@
  * vœux par WhatsApp, offre (remise, contrôle offert), publication de la photo si le propriétaire l'a accepté, appel.
  * Seuls les animaux dont le propriétaire a donné son accord apparaissent ; chaque action est tracée.
  */
+import { waText } from "@/lib/humanText";
 import ComponentCard from "@/components/common/ComponentCard";
 import EmptyState from "@/components/common/EmptyState";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -51,7 +52,7 @@ export default function BirthdaysPage() {
     const c = db.clients.find((x) => x.id === b.patient.ownerId);
     if (!c?.phone) return "";
     const until = addDays(b.date, s.validDays);
-    return `https://wa.me/${waNumber(c.phoneCode, c.phone)}?text=${encodeURIComponent(birthdayMessage(db, b, until))}`;
+    return `https://wa.me/${waNumber(c.phoneCode, c.phone)}?text=${waText(birthdayMessage(db, b, until))}`;
   };
   const caption = (b: UpcomingBirthday) => `🎂 Joyeux anniversaire ${b.patient.name} ! ${ageText(b.age)} aujourd'hui. Merci à sa famille pour sa confiance. — ${db.settings.clinicName}`;
   const photo = (b: UpcomingBirthday) => b.patient.photos?.[0]?.dataUrl ?? b.patient.avatar;

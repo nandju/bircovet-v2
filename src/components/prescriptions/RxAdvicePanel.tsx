@@ -15,11 +15,11 @@ const TONE: Record<RxAdviceItem["level"], { box: string; tag: string; label: str
   conseil: { box: "border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-white/[0.03]", tag: "bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300", label: "Conseil" },
 };
 
-export default function RxAdvicePanel({ productIds, patientId, note, onAddNote, excludeOrderId }: { productIds: string[]; patientId?: string; note: string; onAddNote: (text: string) => void; excludeOrderId?: string }) {
+export default function RxAdvicePanel({ productIds, patientId, note, onAddNote, excludeOrderId, contextText }: { productIds: string[]; patientId?: string; note: string; onAddNote: (text: string) => void; excludeOrderId?: string; /** Texte de la consultation en cours (pas encore enregistré) : diagnostic, examen… */ contextText?: string }) {
   const { db } = useDemo();
   const [open, setOpen] = useState(true);
   const key = productIds.filter(Boolean).join(",");
-  const items = useMemo(() => rxAdviceFor(db, key ? key.split(",") : [], patientId, { excludeOrderId }), [db, key, patientId, excludeOrderId]);
+  const items = useMemo(() => rxAdviceFor(db, key ? key.split(",") : [], patientId, { excludeOrderId, contextText }), [db, key, patientId, excludeOrderId, contextText]);
   if (!items.length) return null;
   const strong = items.filter((i) => i.level !== "conseil").length;
   return (

@@ -17,8 +17,8 @@ function err(e: unknown) {
 }
 
 /**
- * POST /api/assistant/chat — Mini Marc en DÉMONSTRATION (sans connexion réelle).
- * Avec le serveur de la clinique, Mini Marc passe par le serveur Cliva (/api/assistant/chat sur le VPS),
+ * POST /api/assistant/chat — CLIVA AI en DÉMONSTRATION (sans connexion réelle).
+ * Avec le serveur de la clinique, CLIVA AI passe par le serveur Cliva (/api/assistant/chat sur le VPS),
  * qui vérifie la connexion et prend le rôle dans le jeton. Ne mettez la clé DeepSeek ici que pour une démonstration.
  */
 export async function POST(req: NextRequest) {

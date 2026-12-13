@@ -23,3 +23,16 @@ export const setModuleDisabled: Service<{ module: ModuleId; disabled: boolean; r
     notify(d, ctx, { title: input.disabled ? `Module coupé : ${MODULE_LABELS[input.module]}` : `Module rétabli : ${MODULE_LABELS[input.module]}`, body: input.disabled ? `${input.reason?.trim() || "Problème signalé"}. Les autres modules fonctionnent normalement.` : "Le module est de nouveau disponible.", level: input.disabled ? "alerte" : "succes", toRoles: ["dg", "vet", "assistant", "accueil", "comptable"] });
     return { message: input.disabled ? `« ${MODULE_LABELS[input.module]} » est coupé pour tous les utilisateurs.` : `« ${MODULE_LABELS[input.module]} » est rétabli.` };
   });
+
+/** Mode maintenance de toute l'application, par le DG : consultation seule, ou accès réservé au DG. */
+export const setMaintenance: Service<{ active: boolean; mode?: "lecture" | "fermee"; message?: string; until?: string }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg"], "mode maintenance");
+    if (input.active) {
+      const mode = input.mode === "fermee" ? "fermee" : "lecture";
+      d.settings.maintenance = { active: true, mode, message: input.message?.trim() || "Mise à jour en cours", until: input.until?.trim() || undefined, at: ctx.now, byId: ctx.user.id };
+    } else if (d.settings.maintenance) d.settings.maintenance = { ...d.settings.maintenance, active: false };
+    audit(d, ctx, { module: "Administration", action: input.active ? "Maintenance activée" : "Maintenance terminée", target: "Cliva", reason: input.message });
+    notify(d, ctx, { title: input.active ? "Cliva en maintenance" : "Maintenance terminée", body: input.active ? `${input.message?.trim() || "Mise à jour en cours"}${input.until ? ` — jusqu'à ${input.until}` : ""}. ${input.mode === "fermee" ? "Accès suspendu." : "Consultation possible, enregistrements suspendus."}` : "Vous pouvez de nouveau enregistrer.", level: input.active ? "alerte" : "succes", toRoles: ["dg", "vet", "vet_consultant", "assistant", "accueil", "comptable", "comptabilite", "gerant", "associe"] });
+    return { message: input.active ? "Mode maintenance activé : seul le DG peut enregistrer." : "Maintenance terminée : tout le monde peut de nouveau enregistrer." };
+  });

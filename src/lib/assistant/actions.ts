@@ -2,7 +2,7 @@ import { can, type ModuleId } from "../permissions";
 import type { RoleId } from "../types";
 
 /**
- * Catalogue central des actions de navigation de Mini Marc.
+ * Catalogue central des actions de navigation de CLIVA AI.
  * L'IA sélectionne une CLÉ de ce catalogue — elle ne génère jamais d'URL.
  * Chaque clé pointe vers une route réelle de l'application et déclare le
  * module de permission requis. Validé côté serveur avant d'être affiché.

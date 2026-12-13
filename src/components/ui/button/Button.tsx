@@ -1,10 +1,11 @@
 import { cn } from "@/utils";
-import { ReactNode } from "react";
+import { isValidElement, ReactNode } from "react";
+import { PlusIcon } from "@/icons";
 
 interface ButtonProps {
   children: ReactNode; // Button text or content
   size?: "xs" | "sm" | "md"; // Button size
-  variant?: "primary" | "outline" | "secondary" | "danger" | "ghost" | "soft"; // Button variant
+  variant?: "primary" | "accent" | "outline" | "secondary" | "danger" | "ghost" | "soft"; // Button variant
   startIcon?: ReactNode; // Icon before the text
   endIcon?: ReactNode; // Icon after the text
   onClick?: () => void; // Click handler
@@ -19,7 +20,7 @@ interface ButtonProps {
 const Button: React.FC<ButtonProps> = ({
   children,
   size = "md",
-  variant = "primary",
+  variant: variantProp,
   startIcon,
   endIcon,
   onClick,
@@ -37,9 +38,13 @@ const Button: React.FC<ButtonProps> = ({
     md: "px-5 py-3 text-sm min-h-11",
   };
 
+  // Bouton de création (icône « + ») sans variante choisie : accent lime.
+  const variant = variantProp ?? (isValidElement(startIcon) && startIcon.type === PlusIcon ? "accent" : "primary");
   // Variant Classes
   const variantClasses = {
     primary: "bg-linear-to-br from-brand-500 to-brand-600 text-white shadow-theme-xs hover:from-brand-600 hover:to-brand-700 disabled:from-brand-300 disabled:to-brand-300",
+    // Vert lime : actions de création et boutons à mettre en avant (texte bleu nuit pour le contraste).
+    accent: "rounded-full bg-accent-400 text-brand-800 shadow-theme-xs hover:bg-accent-300 disabled:bg-accent-100 dark:text-brand-950",
     secondary: "bg-tertiary-500 text-white shadow-theme-xs hover:bg-tertiary-600 disabled:bg-tertiary-300",
     danger: "bg-error-500 text-white shadow-theme-xs hover:bg-error-600 disabled:bg-error-300",
     soft: "bg-brand-50 text-brand-700 hover:bg-brand-100 dark:bg-brand-500/15 dark:text-brand-300 dark:hover:bg-brand-500/25",
@@ -54,7 +59,7 @@ const Button: React.FC<ButtonProps> = ({
       form={form}
       title={title}
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap transition",
+        "inline-flex items-center justify-center gap-2 rounded-xl font-medium whitespace-nowrap transition",
         sizeClasses[size],
         variantClasses[variant],
         (disabled || loading) && "cursor-not-allowed opacity-50",

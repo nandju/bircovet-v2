@@ -4,13 +4,16 @@
  */
 import { invoiceBalance, isActiveInvoice } from "./calc";
 import { addDays } from "./format";
+import { repackStats } from "./repack";
 import { openBills, soldQty } from "./payables";
 import { stockAlerts } from "./services/reportsService";
 import { objectiveState } from "./staff";
 import { activeCourses, courseStats, daysWithoutNews } from "./treatments";
 import type { AlertRule, AppNotification, DemoDB, RoleId } from "./types";
-import { upcomingWorldDays } from "./worldDays";
+import { clinicDaysToPrepare, upcomingWorldDays } from "./worldDays";
 import { roleIn } from "./permissions";
+import { reproAlerts } from "./repro";
+import { litterAlerts } from "./litter";
 
 export interface AlertDef {
   key: string;
@@ -39,6 +42,9 @@ export const ALERT_DEFS: AlertDef[] = [
   { key: "fournisseur_retard", group: "Pharmacie et finances", label: "Fournisseurs et prestataires en retard de paiement", desc: "Factures fournisseurs échues depuis au moins N jours et non réglées.", unit: "jour(s)", level: "critique", link: "/achats/dettes", defaults: R(["dg", "comptable"], 0, false) },
   { key: "fournisseur_echeance", group: "Pharmacie et finances", label: "Échéances fournisseurs proches", desc: "Factures à payer dans les N prochains jours.", unit: "jour(s) avant", level: "alerte", link: "/achats/dettes", defaults: R(["dg", "comptable"], 5, false) },
   { key: "fournisseur_payable", group: "Pharmacie et finances", label: "Vous pouvez payer un fournisseur", desc: "Les ventes des articles achetés couvrent au moins N FCFA d'une facture : réglez-la au fil des ventes.", unit: "FCFA minimum", level: "info", link: "/achats/dettes", defaults: R(["dg"], 10000, false) },
+  { key: "reproduction", group: "Clinique", label: "Chaleurs et mises bas attendues", desc: "Femelles suivies : chaleurs attendues dans les jours qui viennent, mise bas prévue après une saillie (repères à valider).", level: "info", link: "/patients", defaults: R(["dg", "vet"], 0, false) },
+  { key: "portee_poids", group: "Clinique", label: "Petit d'une portée à surveiller", desc: "Petit qui perd du poids ou pèse nettement moins que la moyenne de sa portée (repère indicatif, à valider).", level: "alerte", link: "/patients", defaults: R(["dg", "vet"], 0, false) },
+  { key: "recond_seuil", group: "Pharmacie et finances", label: "Reconditionnement : prix du flacon atteint", desc: "Les ventes au détail ont rapporté le prix du conditionnement entier : à constater, et le surplus à mettre de côté.", level: "info", link: "/stock/reconditionnement", defaults: R(["dg"], 0, false) },
   { key: "fne_manquante", group: "Pharmacie et finances", label: "Numéro FNE à saisir", desc: "Factures validées (ventes rapides au comptoir comprises) sans numéro FNE depuis N heures.", unit: "heure(s)", level: "alerte", link: "/stock/vente", defaults: R(["dg", "accueil"], 2, false) },
   { key: "impayes", group: "Pharmacie et finances", label: "Factures impayées", desc: "Factures échues depuis plus de N jours.", unit: "jour(s)", level: "alerte", link: "/finances/creances", defaults: R(["dg", "comptable"], 15, false, false) },
   { key: "dossier_admin", group: "Personnel et communication", label: "Dossiers administratifs à échéance", desc: "Dossiers en retard ou dont l'échéance tombe dans les N prochains jours (patente, TVA, CNPS, assurances…).", unit: "jour(s)", level: "alerte", link: "/dossiers-admin", defaults: R(["dg"], 30, false) },
@@ -57,9 +63,19 @@ export interface PendingAlert {
   notif: Omit<AppNotification, "id" | "date" | "read">;
 }
 
-/** Évalue toutes les règles actives ; une notification groupée par règle, par destinataire et par jour. */
+/** Empreinte d'une liste d'éléments : la même situation donne la même empreinte. */
+export function itemsKey(labels: string[]): string {
+  let h = 5381;
+  for (const c of [...labels].sort().join("|")) h = ((h << 5) + h + c.charCodeAt(0)) >>> 0;
+  return h.toString(36);
+}
+
+/**
+ * Évalue toutes les règles actives ; une notification groupée par règle et par destinataire.
+ * Elle n'est renvoyée que si la situation a changé (nouvel élément, élément réglé) : une alerte lue
+ * ne revient pas tant que rien ne bouge (au plus un rappel quand le journal l'oublie, après 14 jours).
+ */
 export function evaluateAlerts(db: DemoDB, now: string): PendingAlert[] {
-  const today = now.slice(0, 10);
   const out: PendingAlert[] = [];
   for (const rule of rulesOf(db).filter((r) => r.enabled)) {
     const def = ALERT_DEFS.find((d) => d.key === rule.key)!;
@@ -67,14 +83,14 @@ export function evaluateAlerts(db: DemoDB, now: string): PendingAlert[] {
     if (!items.length) continue;
     const base = { level: def.level, link: def.link, push: rule.push, rule: rule.key };
     const summary = (xs: typeof items) => `${xs.slice(0, 3).map((x) => x.label).join(" ; ")}${xs.length > 3 ? ` … (+${xs.length - 3})` : ""}`;
-    if (rule.roles.length) out.push({ dedupe: `${rule.key}:roles:${today}`, notif: { ...base, title: `${def.label} (${items.length})`, body: summary(items), toRoles: rule.roles } });
+    if (rule.roles.length) out.push({ dedupe: `${rule.key}:roles:${itemsKey(items.map((x) => x.label))}`, notif: { ...base, title: `${def.label} (${items.length})`, body: summary(items), toRoles: rule.roles } });
     if (rule.owner) {
       const by = new Map<string, typeof items>();
       for (const it of items) if (it.owner) by.set(it.owner, [...(by.get(it.owner) ?? []), it]);
       for (const [owner, xs] of by) {
         const u = db.users.find((x) => x.id === owner);
         if (!u || roleIn(u.roleId, rule.roles)) continue; // déjà prévenu par son rôle
-        out.push({ dedupe: `${rule.key}:${owner}:${today}`, notif: { ...base, title: `${def.label} — vous êtes concerné (${xs.length})`, body: summary(xs), toUserIds: [owner] } });
+        out.push({ dedupe: `${rule.key}:${owner}:${itemsKey(xs.map((x) => x.label))}`, notif: { ...base, title: `${def.label} — vous êtes concerné (${xs.length})`, body: summary(xs), toUserIds: [owner] } });
       }
     }
   }
@@ -85,6 +101,12 @@ function collect(db: DemoDB, r: AlertRule, now: string): { label: string; owner?
   const today = now.slice(0, 10);
   const n = r.threshold;
   switch (r.key) {
+    case "reproduction":
+      return reproAlerts(db, today).map((a) => ({ label: a.text }));
+    case "portee_poids":
+      return (db.litters ?? []).filter((l) => l.status === "en_cours" && l.mode !== "lot").flatMap((l) => litterAlerts(db.patients.filter((p) => p.litterId === l.id && p.vitalStatus === "vivant")).map((a) => ({ label: `${l.code} : ${a.text}` })));
+    case "recond_seuil":
+      return (db.repackagings ?? []).map((op) => repackStats(db, op)).filter((s) => s.reachedAt && !s.op.thresholdValidatedAt).map((s) => ({ label: `${s.parent?.name ?? "Conditionnement"} (${s.op.code})` }));
     case "actions_retard":
       return db.missions.flatMap((m) => m.actionItems.filter((a) => !a.done && a.dueDate && a.dueDate <= addDays(today, -Math.max(1, n))).map((a) => ({ label: `${a.label} (${m.code})`, owner: a.assigneeId ?? m.leaderId })));
     case "actions_echeance":
@@ -122,7 +144,7 @@ function collect(db: DemoDB, r: AlertRule, now: string): { label: string; owner?
     case "objectif_risque":
       return (db.objectives ?? []).filter((o) => ["a_risque", "en_retard"].includes(objectiveState(o, today))).map((o) => ({ label: `${db.users.find((u) => u.id === o.userId)?.name} — ${o.title}`, owner: o.userId }));
     case "journee_mondiale":
-      return upcomingWorldDays(today, n).filter((w) => w.cat !== "fete" || n <= 3).map((w) => ({ label: `${w.title} (${w.date.slice(8, 10)}/${w.date.slice(5, 7)})` }));
+      return [...new Map([...upcomingWorldDays(today, n).filter((w) => w.cat !== "fete" || n <= 3), ...clinicDaysToPrepare(today, db.clinicDays ?? [])].map((w) => [w.id, w])).values()].map((w) => ({ label: `${w.title} (${w.date.slice(8, 10)}/${w.date.slice(5, 7)})` }));
     default:
       return [];
   }

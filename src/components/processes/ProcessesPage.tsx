@@ -39,6 +39,7 @@ export default function ProcessesPage() {
         actions={
           <>
             <Button size="sm" variant="outline" startIcon={<PrinterIcon />} onClick={() => setPrint(true)} disabled={!list.length}>Imprimer le classeur</Button>
+            <Link href="/partage" className="inline-flex h-9 items-center rounded-xl border border-gray-300 px-3 text-sm font-medium hover:bg-gray-50 dark:border-gray-700">Importer / exporter</Link>
             {user?.roleId !== "confrere" && <Button size="sm" startIcon={<PlusIcon />} onClick={() => setEdit({ ...EMPTY_PROCESS, scope: scope || "interne", domain: domain || EMPTY_PROCESS.domain })}>Nouvelle fiche</Button>}
           </>
         }

@@ -57,6 +57,8 @@ export interface OrderInput {
   advice?: AdviceNote[];
   /** Ordonnance faite après une vente au comptoir : les produits sont déjà remis. */
   sale?: { invoiceId: string };
+  /** Ordonnance de portée (au nom de la mère, pour elle et ses petits). */
+  litterId?: string;
 }
 
 /** Lignes d'une même ordonnance (une prescription seule forme une ordonnance d'une ligne). */
@@ -105,6 +107,7 @@ export const createPrescriptionOrder: Service<OrderInput, string> = (db, ctx, in
         status: sold ? "delivree" : "brouillon",
         validatedById: sold ? ctx.user.id : undefined,
         saleInvoiceId: input.sale?.invoiceId,
+        litterId: input.litterId,
         deliveries: sold ? [{ id: uid("dl"), date: ctx.now, qty: l.quantity, allocations: [], userId: ctx.user.id, movementIds: [], opKey: `sale-${input.sale!.invoiceId}-${i}`, kind: "delivrance" }] : [],
       };
     });
@@ -190,11 +193,18 @@ export const createPrescriptionOrder: Service<OrderInput, string> = (db, ctx, in
 export const validatePrescriptionOrder: Service<{ orderId: string }> = (db, ctx, { orderId }) =>
   produce(db, (d) => {
     requireRole(ctx, CLINICAL_VALIDATORS, "validation de prescription");
+    const served = d.prescriptions.filter((x) => x.orderId === orderId && x.servedUnvalidated && !x.servedUnvalidated.checkedAt);
     const list = d.prescriptions.filter((x) => x.orderId === orderId && (x.status === "brouillon" || x.status === "a_valider"));
-    if (!list.length) fail("Rien à valider sur cette ordonnance.");
+    if (!list.length && !served.length) fail("Rien à valider sur cette ordonnance.");
     for (const p of list) {
       p.status = "validee";
       p.validatedById = ctx.user.id;
+    }
+    // Lignes déjà servies au comptoir : le vétérinaire confirme après coup.
+    for (const p of served) {
+      p.servedUnvalidated = { ...p.servedUnvalidated!, checkedAt: ctx.now, checkedById: ctx.user.id };
+      p.validatedById = ctx.user.id;
+      if (!list.includes(p)) list.push(p);
     }
     audit(d, ctx, { module: "Prescriptions", action: "Validation", target: list[0].orderCode ?? list[0].code, decision: `${list.length} ligne(s) validée(s) par ${ctx.user.name}` });
     return { message: `Ordonnance ${list[0].orderCode ?? ""} validée (${list.length} médicament(s)).` };
@@ -212,6 +222,12 @@ export const validatePrescription: Service<{ id: string }> = (db, ctx, { id }) =
   produce(db, (d) => {
     requireRole(ctx, CLINICAL_VALIDATORS, "validation de prescription");
     const p = must(d.prescriptions.find((x) => x.id === id));
+    if (p.servedUnvalidated && !p.servedUnvalidated.checkedAt) {
+      p.servedUnvalidated = { ...p.servedUnvalidated, checkedAt: ctx.now, checkedById: ctx.user.id };
+      p.validatedById = ctx.user.id;
+      audit(d, ctx, { module: "Prescriptions", action: "Validation après délivrance", target: p.code, decision: `Confirmée par ${ctx.user.name}` });
+      return { message: "Prescription confirmée après sa délivrance au comptoir." };
+    }
     if (p.status !== "brouillon" && p.status !== "a_valider") fail("Prescription déjà traitée.");
     p.status = "validee";
     p.validatedById = ctx.user.id;
@@ -281,4 +297,54 @@ export const setOrderAdvice: Service<{ orderId: string; advice: AdviceNote[] }> 
     for (const l of lines) l.orderAdvice = list;
     audit(d, ctx, { module: "prescriptions", action: "update", target: `Conseils de l'ordonnance ${lines[0]!.orderCode ?? lines[0]!.code} (${list?.length ?? 0})` });
     return { message: list?.length ? `${list.length} conseil(s) sur l'ordonnance.` : "Conseils retirés de l'ordonnance." };
+  });
+
+/**
+ * Ajoute des lignes (et des conseils) à une ordonnance déjà rédigée, par exemple la ration calculée après coup.
+ * Les nouvelles lignes prennent l'état de l'ordonnance : validées si elle l'est déjà.
+ */
+export const appendToOrder: Service<{ orderId: string; lines: OrderLineInput[]; advice?: AdviceNote[] }, string> = (db, ctx, input) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "vet"], "ordonnance");
+    const order = d.prescriptions.filter((p) => (p.orderId ?? p.id) === input.orderId).sort((a, b) => (a.lineNo ?? 0) - (b.lineNo ?? 0));
+    const first = must(order[0], "Ordonnance introuvable.");
+    if (order.every((l) => l.status === "annulee")) fail("Cette ordonnance est annulée.");
+    const lines = input.lines.filter(rxLineFilled);
+    if (!lines.length && !input.advice?.length) fail("Rien à ajouter.");
+    lines.forEach((l, i) => {
+      positive(l.quantity, `La quantité du produit ${i + 1}`);
+      if (!l.dose.trim()) fail(`Produit ${i + 1} : la dose doit être saisie.`);
+      if (l.productId) must(d.products.find((p) => p.id === l.productId), `Produit ${i + 1} : introuvable.`);
+    });
+    const orderId = first.orderId ?? first.id;
+    const orderCode = first.orderCode ?? first.code;
+    const validated = order.some((l) => ["validee", "partiellement_delivree", "delivree"].includes(l.status));
+    const advice = cleanAdvice([...(first.orderAdvice ?? []), ...(input.advice ?? [])]);
+    let n = Math.max(...order.map((l) => l.lineNo ?? 1));
+    for (const l of lines) {
+      n += 1;
+      d.prescriptions.unshift({
+        ...l,
+        id: uid("rx"),
+        code: `${orderCode}-${n}`,
+        orderId,
+        orderCode,
+        lineNo: n,
+        orderNote: first.orderNote,
+        orderAdvice: advice,
+        patientId: first.patientId,
+        clientId: first.clientId,
+        consultationId: first.consultationId,
+        hospitalizationId: first.hospitalizationId,
+        vetId: first.vetId,
+        authorId: ctx.user.id,
+        date: first.date,
+        status: validated ? "validee" : first.status === "annulee" ? "brouillon" : first.status,
+        validatedById: validated ? ctx.user.id : undefined,
+        deliveries: [],
+      } as Prescription);
+    }
+    for (const l of d.prescriptions) if ((l.orderId ?? l.id) === orderId) l.orderAdvice = advice;
+    audit(d, ctx, { module: "prescriptions", action: "update", target: `Ordonnance ${orderCode} : ${lines.length} ligne(s) ajoutée(s)` });
+    return { message: `Ajouté à l'ordonnance ${orderCode}${lines.length ? ` : ${lines.length} produit(s)` : ""}${input.advice?.length ? ", conseil joint" : ""}.`, data: orderId };
   });

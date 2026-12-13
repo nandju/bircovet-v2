@@ -1,5 +1,6 @@
 "use client";
 
+import RecordNotFound from "@/components/common/RecordNotFound";
 import ExternalLinks from "@/components/documents/ExternalLinks";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import { PrintFrame, PrintHeader } from "@/components/print/PrintSheet";
@@ -22,7 +23,7 @@ export default function ProtocolDetail({ id }: { id: string }) {
   const [edit, setEdit] = useState<ProtocolInput | null>(null);
   const [print, setPrint] = useState(false);
   const p = (db.protocols ?? []).find((x) => x.id === id);
-  if (!p) return <p className="text-sm text-gray-500">Fiche introuvable.</p>;
+  if (!p) return <RecordNotFound what="Protocole" href="/protocoles" list="protocoles" />;
   const canValidate = user?.roleId === "dg" || baseRole(user?.roleId) === "vet";
   const toggle = (sid: string) => setDone((s) => { const n = new Set(s); if (n.has(sid)) n.delete(sid); else n.add(sid); return n; });
   const pct = p.steps.length ? Math.round((p.steps.filter((s) => done.has(s.id)).length / p.steps.length) * 100) : 0;

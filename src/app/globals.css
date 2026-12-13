@@ -38,31 +38,53 @@
   --color-white: #ffffff;
   --color-black: #101828;
 
-  --color-brand-25: #f2fbf6;
-  --color-brand-50: #e7f7ee;
-  --color-brand-100: #c6ecd7;
-  --color-brand-200: #91dab3;
-  --color-brand-300: #55c588;
-  --color-brand-400: #22b16a;
-  --color-brand-500: #04a154;
-  --color-brand-600: #038a48;
-  --color-brand-700: #036f3a;
-  --color-brand-800: #04582f;
-  --color-brand-900: #044828;
-  --color-brand-950: #022916;
+  /* Palette « Nuit & lime » (v73) : bleu nuit, crème, vert lime d'accent, terre cuite. */
+  --color-brand-25: #f5f7f9;
+  --color-brand-50: #eaeef2;
+  --color-brand-100: #d2dae2;
+  --color-brand-200: #a8b6c4;
+  --color-brand-300: #7a8da0;
+  --color-brand-400: #4b6379;
+  --color-brand-500: #1f3a52;
+  --color-brand-600: #172e43;
+  --color-brand-700: #112335;
+  --color-brand-800: #0b1620;
+  --color-brand-900: #08111a;
+  --color-brand-950: #050b11;
 
-  --color-secondary-25: #f6fbf8;
-  --color-secondary-50: #eef7f2;
-  --color-secondary-100: #dbefe4;
-  --color-secondary-200: #bce0cd;
-  --color-secondary-300: #97cdb1;
-  --color-secondary-400: #80c1a1;
-  --color-secondary-500: #6ab391;
-  --color-secondary-600: #4f9676;
-  --color-secondary-700: #3f785f;
-  --color-secondary-800: #33604c;
-  --color-secondary-900: #2a4f3f;
-  --color-secondary-950: #172c23;
+  /* Vert lime d'accent : boutons importants, élément actif du menu. Texte dessus : bleu nuit. */
+  --color-accent-25: #fcfdf2;
+  --color-accent-50: #f8f9e2;
+  --color-accent-100: #f0f3c2;
+  --color-accent-200: #e7eb98;
+  --color-accent-300: #e1e57c;
+  --color-accent-400: #dde066;
+  --color-accent-500: #c9cd44;
+  --color-accent-600: #a6aa2c;
+  --color-accent-700: #7d8022;
+  --color-accent-800: #5c5e1d;
+  --color-accent-900: #45461a;
+  --color-accent-950: #26270b;
+
+  /* Crème (fonds) et terre cuite (alertes douces, rubans). */
+  --color-cream-50: #f7f5f0;
+  --color-cream-100: #eeeae2;
+  --color-cream-200: #e4e0d8;
+  --color-terracotta-500: #8a4238;
+  --color-terracotta-50: #f6ece9;
+
+  --color-secondary-25: #fbf6f5;
+  --color-secondary-50: #f6ece9;
+  --color-secondary-100: #ecd5cf;
+  --color-secondary-200: #dbb0a6;
+  --color-secondary-300: #c4857a;
+  --color-secondary-400: #a65f53;
+  --color-secondary-500: #8a4238;
+  --color-secondary-600: #75372f;
+  --color-secondary-700: #5f2d26;
+  --color-secondary-800: #4a231e;
+  --color-secondary-900: #3a1c18;
+  --color-secondary-950: #21100d;
 
   --color-tertiary-25: #f3fbfe;
   --color-tertiary-50: #e6f6fb;
@@ -216,10 +238,10 @@
   }
 
   body {
-    @apply relative z-1 bg-gray-50 font-outfit font-normal;
+    @apply relative z-1 bg-cream-50 font-outfit font-normal;
     background-image:
-      radial-gradient(60rem 30rem at 110% -10%, color-mix(in oklab, var(--color-brand-100) 55%, transparent), transparent 70%),
-      radial-gradient(40rem 24rem at -10% 110%, color-mix(in oklab, var(--color-tertiary-100, #cdeef8) 40%, transparent), transparent 70%);
+      radial-gradient(60rem 30rem at 110% -10%, color-mix(in oklab, var(--color-accent-100) 45%, transparent), transparent 70%),
+      radial-gradient(40rem 24rem at -10% 110%, color-mix(in oklab, var(--color-cream-200) 60%, transparent), transparent 70%);
     background-attachment: fixed;
   }
   .dark body {
@@ -233,11 +255,11 @@
 }
 
 @utility menu-item-active {
-  @apply bg-linear-to-r from-brand-600 to-brand-400 text-white shadow-theme-sm dark:from-brand-600 dark:to-brand-500 dark:text-white;
+  @apply bg-accent-400 text-brand-800 shadow-theme-sm;
 }
 
 @utility menu-item-inactive {
-  @apply text-gray-700 group-hover:text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5 dark:hover:text-gray-300;
+  @apply text-cream-100/80 hover:bg-white/6 hover:text-white;
 }
 
 @utility menu-item-icon {
@@ -245,11 +267,11 @@
 }
 
 @utility menu-item-icon-active {
-  @apply text-white dark:text-white;
+  @apply text-brand-800;
 }
 
 @utility menu-item-icon-inactive {
-  @apply text-gray-500 group-hover:text-gray-700 dark:text-gray-400 dark:group-hover:text-gray-300;
+  @apply text-cream-100/55 group-hover:text-white;
 }
 
 @utility menu-item-arrow {
@@ -269,11 +291,11 @@
 }
 
 @utility menu-dropdown-item-active {
-  @apply bg-brand-50 text-brand-500 dark:bg-brand-500/[0.12] dark:text-brand-400;
+  @apply bg-white/8 text-accent-300;
 }
 
 @utility menu-dropdown-item-inactive {
-  @apply text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5;
+  @apply text-cream-100/70 hover:bg-white/6 hover:text-white;
 }
 
 @utility menu-dropdown-badge {
@@ -1328,4 +1350,12 @@ pre[class*="language-"].line-numbers {
 .cliva-scroll-hint:hover,
 .cliva-scroll-hint:focus-within {
   mask-image: none;
+}
+
+/* Mode sombre de la palette « Nuit & lime » : liens et textes de marque éclaircis pour rester lisibles. */
+.dark {
+  --color-brand-300: #b8c6d4;
+  --color-brand-400: #93abc2;
+  --color-brand-500: #3d6286;
+  --color-brand-600: #335473;
 }

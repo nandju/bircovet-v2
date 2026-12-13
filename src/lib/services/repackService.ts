@@ -6,7 +6,8 @@
  *   (raccourcie à la durée d'utilisation après ouverture si elle est renseignée).
  * - Chaque unité porte sa part du coût d'achat : la marge se suit sans double comptage.
  */
-import { lotBlockReason } from "../calc";
+import { accountBalance, lotBlockReason } from "../calc";
+import { repackStats } from "../repack";
 import { addDays, uid } from "../format";
 import type { Product } from "../types";
 import { audit, fail, must, nextCode, positive, produce, requireRole, today, type Service } from "./core";
@@ -117,4 +118,47 @@ export const repackLot: Service<RepackInput, string> = (db, ctx, input) =>
     });
     audit(d, ctx, { module: "Pharmacie", action: "Reconditionnement", target: `${code} — ${parent.name}`, newValue: `${input.parentQty} → ${units} × ${rp.sizeLabel}` });
     return { message: `${code} : ${units} unités de ${rp.sizeLabel} mises au détail (lot ${lot.ref}, péremption ${expiryDate.split("-").reverse().join("/")}).`, data: id };
+  });
+
+/** Le prix du conditionnement entier est atteint : le DG le constate (le flacon est « vendu » au sens de la gestion). */
+export const validateRepackThreshold: Service<{ id: string }> = (db, ctx, { id }) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg"], "reconditionnement");
+    const op = must((d.repackagings ?? []).find((x) => x.id === id), "Reconditionnement introuvable.");
+    const st = repackStats(d, op);
+    if (!st.reachedAt) fail("Le prix du conditionnement entier n'est pas encore atteint.");
+    if (op.thresholdValidatedAt) fail("Déjà constaté.");
+    op.thresholdValidatedAt = ctx.now;
+    op.thresholdValidatedById = ctx.user.id;
+    audit(d, ctx, { module: "Stock", action: "Reconditionnement : prix du flacon atteint", target: op.code, newValue: String(st.revenue) });
+    return { message: `${st.parent?.name ?? "Conditionnement"} : prix du flacon atteint et constaté. Le surplus peut être mis de côté.` };
+  });
+
+/** Nom du compte où va le surplus des reconditionnements. */
+export const REPACK_FUND = "Caisse reconditionnement";
+
+/**
+ * Met de côté le surplus (ventes au détail au-delà du prix du flacon entier) dans la caisse de reconditionnement :
+ * un virement interne, sans effet sur le chiffre d'affaires (chaque vente au détail reste facturée normalement).
+ */
+export const setAsideRepackSurplus: Service<{ id: string; fromAccountId: string }, number> = (db, ctx, { id, fromAccountId }) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg"], "reconditionnement");
+    const op = must((d.repackagings ?? []).find((x) => x.id === id), "Reconditionnement introuvable.");
+    if (!op.thresholdValidatedAt) fail("Constatez d'abord que le prix du flacon est atteint.");
+    const st = repackStats(d, op);
+    const amount = Math.max(0, st.gainVsWhole) - (op.surplusSetAside ?? 0);
+    if (amount <= 0) fail("Pas de nouveau surplus à mettre de côté.");
+    const from = must(d.accounts.find((a) => a.id === fromAccountId), "Compte de départ introuvable.");
+    if (accountBalance(d, from.id) < amount) fail("Solde insuffisant sur ce compte.");
+    let fund = d.accounts.find((a) => a.name === REPACK_FUND);
+    if (!fund) {
+      fund = { id: uid("acc"), name: REPACK_FUND, type: "caisse", establishmentId: from.establishmentId, openingBalance: 0, openingDate: today(ctx), provider: "", purpose: "Surplus des reconditionnements (améliorations, petites dépenses)" } as typeof from;
+      d.accounts.push(fund);
+    }
+    const code = nextCode(d, "transfer", "VIR");
+    d.accountTransfers.unshift({ id: uid("trf"), code, date: today(ctx), fromAccountId: from.id, toAccountId: fund.id, amount, fees: 0, note: `Surplus du reconditionnement ${op.code}`, userId: ctx.user.id });
+    op.surplusSetAside = (op.surplusSetAside ?? 0) + amount;
+    audit(d, ctx, { module: "Finances", action: "Surplus de reconditionnement mis de côté", target: op.code, newValue: String(amount) });
+    return { message: `${amount.toLocaleString("fr-FR")} F mis de côté dans la « ${REPACK_FUND} ».`, data: amount };
   });

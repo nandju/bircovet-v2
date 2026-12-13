@@ -1,5 +1,7 @@
 "use client";
 
+import { greetName } from "@/lib/humanText";
+import { waText } from "@/lib/humanText";
 import { signed } from "@/lib/messageSignature";
 
 /**
@@ -69,10 +71,10 @@ export default function QuickRxPage() {
   const client = done ? db.clients.find((c) => c.id === done.clientId) : undefined;
   const patient = done ? db.patients.find((p) => p.id === done.patientId) : undefined;
   const lines = done ? db.prescriptions.filter((p) => p.orderId === done.orderId).sort((a, b) => (a.lineNo ?? 0) - (b.lineNo ?? 0)) : [];
-  const waText = done && patient
-    ? `Bonjour ${client?.name ?? ""}, voici l'ordonnance pour ${patient.name} (${lines[0]?.orderCode ?? ""}) :\n${lines.map((l) => `• ${rxDrugName(db, l)}${l.external ? " (en pharmacie)" : ""} — ${l.dose}${l.frequency ? `, ${l.frequency}` : ""}${l.duration ? `, ${l.duration}` : ""}${l.instructions ? ` (${l.instructions})` : ""}`).join("\n")}${lines[0]?.orderNote ? `\n${lines[0].orderNote}` : ""}\nRappelez-nous si l'état s'aggrave. — ${db.settings.clinicName}`
+  const waMsg = done && patient
+    ? `Bonjour ${greetName(client)}, voici l'ordonnance pour ${patient.name} (${lines[0]?.orderCode ?? ""}) :\n${lines.map((l) => `• ${rxDrugName(db, l)}${l.external ? " (en pharmacie)" : ""} — ${l.dose}${l.frequency ? `, ${l.frequency}` : ""}${l.duration ? `, ${l.duration}` : ""}${l.instructions ? ` (${l.instructions})` : ""}`).join("\n")}${lines[0]?.orderNote ? `\n${lines[0].orderNote}` : ""}\nRappelez-nous si l'état s'aggrave. — ${db.settings.clinicName}`
     : "";
-  const wa = client?.phone ? `https://wa.me/${waNumber(client.phoneCode, client.phone)}?text=${encodeURIComponent(signed(db, waText))}` : "";
+  const wa = client?.phone ? `https://wa.me/${waNumber(client.phoneCode, client.phone)}?text=${waText(signed(db, waMsg))}` : "";
   const reset = () => {
     setDone(null);
     setWho(NEW);

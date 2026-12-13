@@ -3,6 +3,7 @@
  *   DATABASE_URL=postgres://…  CLIVA_SECRET=…  npm start
  * Sans DATABASE_URL : base PostgreSQL en mémoire (PGlite), pour le développement uniquement.
  */
+import { configureLicences } from "./modules/plateforme.ts";
 import { pgliteDb, postgresDb } from "./core/db.ts";
 import { createKernel } from "./core/kernel.ts";
 import { MODULES } from "./modules/index.ts";
@@ -15,6 +16,9 @@ if (!secret && process.env.NODE_ENV === "production") throw new Error("CLIVA_SEC
 // Paiements en ligne : clé de chiffrement des identifiants marchands, adresse publique pour les webhooks.
 // Les intégrateurs réels (CinetPay, Paystack, Wave…) s'ajoutent ici : configurePayments({ ..., providers: [cinetpay] }).
 configurePayments({ secret: secret ?? "dev-secret-a-changer", publicUrl: process.env.PUBLIC_URL });
+
+// Licences : clé privée de signature de l'éditeur (JWK JSON). Sans elle, la console ne peut pas délivrer de clé.
+configureLicences({ privateJwk: process.env.LICENCE_PRIVATE_KEY });
 
 // Serveur d'opérations : signature des jetons, clé d'installation (envoi initial des données d'une clinique).
 configureSynchro({ secret: secret ?? "dev-secret-a-changer", setupKey: process.env.CLIVA_SETUP_KEY ?? (process.env.NODE_ENV === "production" ? "" : "installation-locale") });

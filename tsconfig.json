@@ -39,6 +39,7 @@
     "node_modules",
     "_template-archive",
     "scripts/tmp",
-    "server"
+    "server",
+    "console"
   ]
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import RecordNotFound from "@/components/common/RecordNotFound";
 import AppModal from "@/components/common/AppModal";
 import ComponentCard from "@/components/common/ComponentCard";
 import DemoNotice from "@/components/common/DemoNotice";
@@ -61,7 +62,7 @@ export default function HospitalizationDetail({ id }: { id: string }) {
   const rx = useModal();
   const pay = useModal();
   const h = db.hospitalizations.find((x) => x.id === id);
-  if (!h) return <p className="text-sm text-gray-500">Séjour introuvable.</p>;
+  if (!h) return <RecordNotFound what="Séjour" href="/hospitalisation" list="hospitalisation" />;
   const open = h.status === "en_cours";
   const inv = db.invoices.find((i) => i.id === h.invoiceId);
   const provisional = provisionalLines(h, today);
@@ -79,6 +80,7 @@ export default function HospitalizationDetail({ id }: { id: string }) {
         pageTitle={`${h.code} — ${patientName(db, h.patientId)}`}
         subtitle={`${h.cage} · admis le ${formatDateTime(h.admittedAt)} · ${stayDays(h, today)} jour(s)`}
         trail={[{ label: "Hospitalisation", href: "/hospitalisation" }]}
+        records={{ clientId: h.clientId, patientId: h.patientId }}
         actions={
           <>
             {cons && <Link href={`/consultations/${cons.id}`} className="inline-flex items-center rounded-lg border border-brand-200 bg-brand-25 px-3 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50 dark:border-brand-800 dark:bg-brand-500/10 dark:text-brand-300">Fiche de consultation</Link>}

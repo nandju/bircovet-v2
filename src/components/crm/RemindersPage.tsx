@@ -43,7 +43,7 @@ export default function RemindersPage() {
       .flatMap((p) => p.vaccinations.filter((v) => v.nextDue && v.nextDue <= addDays(today, 30)).map((v) => ({ p, v })))
       .map(({ p, v }) => ({ key: `vac-${v.id}`, clientId: p.ownerId, title: `${p.name} — ${v.name}`, sub: `Rappel saisi pour le ${formatDate(v.nextDue)}${v.nextDue! < today ? " (dépassé)" : ""} · ${clientName(db, p.ownerId)}`, href: `/patients/${p.id}`, vars: { client: clientName(db, p.ownerId), patient: p.name, date: formatDate(v.nextDue) }, templateId: "tpl-2", task: { title: `Rappel vaccinal — ${p.name}`, category: "rappel", clientId: p.ownerId, patientId: p.id } }));
     const rdv: Item[] = db.appointments
-      .filter((a) => a.start.slice(0, 10) > today && a.start.slice(0, 10) <= addDays(today, 3) && a.status !== "annule" && a.reminder.enabled)
+      .filter((a) => !!a.clientId && a.start.slice(0, 10) > today && a.start.slice(0, 10) <= addDays(today, 3) && a.status !== "annule" && a.reminder.enabled)
       .map((a) => ({ key: `rdv-${a.id}`, clientId: a.clientId, title: `${patientName(db, a.patientId)} — ${a.reason}`, sub: `${formatDateTime(a.start)} · rappel ${a.reminder.channel} ${a.reminder.offsetHours} h avant${a.reminder.simulatedAt ? " · déjà simulé" : ""}`, href: "/agenda", vars: { client: clientName(db, a.clientId), patient: patientName(db, a.patientId), date: formatDateTime(a.start) }, templateId: "tpl-1", task: { title: `Rappel RDV — ${patientName(db, a.patientId)}`, category: "rappel", clientId: a.clientId } }));
     const unpaid: Item[] = db.invoices
       .filter((i) => i.status === "en_retard")

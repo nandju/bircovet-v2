@@ -1,5 +1,8 @@
 "use client";
 
+import { greetName } from "@/lib/humanText";
+import { waText } from "@/lib/humanText";
+import { downloadPhoto, downloadPhotosZip } from "@/utils/photoDownload";
 import { clinicSignature } from "@/lib/messageSignature";
 
 import AdviceEditor, { adviceText } from "@/components/advice/AdviceEditor";
@@ -51,7 +54,7 @@ export function ConsultationPhotos({ c }: { c: Consultation }) {
     }
   };
   return (
-    <ComponentCard title={`Photos de l'examen (${photos.length}/${MAX_CONSULT_PHOTOS})`} desc="Ce qu'on voit à l'examen : lésion, plaie, peau, œil… Les photos sont réduites automatiquement pour ne pas alourdir l'application.">
+    <ComponentCard title={`Photos de l'examen (${photos.length}/${MAX_CONSULT_PHOTOS})`} actions={photos.length > 0 ? <button type="button" onClick={() => downloadPhotosZip(photos, `${c.code} ${patientName(db, c.patientId)}`)} className="text-theme-sm font-medium text-brand-600 hover:underline print:hidden">{photos.length > 1 ? "Tout télécharger (.zip)" : "Télécharger"}</button> : undefined} desc="Ce qu'on voit à l'examen : lésion, plaie, peau, œil… Les photos sont réduites automatiquement pour ne pas alourdir l'application.">
       {photos.length > 0 && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 print:grid-cols-5">
           {photos.map((p) => (
@@ -64,6 +67,9 @@ export function ConsultationPhotos({ c }: { c: Consultation }) {
                 <span className="block truncate font-medium">{p.caption || SECTIONS[p.section ?? "examen"]}</span>
                 <span className="block truncate text-gray-400">{formatDateTime(p.takenAt)}</span>
               </figcaption>
+              <span className="flex items-center justify-end gap-1 px-1 pb-1 print:hidden">
+                <button type="button" onClick={() => downloadPhoto(p, `${c.code} ${patientName(db, c.patientId)}`, photos.indexOf(p))} className="rounded-full px-2 py-1 text-[11px] font-medium text-brand-600 hover:bg-brand-50 dark:hover:bg-white/10">Télécharger</button>
+              </span>
               {canEdit && c.status !== "valide" && (
                 <span className="flex items-center justify-end gap-1 px-1 pb-1 print:hidden">
                   <button type="button" onClick={() => setEditing({ id: p.id, caption: p.caption })} className="rounded-full px-2 py-1 text-[11px] font-medium text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/10">Légende</button>
@@ -132,7 +138,7 @@ export function ConsultationAdvice({ c, live }: { c: Consultation; live?: string
   const owner = db.clients.find((x) => x.id === c.clientId);
   const pt = db.patients.find((x) => x.id === c.patientId);
   const n = owner ? waNumber(owner.phoneCode, owner.phone) : "";
-  const text = `Bonjour ${owner?.name ?? ""}, voici nos conseils pour ${patientName(db, c.patientId)} après la consultation du ${formatDateTime(c.date).slice(0, 10)} :\n\n${adviceText(c.advice)}\n\n${clinicSignature(db)}`;
+  const text = `Bonjour ${greetName(owner)}, voici nos conseils pour ${patientName(db, c.patientId)} après la consultation du ${formatDateTime(c.date).slice(0, 10)} :\n\n${adviceText(c.advice)}\n\n${clinicSignature(db)}`;
   if (!canEdit && !(c.advice ?? []).length) return null;
   return (
     <ComponentCard
@@ -142,7 +148,7 @@ export function ConsultationAdvice({ c, live }: { c: Consultation; live?: string
         <div className="flex flex-wrap gap-2 print:hidden">
           {dirty && canEdit && <Button size="sm" onClick={() => run(setConsultationAdvice, { consultationId: c.id, advice: list })}>Enregistrer les conseils</Button>}
           {!dirty && n && (c.advice ?? []).length > 0 && (
-            <a href={`https://wa.me/${n}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center rounded-lg border border-success-300 px-3 text-sm font-medium text-success-700 hover:bg-success-50 dark:text-success-300">
+            <a href={`https://wa.me/${n}?text=${waText(text)}`} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center rounded-lg border border-success-300 px-3 text-sm font-medium text-success-700 hover:bg-success-50 dark:text-success-300">
               Envoyer par WhatsApp
             </a>
           )}

@@ -1,6 +1,8 @@
 "use client";
 
+import RecordNotFound from "@/components/common/RecordNotFound";
 import { invoiceDocTitle } from "@/lib/invoiceTitle";
+import { markInvoiceReviewed } from "@/lib/services/invoicesService";
 import ComponentCard from "@/components/common/ComponentCard";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import DemoNotice from "@/components/common/DemoNotice";
@@ -49,7 +51,7 @@ export default function InvoiceDetail({ id }: { id: string }) {
   const cancel = useModal();
   const [credit, setCredit] = useState(false);
   const inv = db.invoices.find((i) => i.id === id);
-  if (!inv) return <p className="text-sm text-gray-500">Document introuvable.</p>;
+  if (!inv) return <RecordNotFound what="Document" href="/facturation" list="facturation" />;
   if (!can("facturation", "figures") && !ownInvoice(inv, user?.id)) return <AccessDenied what="Ce document" figures />;
   const isAvoir = inv.kind === "avoir";
   const isProforma = inv.kind === "proforma";
@@ -77,6 +79,7 @@ export default function InvoiceDetail({ id }: { id: string }) {
         pageTitle={`${isAvoir ? "Avoir" : isProforma ? "Pro forma" : "Facture"} ${inv.code}`}
         subtitle={`${clientName(db, inv.clientId)} · ${isProforma ? "Document non engageant" : labelOf("invoice", inv.status)}`}
         trail={[{ label: isAvoir ? "Avoirs" : isProforma ? "Devis / pro forma" : "Factures", href: isAvoir ? "/facturation/avoirs" : isProforma ? "/facturation/devis" : "/facturation" }]}
+        records={{ clientId: inv.clientId, patientId: db.consultations.find((c) => c.invoiceId === inv.id)?.patientId ?? db.hospitalizations.find((h) => h.invoiceId === inv.id)?.patientId }}
         actions={
           <>
             <Button size="sm" variant="outline" startIcon={<PrinterIcon />} onClick={printPage}>
@@ -128,6 +131,12 @@ export default function InvoiceDetail({ id }: { id: string }) {
               ← {o.label}
             </Link>
           ))}
+        </div>
+      )}
+      {inv.review && (
+        <div className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-theme-sm ${inv.review.doneAt ? "border-gray-200 text-gray-600 dark:border-gray-800 dark:text-gray-400" : "border-warning-300 bg-warning-25 text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300"}`}>
+          <span><strong>{inv.review.doneAt ? `Vérifiée par ${userName(db, inv.review.doneById ?? "")} le ${formatDate(inv.review.doneAt)}` : "Vente à vérifier par le DG"}</strong> : {inv.review.reasons.join(" ; ")} (vendue par {userName(db, inv.review.byId)}).{!inv.review.doneAt && " S'il faut corriger, faites un avoir."}</span>
+          {!inv.review.doneAt && user?.roleId === "dg" && <Button size="sm" variant="outline" onClick={() => run(markInvoiceReviewed, { id: inv.id })}>Marquer vérifiée</Button>}
         </div>
       )}
       {discountOver && draft && <DemoNotice tone="warning">Remise hors délégation ({maxDiscount(inv.lines)} % &gt; {db.settings.discountDelegationPct} %) : seule une validation par le profil DG est possible.</DemoNotice>}

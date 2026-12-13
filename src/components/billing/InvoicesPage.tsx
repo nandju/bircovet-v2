@@ -1,5 +1,6 @@
 "use client";
 
+import { ClientLink } from "@/components/common/RecordLinks";
 import Can from "@/components/common/Can";
 import FilterBar from "@/components/common/FilterBar";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -89,7 +90,7 @@ export default function InvoicesPage({ kind = "facture" }: { kind?: "facture" | 
           columns={[
             { key: "c", header: "N°", primary: true, sortValue: (i) => i.code, render: (i) => <span className="font-medium">{i.code}</span> },
             { key: "d", header: "Date", sortValue: (i) => i.date, render: (i) => formatDate(i.date) },
-            { key: "cl", header: "Client / payeur", render: (i) => <span className="flex flex-col"><span>{clientName(db, i.clientId)}</span>{i.payerName !== clientName(db, i.clientId) && <span className="text-theme-xs text-gray-500">{i.payerName}</span>}</span> },
+            { key: "cl", header: "Client / payeur", render: (i) => <span className="flex flex-col"><span>{<ClientLink id={i.clientId} />}</span>{i.payerName !== clientName(db, i.clientId) && <span className="text-theme-xs text-gray-500">{i.payerName}</span>}</span> },
             ...(kind === "avoir" ? [{ key: "o", header: "Facture d'origine", render: (i: Invoice) => db.invoices.find((x) => x.id === i.originalInvoiceId)?.code ?? "—" }, { key: "m", header: "Motif", render: (i: Invoice) => i.correctionReason }] : kind === "proforma" ? [{ key: "cv", header: "Conversion", render: (i: Invoice) => (i.convertedToInvoiceId ? `Facture ${db.invoices.find((x) => x.id === i.convertedToInvoiceId)?.code ?? ""}` : "—") }] : [{ key: "e", header: "Échéance", sortValue: (i: Invoice) => i.dueDate, render: (i: Invoice) => formatDate(i.dueDate), hideOnMobile: true }]),
             { key: "t", header: "Total", align: "end", sortValue: (i) => invoiceTotal(i), render: (i) => formatXOF(invoiceTotal(i)) },
             ...(kind === "facture" ? [{ key: "b", header: "Solde", align: "end" as const, sortValue: (i: Invoice) => invoiceBalance(db, i), render: (i: Invoice) => (isActiveInvoice(i) ? <span className={invoiceBalance(db, i) > 0 ? "font-medium text-error-600" : "text-success-600"}>{formatXOF(invoiceBalance(db, i))}</span> : "—") }] : []),
