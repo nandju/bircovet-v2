@@ -47,6 +47,7 @@
       "clientsList": "Tous les clients",
       "clientsRanking": "Classement et panier moyen",
       "clientsNew": "Nouveau client",
+      "clientsLegacy": "Reprise des dossiers papier",
       "clientsMerge": "Doublons et fusion",
       "patients": "Patients",
       "farms": "Exploitations et élevages",
@@ -55,6 +56,7 @@
       "consultationsNew": "Nouvelle consultation",
       "consultationsHome": "Consultations à domicile",
       "clinicalCases": "Cas cliniques",
+      "necropsies": "Autopsies",
       "prescriptions": "Prescriptions et délivrances",
       "quickRx": "Ordonnance rapide",
       "campaigns": "Campagnes",
@@ -107,6 +109,8 @@
       "financeOverview": "Vue financière",
       "payments": "Encaissements",
       "expenses": "Dépenses",
+      "monthClosing": "Clôture du mois",
+      "teamBonuses": "Primes d'équipe",
       "accounts": "Comptes et caisse",
       "bank": "Banque",
       "pettyCash": "Caisses de dépenses",
@@ -136,7 +140,7 @@
       "reportsRevenue": "Recettes par famille",
       "reportsDaily": "Rapport du jour",
       "reportsStats": "Statistiques",
-      "assistant": "Assistant IA",
+      "assistant": "CLIVA AI",
       "administration": "Administration",
       "users": "Utilisateurs",
       "roles": "Rôles et autorisations",
@@ -145,7 +149,7 @@
       "settings": "Paramètres",
       "announcements": "Annonces et partenaires",
       "alertSettings": "Alertes et notifications",
-      "licences": "Licences",
+      "licences": "Licence et abonnement",
       "audit": "Journal d'activité",
       "loginLog": "Journal des connexions",
       "trash": "Corbeille et suppressions",
@@ -159,7 +163,9 @@
       "writtenReports": "Comptes rendus",
       "preventionAdvice": "Prévention, conseils",
       "vitalNorms": "Normes des constantes",
-      "fixedCharges": "Charges fixes (échéancier)"
+      "fixedCharges": "Charges fixes (échéancier)",
+      "lexicon": "Lexique vétérinaire",
+      "share": "Partager des fiches"
     },
     "demoWidget": {
       "title": "Environnement de démonstration",
@@ -184,7 +190,7 @@
   },
   "auth": {
     "title": "Connexion à Cliva",
-    "subtitle": "Plateforme de gestion de clinique vétérinaire",
+    "subtitle": "Logiciel de gestion de clinique ou de cabinet vétérinaire",
     "tagline": "Gestion clinique, élevages, pharmacie et finances — réunies dans un seul espace."
   },
   "notFound": {

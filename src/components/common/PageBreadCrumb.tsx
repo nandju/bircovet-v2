@@ -5,17 +5,20 @@ import { Link } from "@/i18n/navigation";
 import { useDemo } from "@/context/DemoStoreContext";
 import { canOpenPath } from "@/layout/navigation";
 import { ChevronLeftIcon } from "@/icons";
+import { RecordLinksBar } from "./RecordLinks";
 
 interface BreadcrumbProps {
   pageTitle: string;
   subtitle?: string;
   trail?: { label: string; href: string }[];
   actions?: React.ReactNode;
+  /** Dossiers liés (client, patient, exploitation) : accès direct à leur fiche. */
+  records?: { clientId?: string; patientId?: string; farmId?: string };
 }
 
 const Chevron = () => <ChevronLeftIcon className="size-3.5 rotate-180 rtl:rotate-0" />;
 
-const PageBreadcrumb: React.FC<BreadcrumbProps> = ({ pageTitle, subtitle, trail = [], actions }) => {
+const PageBreadcrumb: React.FC<BreadcrumbProps> = ({ pageTitle, subtitle, trail = [], actions, records }) => {
   const prev = useNavTrail(pageTitle);
   const { can } = useDemo();
   return (
@@ -56,6 +59,7 @@ const PageBreadcrumb: React.FC<BreadcrumbProps> = ({ pageTitle, subtitle, trail 
         </nav>
         <h1 className="truncate text-xl font-semibold text-gray-800 dark:text-white/90">{pageTitle}</h1>
         {subtitle && <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">{subtitle}</p>}
+        {records && <RecordLinksBar {...records} />}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2 print:hidden">{actions}</div>}
     </div>

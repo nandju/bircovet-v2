@@ -1,5 +1,6 @@
 "use client";
 
+import { ClientLink } from "@/components/common/RecordLinks";
 import AppModal from "@/components/common/AppModal";
 import { apiMode } from "@/lib/api";
 import Can from "@/components/common/Can";
@@ -52,7 +53,7 @@ export default function InteractionsPage() {
           initialSort={{ key: "d", dir: "desc" }}
           columns={[
             { key: "d", header: "Date", primary: true, sortValue: (i) => i.date, render: (i) => formatDateTime(i.date) },
-            { key: "c", header: "Client", render: (i) => clientName(db, i.clientId) },
+            { key: "c", header: "Client", render: (i) => <ClientLink id={i.clientId} /> },
             { key: "ch", header: "Canal", render: (i) => CHANNELS.find((c) => c.value === i.channel)?.label },
             { key: "s", header: "Résumé", render: (i) => <span>{i.summary} {i.simulated && !apiMode && <span className="ms-1 rounded-full bg-warning-50 px-1.5 text-[10px] font-medium text-warning-700 dark:bg-warning-500/15">simulé</span>}</span> },
             { key: "u", header: "Par", hideOnMobile: true, render: (i) => userName(db, i.userId) },

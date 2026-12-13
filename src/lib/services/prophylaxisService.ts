@@ -1,3 +1,4 @@
+import { applyMovement } from "./inventoryService";
 import { addDays, uid } from "../format";
 import { PROPHY_KIND, scheduleSteps, startsAtOne } from "../prophylaxis";
 import type { DemoDB, ProphylaxisPlan, ProphylaxisProgram, ProphyPlanStep, ProphyProduct, ProphyStepTemplate, ProphyTarget } from "../types";
@@ -188,6 +189,10 @@ export const undoProphyStep: Service<{ planId: string; stepId: string }> = (db, 
     const p = plan(d, planId);
     const s = step(p, stepId);
     if (s.logId) {
+      const vac = d.patients.find((x) => x.id === p.patientId)?.vaccinations.find((v) => v.id === s.logId);
+      if (vac?.consultationId) fail(`Ce vaccin a été enregistré sur la fiche ${d.consultations.find((c) => c.id === vac.consultationId)?.code ?? ""} : retirez-le de cette fiche (la dose revient en stock), puis remettez l'action à faire.`);
+      const fi = d.farms.find((x) => x.id === p.farmId)?.interventions?.find((i) => i.id === s.logId);
+      for (const o of fi?.stockOut ?? []) if (o.lotId) applyMovement(d, ctx, { lotId: o.lotId, type: "correction", qty: o.qty, ref: { kind: "exploitation", id: p.farmId! }, note: `Séance annulée : ${s.label}`, opKey: `ppxback-${s.logId}-${o.lotId}` });
       const pt = d.patients.find((x) => x.id === p.patientId);
       if (pt) pt.vaccinations = pt.vaccinations.filter((v) => v.id !== s.logId);
       const f = d.farms.find((x) => x.id === p.farmId);

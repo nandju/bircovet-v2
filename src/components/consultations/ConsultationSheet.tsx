@@ -6,6 +6,7 @@ import { PrintHeader } from "@/components/print/PrintSheet";
 import { useDemo } from "@/context/DemoStoreContext";
 import { userName } from "@/lib/calc";
 import { examModule, moduleText } from "@/lib/consultationExam";
+import { systemExamSummary } from "@/lib/systemExam";
 import { ageFrom, formatDate, formatDateTime, formatXOF } from "@/lib/format";
 import type { Consultation } from "@/lib/types";
 import { vitalsText } from "@/lib/vitals";
@@ -44,11 +45,25 @@ export default function ConsultationSheet({ c }: { c: Consultation }) {
       <div className="mt-2">
         <Row label="Constantes">{vitalsText(c)}</Row>
         <Row label="Anamnèse">{c.anamnesis}</Row>
-        <Row label="Examen clinique">{[c.exam, ...(c.examModules ?? []).map((m) => `${examModule(m.key)?.label ?? m.key} : ${moduleText(m).replace(/^[^—]+— /, "")}`)].filter(Boolean).join("\n")}</Row>
+        <Row label="Examen clinique">{[systemExamSummary(c.systemExam, pat?.species), c.exam, ...(c.examModules ?? []).map((m) => `${examModule(m.key)?.label ?? m.key} : ${moduleText(m).replace(/^[^—]+— /, "")}`)].filter(Boolean).join("\n")}</Row>
         <Row label="Hypothèses">{c.hypotheses}</Row>
         <Row label="Examens complémentaires">{exams}</Row>
         <Row label="Diagnostic">{c.diagnosis}</Row>
       </div>
+      {(c.photos ?? []).length > 0 && (
+        <section className="mt-2 break-inside-avoid">
+          <h2 className="text-[11.5px] font-bold">Photos{(c.photos ?? []).length > 4 ? ` (4 sur ${(c.photos ?? []).length}, les autres dans le dossier)` : ""}</h2>
+          <div className="mt-1 flex gap-2">
+            {(c.photos ?? []).slice(0, 4).map((ph) => (
+              <figure key={ph.id} className="w-[40mm]">
+                {/* eslint-disable-next-line @next/next/no-img-element -- photo locale */}
+                <img src={ph.dataUrl} alt={ph.caption || "Photo"} className="h-[30mm] w-[40mm] rounded object-cover" />
+                {ph.caption && <figcaption className="text-[9px] leading-tight">{ph.caption}</figcaption>}
+              </figure>
+            ))}
+          </div>
+        </section>
+      )}
       {care.length > 0 && (
         <section className="mt-2 break-inside-avoid">
           <h2 className="text-[11.5px] font-bold">Soins faits sur place</h2>
@@ -61,6 +76,23 @@ export default function ConsultationSheet({ c }: { c: Consultation }) {
                   <td>{a.qty.toLocaleString("fr-FR")} {prod(a.productId)?.clinicUse?.unit ?? ""}</td>
                   <td>{a.route}</td>
                   <td>{(a.draws ?? []).map((d) => d.lotRef).join(", ") || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+      {(c.vaccines ?? []).length > 0 && (
+        <section className="mt-2 break-inside-avoid">
+          <h2 className="text-[11.5px] font-bold">Vaccins faits</h2>
+          <table className="mt-1 w-full border-collapse">
+            <thead><tr className="border-b border-gray-400 text-start">{["Vaccin", "Lot", "Prochain rappel"].map((h) => <th key={h} className="py-0.5 text-start">{h}</th>)}</tr></thead>
+            <tbody>
+              {c.vaccines!.map((a) => (
+                <tr key={a.id} className="border-b border-gray-200">
+                  <td className="py-0.5">{prod(a.productId)?.brandName ?? prod(a.productId)?.name ?? "—"}</td>
+                  <td>{(a.draws ?? []).map((d) => d.lotRef).join(", ") || "—"}</td>
+                  <td>{a.nextDue ? formatDate(a.nextDue) : "—"}</td>
                 </tr>
               ))}
             </tbody>

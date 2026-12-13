@@ -286,3 +286,21 @@ describe("Santé", () => {
     assert.equal(r.statusCode, 401);
   });
 });
+
+describe("Maintenance du serveur", () => {
+  it("fichier ou variable de maintenance : l'API répond 503 avec le message, /health reste servi", async () => {
+    process.env.CLIVA_MAINTENANCE = "1";
+    process.env.CLIVA_MAINTENANCE_MESSAGE = "Mise à jour de Cliva, retour vers 15 h";
+    await new Promise((r) => setTimeout(r, 3100));
+    const r = await k.app.inject({ method: "GET", url: "/api/statistiques/ok", headers: { authorization: tok(A) } });
+    assert.equal(r.statusCode, 503);
+    assert.equal(r.json().code, "MAINTENANCE");
+    assert.match(r.json().error, /retour vers 15 h/);
+    const h = await k.app.inject({ method: "GET", url: "/health" });
+    assert.equal(h.statusCode, 200);
+    delete process.env.CLIVA_MAINTENANCE;
+    await new Promise((r) => setTimeout(r, 3100));
+    const back = await k.app.inject({ method: "GET", url: "/api/statistiques/ok", headers: { authorization: tok(A) } });
+    assert.notEqual(back.json().code, "MAINTENANCE");
+  });
+});

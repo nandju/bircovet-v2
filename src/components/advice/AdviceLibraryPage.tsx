@@ -1,6 +1,7 @@
 "use client";
 
 import AppModal from "@/components/common/AppModal";
+import { Link } from "@/i18n/navigation";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import Panel from "@/components/common/Panel";
 import { FormGrid, SelectField, TextAreaField, TextField } from "@/components/form/Field";
@@ -57,6 +58,7 @@ export default function AdviceLibraryPage() {
         actions={
           writer && (
             <>
+              <Link href="/partage" className="inline-flex h-9 items-center rounded-xl border border-gray-300 px-3 text-sm font-medium hover:bg-gray-50 dark:border-gray-700">Importer / exporter</Link>
               <Button size="sm" variant="outline" onClick={() => run(loadAdviceExamples, undefined)}>Charger les exemples</Button>
               <Button size="sm" startIcon={<PlusIcon />} onClick={() => open()}>Nouveau conseil</Button>
             </>

@@ -8,7 +8,7 @@ export { serviceByName, SERVICE_FILES } from "./services/registry";
 export { SCHEMA_VERSION, createSeed } from "./seed";
 export { isValidDb, upgrade } from "./upgrade";
 export type { ActionCtx, DemoDB, User } from "./types";
-export { guardOperation, GUARDED_FILES } from "./services/guard";
+export { guardOperation, GUARDED_FILES, maintenanceRefusal } from "./services/guard";
 export { applyRoleSettings } from "./permissions";
 export { AssistantError, assistantChat, rateLimit, transcribeAudio, isConfigured as assistantConfigured } from "./assistant/server";
 export { ASSISTANT_MESSAGES, ASSISTANT_STATUS } from "./assistant/errors";

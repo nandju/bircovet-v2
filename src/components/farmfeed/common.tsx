@@ -1,5 +1,6 @@
 "use client";
 
+import { waText } from "@/lib/humanText";
 import { SelectField } from "@/components/form/Field";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useToast } from "@/context/ToastContext";
@@ -63,7 +64,7 @@ export function RationActions({ build, text, disabled }: { build: () => Omit<Far
       <div className="flex flex-wrap gap-2">
         {can("exploitations", "update") && <Button size="sm" disabled={disabled} onClick={() => run(saveFarmRation, { ...build(), title, farmId: farmId || undefined })}>Enregistrer la ration</Button>}
         <Button size="sm" variant="outline" disabled={disabled} onClick={() => { void navigator.clipboard?.writeText(full); toast.show("success", "Ration copiée : collez-la dans un message ou un rapport."); }}>Copier pour l&apos;éleveur</Button>
-        {wa && !disabled && <a className="inline-flex h-9 items-center rounded-lg border border-success-300 px-3 text-sm font-medium text-success-700 hover:bg-success-50 dark:text-success-300" href={`https://wa.me/${wa}?text=${encodeURIComponent(full)}`} target="_blank" rel="noreferrer">Envoyer à {farm?.managerName} par WhatsApp</a>}
+        {wa && !disabled && <a className="inline-flex h-9 items-center rounded-lg border border-success-300 px-3 text-sm font-medium text-success-700 hover:bg-success-50 dark:text-success-300" href={`https://wa.me/${wa}?text=${waText(full)}`} target="_blank" rel="noreferrer">Envoyer à {farm?.managerName} par WhatsApp</a>}
       </div>
       <details className="text-theme-xs">
         <summary className="cursor-pointer font-medium text-gray-700 dark:text-gray-300">Aperçu du texte remis à l&apos;éleveur</summary>

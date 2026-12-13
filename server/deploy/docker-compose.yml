@@ -36,8 +36,11 @@ services:
       CLIVA_SETUP_KEY: ${CLIVA_SETUP_KEY:?clé d'installation requise}
       # Adresses de l'application autorisées à appeler l'API (vide : toutes).
       CLIVA_ORIGINS: ${CLIVA_ORIGINS:-}
-      # Mini Marc (conversation et dictée) : clé DeepSeek, gardée sur le serveur uniquement. Vide : Mini Marc reste en mode local.
+      # CLIVA AI (conversation et dictée) : clé DeepSeek, gardée sur le serveur uniquement. Vide : CLIVA AI reste en mode local.
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      # Serveur de l'éditeur seulement : clé PRIVÉE de signature des licences (JWK JSON, générée par « npm run cle-licence »).
+      # Ne jamais la mettre sur le serveur d'une clinique ni dans git. Vide : la console ne peut pas délivrer de clé.
+      LICENCE_PRIVATE_KEY: ${LICENCE_PRIVATE_KEY:-}
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
     # Deux copies du serveur : si l'une plante ou redémarre, l'autre répond (le travailleur d'envois
     # utilise FOR UPDATE SKIP LOCKED, deux copies ne traitent jamais le même envoi).

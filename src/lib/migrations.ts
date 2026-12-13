@@ -56,6 +56,9 @@ import { migrateToV39 } from "./migrateV39";
 import { migrateToV40 } from "./migrateV40";
 import { migrateToV41 } from "./migrateV41";
 import { migrateToV42 } from "./migrateV42";
+import { migrateToV43 } from "./migrateV43";
+import { migrateToV44 } from "./migrateV44";
+import { migrateToV45 } from "./migrateV45";
 import { applySystemRoles, hasSystemRoles } from "./systemRoles";
 import { isoLocal } from "./format";
 import type { DemoDB } from "./types";
@@ -129,6 +132,9 @@ export function migrateDb(d: DemoDB, now: Date = new Date(), demo = false): Demo
   if (x.schemaVersion === 39) x = migrateToV40(x, isoMin, demo);
   if (x.schemaVersion === 40) x = migrateToV41(x, isoMin, demo);
   if (x.schemaVersion === 41) x = migrateToV42(x, isoMin, demo);
+  if (x.schemaVersion === 42) x = migrateToV43(x, isoMin, demo);
+  if (x.schemaVersion === 43) x = migrateToV44(x, isoMin, demo);
+  if (x.schemaVersion === 44) x = migrateToV45(x, isoMin, demo);
   return x;
 }
 

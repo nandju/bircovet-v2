@@ -1,5 +1,6 @@
 "use client";
 
+import RecordNotFound from "@/components/common/RecordNotFound";
 import Can from "@/components/common/Can";
 import ComponentCard from "@/components/common/ComponentCard";
 import InfoGrid from "@/components/common/InfoGrid";
@@ -42,7 +43,7 @@ export default function ProductDetail({ id }: { id: string }) {
   const [adjust, setAdjust] = useState(false);
   const [del, setDel] = useState(false);
   const p = db.products.find((x) => x.id === id);
-  if (!p) return <p className="text-sm text-gray-500">Article introuvable.</p>;
+  if (!p) return <RecordNotFound what="Article" href="/stock" list="stock" />;
   const lots = db.lots.filter((l) => l.productId === p.id);
   const eco = economics(p);
   return (

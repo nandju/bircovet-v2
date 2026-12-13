@@ -1,7 +1,7 @@
 /** Encaissements SIMULÉS : aucun mouvement d'argent réel. */
 import { invoiceBalance, isActiveInvoice, paymentUnallocated, receivablePaid } from "../calc";
 import { uid } from "../format";
-import type { Payment, PaymentMethod } from "../types";
+import type { Payment, PaymentMethod, MobileOperator } from "../types";
 import { audit, fail, must, nextCode, positive, produce, today, type Service } from "./core";
 import { participantBalance } from "../trainings";
 import { ensurePayer } from "./trainingsService";
@@ -16,6 +16,7 @@ export interface PaymentInput {
   reference: string;
   note: string;
   opKey: string;
+  operator?: MobileOperator;
   /** Paiement d'une formation (session et participant). */
   training?: { sessionId: string; participantId: string };
   /** Encaissement fait pendant une campagne. */
@@ -31,6 +32,7 @@ export const recordPayment: Service<PaymentInput, string> = (db, ctx, input) =>
     const acc = must(d.accounts.find((a) => a.id === input.accountId), "Compte d'encaissement requis.");
     if (input.method === "especes" && acc.type !== "caisse") fail("Un paiement en espèces doit être affecté à une caisse.");
     if (input.method === "mobile_money" && acc.type !== "mobile_money") fail("Un paiement Mobile Money doit être affecté à un compte Mobile Money (simulé).");
+    if (input.method !== "mobile_money") input = { ...input, operator: undefined };
     const allocated = input.allocations.reduce((s, a) => s + a.amount, 0);
     if (allocated > input.amount) fail("Le total affecté dépasse le montant encaissé.");
     for (const a of input.allocations) {

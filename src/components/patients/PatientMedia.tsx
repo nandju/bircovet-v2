@@ -1,5 +1,7 @@
 "use client";
 
+import { downloadPhoto, downloadPhotosZip } from "@/utils/photoDownload";
+import { necropsyPhotos } from "@/lib/necropsy";
 import { ExamFileList } from "@/components/consultations/ExamFiles";
 import ComponentCard from "@/components/common/ComponentCard";
 import EmptyState from "@/components/common/EmptyState";
@@ -25,6 +27,12 @@ const MAX_PHOTO_SIZE = 700 * 1024; // 700 Ko — photos persistées en data URL 
 /** Photos et examens complémentaires du dossier patient. */
 export default function PatientMedia({ patient, readOnly }: { patient: Patient; readOnly: boolean }) {
   const { db, run, can } = useDemo();
+  // Photos de l'animal, puis celles de ses consultations (légendées avec la date et le n° de consultation).
+  const allPhotos = [
+    ...patient.photos.map((p) => ({ dataUrl: p.dataUrl, caption: p.caption })),
+    ...db.consultations.filter((c) => c.patientId === patient.id).flatMap((c) => (c.photos ?? []).map((p) => ({ dataUrl: p.dataUrl, caption: `${c.date.slice(0, 10)} ${c.code} ${p.caption ?? ""}` }))),
+    ...(db.necropsies ?? []).filter((n) => n.patientId === patient.id).flatMap((n) => necropsyPhotos(n).map((p) => ({ dataUrl: p.dataUrl, caption: `${n.code} ${p.caption ?? ""}` }))),
+  ];
   const photoModal = useModal();
   const examModal = useModal();
   const [caption, setCaption] = useState("");
@@ -51,11 +59,14 @@ export default function PatientMedia({ patient, readOnly }: { patient: Patient; 
       <ComponentCard
         title="Photos du patient"
         actions={
-          canEdit && (
-            <Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={photoModal.openModal}>
-              Ajouter
-            </Button>
-          )
+          <span className="flex gap-2">
+            {allPhotos.length > 0 && <Button size="sm" variant="ghost" onClick={() => downloadPhotosZip(allPhotos, patient.name)} title="Photos de l'animal et de toutes ses consultations">Tout télécharger ({allPhotos.length})</Button>}
+            {canEdit && (
+              <Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={photoModal.openModal}>
+                Ajouter
+              </Button>
+            )}
+          </span>
         }
       >
         {patient.photos.length === 0 ? (
@@ -69,6 +80,7 @@ export default function PatientMedia({ patient, readOnly }: { patient: Patient; 
                 <figcaption className="px-2 py-1.5">
                   <span className="block truncate text-theme-xs text-gray-500">{ph.caption || "Photo"} · {formatDate(ph.date)}</span>
                   {patient.avatar === ph.dataUrl && <span className="text-[10px] font-medium text-brand-600 dark:text-brand-400">Photo de profil</span>}
+                  <button type="button" onClick={() => downloadPhoto(ph, patient.name, patient.photos.indexOf(ph))} className="text-[11px] font-medium text-brand-600 hover:underline">Télécharger</button>
                   {canEdit && (
                     <span className="mt-1 flex flex-wrap items-center gap-1">
                       {patient.avatar !== ph.dataUrl && (

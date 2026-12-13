@@ -9,7 +9,7 @@ import type { DemoDB, NutrientKey, Product } from "./types";
 export interface NutrientDef {
   key: NutrientKey;
   label: string;
-  group: "Analyse" | "Minéraux" | "Acides aminés" | "Vitamines" | "Énergie";
+  group: "Analyse" | "Minéraux" | "Oligo-éléments" | "Acides aminés" | "Vitamines" | "Énergie";
   /** Unité pour 1 kg ; pour 1 L, « /kg » devient « /L » et « % » reste un pourcentage. */
   unit: "%" | "kcal" | "UI" | "mg";
   /** Affiché d'office dans le formulaire (les autres sous « plus de nutriments »). */
@@ -26,6 +26,18 @@ export const NUTRIENTS: NutrientDef[] = [
   { key: "calcium", label: "Calcium", group: "Minéraux", unit: "%", main: true },
   { key: "phosphore", label: "Phosphore", group: "Minéraux", unit: "%", main: true },
   { key: "sodium", label: "Sodium", group: "Minéraux", unit: "%" },
+  { key: "magnesium", label: "Magnésium", group: "Minéraux", unit: "%" },
+  { key: "potassium", label: "Potassium", group: "Minéraux", unit: "%" },
+  { key: "chlore", label: "Chlore (chlorures)", group: "Minéraux", unit: "%" },
+  { key: "omega3", label: "Acides gras oméga 3", group: "Analyse", unit: "%" },
+  { key: "omega6", label: "Acides gras oméga 6", group: "Analyse", unit: "%" },
+  { key: "fer", label: "Fer", group: "Oligo-éléments", unit: "mg" },
+  { key: "zinc", label: "Zinc", group: "Oligo-éléments", unit: "mg" },
+  { key: "cuivre", label: "Cuivre", group: "Oligo-éléments", unit: "mg" },
+  { key: "manganese", label: "Manganèse", group: "Oligo-éléments", unit: "mg" },
+  { key: "iode", label: "Iode", group: "Oligo-éléments", unit: "mg" },
+  { key: "selenium", label: "Sélénium", group: "Oligo-éléments", unit: "mg" },
+  { key: "cobalt", label: "Cobalt", group: "Oligo-éléments", unit: "mg" },
   { key: "lysine", label: "Lysine", group: "Acides aminés", unit: "%" },
   { key: "methionine", label: "Méthionine", group: "Acides aminés", unit: "%" },
   { key: "vit_a", label: "Vitamine A", group: "Vitamines", unit: "UI", main: true },
@@ -37,6 +49,13 @@ export const NUTRIENTS: NutrientDef[] = [
   { key: "vit_b6", label: "Vitamine B6", group: "Vitamines", unit: "mg" },
   { key: "vit_b12", label: "Vitamine B12", group: "Vitamines", unit: "mg" },
   { key: "vit_c", label: "Vitamine C", group: "Vitamines", unit: "mg" },
+  { key: "vit_b3", label: "Vitamine B3 (niacine)", group: "Vitamines", unit: "mg" },
+  { key: "vit_b5", label: "Vitamine B5 (acide pantothénique)", group: "Vitamines", unit: "mg" },
+  { key: "biotine", label: "Biotine (vitamine B8)", group: "Vitamines", unit: "mg" },
+  { key: "acide_folique", label: "Acide folique (vitamine B9)", group: "Vitamines", unit: "mg" },
+  { key: "choline", label: "Chlorure de choline", group: "Vitamines", unit: "mg" },
+  { key: "taurine", label: "Taurine", group: "Acides aminés", unit: "mg" },
+  { key: "carnitine", label: "L-carnitine", group: "Acides aminés", unit: "mg" },
 ];
 
 export const nutrientDef = (k: NutrientKey) => NUTRIENTS.find((n) => n.key === k)!;

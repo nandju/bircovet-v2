@@ -15,8 +15,12 @@ import { RESPONSIBLE_VET_ROLES, roleIn } from "@/lib/permissions";
 import { saveVitalNorm } from "@/lib/services/normsService";
 import { VITAL_NORMS, vitalNorm, type VitalNorm } from "@/lib/vitals";
 import { useState } from "react";
+import { NEWBORN_REFS, rangeText } from "@/lib/newbornRefs";
+import { YOUNG_PROFILES } from "@/lib/young";
+import { BREED_NORMS, normText } from "@/lib/breedNorms";
 
 export default function VitalNormsPage() {
+  const [breedSp, setBreedSp] = useState("Chien");
   const { db, run, user } = useDemo();
   const [edit, setEdit] = useState<{ species: string; norm: VitalNorm; isNew?: boolean } | null>(null);
   const canEdit = !!user && roleIn(user.roleId, RESPONSIBLE_VET_ROLES);
@@ -74,6 +78,28 @@ export default function VitalNormsPage() {
           <li><strong>TRC allongé</strong> (plus de 2 s), muqueuses pâles, cyanosées ou ictériques</li>
           <li><strong>Déshydratation</strong> 5 % et plus, douleur 5/10 et plus, glycémie basse ou haute</li>
         </ul>
+      </ComponentCard>
+
+      <ComponentCard title="Constantes des nouveau-nés" desc="Repères selon l'âge, tirés des références citées ; indicatifs, à valider. Dans l'examen d'une portée, la clinique peut les remplacer par ses propres bornes." collapsible="open" foldKey="norms-newborn">
+        <div className="overflow-x-auto" data-testid="newborn-norms">
+          <table className="w-full text-theme-sm">
+            <thead><tr className="border-b border-gray-200 text-left text-theme-xs text-gray-500 dark:border-gray-800"><th className="py-2 pe-3">Petit</th><th className="pe-3">Température (°C)</th><th className="pe-3">Fréquence cardiaque</th><th className="pe-3">Fréquence respiratoire</th><th>Sources</th></tr></thead>
+            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+              {(Object.keys(NEWBORN_REFS) as (keyof typeof NEWBORN_REFS)[]).map((k) => {
+                const r = NEWBORN_REFS[k]!;
+                const cell = (p: string) => (r.params[p] ?? []).map((x, i, a) => `${rangeText(x)} (${i === 0 ? "0" : a[i - 1]!.upToDays + 1}–${x.upToDays} j)`).join(" · ") || "—";
+                return <tr key={k}><td className="py-2 pe-3 font-medium">{YOUNG_PROFILES[k].young}</td><td className="pe-3">{cell("temperature")}</td><td className="pe-3">{cell("heartRate")}</td><td className="pe-3">{cell("respRate")}</td><td className="text-theme-xs text-gray-500">{r.sources.join(" ; ")}</td></tr>;
+              })}
+            </tbody>
+          </table>
+        </div>
+      </ComponentCard>
+
+      <ComponentCard title="Mensurations de l'adulte par race" desc="Poids et hauteur au garrot, mâles et femelles confondus : ordres de grandeur des standards de race, indicatifs, à valider. En consultation, le poids d'un adulte est situé par rapport à sa race." collapsible="closed" foldKey="norms-breeds">
+        <div className="mb-2 flex flex-wrap gap-1.5">{Object.keys(BREED_NORMS).map((sp) => <button key={sp} type="button" onClick={() => setBreedSp(sp)} className={breedSp === sp ? "rounded-full border border-brand-500 bg-brand-50 px-3 py-1 text-xs text-brand-700" : "rounded-full border border-gray-300 px-3 py-1 text-xs text-gray-600"}>{sp}</button>)}</div>
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-theme-sm sm:grid-cols-2 xl:grid-cols-3" data-testid="breed-norms">
+          {Object.entries(BREED_NORMS[breedSp] ?? {}).sort((a, b) => a[0].localeCompare(b[0], "fr")).map(([b, n]) => <div key={b} className="flex items-baseline justify-between gap-2 border-b border-gray-100 py-1 dark:border-gray-800"><dt className="text-gray-700 dark:text-gray-300">{b}</dt><dd className="text-end tabular-nums text-gray-600">{normText(n)}</dd></div>)}
+        </dl>
       </ComponentCard>
 
       {edit && (

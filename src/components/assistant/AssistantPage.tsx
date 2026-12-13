@@ -17,7 +17,7 @@ const TEXT_EXAMPLES = [
 ];
 
 /**
- * Assistant IA : Mini Marc en grand. Même conversation que la bulle : questions sur l'activité
+ * Assistant IA : CLIVA AI en grand. Même conversation que la bulle : questions sur l'activité
  * (calculées par Cliva, selon les droits), rédaction et navigation par l'IA si elle est configurée.
  */
 export default function AssistantPage() {
@@ -38,7 +38,7 @@ export default function AssistantPage() {
 
   return (
     <div className="space-y-4">
-      <PageBreadcrumb pageTitle="Assistant IA" subtitle="Mini Marc : questions sur l'activité, rédaction, navigation" />
+      <PageBreadcrumb pageTitle="CLIVA AI" subtitle="L'assistant de Cliva : questions sur l'activité, rédaction, navigation" />
       <DemoNotice tone="info">
         Les questions sur l&apos;activité (rendez-vous, stock, hospitalisés, recettes…) sont calculées par Cliva avec vos droits : la réponse l&apos;indique « sans IA ». Pour une question que Cliva ne reconnaît pas, l&apos;IA peut demander un seul de ces calculs ; seul son résultat lui est transmis, jamais la base, ni téléphone, ni adresse. L&apos;assistant ne pose pas de diagnostic, n&apos;invente ni dose ni prescription et ne valide rien.
       </DemoNotice>

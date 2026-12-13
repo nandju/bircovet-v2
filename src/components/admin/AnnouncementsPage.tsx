@@ -134,6 +134,7 @@ export default function AnnouncementsPage() {
           </ul>
         </section>
       )}
+      <p className="text-sm font-semibold text-gray-800 dark:text-white/90">Annonces et actualités</p>
       <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {list.map((a, k) => (
           <li key={a.id} className="cliva-rise flex gap-4 rounded-3xl border border-gray-200/70 bg-white shadow-cliva p-3 dark:border-gray-800 dark:bg-white/3">

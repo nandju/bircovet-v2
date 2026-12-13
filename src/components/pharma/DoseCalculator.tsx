@@ -20,6 +20,7 @@ import { norm } from "@/lib/pharma/model";
 import { updateProduct } from "@/lib/services/inventoryService";
 import { logCalculation } from "@/lib/services/pharmaService";
 import { cn } from "@/utils";
+import { rxAdviceFor } from "@/lib/rxAdvice";
 import { useEffect, useMemo, useState } from "react";
 
 const inputCls = "h-11 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 focus:border-brand-300 focus:ring-3 focus:ring-brand-500/10 focus:outline-hidden dark:border-gray-700 dark:text-white/90";
@@ -171,6 +172,11 @@ function DoseTab() {
     : undefined;
   const result = mol && poso ? compute({ productInfo, molecule: mol, posology: poso, species, kg: num(kg), dose: num(dose), conc: num(conc), concUnit, productName: product?.brandName ?? product?.name, humanProduct: product?.humanUse, withdrawal: sp?.rente ? { lastDose, meatDays: Number.isFinite(num(meat)) ? num(meat) : undefined, milkDays: Number.isFinite(num(milk)) ? num(milk) : undefined } : undefined }) : null;
   const speciesAlerts = mol && !poso ? rulesFor(mol, species) : [];
+  // Associations avec les autres lignes du brouillon et les traitements récents, alertes rein/foie selon le dossier.
+  const advice = useMemo(
+    () => (mol ? rxAdviceFor(db, draft.map((l) => l.productId).filter((id) => id && id !== product?.id), patient?.id, { extra: [{ id: "calc", name: product ? `${mol.name} ${product.name}` : mol.name, activeIngredient: product?.activeIngredient ?? mol.name }] }).filter((a) => a.level !== "conseil" || a.id.startsWith("ti-")) : []),
+    [db, mol, product, draft, patient?.id],
+  );
   const routeUsed = poso ? (product?.routes?.length && result?.alerts.some((a) => /s'administre en/.test(a.text)) ? product.routes.join(", ") : poso.route) : "";
   const currentLine: DraftLine = {
     label: `${mol?.name ?? ""}${product ? ` · ${product.brandName ?? product.name}` : ""} — ${result ? `${result.main} ${result.mainUnit}` : ""}`,
@@ -434,6 +440,19 @@ function DoseTab() {
       </div>
 
       <div className="space-y-3 lg:col-span-2">
+        {advice.length > 0 && (
+          <section data-testid="calc-advice" className="space-y-2 rounded-3xl border border-gray-200/70 bg-white p-4 shadow-cliva dark:border-gray-800 dark:bg-white/3">
+            <p className="text-sm font-semibold text-gray-800 dark:text-white/90">Associations et dossier du patient</p>
+            {advice.map((a) => (
+              <div key={a.id} className={cn("rounded-lg border px-3 py-2 text-theme-xs", a.level === "danger" ? ALERT_STYLE.danger : a.level === "attention" ? ALERT_STYLE.warn : ALERT_STYLE.info)}>
+                <p className="font-semibold">{a.title}</p>
+                <p>{a.text}</p>
+                {a.note && <p className="mt-0.5 opacity-80">{a.note}</p>}
+              </div>
+            ))}
+            <p className="text-[11px] text-gray-500">Repères à valider avec la notice ; le vétérinaire garde la décision.</p>
+          </section>
+        )}
         <section aria-live="polite" className="rounded-3xl border border-gray-200/70 bg-white shadow-cliva p-4 sm:p-5 lg:sticky lg:top-24 dark:border-gray-800 dark:bg-white/3">
           {!result ? (
             <div className="space-y-3">

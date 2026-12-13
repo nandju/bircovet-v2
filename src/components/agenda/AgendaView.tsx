@@ -1,5 +1,6 @@
 "use client";
 
+import { ClientLink, PatientLink } from "@/components/common/RecordLinks";
 import AppModal from "@/components/common/AppModal";
 import Can from "@/components/common/Can";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -16,7 +17,7 @@ import { useModal } from "@/hooks/useModal";
 import { useOptions } from "@/hooks/useOptions";
 import { useQueryParam } from "@/hooks/useQueryFlag";
 import { ChevronLeftIcon, PlusIcon, TrashBinIcon } from "@/icons";
-import { clientName, patientName, userName } from "@/lib/calc";
+import { apptConsultHref, apptWho, clientName, patientName, userName } from "@/lib/calc";
 import { addDays, formatDate, formatDateLong, formatDateTime, isoDay, isoLocal, normalize } from "@/lib/format";
 import { optionsOf } from "@/lib/labels";
 import { addUnavailability, findConflicts, removeUnavailability } from "@/lib/services/appointmentsService";
@@ -26,6 +27,8 @@ import { useEffect, useMemo, useState } from "react";
 import { AGENDA_COLORS, apptCategory, missionCategory, missionsOn, type AgendaCat } from "@/lib/agendaCategory";
 import ActivityIcon from "@/components/common/ActivityIcon";
 import { ACTIVITY_KINDS, apptKind, kindMeta } from "@/lib/activityKinds";
+import ClinicDaysModal from "./ClinicDaysModal";
+import AgendaExportModal from "./AgendaExportModal";
 import { WORLD_DAY_CATS, worldDaysBetween, worldDaysOn, type WorldDay } from "@/lib/worldDays";
 import { agendaReminders, REMINDER_KINDS, remindersOn, type AgendaReminder } from "@/lib/agendaReminders";
 import ReminderModal from "./ReminderModal";
@@ -72,6 +75,8 @@ export default function AgendaView() {
     }
   };
   const [showDays, setShowDays] = useState(true);
+  const [daysOpen, setDaysOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [showReminders, setShowReminders] = useState(true);
   const [reminder, setReminder] = useState<AgendaReminder | null>(null);
   const [scope, setScope] = useState<"equipe" | "moi">("equipe");
@@ -114,7 +119,7 @@ export default function AgendaView() {
         (!filters.est || a.establishmentId === filters.est) &&
         (!filters.status || a.status === filters.status) &&
         (cat === "all" || apptCategory(db, a) === cat) &&
-        (!t || normalize(`${patientName(db, a.patientId)} ${clientName(db, a.clientId)} ${a.reason}`).includes(t)),
+        (!t || normalize(`${patientName(db, a.patientId)} ${apptWho(db, a)} ${a.reason}`).includes(t)),
     );
   }, [db, filters, cat, scope, user]);
   const missions = useMemo(() => (cat === "compagnie" || !seesClinicalAgenda(user) ? [] : db.missions.filter((m) => (!filters.est || m.establishmentId === filters.est) && (!filters.practitioner || m.leaderId === filters.practitioner || m.teamIds.includes(filters.practitioner)) && (scope === "equipe" || m.leaderId === user?.id || m.teamIds.includes(user?.id ?? "")))), [db, cat, filters, scope, user]);
@@ -162,7 +167,7 @@ export default function AgendaView() {
     }
     return [isoDay(days[0]), isoDay(days[days.length - 1])] as const;
   }, [view, cursor, days]);
-  const worldDays = useMemo(() => (showDays ? worldDaysBetween(range[0], range[1]) : []), [showDays, range]);
+  const worldDays = useMemo(() => (showDays ? worldDaysBetween(range[0], range[1], undefined, db.clinicDays ?? []) : []), [showDays, range, db.clinicDays]);
   const canReminders = can("patients", "read") || can("exploitations", "read");
   const reminders = useMemo(() => (showReminders && canReminders ? agendaReminders(db, range[0], range[1], today) : []), [showReminders, canReminders, db, range, today]);
 
@@ -224,6 +229,8 @@ export default function AgendaView() {
             <input type="checkbox" checked={showDays} onChange={(e) => setShowDays(e.target.checked)} className="size-3.5 accent-theme-purple-500" />
             Journées mondiales et fêtes
           </label>
+          <button type="button" onClick={() => setDaysOpen(true)} className="rounded-full border border-gray-200 px-3 py-1.5 text-theme-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300">+ Journée ou événement</button>
+          <button type="button" onClick={() => setExportOpen(true)} className="rounded-full border border-gray-200 px-3 py-1.5 text-theme-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300">Exporter (Excel, PDF)</button>
           {canReminders && (
             <label className="flex cursor-pointer items-center gap-1.5 text-theme-xs text-gray-600 dark:text-gray-400">
               <input type="checkbox" checked={showReminders} onChange={(e) => setShowReminders(e.target.checked)} className="size-3.5 accent-pink-500" />
@@ -291,8 +298,8 @@ export default function AgendaView() {
               { key: "d", header: "Date", primary: true, sortValue: (a) => a.start, render: (a) => formatDateTime(a.start) },
               { key: "k", header: "Catégorie", render: (a) => <span className={cn("rounded-full px-1.5 py-0.5 text-[11px] font-medium", AGENDA_COLORS[apptCategory(db, a)].chip)}>{AGENDA_COLORS[apptCategory(db, a)].label}</span> },
               { key: "t", header: "Type", render: (a) => <span className="inline-flex items-center gap-1.5"><ActivityIcon kind={apptKind(a)} />{kindMeta(apptKind(a)).label}</span> },
-              { key: "p", header: "Patient", render: (a) => patientName(db, a.patientId) },
-              { key: "c", header: "Client", render: (a) => clientName(db, a.clientId) },
+              { key: "p", header: "Patient", render: (a) => <PatientLink id={a.patientId} /> },
+              { key: "c", header: "Client", render: (a) => (a.clientId ? <ClientLink id={a.clientId} /> : <span>{apptWho(db, a)}</span>) },
               { key: "r", header: "Motif", render: (a) => a.reason },
               { key: "w", header: "Intervenant", render: (a) => userName(db, a.practitionerId) },
               { key: "s", header: "Statut", render: (a) => <StatusBadge kind="appointment" value={a.status} /> },
@@ -360,6 +367,8 @@ export default function AgendaView() {
       )}
 
       <AgendaEventModal isOpen={evtModal.isOpen} onClose={evtModal.closeModal} event={evtSel ? (db.agendaEvents ?? []).find((x) => x.id === evtSel.id) : undefined} defaultStart={evtStart} />
+      <ClinicDaysModal open={daysOpen} onClose={() => setDaysOpen(false)} />
+      <AgendaExportModal open={exportOpen} onClose={() => setExportOpen(false)} />
       <AppointmentModal isOpen={apptModal.isOpen} onClose={apptModal.closeModal} appointment={selected ? db.appointments.find((a) => a.id === selected.id) : undefined} defaultStart={defaultStart} />
       <AppModal
         isOpen={unaModal.isOpen}

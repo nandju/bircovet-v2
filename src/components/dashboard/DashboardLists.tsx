@@ -6,7 +6,7 @@ import StatusBadge from "@/components/common/StatusBadge";
 import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
 import { BedIcon, CalenderIcon, CartIcon, PawIcon, ReceiptIcon, StethoscopeIcon, UsersIcon, WalletIcon } from "@/icons";
-import { clientName, invoiceBalance, patientName, productName, userName } from "@/lib/calc";
+import { apptConsultHref, apptWho, clientName, invoiceBalance, patientName, productName, userName } from "@/lib/calc";
 import { daysBetween, formatDate, formatDateTime, formatTime, formatXOF, formatExpiry } from "@/lib/format";
 import type { ModuleId } from "@/lib/permissions";
 import type { Appointment, Invoice, StockLot } from "@/lib/types";
@@ -46,7 +46,7 @@ export function TodayAgendaCard({ appts }: { appts: Appointment[] }) {
               title={
                 <>
                   <span className="me-2 font-mono text-theme-xs text-tertiary-600 dark:text-tertiary-400">{formatTime(a.start)}</span>
-                  {patientName(db, a.patientId)} · {clientName(db, a.clientId)}
+                  {patientName(db, a.patientId)} · {apptWho(db, a)}
                 </>
               }
               sub={`${a.reason} — ${userName(db, a.practitionerId)}`}

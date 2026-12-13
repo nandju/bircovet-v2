@@ -7,7 +7,7 @@ import { activeCourses, courseStats, daysWithoutNews } from "../treatments";
 import type { DemoDB, Patient, Product, RoleId } from "../types";
 
 /**
- * Outils de lecture de Mini Marc : ils répondent aux questions sur l'activité (« RDV de demain ? »,
+ * Outils de lecture de CLIVA AI : ils répondent aux questions sur l'activité (« RDV de demain ? »,
  * « stock d'ivermectine ? », « recettes de la semaine ? »…) à partir des données de la clinique.
  *
  * - Les outils tournent DANS Cliva (navigateur ou serveur de la clinique) : ils lisent la base déjà
@@ -127,7 +127,7 @@ function rendezVous(ctx: ToolCtx, args: ToolArgs): ToolResult {
     const pat = db.patients.find((p) => p.id === a.patientId);
     const who = pat ? `${pat.name} (${pat.species.toLowerCase()})` : "animal non précisé";
     const status = a.status === "demande" ? " — demande à confirmer" : a.status === "honore" ? " — vu" : a.status === "absent" ? " — absent" : "";
-    return `${formatTime(a.start)} · ${who} · ${nameOf(db.clients, a.clientId)} · ${a.reason || "motif non précisé"} · ${nameOf(db.users, a.practitionerId)}${a.home ? " · à domicile" : ""}${status}`;
+    return `${formatTime(a.start)} · ${who} · ${a.clientId ? nameOf(db.clients, a.clientId) : `${a.visitor?.name ?? "?"} (sans fiche)`} · ${a.reason || "motif non précisé"} · ${nameOf(db.users, a.practitionerId)}${a.home ? " · à domicile" : ""}${status}`;
   });
   return {
     title: `Rendez-vous ${dayLabel(day, today)} : ${list.length}`,

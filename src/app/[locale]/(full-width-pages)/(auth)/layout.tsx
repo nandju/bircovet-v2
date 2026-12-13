@@ -11,18 +11,18 @@ export default async function AuthLayout({ children, params }: { children: React
   const t = await getTranslations("auth");
   const features = ["Agenda, accueil et file d'attente", "Dossiers patients, consultations et hospitalisation", "Pharmacie, lots, péremptions et achats", "Facturation en FCFA, caisse et Mobile Money (simulés)"];
   return (
-    <div className="relative z-1 bg-white dark:bg-gray-900">
+    <div className="relative z-1 bg-cream-50 dark:bg-gray-900">
       <div className="relative flex min-h-dvh w-full flex-col justify-center lg:flex-row">
         {children}
-        <div className="relative hidden w-full items-center overflow-hidden bg-brand-900 lg:grid lg:w-1/2 dark:bg-white/5">
+        <div className="relative hidden w-full items-center overflow-hidden bg-brand-800 lg:grid lg:w-1/2 dark:bg-brand-950">
           <GridShape />
           <div className="relative z-1 mx-auto flex max-w-md flex-col items-start px-10">
-            <ClivaLogo light className="[&_svg]:size-12" />
+            <ClivaLogo light size="lg" />
             <p className="mt-6 text-2xl leading-snug font-semibold text-white">{t("tagline")}</p>
             <ul className="mt-6 space-y-3">
               {features.map((f) => (
                 <li key={f} className="flex items-center gap-3 text-sm text-white/80">
-                  <span className="size-2 rounded-full bg-secondary-400" />
+                  <span className="size-2 rounded-full bg-accent-400" />
                   {f}
                 </li>
               ))}

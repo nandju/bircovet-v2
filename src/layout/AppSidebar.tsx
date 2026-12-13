@@ -7,7 +7,10 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { navBadges } from "./navBadges";
 import { SIMPLE_MENU, useDisplayPrefs } from "@/hooks/useDisplayPrefs";
 import { Link, usePathname } from "@/i18n/navigation";
-import { ChevronDownIcon, HorizontaLDots } from "@/icons";
+import { ActivityIcon, BuildingIcon, CalenderIcon, ChevronDownIcon, ContactIcon, FarmIcon, GroupIcon, HorizontaLDots, SettingsIcon, ShieldIcon, StethoscopeIcon, WalletIcon } from "@/icons";
+
+/** Icône de chaque rubrique du menu. */
+const GROUP_ICON: Record<string, React.ReactNode> = { plateforme: <BuildingIcon />, pilotage: <ActivityIcon />, agenda: <CalenderIcon />, clientele: <ContactIcon />, clinique: <StethoscopeIcon />, prevention: <ShieldIcon />, rural: <FarmIcon />, gestion: <WalletIcon />, relation: <GroupIcon />, admin: <SettingsIcon /> };
 import { cn } from "@/utils";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -28,6 +31,29 @@ const AppSidebar: React.FC = () => {
   const Badge = (k: string) => (badges[k] ? <span className="ms-auto inline-flex min-w-5 items-center justify-center rounded-full bg-error-500 px-1.5 text-[11px] leading-5 font-semibold text-white" aria-label={`${badges[k]} à traiter`}>{badges[k]}</span> : null);
   const groupCount = (nav: NavItem) => (nav.subItems ?? []).reduce((n, s) => n + (badges[s.key] ?? 0), 0);
   const [openKey, setOpenKey] = useState<string | null>(null);
+  // Rubriques repliables (PILOTAGE, CLIENTS…) : choix gardé sur ce poste ; la rubrique de la page ouverte reste dépliée.
+  // À l'ouverture de Cliva, toutes les rubriques sont repliées ; l'utilisateur déplie ce dont il a besoin (choix gardé jusqu'à la fermeture).
+  const [folded, setFolded] = useState<Set<string>>(() => {
+    try {
+      const saved = sessionStorage.getItem("cliva.nav.folded");
+      return new Set(saved ? (JSON.parse(saved) as string[]) : ["*"]);
+    } catch {
+      return new Set(["*"]);
+    }
+  });
+  const toggleGroup = (key: string) =>
+    setFolded((cur) => {
+      // « * » : tout replié (état d'ouverture) ; on le remplace par la liste des rubriques au premier clic.
+      const n = cur.has("*") ? new Set(groups.map((g) => g.key)) : new Set(cur);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      try {
+        sessionStorage.setItem("cliva.nav.folded", JSON.stringify([...n]));
+      } catch {
+        /* stockage indisponible : le choix vaut pour la session */
+      }
+      return n;
+    });
   const showText = isExpanded || isHovered || isMobileOpen;
 
   const groups = useMemo(() => {
@@ -72,17 +98,17 @@ const AppSidebar: React.FC = () => {
         <li key={nav.key}>
           <button
             onClick={() => setOpenKey(isOpen ? null : nav.key)}
-            className={cn("group menu-item cursor-pointer", isOpen || parentActive ? "menu-item-active" : "menu-item-inactive", !showText ? "xl:justify-center" : "xl:justify-start")}
+            className={cn("group menu-item cursor-pointer", parentActive ? "menu-item-active" : isOpen ? "menu-item-inactive bg-white/6 text-white" : "menu-item-inactive", !showText ? "xl:justify-center" : "xl:justify-start")}
             aria-expanded={isOpen}
             title={!showText ? t(`items.${nav.key}`) : undefined}
           >
-            <span className={cn("[&>svg]:size-5.5", isOpen || parentActive ? "menu-item-icon-active" : "menu-item-icon-inactive")}>{nav.icon}</span>
+            <span className={cn("[&>svg]:size-5.5", parentActive ? "menu-item-icon-active" : "menu-item-icon-inactive")}>{nav.icon}</span>
             {showText && <span className="menu-item-text truncate">{t(`items.${nav.key}`)}</span>}
             {showText && !isOpen && groupCount(nav) > 0 && <span className="ms-auto inline-flex min-w-5 items-center justify-center rounded-full bg-error-500 px-1.5 text-[11px] leading-5 font-semibold text-white">{groupCount(nav)}</span>}
-            {showText && <ChevronDownIcon className={cn(!isOpen && groupCount(nav) > 0 ? "ms-1" : "ms-auto", "size-5 shrink-0 transition-transform duration-200", isOpen && "rotate-180 text-brand-500")} />}
+            {showText && <ChevronDownIcon className={cn(!isOpen && groupCount(nav) > 0 ? "ms-1" : "ms-auto", "size-5 shrink-0 transition-transform duration-200", isOpen && "rotate-180", parentActive && !isOpen ? "text-brand-800" : "")} />}
           </button>
           {showText && isOpen && (
-            <ul className="ms-9 mt-1.5 space-y-0.5 border-s border-gray-100 ps-2 dark:border-gray-800">
+            <ul className="ms-9 mt-1 space-y-0.5 border-s border-white/10 ps-2">
               {nav.subItems.map((s) => (
                 <li key={s.key}>
                   <Link href={s.path} className={cn("menu-dropdown-item py-2", activeSub === s.path ? "menu-dropdown-item-active" : "menu-dropdown-item-inactive")}>
@@ -110,7 +136,7 @@ const AppSidebar: React.FC = () => {
   return (
     <aside
       className={cn(
-        "fixed top-0 start-0 z-999999 flex h-dvh flex-col border-e border-gray-200/70 bg-white/90 backdrop-blur-md px-4 text-gray-900 transition-all duration-300 ease-in-out xl:z-50 dark:border-gray-800 dark:bg-gray-900 print:hidden",
+        "fixed top-0 start-0 z-999999 flex h-dvh flex-col border-e border-white/5 bg-brand-800 px-4 text-cream-100 transition-all duration-300 ease-in-out xl:z-50 dark:bg-brand-950 print:hidden",
         isExpanded || isMobileOpen || isHovered ? "w-72.5" : "w-22.5",
         isMobileOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full",
         "xl:translate-x-0 xl:rtl:translate-x-0",
@@ -121,20 +147,41 @@ const AppSidebar: React.FC = () => {
     >
       <div className={cn("flex shrink-0 py-6", !showText ? "xl:justify-center" : "justify-start ps-2")}>
         <Link href="/" aria-label="Cliva — Vue d'ensemble">
-          <ClivaLogo compact={!showText} />
+          <ClivaLogo compact={!showText} light />
         </Link>
       </div>
       <div className="no-scrollbar flex flex-1 flex-col overflow-y-auto pb-6 duration-300 ease-linear">
         <nav className="mb-6">
-          <div className="flex flex-col gap-5">
-            {groups.map((g) => (
-              <div key={g.key}>
-                <h2 className={cn("mb-2 flex px-3 text-theme-xs leading-5 font-medium tracking-wide text-gray-400 uppercase", !showText ? "xl:justify-center xl:px-0" : "justify-start")}>
-                  {showText ? (<span className="flex items-center gap-2"><span aria-hidden className={cn("size-1.5 rounded-full", universe(g.key).dot)} />{t(`groups.${g.key}`)}</span>) : <HorizontaLDots />}
-                </h2>
-                <ul className="flex flex-col gap-1">{g.items.map(renderItem)}</ul>
-              </div>
-            ))}
+          {showText && (
+            <div className="mb-3 flex justify-end gap-3 px-3 text-[11px] text-cream-100/45">
+              <button type="button" onClick={() => { const all = new Set(groups.map((g) => g.key)); setFolded(all); try { sessionStorage.setItem("cliva.nav.folded", JSON.stringify([...all])); } catch { /* */ } }} className="hover:text-white">Tout replier</button>
+              <button type="button" onClick={() => { setFolded(new Set()); try { sessionStorage.setItem("cliva.nav.folded", "[]"); } catch { /* */ } }} className="hover:text-white">Tout déplier</button>
+            </div>
+          )}
+          <div className="flex flex-col gap-4">
+            {groups.map((g) => {
+              const hasActive = g.items.some((it) => (it.path && matches(pathname, it.path)) || it.subItems?.some((x) => x.path === activeSub));
+              const isFolded = showText && (folded.has("*") || folded.has(g.key)) && !hasActive;
+              const pending = g.items.reduce((n, it) => n + (badges[it.key] ?? 0) + groupCount(it), 0);
+              return (
+                <div key={g.key}>
+                  {showText ? (
+                    <button type="button" onClick={() => toggleGroup(g.key)} aria-expanded={!isFolded} className="group/sec mb-1.5 flex w-full items-center gap-2 rounded-md px-3 py-1 text-theme-xs leading-5 font-medium tracking-wider text-cream-100/45 uppercase hover:text-cream-100/80">
+                      <span aria-hidden className="relative flex size-6 shrink-0 items-center justify-center rounded-lg bg-white/5 text-cream-100/70 group-hover/sec:text-cream-100 [&>svg]:size-4">
+                        {GROUP_ICON[g.key] ?? null}
+                        <span className={cn("absolute -end-0.5 -top-0.5 size-1.5 rounded-full", universe(g.key).dot)} />
+                      </span>
+                      <span className="truncate">{t(`groups.${g.key}`)}</span>
+                      {isFolded && pending > 0 && <span className="rounded-full bg-error-500 px-1.5 text-[10px] leading-4 font-semibold text-white normal-case">{pending}</span>}
+                      <ChevronDownIcon className={cn("ms-auto size-4 shrink-0 opacity-60 transition-transform group-hover/sec:opacity-100", isFolded && "-rotate-90")} />
+                    </button>
+                  ) : (
+                    <h2 className="mb-2 flex justify-center text-cream-100/40 [&>svg]:size-4" title={t(`groups.${g.key}`)}>{GROUP_ICON[g.key] ?? <HorizontaLDots />}</h2>
+                  )}
+                  {!isFolded && <ul className="flex flex-col gap-0.5">{g.items.map(renderItem)}</ul>}
+                </div>
+              );
+            })}
           </div>
         </nav>
         {showText ? <SidebarWidget /> : null}

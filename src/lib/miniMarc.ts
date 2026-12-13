@@ -1,7 +1,7 @@
 import type { ModuleId } from "./permissions";
 
 /**
- * Mini Marc — moteur local d'intentions (démonstration, sans service IA externe).
+ * CLIVA AI — moteur local d'intentions (démonstration, sans service IA externe).
  * Les destinations proviennent exclusivement des routes réelles de l'application.
  * Point d'intégration futur : remplacer `matchIntents` par un appel à un service
  * NLU (ex. API maison ou LLM) en conservant les mêmes types de retour.
@@ -190,7 +190,7 @@ export function matchIntents(query: string, max = 2): Intent[] {
   return scored.slice(0, max);
 }
 
-/** Libellés des routes principales (pages récentes, réponses de Mini Marc). */
+/** Libellés des routes principales (pages récentes, réponses de CLIVA AI). */
 export const PATH_LABELS: Record<string, string> = {
   "/": "Tableau de bord",
   "/clients": "Clients",

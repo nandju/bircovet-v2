@@ -24,6 +24,8 @@ const clean = (i: AgendaEventInput, ownerId: string): Omit<AgendaEventInput, "id
     userIds: i.visibility === "personnes" ? [...new Set((i.userIds ?? []).filter((x) => x !== ownerId))] : undefined,
     othersSee: i.visibility === "equipe" ? "occupe" : i.othersSee,
     blocksAppointments: i.blocksAppointments,
+    patientId: i.patientId || undefined,
+    clientId: i.clientId || undefined,
   };
 };
 
@@ -42,7 +44,7 @@ export const saveAgendaEvent: Service<AgendaEventInput, string> = (db, ctx, inpu
     }
     const id = uid("evt");
     const ev: AgendaEvent = { id, ownerId: ctx.user.id, createdAt: ctx.now, ...clean(input, ctx.user.id) };
-    for (const k of ["roles", "userIds", "location", "notes"] as const) if (ev[k] === undefined) delete ev[k];
+    for (const k of ["roles", "userIds", "location", "notes", "patientId", "clientId"] as const) if (ev[k] === undefined) delete ev[k];
     list.unshift(ev);
     // Le journal ne reprend pas le titre d'un événement privé.
     audit(d, ctx, { module: "Agenda", action: "Événement ajouté", target: ev.visibility === "equipe" ? ev.title : "Événement à visibilité restreinte" });

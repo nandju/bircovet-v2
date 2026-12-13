@@ -5,15 +5,20 @@ import { Link } from "@/i18n/navigation";
 import { BellIcon } from "@/icons";
 import { formatDateTime } from "@/lib/format";
 import { isRead, visibleTo } from "@/lib/notifications";
+import { markNotificationRead } from "@/lib/services/notificationsService";
+import { useState } from "react";
 import { cn } from "@/utils";
 import HeaderPopover, { headerIconBtn } from "./HeaderPopover";
 
 const DOT: Record<string, string> = { info: "bg-tertiary-500", succes: "bg-brand-500", alerte: "bg-warning-500", critique: "bg-error-500" };
 
 export default function NotificationDropdown() {
-  const { db, user, markNotificationsRead } = useDemo();
+  const { db, user, run, markNotificationsRead } = useDemo();
+  const [onlyUnread, setOnlyUnread] = useState(false);
+  const open = (id: string) => run(markNotificationRead, { id }, { silent: true });
   const mine = db.notifications.filter((n) => visibleTo(n, user));
   const unread = mine.filter((n) => !isRead(n, user?.id)).length;
+  const shown = onlyUnread ? mine.filter((n) => !isRead(n, user?.id)) : mine;
   return (
     <HeaderPopover
       className="sm:w-90"
@@ -29,7 +34,10 @@ export default function NotificationDropdown() {
       {(close) => (
         <div className="flex max-h-[70vh] flex-col">
           <div className="flex items-center justify-between border-b border-gray-100 px-3 pt-2 pb-3 dark:border-gray-800">
-            <h5 className="text-base font-semibold text-gray-800 dark:text-white/90">Notifications</h5>
+            <span className="flex items-center gap-2">
+              <h5 className="text-base font-semibold text-gray-800 dark:text-white/90">Notifications</h5>
+              <button type="button" aria-pressed={onlyUnread} onClick={() => setOnlyUnread(!onlyUnread)} className={cn("rounded-full border px-2 py-0.5 text-[11px] font-medium", onlyUnread ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 text-gray-600 dark:border-gray-700 dark:text-gray-400")}>Non lues ({unread})</button>
+            </span>
             {unread > 0 && (
               <button onClick={markNotificationsRead} className="text-theme-xs font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400">
                 Tout marquer comme lu
@@ -37,8 +45,8 @@ export default function NotificationDropdown() {
             )}
           </div>
           <ul className="custom-scrollbar flex-1 overflow-y-auto py-1">
-            {mine.length === 0 && <li className="px-3 py-6 text-center text-sm text-gray-500">Aucune notification</li>}
-            {mine.slice(0, 25).map((n) => {
+            {shown.length === 0 && <li className="px-3 py-6 text-center text-sm text-gray-500">{onlyUnread ? "Tout est lu" : "Aucune notification"}</li>}
+            {shown.slice(0, 25).map((n) => {
               const content = (
                 <span className="flex gap-3">
                   <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", DOT[n.level], isRead(n, user?.id) && "opacity-30")} />
@@ -52,11 +60,11 @@ export default function NotificationDropdown() {
               return (
                 <li key={n.id}>
                   {n.link ? (
-                    <Link href={n.link} onClick={close} className="block rounded-lg px-3 py-2.5 hover:bg-gray-50 dark:hover:bg-white/5">
+                    <Link href={n.link} onClick={() => { open(n.id); close(); }} className="block rounded-lg px-3 py-2.5 hover:bg-gray-50 dark:hover:bg-white/5">
                       {content}
                     </Link>
                   ) : (
-                    <div className="px-3 py-2.5">{content}</div>
+                    <button type="button" onClick={() => open(n.id)} className="block w-full rounded-lg px-3 py-2.5 text-start hover:bg-gray-50 dark:hover:bg-white/5" title="Marquer comme lu">{content}</button>
                   )}
                 </li>
               );

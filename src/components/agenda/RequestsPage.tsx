@@ -6,7 +6,7 @@ import { CheckField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { apptKind } from "@/lib/activityKinds";
-import { clientName, patientName, userName } from "@/lib/calc";
+import { apptConsultHref, apptWho, clientName, patientName, userName } from "@/lib/calc";
 import { formatDateLong, formatDateTime, formatTime } from "@/lib/format";
 import { decideAppointmentRequest, findConflicts, saveApptApproval } from "@/lib/services/appointmentsService";
 import type { Appointment } from "@/lib/types";
@@ -35,7 +35,7 @@ function DayStrip({ a }: { a: Appointment }) {
               <li key={x.id} className={cn("flex items-center gap-2 rounded-lg px-2 py-1 text-theme-sm", clash ? "bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-300" : "text-gray-700 dark:text-gray-300")}>
                 <span className="w-28 shrink-0 whitespace-nowrap tabular-nums">{formatTime(x.start)} · {x.durationMin} min</span>
                 <ActivityIcon kind={apptKind(x)} />
-                <span className="min-w-0 flex-1 truncate">{x.reason} — {clientName(db, x.clientId)}</span>
+                <span className="min-w-0 flex-1 truncate">{x.reason} — {apptWho(db, x)}</span>
                 {clash && <span className="shrink-0 text-[11px] font-semibold">CHEVAUCHE</span>}
                 {x.status === "demande" && <span className="shrink-0 text-[11px] text-warning-600">à valider</span>}
               </li>
@@ -61,7 +61,7 @@ function RequestCard({ a }: { a: Appointment }) {
         <div>
           <p className="text-lg font-semibold text-gray-900 dark:text-white">{formatDateTime(a.start)} <span className="text-sm font-normal text-gray-500">· {a.durationMin} min</span></p>
           <p className="text-sm text-gray-800 dark:text-white/90">{a.reason}</p>
-          <p className="text-theme-sm text-gray-500">{clientName(db, a.clientId)}{a.patientId && ` · ${patientName(db, a.patientId)}`} · pour {userName(db, a.practitionerId)}</p>
+          <p className="text-theme-sm text-gray-500">{apptWho(db, a)}{a.patientId && ` · ${patientName(db, a.patientId)}`} · pour {userName(db, a.practitionerId)}</p>
         </div>
         <p className="text-end text-theme-xs text-gray-500">Demandé par <strong>{userName(db, a.request?.requestedById)}</strong><br />{a.request && formatDateTime(a.request.requestedAt)}</p>
       </div>
@@ -146,7 +146,7 @@ export default function RequestsPage() {
               ) : (
                 <li key={a.id} className="rounded-3xl border border-gray-200/70 bg-white p-5 text-sm shadow-cliva dark:border-gray-800 dark:bg-white/3">
                   <p className="font-semibold text-gray-800 dark:text-white/90">{formatDateTime(a.start)} — {a.reason}</p>
-                  <p className="text-gray-500">{clientName(db, a.clientId)} · en attente de {userName(db, a.practitionerId)}</p>
+                  <p className="text-gray-500">{apptWho(db, a)} · en attente de {userName(db, a.practitionerId)}</p>
                 </li>
               ),
             )}
@@ -157,7 +157,7 @@ export default function RequestsPage() {
         <ul className="divide-y divide-gray-100 rounded-3xl border border-gray-200/70 bg-white shadow-cliva dark:divide-gray-800 dark:border-gray-800 dark:bg-white/3">
           {done.map((a) => (
             <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm">
-              <span className="text-gray-800 dark:text-white/90">{formatDateTime(a.start)} — {a.reason} <span className="text-gray-500">· {clientName(db, a.clientId)}</span></span>
+              <span className="text-gray-800 dark:text-white/90">{formatDateTime(a.start)} — {a.reason} <span className="text-gray-500">· {apptWho(db, a)}</span></span>
               <span className={cn("rounded-full px-2 py-0.5 text-theme-xs font-medium", a.request?.decision === "refuse" ? "bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-300" : "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300")}>
                 {a.request?.decision === "refuse" ? "Refusée" : a.request?.decision === "deplace" ? "Acceptée (autre horaire)" : "Acceptée"} par {userName(db, a.request?.decidedById)}
               </span>

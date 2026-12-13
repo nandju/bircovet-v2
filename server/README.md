@@ -6,7 +6,7 @@ Monolithe **modulaire** : un seul serveur, découpé en modules isolés. **Un bu
 
 ```bash
 npm install
-npm test          # 56 tests : résilience, paiements, serveur d'opérations, Mini Marc (PostgreSQL en mémoire, aucune installation)
+npm test          # 62 tests : résilience, paiements, licences, serveur d'opérations, maintenance, CLIVA AI (PostgreSQL en mémoire, aucune installation)
 npm run dev       # serveur de développement sur :4000 (PostgreSQL en mémoire)
 DATABASE_URL=postgres://… CLIVA_SECRET=… npm start   # avec un vrai PostgreSQL
 ```
@@ -87,7 +87,7 @@ Variables : `CLIVA_SECRET` (jetons), `CLIVA_SETUP_KEY` (installation), `CLIVA_OR
 
 Limites connues (étape suivante) : la copie de référence est chargée en mémoire par clinique (adapté à une clinique, quelques dizaines de Mo) ; les photos voyagent dans les données (à sortir vers un stockage de fichiers) ; chaque poste reçoit toutes les données de la clinique, sauf les salaires. La migration vers des tables par module (ci-dessous) reste la cible.
 
-## Mini Marc (module `assistant`)
+## CLIVA AI (module `assistant`)
 
 Conversation, rédaction et dictée par **DeepSeek** (`deepseek-flash`, transcription `POST /v1/tools/asr`), servies par le serveur Cliva :
 connexion obligatoire, rôle pris dans le jeton, clé `DEEPSEEK_API_KEY` seulement sur le serveur, limite de débit par personne.

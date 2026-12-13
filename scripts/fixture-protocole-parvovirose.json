@@ -1,0 +1,65 @@
+{
+  "format": "cliva-sheet",
+  "version": 1,
+  "kind": "protocol",
+  "data": {
+    "title": "Parvovirose canine suspectée",
+    "category": "prise_en_charge",
+    "subject": "Gastro-entérite hémorragique du chiot",
+    "species": [
+      "Chien"
+    ],
+    "summary": "Isoler, réhydrater, protéger l'équipe. Test rapide dès l'admission.",
+    "steps": [
+      {
+        "id": "st-1",
+        "text": "Isoler immédiatement le chiot (salle d'isolement), blouse et gants dédiés",
+        "critical": true
+      },
+      {
+        "id": "st-2",
+        "text": "Test rapide parvovirus sur selles",
+        "critical": false
+      },
+      {
+        "id": "st-3",
+        "text": "Évaluer la déshydratation et poser une voie veineuse",
+        "critical": false
+      },
+      {
+        "id": "st-4",
+        "text": "Fluidothérapie selon le protocole du vétérinaire",
+        "critical": true
+      },
+      {
+        "id": "st-5",
+        "text": "Antiémétique et antibiothérapie sur prescription",
+        "critical": false
+      },
+      {
+        "id": "st-6",
+        "text": "Surveillance toutes les 4 h : température, vomissements, selles",
+        "critical": false
+      },
+      {
+        "id": "st-7",
+        "text": "Informer le propriétaire du pronostic et du coût prévisionnel (devis)",
+        "critical": false
+      },
+      {
+        "id": "st-8",
+        "text": "Désinfection à l'eau de Javel diluée après passage",
+        "critical": true
+      }
+    ],
+    "materials": [
+      "Kit test parvovirus",
+      "Perfuseur, cathéter 22–24 G",
+      "Soluté",
+      "Blouses et gants jetables",
+      "Javel"
+    ],
+    "warnings": "Ne jamais hospitaliser à côté d'un chiot non vacciné.",
+    "links": []
+  }
+}

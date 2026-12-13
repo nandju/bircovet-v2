@@ -35,6 +35,7 @@ export default function ConsentButton({ patientId, act = "", label = "Consenteme
               <>
                 <TextField label="Acte ou soins prévus" value={acte} onChange={(x) => { setActe(x); setBody(""); }} placeholder="Ex. ovariectomie, détartrage sous anesthésie" />
                 <TextField label="Coût estimé" value={cout} onChange={(x) => { setCout(x); setBody(""); }} placeholder="Ex. 45 000 à 60 000 FCFA" />
+                {tpl.body.includes("{devenir}") && <TextField label="Devenir du corps" value={devenir} onChange={(x) => { setDevenir(x); setBody(""); }} placeholder="Ex. incinération" />}
               </>
             ) : (
               <TextField label="Devenir du corps" value={devenir} onChange={(x) => { setDevenir(x); setBody(""); }} placeholder="Ex. restitution au propriétaire" />
@@ -45,7 +46,7 @@ export default function ConsentButton({ patientId, act = "", label = "Consenteme
       )}
       <PrintFrame open={print} onClose={() => setPrint(false)} title={tpl.title}>
         <article className="mx-auto w-[190mm] bg-white p-[10mm] text-[11.5px] leading-relaxed text-gray-900">
-          <PrintHeader forClient title={tpl.title} sub={`Le ${formatDate(today)}`} />
+          <PrintHeader forClient title={tpl.title} />
           <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1">
             <p><strong>Animal :</strong> {pt ? `${pt.name} · ${pt.species}${pt.breed ? ` ${pt.breed}` : ""}` : "—"}</p>
             <p><strong>Identification :</strong> {pt?.chip || pt?.code || "—"}</p>

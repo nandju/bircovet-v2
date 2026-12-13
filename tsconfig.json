@@ -41,6 +41,7 @@
     "scripts/tmp",
     "apps",
     "packages",
-    "server"
+    "server",
+    "console"
   ]
 }

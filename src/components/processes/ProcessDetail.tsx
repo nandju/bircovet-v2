@@ -1,5 +1,6 @@
 "use client";
 
+import RecordNotFound from "@/components/common/RecordNotFound";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import { PrintFrame, PrintHeader } from "@/components/print/PrintSheet";
 import Button from "@/components/ui/button/Button";
@@ -19,7 +20,7 @@ export default function ProcessDetail({ id }: { id: string }) {
   const [edit, setEdit] = useState<ProcessInput | null>(null);
   const [print, setPrint] = useState(false);
   const p = (db.processes ?? []).find((x) => x.id === id);
-  if (!p) return <p className="text-sm text-gray-500">Fiche introuvable.</p>;
+  if (!p) return <RecordNotFound what="Fiche" href="/processus" list="processus" />;
   const isDG = user?.roleId === "dg";
   const canEdit = user?.roleId !== "confrere";
   return (

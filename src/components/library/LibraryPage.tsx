@@ -1,5 +1,7 @@
 "use client";
 
+import { greetName } from "@/lib/humanText";
+import { waText } from "@/lib/humanText";
 import { signed } from "@/lib/messageSignature";
 
 /**
@@ -51,7 +53,7 @@ export default function LibraryPage() {
     void navigator.clipboard?.writeText(i.url).then(() => toast.show("success", "Lien copié."), () => toast.show("error", "Copie impossible : sélectionnez le lien à la main."));
   };
   const client = db.clients.find((c) => c.id === to);
-  const waLink = send && client ? `https://wa.me/${waNumber(client.phoneCode, client.phone)}?text=${encodeURIComponent(signed(db, `Bonjour ${client.name}, voici le document « ${send.title} » : ${send.url}\nVous pouvez le télécharger depuis ce lien. — ${db.settings.clinicName}`))}` : "";
+  const waLink = send && client ? `https://wa.me/${waNumber(client.phoneCode, client.phone)}?text=${waText(signed(db, `Bonjour ${greetName(client)}, voici le document « ${send.title} » : ${send.url}\nVous pouvez le télécharger depuis ce lien. — ${db.settings.clinicName}`))}` : "";
 
   return (
     <div className="space-y-4 md:space-y-6">

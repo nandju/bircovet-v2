@@ -15,6 +15,8 @@ export interface AppointmentInput {
   reminder: Reminder;
   kind?: import("../activityKinds").ActivityKind;
   home?: import("../types").HomeVisit;
+  /** Personne sans fiche client (prospect) : nom et téléphone seulement. */
+  visitor?: { name: string; phone?: string };
 }
 
 const toMs = (iso: string) => new Date(iso).getTime();
@@ -48,7 +50,8 @@ export function findConflicts(db: DemoDB, a: Pick<AppointmentInput, "practitione
 }
 
 function validate(i: AppointmentInput) {
-  if (!i.clientId) fail("Client requis.");
+  if (!i.clientId && !i.visitor?.name.trim()) fail("Choisissez le client, ou écrivez le nom de la personne.");
+  if (i.visitor?.phone && !/^[0-9 +]{8,}$/.test(i.visitor.phone.trim())) fail("Téléphone invalide (au moins 8 chiffres).");
   if (!i.practitionerId) fail("Intervenant requis.");
   if (!i.start) fail("Date et heure requises.");
   if (!(i.durationMin >= 5)) fail("Durée de créneau invalide.");
@@ -70,8 +73,12 @@ export const createAppointment: Service<{ input: AppointmentInput; force?: boole
     // Une demande n'est pas bloquée par un conflit : c'est justement au praticien de trancher.
     if (conflicts.length && !force && !ask) fail(`Conflit de créneau : ${conflicts.map((c) => c.label).join(" ; ")}`);
     const id = uid("apt");
+    const visitor = !input.clientId && input.visitor ? { name: input.visitor.name.trim(), phone: input.visitor.phone?.trim() || undefined } : undefined;
     d.appointments.push({
       ...input,
+      clientId: input.clientId || "",
+      patientId: input.clientId ? input.patientId : undefined,
+      visitor,
       id,
       status: ask ? "demande" : "planifie",
       queueStatus: "attendu",
@@ -197,7 +204,7 @@ export const simulateReminder: Service<{ id: string }> = (db, ctx, { id }) =>
     if (!a.reminder.enabled) fail("Rappel désactivé pour ce rendez-vous.");
     a.reminder.simulatedAt = ctx.now;
     a.history.push({ date: ctx.now, userId: ctx.user.id, action: `Rappel ${a.reminder.channel} SIMULÉ (aucun envoi réel)` });
-    d.interactions.unshift({ id: uid("int"), clientId: a.clientId, date: ctx.now, channel: a.reminder.channel === "appel" ? "appel" : a.reminder.channel, summary: `Rappel de rendez-vous simulé — non envoyé`, userId: ctx.user.id, simulated: true });
+    if (a.clientId) d.interactions.unshift({ id: uid("int"), clientId: a.clientId, date: ctx.now, channel: a.reminder.channel === "appel" ? "appel" : a.reminder.channel, summary: `Rappel de rendez-vous simulé — non envoyé`, userId: ctx.user.id, simulated: true });
     return { message: "Rappel simulé enregistré — aucun message réel n'a été envoyé." };
   });
 
@@ -235,4 +242,16 @@ export const saveApptApproval: Service<{ enabled: boolean; practitionerIds: stri
     d.settings.apptApproval = { enabled: input.enabled, practitionerIds: [...new Set(input.practitionerIds)] };
     audit(d, ctx, { module: "Agenda", action: "Validation des RDV", target: input.enabled ? `${input.practitionerIds.length} agenda(s) soumis à validation` : "désactivée" });
     return { message: input.enabled ? "Les RDV pris par les collaborateurs pour ces agendas devront être validés." : "Validation des RDV désactivée." };
+  });
+
+/** Rendez-vous d'une personne sans fiche : rattacher la fiche client créée pour elle. */
+export const linkVisitorClient: Service<{ id: string; clientId: string }> = (db, ctx, { id, clientId }) =>
+  produce(db, (d) => {
+    const a = must(d.appointments.find((x) => x.id === id), "Rendez-vous introuvable.");
+    const c = must(d.clients.find((x) => x.id === clientId), "Client introuvable.");
+    if (a.clientId) fail("Ce rendez-vous a déjà un client.");
+    a.clientId = c.id;
+    a.history.push({ date: ctx.now, userId: ctx.user.id, action: `Fiche client créée : ${c.name}` });
+    a.visitor = undefined;
+    return { message: `Rendez-vous rattaché à ${c.name}.` };
   });

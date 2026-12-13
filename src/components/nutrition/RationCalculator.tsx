@@ -1,5 +1,13 @@
 "use client";
 
+import AddToAgendaButton from "@/components/agenda/AddToAgendaButton";
+import AppModal from "@/components/common/AppModal";
+import { PrintFrame, PrintHeader } from "@/components/print/PrintSheet";
+import { groupOrders } from "@/components/prescriptions/OrdersView";
+import { appendToOrder, rxDrugName } from "@/lib/services/prescriptionsService";
+import { useQueryParam } from "@/hooks/useQueryFlag";
+import { useRouter } from "@/i18n/navigation";
+import { waText } from "@/lib/humanText";
 import ComponentCard from "@/components/common/ComponentCard";
 import { CheckField, FormGrid, NumberField, SelectField, TextAreaField } from "@/components/form/Field";
 import { BCS_OPTIONS } from "@/components/patients/PatientModals";
@@ -7,7 +15,7 @@ import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useToast } from "@/context/ToastContext";
 import { clientName } from "@/lib/calc";
-import { addDays, formatXOF, uid } from "@/lib/format";
+import { addDays, formatDate, formatXOF, uid } from "@/lib/format";
 import { waNumber } from "@/lib/followup";
 import {
   analyzeFood,
@@ -65,6 +73,9 @@ export default function RationCalculator({ initialFoodId }: { initialFoodId?: st
   const [packKg, setPackKg] = useState(NaN);
   const [customKg, setCustomKg] = useState(NaN);
   const [remind, setRemind] = useState(true);
+  const [appendOpen, setAppendOpen] = useState(false);
+  const [appendTo, setAppendTo] = useState("");
+  const [printRec, setPrintRec] = useState(false);
 
   const choose = (id: string) => {
     setPid(id);
@@ -77,6 +88,13 @@ export default function RationCalculator({ initialFoodId }: { initialFoodId?: st
       if (last) setMeals(last.meals);
     }
   };
+  const patientParam = useQueryParam("patient");
+  const back = useQueryParam("retour") === "1";
+  const router = useRouter();
+  useEffect(() => {
+    if (patientParam) choose(patientParam);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [patientParam]);
   useEffect(() => {
     try {
       const id = sessionStorage.getItem(PATIENT_KEY);
@@ -123,6 +141,15 @@ export default function RationCalculator({ initialFoodId }: { initialFoodId?: st
   const chosenKg = Number.isFinite(packKg) && packs.some((o) => o.kg === packKg) ? packKg : (food?.packKg ?? recPack?.kg);
   const chosen = packs.find((o) => o.kg === chosenKg);
   const fullText = text && chosen ? `${text}\n${repurchaseSentence(grams1, chosen.kg, today)}` : text;
+  const recentOrders = pt ? groupOrders(db.prescriptions.filter((r) => r.patientId === pt.id && r.status !== "annulee" && r.date.slice(0, 10) >= addDays(today, -90))) : [];
+  const rationLines = () =>
+    food
+      ? [food, ...(fb && g2 ? [fb] : [])].filter((f) => f.productId).map((f) => {
+          const g = f.id === food.id ? grams1 : g2;
+          return { productId: f.productId!, form: "", route: "Voie orale", quantity: f.packKg ? Math.max(1, Math.ceil((g * 30) / 1000 / f.packKg)) : 1, dose: `${roundGrams(g)} g par jour`, frequency: meals > 1 ? `en ${meals} repas` : "en un repas", duration: "1 mois", instructions: "Voir le conseil d'alimentation joint." };
+        })
+      : [];
+  const rationAdvice = () => (food && pt ? [{ id: uid("adn"), title: `Alimentation : ${food.brand} ${food.name}`.trim(), body: fullText }] : []);
   const owner = pt ? db.clients.find((c) => c.id === pt.ownerId) : undefined;
   const wa = owner ? waNumber(owner.phoneCode, owner.phone) : "";
   const save = () => {
@@ -132,6 +159,12 @@ export default function RationCalculator({ initialFoodId }: { initialFoodId?: st
 
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
+      {back && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-accent-300 bg-accent-50 px-4 py-2.5 text-theme-sm text-brand-800 xl:col-span-5">
+          Vous venez de la consultation : votre saisie y est gardée.
+          <button type="button" onClick={() => router.back()} className="rounded-full bg-accent-400 px-3 py-1 font-medium hover:bg-accent-300">Revenir à la consultation</button>
+        </div>
+      )}
       <ComponentCard title="Profil de l'animal" desc="Choisissez l'animal en consultation : espèce, poids, note d'état corporel et âge sont repris de sa fiche." className="xl:col-span-2" collapsible="open" foldKey="ration-profil" summary={`${pt ? `${pt.name} · ` : ""}${dog ? "Chien" : "Chat"} · ${f1(p.weight)} kg · ${p.stage}`}>
         <FormGrid>
           <SelectField label="Animal (facultatif)" value={pid} onChange={choose} options={animals.map((x) => ({ value: x.id, label: `${x.name} · ${x.species} · ${clientName(db, x.ownerId)}` }))} allowEmpty placeholder="Calcul libre, sans dossier" className="sm:col-span-2" />
@@ -336,6 +369,7 @@ export default function RationCalculator({ initialFoodId }: { initialFoodId?: st
                     {chosen && (
                       <p className="min-w-0 flex-1 text-theme-sm text-gray-700 dark:text-gray-300">
                         Un sac de <strong>{f1(chosen.kg, 1)} kg</strong> dure <strong>{durationText(chosen.days)}</strong> : rachat vers le <strong>{new Date(addDays(today, Math.max(0, Math.floor(chosen.days) - 3))).toLocaleDateString("fr-FR")}</strong>, soit {f1(chosen.perMonth, 1)} sac(s) par mois{chosen.costPerMonth ? ` · ${formatXOF(Math.round(chosen.costPerMonth))} par mois` : ""}.
+                        {pt && <AddToAgendaButton className="ms-2" date={addDays(today, Math.max(0, Math.floor(chosen.days) - 3))} title={`Rachat d'aliment : ${pt.name}`} notes={`Sac de ${f1(chosen.kg, 1)} kg de ${food ? `${food.brand} ${food.name}`.trim() : "l'aliment"}`} patientId={pt.id} clientId={pt.ownerId} />}
                         {chosen.days > FRESH_DAYS && <span className="block text-theme-xs text-warning-700 dark:text-warning-300">Ce sac reste ouvert plus de 6 semaines : conseillez une boîte hermétique ou un sac plus petit.</span>}
                       </p>
                     )}
@@ -347,8 +381,10 @@ export default function RationCalculator({ initialFoodId }: { initialFoodId?: st
               <div className="flex flex-wrap gap-2">
                 {pt && can("patients", "update") && <Button size="sm" onClick={save}>Enregistrer dans le dossier de {pt.name}</Button>}
                 <Button size="sm" variant="outline" onClick={() => { void navigator.clipboard?.writeText(fullText); toast.show("success", "Conseil copié : collez-le dans un message ou un document."); }}>Copier le conseil</Button>
-                {pt && can("prescriptions", "create") && <Button size="sm" variant="outline" onClick={() => setRx(true)}>Mettre sur une ordonnance</Button>}
-                {wa && <a className="inline-flex h-9 items-center rounded-lg border border-success-300 px-3 text-sm font-medium text-success-700 hover:bg-success-50 dark:text-success-300" href={`https://wa.me/${wa}?text=${encodeURIComponent(fullText)}`} target="_blank" rel="noreferrer">Envoyer par WhatsApp</a>}
+                {pt && can("prescriptions", "create") && <Button size="sm" variant="outline" onClick={() => setRx(true)}>Nouvelle ordonnance</Button>}
+                {pt && can("prescriptions", "create") && recentOrders.length > 0 && <Button size="sm" variant="outline" onClick={() => setAppendOpen(true)}>Ajouter à une ordonnance existante</Button>}
+                <Button size="sm" variant="outline" onClick={() => setPrintRec(true)}>Imprimer les recommandations (PDF)</Button>
+                {wa && <a className="inline-flex h-9 items-center rounded-lg border border-success-300 px-3 text-sm font-medium text-success-700 hover:bg-success-50 dark:text-success-300" href={`https://wa.me/${wa}?text=${waText(fullText)}`} target="_blank" rel="noreferrer">Envoyer par WhatsApp</a>}
               </div>
               <details className="rounded-xl bg-gray-50 p-3 text-theme-xs dark:bg-white/3">
                 <summary className="cursor-pointer font-medium text-gray-700 dark:text-gray-300">Aperçu du conseil remis au propriétaire</summary>
@@ -359,6 +395,48 @@ export default function RationCalculator({ initialFoodId }: { initialFoodId?: st
         </ComponentCard>
       </div>
       <FoodDetailModal food={(db.petFoods ?? []).find((f) => f.id === view) ?? null} onClose={() => setView(null)} onUse={(f) => { setFoodId(f.id); setView(null); }} />
+      {pt && appendOpen && (
+        <AppModal isOpen onClose={() => setAppendOpen(false)} title="Ajouter la ration à une ordonnance" description={`${pt.name} : ordonnances des 90 derniers jours`}
+          footer={<><Button size="sm" variant="outline" onClick={() => setAppendOpen(false)}>Annuler</Button><Button size="sm" disabled={!appendTo} onClick={() => { if (run(appendToOrder, { orderId: appendTo, lines: rationLines(), advice: rationAdvice() }).ok) setAppendOpen(false); }}>Ajouter</Button></>}>
+          <ul className="space-y-2">
+            {recentOrders.map((g) => (
+              <li key={g.key}>
+                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 p-3 has-[:checked]:border-brand-500 dark:border-gray-700">
+                  <input type="radio" name="order" checked={appendTo === g.key} onChange={() => setAppendTo(g.key)} className="mt-1" />
+                  <span className="text-theme-sm">
+                    <strong>{g.code}</strong> du {formatDate(g.date.slice(0, 10))}
+                    <span className="block text-theme-xs text-gray-500">{g.lines.map((l) => rxDrugName(db, l)).join(" · ")}</span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-theme-xs text-gray-500">{rationLines().length ? `L'aliment (${rationLines().length} ligne) et le conseil d'alimentation sont ajoutés.` : "L'aliment n'est pas un article du stock : seul le conseil d'alimentation est ajouté."}</p>
+        </AppModal>
+      )}
+      <PrintFrame open={printRec} onClose={() => setPrintRec(false)} title={`Recommandations nutritionnelles${pt ? ` : ${pt.name}` : ""}`}>
+        <div className="text-[12px] leading-snug">
+          <PrintHeader forClient title="Recommandations nutritionnelles" />
+          {pt && (
+            <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1">
+              <p><strong>Animal :</strong> {pt.name} · {pt.species}{pt.breed ? ` ${pt.breed}` : ""} · {f1(p.weight)} kg</p>
+              <p><strong>Propriétaire :</strong> {db.clients.find((c) => c.id === pt.ownerId)?.name ?? ""}</p>
+            </div>
+          )}
+          {food && grams1 > 0 && (
+            <table className="mt-4 w-full border-collapse">
+              <thead><tr className="border-b border-gray-400 text-start"><th className="py-1 text-start">Aliment</th><th className="text-end">Par jour</th><th className="text-end">Par repas</th></tr></thead>
+              <tbody>
+                <tr className="border-b border-gray-200"><td className="py-1">{`${food.brand} ${food.name}`.trim()}</td><td className="text-end">{roundGrams(grams1)} g</td><td className="text-end">{roundGrams(grams1 / Math.max(1, meals))} g × {meals}</td></tr>
+                {fb && g2 > 0 && <tr className="border-b border-gray-200"><td className="py-1">{`${fb.brand} ${fb.name}`.trim()}</td><td className="text-end">{roundGrams(g2)} g</td><td className="text-end">{roundGrams(g2 / Math.max(1, meals))} g × {meals}</td></tr>}
+              </tbody>
+            </table>
+          )}
+          <div className="mt-4 whitespace-pre-line">{fullText}</div>
+          {note && <p className="mt-3"><strong>Note du vétérinaire :</strong> {note}</p>}
+          <div className="mt-10 flex justify-end"><div className="w-64 border-t border-gray-500 pt-1 text-center text-[10.5px]">Signature et cachet du vétérinaire</div></div>
+        </div>
+      </PrintFrame>
       {pt && food && rx && (
         <PrescriptionModal
           isOpen

@@ -27,6 +27,20 @@ export const BREEDS: Record<string, string[]> = {
   Volaille: [
     "Poulet local (bicyclette)", "Cobb 500", "Ross 308", "Arbor Acres", "Hubbard", "Sasso", "Kuroiler", "Coquelet", "ISA Brown", "Lohmann Brown", "Hy-Line Brown", "Bovans Brown",
     "Leghorn", "Brahma", "Pintade locale", "Pintade Galor", "Dinde", "Canard de Barbarie", "Canard Pékin", "Caille japonaise", "Oie",
+    // Volailles d'ornement et exotiques
+    "Poule soie (Nègre-soie)", "Poule de Padoue", "Poule Sebright", "Poule Pékin naine", "Poule Cochin", "Poule Orpington", "Poule Sussex", "Poule Wyandotte",
+    "Poule Marans", "Poule Araucana", "Poule Faverolles", "Coq Combattant (Malais, Asil)", "Paon bleu", "Paon blanc", "Faisan doré", "Faisan de Colchide",
+    "Faisan vénéré", "Pintade vulturine", "Canard mandarin", "Canard carolin", "Canard coureur indien", "Oie de Guinée (cygnoïde)", "Oie de Toulouse", "Cygne",
+    "Autruche", "Émeu", "Pigeon voyageur", "Pigeon paon", "Pigeon Mondain", "Tourterelle",
+  ],
+  Oiseau: [
+    // Perroquets et perruches
+    "Perroquet gris du Gabon (jaco)", "Perroquet gris Timneh", "Amazone à front bleu", "Amazone à front jaune", "Ara bleu et jaune (ararauna)", "Ara chloroptère", "Ara macao",
+    "Cacatoès à huppe jaune", "Cacatoès rosalbin", "Cacatoès blanc (alba)", "Éclectus", "Youyou du Sénégal", "Perroquet à ventre rouge", "Caïque à ventre blanc",
+    "Conure soleil", "Conure de Molina", "Perruche ondulée", "Perruche calopsitte", "Perruche à collier", "Perruche de Bourke", "Perruche omnicolore",
+    "Inséparable rosegorge", "Inséparable de Fischer", "Inséparable masqué", "Lori arc-en-ciel",
+    // Petits oiseaux de cage
+    "Canari", "Diamant mandarin", "Diamant de Gould", "Bengali", "Mainate religieux", "Tourterelle diamant",
   ],
   Lapin: ["Lapin local", "Néo-Zélandais blanc", "Californien", "Géant des Flandres", "Fauve de Bourgogne", "Hollandais", "Bélier", "Rex", "Chinchilla", "Papillon", "Croisé"],
   Équidé: ["Barbe", "Arabe", "Arabe-barbe", "Pur-sang anglais", "Anglo-arabe", "Poney", "Âne", "Mulet", "Croisé"],

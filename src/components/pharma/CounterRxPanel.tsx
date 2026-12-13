@@ -95,13 +95,11 @@ export default function CounterRxPanel({ clientId, onServe }: { clientId?: strin
                 <p className="flex justify-between text-sm font-semibold text-gray-900 dark:text-white"><span>Total prévu</span><span className="tabular-nums">{formatXOF(medsTotal + invDue)}</span></p>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                {validated ? (
-                  <Button size="sm" onClick={() => onServe({ clientId: first.clientId, orderCode: first.orderCode ?? first.code, settleInvoiceIds: inv && invDue > 0 ? [inv.id] : [], lines: meds.filter((m) => m.prod && m.q > 0).map((m) => ({ productId: m.r.productId, qty: m.q, unitPrice: m.prod!.salePrice, discountPct: 0, rxId: m.r.id })) })}>Servir : charger dans le panier</Button>
-                ) : can("prescriptions", "validate") && first.orderId ? (
+                <Button size="sm" onClick={() => onServe({ clientId: first.clientId, orderCode: first.orderCode ?? first.code, settleInvoiceIds: inv && invDue > 0 ? [inv.id] : [], lines: meds.filter((m) => m.prod && m.q > 0).map((m) => ({ productId: m.r.productId, qty: m.q, unitPrice: m.prod!.salePrice, discountPct: 0, rxId: m.r.id })) })}>{validated ? "Servir : charger dans le panier" : "Servir quand même"}</Button>
+                {!validated && can("prescriptions", "validate") && first.orderId && (
                   <Button size="sm" variant="soft" onClick={() => run(validatePrescriptionOrder, { orderId: first.orderId! })}>Valider l&apos;ordonnance</Button>
-                ) : (
-                  <span className="text-theme-xs text-warning-700 dark:text-warning-400">À faire valider par {vet?.name ?? "le vétérinaire"} avant de servir.</span>
                 )}
+                {!validated && <span className="text-theme-xs text-warning-700 dark:text-warning-400">Pas encore validée : servez-la, {vet?.name ?? "le vétérinaire"} et le DG seront prévenus pour vérifier.</span>}
                 {cons && <Link href={`/consultations/${cons.id}`} className="text-theme-xs font-medium text-brand-600 hover:underline">Voir la consultation</Link>}
               </div>
             </li>

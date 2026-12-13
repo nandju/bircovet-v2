@@ -1,5 +1,6 @@
 "use client";
 
+import RecordNotFound from "@/components/common/RecordNotFound";
 import AppModal from "@/components/common/AppModal";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import { TextAreaField } from "@/components/form/Field";
@@ -16,6 +17,7 @@ import { setMoleculeStatus } from "@/lib/services/pharmaService";
 import type { MoleculeStatus } from "@/lib/types";
 import { entriesForMolecule } from "@/lib/drugIndex";
 import { cn } from "@/utils";
+import { ELIM_LABEL, organMetaFor, TI_LABEL } from "@/lib/pharma/organs";
 import { useState } from "react";
 import { ALERT_STYLE } from "./DoseCalculator";
 import MoleculeFormModal from "./MoleculeFormModal";
@@ -29,7 +31,7 @@ export default function MoleculeDetail({ id }: { id: string }) {
   const [statusTo, setStatusTo] = useState<MoleculeStatus | null>(null);
   const [note, setNote] = useState("");
   const [edit, setEdit] = useState(false);
-  if (!m) return <p className="text-sm text-gray-500">Molécule introuvable.</p>;
+  if (!m) return <RecordNotFound what="Molécule" href="/stock/molecules" list="index des molécules" />;
   const ph = pharmaOf(db);
   const state = ph.states[m.id];
   const status = statusOf(db, m.id);
@@ -120,6 +122,25 @@ export default function MoleculeDetail({ id }: { id: string }) {
               </div>
             ))}
             {family?.note && <p className={cn("rounded-lg border px-3 py-2 text-theme-xs", ALERT_STYLE.info)}>{family.name} : {family.note}</p>}
+            {(() => {
+              const meta = organMetaFor(`${m.name} ${m.synonyms.join(" ")}`)[0];
+              const offLabel = !fiches.some((f) => f.amm);
+              if (!meta && !offLabel) return null;
+              return (
+                <div data-testid="molecule-organ" className="space-y-1 rounded-lg border border-gray-200 px-3 py-2 text-theme-xs text-gray-700 dark:border-gray-700 dark:text-gray-300">
+                  <p className="font-semibold">Repères de prescription (à valider)</p>
+                  {offLabel && <p><span className="rounded bg-warning-50 px-1.5 py-0.5 font-medium text-warning-700">Hors AMM</span> pour {sp ? speciesOf(sp)?.name.toLowerCase() ?? "cette espèce" : "cette espèce"} dans le formulaire : usage sous la responsabilité du prescripteur, propriétaire informé.</p>}
+                  {meta && (
+                    <>
+                      <p>Élimination : {ELIM_LABEL[meta.elimination]}{meta.nephrotoxic ? " · toxique pour le rein" : ""}{meta.hepatotoxic ? " · toxique pour le foie" : ""}</p>
+                      {meta.ti && <p>Index thérapeutique : <strong>{TI_LABEL[meta.ti]}</strong></p>}
+                      {meta.renal && <p>Insuffisance rénale : {meta.renal}{meta.altRenal ? ` Alternative : ${meta.altRenal}` : ""}</p>}
+                      {meta.hepatic && <p>Atteinte hépatique : {meta.hepatic}{meta.altHepatic ? ` Alternative : ${meta.altHepatic}` : ""}</p>}
+                    </>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </section>
 

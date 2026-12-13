@@ -15,3 +15,10 @@ export const markNotificationsRead: Service<Record<string, never>> = (db, ctx) =
       }
     }
   });
+
+/** Une notification ouverte (cliquée) est marquée comme lue pour la personne connectée. */
+export const markNotificationRead: Service<{ id: string }> = (db, ctx, { id }) =>
+  produce(db, (d) => {
+    const n = d.notifications.find((x) => x.id === id);
+    if (n && !n.readBy?.includes(ctx.user.id)) n.readBy = [...(n.readBy ?? []), ctx.user.id];
+  });

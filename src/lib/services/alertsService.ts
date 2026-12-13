@@ -11,6 +11,9 @@ export const runAlertScan: Service<Record<string, never>, number> = (db, ctx) =>
     let sent = 0;
     for (const a of evaluateAlerts(d, ctx.now)) {
       if (log[a.dedupe]) continue;
+      // La nouvelle alerte remplace la précédente de la même règle pour les mêmes destinataires : pas d'empilement.
+      const audience = JSON.stringify([a.notif.toRoles ?? [], a.notif.toUserIds ?? []]);
+      d.notifications = d.notifications.filter((n) => !(n.rule === a.notif.rule && JSON.stringify([n.toRoles ?? [], n.toUserIds ?? []]) === audience));
       notify(d, ctx, a.notif);
       log[a.dedupe] = today;
       sent++;

@@ -1,3 +1,4 @@
+import { greetName } from "./humanText";
 import { careTarget } from "./care";
 import { addDays, formatDate, formatXOF } from "./format";
 import { PERIODIC_STAGE, signatureOf } from "./followup";
@@ -190,7 +191,7 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1
  */
 export function actionMessage(db: DemoDB, plan: FollowUpPlan, touch: Pick<FollowUpTouch, "stage" | "day" | "dueDate">, a: LinkedAction, vetName: string | undefined, today: string, docs: string[] = []): string {
   const client = db.clients.find((c) => c.id === plan.clientId);
-  const first = client?.name.split(" ").slice(0, 2).join(" ") ?? "";
+  const first = greetName(client);
   const sign = signatureOf(db, vetName);
   const clinic = db.settings.clinicName || "notre cabinet";
   const s = a.subject || "votre animal";
@@ -242,7 +243,7 @@ export interface ProductPush {
 /** Une seule prise de nouvelles pour tous les animaux et exploitations choisis, avec, si l'on veut, des produits conseillés. */
 export function newsMessage(db: DemoDB, clientId: ID, names: string[], pushes: ProductPush[], vetName?: string, showPrices = true): string {
   const client = db.clients.find((c) => c.id === clientId);
-  const first = client?.name.split(" ").slice(0, 2).join(" ") ?? "";
+  const first = greetName(client);
   const who = names.length ? list(names) : "vos animaux";
   const lines = pushes
     .map((p) => {

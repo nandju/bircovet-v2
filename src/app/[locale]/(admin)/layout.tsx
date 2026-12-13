@@ -1,5 +1,7 @@
 "use client";
 
+import { setMaintenance } from "@/lib/services/healthService";
+import type { Settings } from "@/lib/types";
 import AccessDenied from "@/components/common/AccessDenied";
 import ErrorBoundary from "@/components/common/ErrorBoundary";
 import { ALWAYS_ON, disabledModule, setModuleDisabled } from "@/lib/services/healthService";
@@ -9,7 +11,6 @@ import TwoFactorBanner from "@/components/security/TwoFactorBanner";
 import MiniMarc from "@/components/mini-marc/MiniMarc";
 import Watermark from "@/components/print/Watermark";
 import WelcomeTour from "@/components/help/WelcomeTour";
-import LicenceBanner from "@/components/platform/LicenceBanner";
 import { SplashScreen, useDemo } from "@/context/DemoStoreContext";
 import { useSidebar } from "@/context/SidebarContext";
 import { usePathname, useRouter } from "@/i18n/navigation";
@@ -30,8 +31,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   // Protection de navigation côté client (simulation — pas une sécurité réelle).
   useEffect(() => {
     if (!user) router.replace("/signin");
-    // L'éditeur n'a accès qu'à sa console, jamais aux écrans d'une clinique.
-    else if (user.roleId === "editeur" && !pathname.startsWith("/editeur")) router.replace("/editeur");
+    // L'éditeur n'a pas d'accès aux écrans d'une clinique : il travaille dans sa console, à part.
+    else if (user.roleId === "editeur") router.replace("/signin");
   }, [user, router, pathname]);
 
   if (!user) return <SplashScreen label="Redirection vers la page de connexion…" />;
@@ -43,6 +44,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const allowed = (!mod || can(mod) || (!!alt && can(alt))) && figuresOk && !pageHidden(user.roleId, pathname);
   const off = disabledModule(db, mod);
   const scope = mod ? MODULE_LABELS[mod] : "Page";
+  const maint = db.settings.maintenance;
 
   return (
     <div className="min-h-screen xl:flex">
@@ -55,9 +57,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <AppHeader />
         </ErrorBoundary>
         <main className="cliva-main mx-auto max-w-(--breakpoint-2xl) p-3 sm:p-4 md:p-6 print:p-0">
+          {maint?.active && <MaintenanceBanner m={maint} isDg={user.roleId === "dg"} onEnd={() => run(setMaintenance, { active: false })} />}
           {user.roleId !== "editeur" && <ErrorBoundary scope="Sauvegarde du jour" variant="silent" role={user.roleId}><BackupBanner /></ErrorBoundary>}
           {user.roleId !== "editeur" && <ErrorBoundary scope="Double authentification" variant="silent" role={user.roleId}><TwoFactorBanner /></ErrorBoundary>}
-          {!allowed ? (
+          {maint?.active && maint.mode === "fermee" && user.roleId !== "dg" ? (
+            <MaintenanceClosed m={maint} />
+          ) : !allowed ? (
             <AccessDenied what={mod ? MODULE_LABELS[mod] : undefined} figures={!figuresOk} />
           ) : off && user.roleId !== "dg" ? (
             <ModuleOff label={scope} reason={off.reason} />
@@ -78,12 +83,34 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <Watermark />
       </ErrorBoundary>
       <ErrorBoundary scope="Visite guidée" variant="silent">{user.roleId !== "editeur" && <WelcomeTour />}</ErrorBoundary>
-      <ErrorBoundary scope="Licence" variant="silent">{user.roleId === "dg" && <LicenceBanner />}</ErrorBoundary>
     </div>
   );
 }
 
 /** Module coupé par la direction : message à la place de l'écran (ou bandeau pour le DG, qui garde l'accès). */
+function MaintenanceBanner({ m, isDg, onEnd }: { m: NonNullable<Settings["maintenance"]>; isDg: boolean; onEnd: () => void }) {
+  return (
+    <div role="status" data-testid="maintenance-banner" className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-warning-300 bg-warning-50 px-4 py-2.5 text-theme-sm text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300">
+      <span aria-hidden>🛠️</span>
+      <span className="min-w-0 flex-1">
+        <strong>Maintenance en cours</strong> — {m.message}{m.until ? ` (jusqu'à ${m.until})` : ""}.{" "}
+        {isDg ? (m.mode === "fermee" ? "L'équipe n'a plus accès ; vous seul pouvez travailler." : "L'équipe consulte mais ne peut rien enregistrer ; vous seul pouvez enregistrer.") : "Vous pouvez consulter ; les enregistrements sont suspendus pour l'instant."}
+      </span>
+      {isDg && <button type="button" onClick={onEnd} className="font-medium underline">Terminer la maintenance</button>}
+    </div>
+  );
+}
+
+function MaintenanceClosed({ m }: { m: NonNullable<Settings["maintenance"]> }) {
+  return (
+    <div role="status" className="mx-auto max-w-xl rounded-3xl border border-gray-200 bg-white p-6 text-center shadow-cliva dark:border-gray-800 dark:bg-white/3">
+      <p className="text-3xl" aria-hidden>🛠️</p>
+      <h2 className="mt-2 text-lg font-semibold text-gray-900 dark:text-white">Cliva est en maintenance</h2>
+      <p className="mt-1 text-theme-sm text-gray-600 dark:text-gray-400">{m.message}{m.until ? `. Retour prévu : ${m.until}` : ""}. Vos données sont conservées ; l&apos;accès revient dès la fin de la maintenance.</p>
+    </div>
+  );
+}
+
 function ModuleOff({ label, reason, compact, onEnable }: { label: string; reason: string; compact?: boolean; onEnable?: () => void }) {
   if (compact)
     return (
@@ -115,3 +142,5 @@ function CrashProbe({ mod }: { mod: string | null }) {
   }
   return null;
 }
+
+

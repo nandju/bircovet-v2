@@ -13,7 +13,7 @@
  */
 import { can, type ModuleId, type PermAction } from "../permissions";
 import { OPERATIONS, SERVICE_FILES, serviceByName, type OperationDef } from "./registry";
-import type { RoleId } from "../types";
+import type { RoleId, Settings } from "../types";
 
 const WRITE: PermAction[] = ["create", "update", "validate", "admin"];
 
@@ -42,3 +42,13 @@ export function guardOperation(roleId: RoleId, name: string): string | null {
 
 /** Chaque fichier de services est couvert par le registre (la garde suit OPERATIONS). */
 export const GUARDED_FILES = SERVICE_FILES;
+
+/** Opérations permises pendant la maintenance (lire ses notifications, se déconnecter proprement). */
+const DURING_MAINTENANCE = new Set(["notificationsService.markNotificationRead", "notificationsService.markNotificationsRead", "healthService.setMaintenance"]);
+
+/** Refus pendant le mode maintenance : seul le DG enregistre (pour corriger) ; null si permis. */
+export function maintenanceRefusal(settings: Pick<Settings, "maintenance"> | undefined, roleId: RoleId, name: string | undefined): string | null {
+  const m = settings?.maintenance;
+  if (!m?.active || roleId === "dg" || (name && DURING_MAINTENANCE.has(name))) return null;
+  return `Cliva est en maintenance${m.until ? ` jusqu'à ${m.until}` : ""} : ${m.message || "les enregistrements sont suspendus"}. Vous pouvez consulter, mais rien n'est enregistré pour l'instant.`;
+}

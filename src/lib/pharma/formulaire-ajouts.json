@@ -1,0 +1,344 @@
+{
+ "sources": {
+  "complement": "Complément v70 — repères de bonnes pratiques à valider par la clinique sur le RCP local (aucune dose chiffrée)."
+ },
+ "fiches": [
+  {
+   "id": "A001",
+   "molecule": "Fipronil",
+   "famille_code": "para",
+   "famille": "",
+   "especes": [
+    "ch",
+    "ca"
+   ],
+   "posologie_texte": "Dose : selon la notice du produit utilisé ou le formulaire de référence (BSAVA, Plumb's) — à compléter par la clinique.",
+   "indications": "Puces et tiques : pipettes et sprays externes",
+   "contre_indications_effets": "Ne pas utiliser chez le lapin (toxicité grave) ; irritation locale possible ; éviter le léchage avant séchage",
+   "delai_attente": null,
+   "amm_espece": true,
+   "anecdotique": false,
+   "source": "complement",
+   "statut": "à valider",
+   "posologies": []
+  },
+  {
+   "id": "A002",
+   "molecule": "Chloramphénicol collyre",
+   "famille_code": "topo",
+   "famille": "",
+   "especes": [
+    "ch",
+    "ca"
+   ],
+   "posologie_texte": "Dose : selon la notice du produit utilisé ou le formulaire de référence (BSAVA, Plumb's) — à compléter par la clinique.",
+   "indications": "Conjonctivites et kératites bactériennes superficielles",
+   "contre_indications_effets": "Usage local ; port de gants (risque d'aplasie chez l'humain) ; ne pas associer à un autre collyre sans délai de 5 minutes",
+   "delai_attente": null,
+   "amm_espece": false,
+   "anecdotique": false,
+   "source": "complement",
+   "statut": "à valider",
+   "posologies": []
+  },
+  {
+   "id": "A003",
+   "molecule": "Tobramycine collyre",
+   "famille_code": "topo",
+   "famille": "",
+   "especes": [
+    "ch",
+    "ca"
+   ],
+   "posologie_texte": "Dose : selon la notice du produit utilisé ou le formulaire de référence (BSAVA, Plumb's) — à compléter par la clinique.",
+   "indications": "Infections oculaires à germes Gram négatif (Pseudomonas)",
+   "contre_indications_effets": "Usage local ; irritation possible ; suivre l'évolution sous 3 à 5 jours",
+   "delai_attente": null,
+   "amm_espece": false,
+   "anecdotique": false,
+   "source": "complement",
+   "statut": "à valider",
+   "posologies": []
+  },
+  {
+   "id": "A004",
+   "molecule": "Atropine 1 % collyre",
+   "famille_code": "topo",
+   "famille": "",
+   "especes": [
+    "ch",
+    "ca"
+   ],
+   "posologie_texte": "Dose : selon la notice du produit utilisé ou le formulaire de référence (BSAVA, Plumb's) — à compléter par la clinique.",
+   "indications": "Uvéite : mydriase et antalgie (cycloplégie)",
+   "contre_indications_effets": "Contre-indiquée en cas de glaucome et de sécheresse oculaire ; goût amer, salivation chez le chat",
+   "delai_attente": null,
+   "amm_espece": false,
+   "anecdotique": false,
+   "source": "complement",
+   "statut": "à valider",
+   "posologies": []
+  },
+  {
+   "id": "A005",
+   "molecule": "Fluorescéine (bandelettes)",
+   "famille_code": "topo",
+   "famille": "",
+   "especes": [
+    "ch",
+    "ca",
+    "eq"
+   ],
+   "posologie_texte": "Dose : selon la notice du produit utilisé ou le formulaire de référence (BSAVA, Plumb's) — à compléter par la clinique.",
+   "indications": "Diagnostic des ulcères de cornée",
+   "contre_indications_effets": "Outil diagnostique, pas de traitement ; rincer après lecture",
+   "delai_attente": null,
+   "amm_espece": false,
+   "anecdotique": false,
+   "source": "complement",
+   "statut": "à valider",
+   "posologies": []
+  },
+  {
+   "id": "A006",
+   "molecule": "Chlorhexidine bucco-dentaire",
+   "famille_code": "topo",
+   "famille": "",
+   "especes": [
+    "ch",
+    "ca"
+   ],
+   "posologie_texte": "Dose : selon la notice du produit utilisé ou le formulaire de référence (BSAVA, Plumb's) — à compléter par la clinique.",
+   "indications": "Hygiène bucco-dentaire, gingivite, après détartrage",
+   "contre_indications_effets": "Ne pas avaler en quantité ; coloration des dents possible en usage prolongé",
+   "delai_attente": null,
+   "amm_espece": false,
+   "anecdotique": false,
+   "source": "complement",
+   "statut": "à valider",
+   "posologies": []
+  },
+  {
+   "id": "A007",
+   "molecule": "Préparation auriculaire antibiotique-antifongique-corticoïde",
+   "famille_code": "topo",
+   "famille": "",
+   "especes": [
+    "ch",
+    "ca"
+   ],
+   "posologie_texte": "Dose : selon la notice du produit utilisé ou le formulaire de référence (BSAVA, Plumb's) — à compléter par la clinique.",
+   "indications": "Otite externe bactérienne ou à Malassezia, après examen et cytologie",
+   "contre_indications_effets": "Contre-indiquée si le tympan est perforé (ototoxicité) ; nettoyer l'oreille avant ; contrôle à 7–14 jours",
+   "delai_attente": null,
+   "amm_espece": false,
+   "anecdotique": false,
+   "source": "complement",
+   "statut": "à valider",
+   "posologies": []
+  },
+  {
+   "id": "A008",
+   "molecule": "Nettoyant auriculaire",
+   "famille_code": "topo",
+   "famille": "",
+   "especes": [
+    "ch",
+    "ca"
+   ],
+   "posologie_texte": "Dose : selon la notice du produit utilisé ou le formulaire de référence (BSAVA, Plumb's) — à compléter par la clinique.",
+   "indications": "Nettoyage du conduit avant traitement et en entretien",
+   "contre_indications_effets": "Contre-indiqué si tympan perforé pour les produits céruménolytiques agressifs",
+   "delai_attente": null,
+   "amm_espece": false,
+   "anecdotique": false,
+   "source": "complement",
+   "statut": "à valider",
+   "posologies": []
+  },
+  {
+   "id": "A009",
+   "molecule": "Apomorphine",
+   "famille_code": "anti",
+   "famille": "",
+   "especes": [
+    "ch"
+   ],
+   "posologie_texte": "Dose : selon la notice du produit utilisé ou le formulaire de référence (BSAVA, Plumb's) — à compléter par la clinique.",
+   "indications": "Faire vomir après ingestion récente d'un toxique (selon le toxique et le délai)",
+   "contre_indications_effets": "Contre-indiquée : produits caustiques ou pétroliers, animal inconscient, convulsions, ingestion ancienne ; peu efficace chez le chat (préférer un alpha-2)",
+   "delai_attente": null,
+   "amm_espece": false,
+   "anecdotique": false,
+   "source": "complement",
+   "statut": "à valider",
+   "posologies": []
+  },
+  {
+   "id": "A010",
+   "molecule": "Charbon activé",
+   "famille_code": "anti",
+   "famille": "",
+   "especes": [
+    "ch",
+    "ca",
+    "bo",
+    "ov",
+    "cp",
+    "eq",
+    "po"
+   ],
+   "posologie_texte": "Dose : selon la notice du produit utilisé ou le formulaire de référence (BSAVA, Plumb's) — à compléter par la clinique.",
+   "indications": "Adsorption d'un toxique ingéré, après les vomissements si indiqués",
+   "contre_indications_effets": "Inefficace sur caustiques, alcools, métaux et hydrocarbures ; risque de fausse route chez l'animal somnolent ; selles noires ; espacer des autres médicaments oraux",
+   "delai_attente": null,
+   "amm_espece": false,
+   "anecdotique": false,
+   "source": "complement",
+   "statut": "à valider",
+   "posologies": []
+  },
+  {
+   "id": "A011",
+   "molecule": "Diosmectite / smectite",
+   "famille_code": "dig",
+   "famille": "",
+   "especes": [
+    "ch",
+    "ca",
+    "bo",
+    "ov",
+    "cp",
+    "eq"
+   ],
+   "posologie_texte": "Dose : selon la notice du produit utilisé ou le formulaire de référence (BSAVA, Plumb's) — à compléter par la clinique.",
+   "indications": "Diarrhées aiguës : pansement intestinal",
+   "contre_indications_effets": "Espacer d'au moins 2 heures des autres médicaments oraux ; constipation possible",
+   "delai_attente": null,
+   "amm_espece": false,
+   "anecdotique": false,
+   "source": "complement",
+   "statut": "à valider",
+   "posologies": []
+  },
+  {
+   "id": "A012",
+   "molecule": "Kaolin-pectine",
+   "famille_code": "dig",
+   "famille": "",
+   "especes": [
+    "ch",
+    "ca",
+    "bo",
+    "ov",
+    "cp",
+    "eq"
+   ],
+   "posologie_texte": "Dose : selon la notice du produit utilisé ou le formulaire de référence (BSAVA, Plumb's) — à compléter par la clinique.",
+   "indications": "Diarrhées aiguës non compliquées",
+   "contre_indications_effets": "Espacer des autres médicaments oraux ; ne remplace pas la réhydratation",
+   "delai_attente": null,
+   "amm_espece": false,
+   "anecdotique": false,
+   "source": "complement",
+   "statut": "à valider",
+   "posologies": []
+  },
+  {
+   "id": "A013",
+   "molecule": "Miconazole (topique)",
+   "famille_code": "fong",
+   "famille": "",
+   "especes": [
+    "ch",
+    "ca"
+   ],
+   "posologie_texte": "Dose : selon la notice du produit utilisé ou le formulaire de référence (BSAVA, Plumb's) — à compléter par la clinique.",
+   "indications": "Dermatophytoses localisées, Malassezia, otites (en association)",
+   "contre_indications_effets": "Usage externe ; éviter le léchage ; irritation possible",
+   "delai_attente": null,
+   "amm_espece": false,
+   "anecdotique": false,
+   "source": "complement",
+   "statut": "à valider",
+   "posologies": []
+  },
+  {
+   "id": "A014",
+   "molecule": "Clotrimazole (topique)",
+   "famille_code": "fong",
+   "famille": "",
+   "especes": [
+    "ch",
+    "ca"
+   ],
+   "posologie_texte": "Dose : selon la notice du produit utilisé ou le formulaire de référence (BSAVA, Plumb's) — à compléter par la clinique.",
+   "indications": "Dermatophytoses et Malassezia localisées, otites",
+   "contre_indications_effets": "Usage externe ; irritation possible",
+   "delai_attente": null,
+   "amm_espece": false,
+   "anecdotique": false,
+   "source": "complement",
+   "statut": "à valider",
+   "posologies": []
+  },
+  {
+   "id": "A015",
+   "molecule": "Énilconazole (solution diluée)",
+   "famille_code": "fong",
+   "famille": "",
+   "especes": [
+    "ch",
+    "ca",
+    "bo",
+    "eq"
+   ],
+   "posologie_texte": "Dose : selon la notice du produit utilisé ou le formulaire de référence (BSAVA, Plumb's) — à compléter par la clinique.",
+   "indications": "Teigne : lotions et bains, désinfection de l'environnement",
+   "contre_indications_effets": "Diluer selon la notice ; éviter l'ingestion (léchage), surveiller le chat",
+   "delai_attente": null,
+   "amm_espece": false,
+   "anecdotique": false,
+   "source": "complement",
+   "statut": "à valider",
+   "posologies": []
+  },
+  {
+   "id": "A016",
+   "molecule": "Shampooing chlorhexidine-miconazole",
+   "famille_code": "topo",
+   "famille": "",
+   "especes": [
+    "ch",
+    "ca"
+   ],
+   "posologie_texte": "Dose : selon la notice du produit utilisé ou le formulaire de référence (BSAVA, Plumb's) — à compléter par la clinique.",
+   "indications": "Dermatite à Malassezia, pyodermite superficielle, teigne en complément",
+   "contre_indications_effets": "Laisser agir le temps indiqué (souvent 10 minutes) ; rincer ; sécheresse cutanée possible",
+   "delai_attente": null,
+   "amm_espece": false,
+   "anecdotique": false,
+   "source": "complement",
+   "statut": "à valider",
+   "posologies": []
+  },
+  {
+   "id": "A017",
+   "molecule": "Peroxyde de benzoyle (shampooing)",
+   "famille_code": "topo",
+   "famille": "",
+   "especes": [
+    "ch"
+   ],
+   "posologie_texte": "Dose : selon la notice du produit utilisé ou le formulaire de référence (BSAVA, Plumb's) — à compléter par la clinique.",
+   "indications": "Pyodermites, séborrhée grasse, démodécie en complément",
+   "contre_indications_effets": "Peut décolorer les tissus ; irritant, éviter chez le chat et sur peau lésée",
+   "delai_attente": null,
+   "amm_espece": false,
+   "anecdotique": false,
+   "source": "complement",
+   "statut": "à valider",
+   "posologies": []
+  }
+ ]
+}

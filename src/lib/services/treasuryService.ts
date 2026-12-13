@@ -9,7 +9,7 @@
 import { accountBalance, userName } from "../calc";
 import { formatXOF, uid } from "../format";
 import type { Account, ActionCtx, DemoDB, TransferKind } from "../types";
-import { audit, fail, must, nextCode, notify, positive, produce, requireOnline, requireRole, today, type Service } from "./core";
+import { audit, fail, must, nextCode, notify, positive, produce, requireOnline, requireRole, today, type Service, checkOpenPeriod } from "./core";
 
 type Photo = { name: string; dataUrl: string };
 
@@ -150,6 +150,7 @@ export const bankDeposit: Service<{ fromAccountId: string; toAccountId: string; 
     if (!input.reference.trim()) fail("N° de bordereau de versement requis.");
     if ((input.photos?.length ?? 0) > 3) fail("3 photos au plus.");
     if (input.date && input.date > today(ctx)) fail("La date du versement ne peut pas être dans le futur.");
+    checkOpenPeriod(d, ctx, input.date, "Versement");
     if (d.accountTransfers.some((t) => t.kind === "versement" && t.toAccountId === to.id && t.reference?.toLowerCase() === input.reference.trim().toLowerCase())) fail(`Le bordereau ${input.reference.trim()} est déjà enregistré.`);
     if (accountBalance(d, from.id) < input.amount) fail(`Solde insuffisant dans ${from.name} (${formatXOF(accountBalance(d, from.id))}).`);
     const code = nextCode(d, "transfer", "VIR");

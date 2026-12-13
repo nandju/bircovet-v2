@@ -9,7 +9,7 @@ import PaymentModal from "@/components/finances/PaymentModal";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { Link, useRouter } from "@/i18n/navigation";
-import { clientName, patientName, userName } from "@/lib/calc";
+import { apptConsultHref, apptWho, clientName, patientName, userName } from "@/lib/calc";
 import { formatTime } from "@/lib/format";
 import { allowedQueueTransitions, setQueueStatus } from "@/lib/services/appointmentsService";
 import type { Appointment, QueueStatus } from "@/lib/types";
@@ -42,7 +42,7 @@ export default function QueueBoard() {
     if (s === "annule") return setCancel(a);
     if (s === "en_consultation" && a.queueStatus === "arrive") return setException(a);
     const r = run(setQueueStatus, { id: a.id, status: s });
-    if (r.ok && s === "en_consultation" && !a.consultationId && can("consultations", "create")) router.push(`/consultations/nouvelle?rdv=${a.id}`);
+    if (r.ok && s === "en_consultation" && !a.consultationId && can("consultations", "create")) router.push(apptConsultHref(a));
   };
 
   return (
@@ -69,7 +69,7 @@ export default function QueueBoard() {
                         <StatusBadge kind="appointment" value={a.status} />
                       </div>
                       <p className="mt-1 text-sm font-medium text-gray-800 dark:text-white/90">{patientName(db, a.patientId)}</p>
-                      <p className="text-theme-xs text-gray-500">{clientName(db, a.clientId)}</p>
+                      <p className="text-theme-xs text-gray-500">{apptWho(db, a)}</p>
                       <p className="text-theme-xs text-gray-500">
                         {a.reason} · {userName(db, a.practitionerId)}
                       </p>
@@ -123,7 +123,7 @@ export default function QueueBoard() {
         onConfirm={(reason) => {
           if (!exception) return false;
           const r = run(setQueueStatus, { id: exception.id, status: "en_consultation", reason });
-          if (r.ok && !exception.consultationId && can("consultations", "create")) router.push(`/consultations/nouvelle?rdv=${exception.id}`);
+          if (r.ok && !exception.consultationId && can("consultations", "create")) router.push(apptConsultHref(exception));
           return r.ok;
         }}
       />

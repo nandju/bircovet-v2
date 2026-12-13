@@ -1,5 +1,7 @@
 "use client";
 
+import RecordNotFound from "@/components/common/RecordNotFound";
+import { PatientLink } from "@/components/common/RecordLinks";
 import { PatientThumb } from "@/components/patients/PatientAvatar";
 import SpeciesIcon from "@/components/common/SpeciesIcon";
 import AvatarInitials from "@/components/common/AvatarInitials";
@@ -14,6 +16,7 @@ import StatusBadge from "@/components/common/StatusBadge";
 import ClientFollowUpCard from "@/components/crm/followup/ClientFollowUpCard";
 import ClientNextActions from "./ClientNextActions";
 import ClientProfileCard from "./ClientProfileCard";
+import ArchiveBanner from "./ArchiveBanner";
 import LinkedDocuments from "@/components/documents/LinkedDocuments";
 import DataTable from "@/components/tables/DataTable";
 import Button from "@/components/ui/button/Button";
@@ -34,7 +37,7 @@ export default function ClientDetail({ id }: { id: string }) {
   const [tab, setTab] = useState("general");
   const archive = useModal();
   const c = db.clients.find((x) => x.id === id);
-  if (!c) return <p className="text-sm text-gray-500">Client introuvable.</p>;
+  if (!c) return <RecordNotFound what="Client" href="/clients" list="clients" />;
 
   const patients = db.patients.filter((p) => p.ownerId === c.id);
   const formerPatients = db.patients.filter((p) => p.ownerId !== c.id && p.ownerHistory.some((h) => h.clientId === c.id));
@@ -63,6 +66,9 @@ export default function ClientDetail({ id }: { id: string }) {
                 Modifier
               </Button>
             </Can>
+            <Can module="clients" action="update">
+              <Button size="sm" variant="outline" onClick={() => router.push(`/clients/reprise-dossiers?client=${c.id}`)}>Reprendre le dossier papier</Button>
+            </Can>
             <Can module="patients" action="create">
               <Button size="sm" startIcon={<PlusIcon />} onClick={() => router.push(`/patients?nouveau=1&client=${c.id}`)} disabled={c.status === "archive"}>
                 Ajouter un patient
@@ -72,6 +78,7 @@ export default function ClientDetail({ id }: { id: string }) {
         }
       />
 
+      <ArchiveBanner clientId={c.id} />
       {c.incomplete && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warning-200 bg-warning-50 px-4 py-3 text-theme-sm text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300">
           <span><strong>Fiche à compléter.</strong> Client créé par enregistrement rapide : ajoutez son adresse, sa commune et ses autres informations.</span>
@@ -200,7 +207,7 @@ export default function ClientDetail({ id }: { id: string }) {
             rowKey={(a) => a.id}
             columns={[
               { key: "d", header: "Date", primary: true, sortValue: (a) => a.start, render: (a) => formatDateTime(a.start) },
-              { key: "p", header: "Patient", render: (a) => patientName(db, a.patientId) },
+              { key: "p", header: "Patient", render: (a) => <PatientLink id={a.patientId} /> },
               { key: "r", header: "Motif", render: (a) => a.reason },
               { key: "w", header: "Intervenant", render: (a) => userName(db, a.practitionerId) },
               { key: "s", header: "Statut", render: (a) => <StatusBadge kind="appointment" value={a.status} /> },

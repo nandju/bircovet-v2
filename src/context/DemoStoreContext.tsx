@@ -11,6 +11,8 @@
  * et rechargement de l'état validé par le serveur. Sans cette variable,
  * le mode démo localStorage reste strictement identique.
  */
+import { maintenanceRefusal } from "@/lib/services/guard";
+import { serviceName } from "@/lib/services/registry";
 import { useToast } from "@/context/ToastContext";
 import { LogoMark } from "@/icons";
 import ChangePasswordScreen from "@/components/auth/ChangePasswordScreen";
@@ -792,6 +794,11 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       const offlineNow = session.offline || serverLost;
       const ctx: ActionCtx = { user, establishmentId: establishment.id, offline: offlineNow, now, opKey };
       let r: ServiceResult<T>;
+      const maint = maintenanceRefusal(current.settings, user.roleId, serviceName(svc));
+      if (maint) {
+        if (!opts?.silent) toast.show("error", maint);
+        return { ok: false, error: maint };
+      }
       try {
         r = executeService(svc, current, ctx, input);
       } catch (e) {

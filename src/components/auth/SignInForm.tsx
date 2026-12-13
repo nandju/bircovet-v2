@@ -29,10 +29,11 @@ export default function SignInForm() {
   const [code, setCode] = useState("");
 
   useEffect(() => {
-    if (user) router.replace(user.roleId === "editeur" ? "/editeur" : "/");
+    if (user) router.replace("/");
   }, [user, router]);
 
-  const profiles = [...db.users.filter((u) => u.active), ...(db.platform?.editor ? [db.platform.editor] : [])];
+  // L'éditeur a sa propre console (application à part) : il n'a pas de profil dans Cliva.
+  const profiles = db.users.filter((u) => u.active && u.roleId !== "editeur");
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,7 +99,7 @@ export default function SignInForm() {
               <p className="mt-1.5 text-theme-xs text-gray-500">Ouvrez Google Authenticator ou Microsoft Authenticator. Appareil perdu : utilisez un code de secours, ou demandez au DG de réinitialiser.</p>
             </div>
           )}
-          <Button type="submit" className="w-full" loading={loading}>
+          <Button type="submit" variant="accent" className="w-full" loading={loading}>
             {loading ? "Connexion…" : "Se connecter"}
           </Button>
         </form>

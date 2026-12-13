@@ -1,5 +1,5 @@
 /**
- * Mini Marc côté serveur Cliva : conversation, rédaction et dictée par DeepSeek.
+ * CLIVA AI côté serveur Cliva : conversation, rédaction et dictée par DeepSeek.
  * - connexion obligatoire (jeton) : personne d'extérieur ne consomme le crédit DeepSeek de la clinique ;
  * - le rôle vient du jeton, jamais du navigateur (il filtre les actions de navigation proposées) ;
  * - la clé DEEPSEEK_API_KEY reste sur le serveur ; seuls le texte de la conversation ou l'audio dicté partent chez DeepSeek ;
@@ -18,7 +18,7 @@ function fail(e: unknown) {
 
 export const assistantModule: ModuleDef = {
   id: "assistant",
-  label: "Mini Marc (assistant IA)",
+  label: "CLIVA AI (assistant IA)",
   autoTrip: { errors: 10, windowMs: 60_000 },
   routes(r) {
     r.get("/etat", async () => ({ configured: app.assistantConfigured() }));

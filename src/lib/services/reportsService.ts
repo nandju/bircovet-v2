@@ -73,7 +73,7 @@ export function activityByEstablishment(db: DemoDB, p: Period) {
   return db.establishments.map((e) => ({
     id: e.id,
     name: e.name,
-    consultations: db.consultations.filter((c) => c.establishmentId === e.id && inP(c.date, p)).length,
+    consultations: db.consultations.filter((c) => !c.legacy && c.establishmentId === e.id && inP(c.date, p)).length,
     revenue: db.invoices.filter((i) => i.establishmentId === e.id && inP(i.date, p)).reduce((s, i) => s + signedRevenue(i), 0),
     appointments: db.appointments.filter((a) => a.establishmentId === e.id && inP(a.start, p)).length,
     missions: db.missions.filter((m) => m.establishmentId === e.id && inP(m.date, p)).length,
@@ -97,7 +97,7 @@ export function salesMix(db: DemoDB, months: number, today: string) {
 }
 
 export function periodSummary(db: DemoDB, p: Period, includeConfidential: boolean) {
-  const cons = db.consultations.filter((c) => inP(c.date, p) && inE(c.establishmentId, p));
+  const cons = db.consultations.filter((c) => !c.legacy && inP(c.date, p) && inE(c.establishmentId, p));
   const appts = db.appointments.filter((a) => inP(a.start, p) && inE(a.establishmentId, p));
   const inv = db.invoices.filter((i) => inP(i.date, p) && inE(i.establishmentId, p));
   const pays = db.payments.filter((x) => inP(x.date, p) && inE(db.accounts.find((a) => a.id === x.accountId)?.establishmentId, p));
@@ -139,7 +139,7 @@ export function userActivity(db: DemoDB, p: Period) {
   return db.users.map((u) => ({
     user: u,
     actions: db.audit.filter((a) => a.userId === u.id && inP(a.date, p)).length,
-    consultations: db.consultations.filter((c) => c.vetId === u.id && inP(c.date, p)).length,
+    consultations: db.consultations.filter((c) => !c.legacy && c.vetId === u.id && inP(c.date, p)).length,
     payments: db.payments.filter((x) => x.userId === u.id && inP(x.date, p)).length,
   }));
 }

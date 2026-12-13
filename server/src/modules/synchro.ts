@@ -26,7 +26,7 @@ import type { ActionCtx, DemoDB, User } from "../../../src/lib/serverEntry.ts";
 
 type AppLib = typeof appNs;
 const app: AppLib = ((appNs as unknown as { default?: AppLib }).default ?? appNs) as AppLib;
-const { withIdTape, refreshDerived, serviceByName, SCHEMA_VERSION, isValidDb, upgrade, guardOperation, applyRoleSettings } = app;
+const { withIdTape, refreshDerived, serviceByName, SCHEMA_VERSION, isValidDb, upgrade, guardOperation, maintenanceRefusal, applyRoleSettings } = app;
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
@@ -330,7 +330,7 @@ ${rls("clinic_reset_codes")}${rls("clinic_reset_requests")}`,
       let result: { ok: boolean; error?: string; message?: string; data?: unknown; db?: DemoDB };
       // Droits du compte connecté, avec les réglages de droits choisis par le DG de cette clinique.
       applyRoleSettings(cur.db.settings?.permissions, cur.db.settings?.roleLabels, cur.db.settings?.subRoles);
-      const refusal = guardOperation(user.roleId, name);
+      const refusal = guardOperation(user.roleId, name) ?? maintenanceRefusal(cur.db.settings, user.roleId, name);
       if (refusal) result = { ok: false, error: refusal };
       else {
         try {

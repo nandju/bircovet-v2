@@ -1,5 +1,6 @@
 "use client";
 
+import { ClientLink } from "@/components/common/RecordLinks";
 import SpeciesIcon from "@/components/common/SpeciesIcon";
 import AppModal from "@/components/common/AppModal";
 import Can from "@/components/common/Can";
@@ -141,7 +142,7 @@ export default function FarmsList() {
     { key: "t", header: "Cheptel", render: (x) => <span className="flex flex-wrap gap-x-2 gap-y-0.5 text-theme-xs">{farmHerd(x).map((h) => <span key={h.species} className="inline-flex items-center gap-1"><SpeciesIcon species={h.species} />{h.count.toLocaleString("fr-FR")}</span>)}{!farmHerd(x).length && "—"}</span> },
     { key: "k", header: "Catégorie", sortValue: (x) => ["petit", "moyen", "gros"].indexOf(scales.get(x.id) ?? "petit"), render: (x) => <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", SCALE_META[scales.get(x.id) ?? "petit"].chip)}>{scaleLabel(db, scales.get(x.id) ?? "petit")}{x.scaleOverride ? " ✎" : ""}</span> },
     { key: "map", header: "", render: (x) => { const u = mapsLink(x); return u ? <a href={u} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="text-theme-xs font-medium text-tertiary-600 hover:underline">Maps ↗</a> : null; } },
-    { key: "c", header: "Client", render: (x) => clientName(db, x.clientId) },
+    { key: "c", header: "Client", render: (x) => <ClientLink id={x.clientId} /> },
     { key: "l", header: "Localisation", sortValue: (x) => x.location, render: (x) => `${x.location} (${x.region})` },
     { key: "m", header: "Responsable", render: (x) => x.managerName, hideOnMobile: true },
     { key: "e", header: "Effectif actuel", align: "end", sortValue: (x) => x.lots.reduce((s, l) => s + currentHeadcount(x, l.id), 0), render: (x) => x.lots.reduce((s, l) => s + currentHeadcount(x, l.id), 0).toLocaleString("fr-FR") },

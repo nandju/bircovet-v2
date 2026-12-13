@@ -1,5 +1,6 @@
 "use client";
 
+import { noDoseReason, suggestDose } from "@/lib/pharma/suggest";
 import ComponentCard from "@/components/common/ComponentCard";
 import Thumb from "@/components/common/Thumb";
 import Button from "@/components/ui/button/Button";
@@ -24,7 +25,10 @@ const actLabel = (p: Product | undefined, it: AdministeredItem) => `Injection �
 export default function AdministeredEditor({ value: v, onChange, locked }: { value: ConsultationInput; onChange: (v: ConsultationInput) => void; locked?: boolean }) {
   const { db, establishment, today } = useDemo();
   const products = clinicProducts(db);
-  const species = db.patients.find((p) => p.id === v.patientId)?.species;
+  const pt = db.patients.find((p) => p.id === v.patientId);
+  const species = pt?.species;
+  // Poids : celui de la consultation, sinon la dernière pesée du dossier.
+  const kg = v.weightKg ?? (pt ? [...pt.vitals].sort((a, b) => b.date.localeCompare(a.date)).find((x) => x.weightKg)?.weightKg : undefined);
   const items = v.administered ?? [];
   const pOf = (id: string) => db.products.find((p) => p.id === id);
 
@@ -104,6 +108,22 @@ export default function AdministeredEditor({ value: v, onChange, locked }: { val
                   <input type="number" min={0} step={500} inputMode="numeric" className={ctl} value={Number.isFinite(it.price) ? it.price : ""} disabled={locked} onChange={(e) => set(it.id, { price: Number(e.target.value) })} />
                 </label>
               </div>
+              {(() => {
+                const sug = !locked && !recorded ? suggestDose(db, p, species, kg, it.route) : null;
+                if (!sug) {
+                  if (locked || recorded || !p) return null;
+                  const why = kg ? noDoseReason(db, p, species) : "Pesez l'animal (constantes) pour obtenir la dose au poids.";
+                  return why ? <p className="mt-1.5 text-[11px] text-gray-500">{why}</p> : null;
+                }
+                const same = Math.abs(sug.qty - it.qty) < 0.005;
+                return (
+                  <div data-testid="dose-suggestion" className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-brand-25 px-3 py-1.5 text-theme-xs text-brand-800 dark:bg-brand-500/10 dark:text-brand-300">
+                    <span>Pour {kg?.toLocaleString("fr-FR")} kg : <strong>{sug.text}</strong> <span className="opacity-75">({sug.detail})</span></span>
+                    {sug.warning && <span className="text-warning-700">{sug.warning}</span>}
+                    {same ? <span className="font-medium">✓ quantité retenue</span> : <button type="button" onClick={() => set(it.id, { qty: sug.qty }, p?.clinicUse?.pricing === "unite")} className="rounded-full bg-accent-400 px-2.5 py-0.5 font-medium text-brand-800 hover:bg-accent-300">Prendre {sug.text}</button>}
+                  </div>
+                );
+              })()}
               <p className="mt-1.5 text-[11px] text-gray-500">
                 {p?.clinicUse && (p.clinicUse.pricing === "unite" ? `Tarif ${species ?? ""} : ${formatXOF(injectionPrice(p.clinicUse, species, 1))} par ${unit}` : `Tarif ${species ?? "par défaut"} : ${formatXOF(injectionPrice(p.clinicUse, species, it.qty))} l'injection`)}
                 {recorded ? ` · prélevé (lot ${[...new Set(it.draws!.map((x) => x.lotRef))].join(", ")})` : st ? ` · en clinique : ${fmtQty(st.inOpen)} ${unit} entamé(s) + ${st.fullUnits} ${p!.stockUnit.toLowerCase()}(s) plein(s)` : ""}

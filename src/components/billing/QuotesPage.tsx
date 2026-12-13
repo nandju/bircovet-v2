@@ -1,5 +1,6 @@
 "use client";
 
+import { ClientLink } from "@/components/common/RecordLinks";
 import Can from "@/components/common/Can";
 import FilterBar from "@/components/common/FilterBar";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -59,7 +60,7 @@ export default function QuotesPage() {
           columns={[
             { key: "c", header: "Devis", primary: true, render: (x) => <span className="font-medium">{x.code}</span> },
             { key: "d", header: "Date", sortValue: (x) => x.date, render: (x) => formatDate(x.date) },
-            { key: "cl", header: "Client", render: (x) => (x.clientId ? clientName(db, x.clientId) : `${x.prospect?.name ?? "—"} (sans fiche)`) },
+            { key: "cl", header: "Client", render: (x) => (x.clientId ? <ClientLink id={x.clientId} /> : `${x.prospect?.name ?? "—"} (sans fiche)`) },
             { key: "v", header: "Valable jusqu'au", render: (x) => formatDate(x.validUntil), hideOnMobile: true },
             { key: "t", header: "Montant", align: "end", render: (x) => formatXOF(docTotal(x.lines)) },
             { key: "s", header: "Statut", render: (x) => <StatusBadge kind="quote" value={x.status} /> },

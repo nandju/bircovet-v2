@@ -4,7 +4,7 @@ import { uid } from "../format";
 import { isHttpUrl } from "../protocols";
 import type { PaymentMethod } from "../types";
 import { checkPettyCash } from "./treasuryService";
-import { audit, fail, must, nextCode, notify, positive, produce, requireOnline, requireRole, today, type Service } from "./core";
+import { audit, fail, must, nextCode, notify, positive, produce, requireOnline, requireRole, today, type Service, checkOpenPeriod } from "./core";
 
 /** Dépense : approuvée d'office si dans la délégation, sinon circuit de validation DG. */
 export const createExpense: Service<{ accountId: string; category: string; detail?: string; budgetLineId?: string; label: string; amount: number; date: string; attachmentName?: string; attachmentDataUrl?: string; projectId?: string; proofLinks?: { label: string; url: string }[]; photos?: { name: string; dataUrl: string }[]; method?: PaymentMethod; reference?: string; nature?: "fixe" | "variable"; fixedChargeId?: string; fixedPeriod?: string }> = (db, ctx, input) =>
@@ -15,6 +15,7 @@ export const createExpense: Service<{ accountId: string; category: string; detai
     if (acc.type === "avance" && !holder && ctx.user.roleId !== "dg") fail(`Seul ${d.users.find((u) => u.id === acc.holderId)?.name ?? "le titulaire"} ou le DG dépense sur la caisse « ${acc.name} ».`);
     if (!holder) requireRole(ctx, ["dg", "accueil"], "saisie de dépense");
     if (acc.closedAt) fail("Cette caisse de dépenses est clôturée.");
+    checkOpenPeriod(d, ctx, input.date, "Dépense");
     if (input.method === "cheque" && !input.reference?.trim()) fail("N° de chèque requis.");
     if (input.method === "cheque" && acc.type !== "banque") fail("Un chèque se tire sur un compte bancaire.");
     for (const l of input.proofLinks ?? []) if (!isHttpUrl(l.url)) fail(`Lien de preuve invalide : ${l.url || "(vide)"}`);
@@ -74,6 +75,7 @@ export const decideExpense: Service<{ id: string; approve: boolean; note: string
     requireOnline(ctx, "Décision financière");
     const e = must(d.expenses.find((x) => x.id === id));
     if (e.status !== "en_attente") fail("Déjà traitée.");
+    checkOpenPeriod(d, ctx, e.date, "Validation de dépense");
     if (approve && accountBalance(d, e.accountId) < e.amount) fail("Solde du compte insuffisant (simulation).");
     e.status = approve ? "approuvee" : "rejetee";
     e.decidedById = ctx.user.id;
@@ -97,7 +99,7 @@ export const createAccountTransfer: Service<{ fromAccountId: string; toAccountId
     return { message: `Transfert ${code} enregistré (simulation, non comptabilisé comme recette ni dépense).` };
   });
 
-export const closeCash: Service<{ accountId: string; counted: number; note: string }> = (db, ctx, input) =>
+export const closeCash: Service<{ accountId: string; counted: number; note: string; adjust?: boolean }> = (db, ctx, input) =>
   produce(db, (d) => {
     requireRole(ctx, ["dg", "accueil"], "clôture de caisse");
     const acc = must(d.accounts.find((a) => a.id === input.accountId));
@@ -107,9 +109,10 @@ export const closeCash: Service<{ accountId: string; counted: number; note: stri
     const expected = accountBalance(d, acc.id);
     const diff = input.counted - expected;
     if (diff !== 0 && !input.note.trim()) fail("Un écart de caisse doit être justifié.");
-    d.closings.unshift({ id: uid("clo"), date: today(ctx), accountId: acc.id, expected, counted: input.counted, userId: ctx.user.id, note: input.note });
+    // Par défaut, l'écart justifié corrige le solde (sinon il reste seulement noté).
+    d.closings.unshift({ id: uid("clo"), date: today(ctx), accountId: acc.id, expected, counted: input.counted, userId: ctx.user.id, note: input.note, ...(diff !== 0 && input.adjust !== false ? { adjusted: true } : {}) });
     audit(d, ctx, { module: "Finances", action: "Clôture de caisse", target: acc.name, oldValue: String(expected), newValue: String(input.counted), reason: input.note });
-    return { message: diff === 0 ? "Caisse clôturée sans écart." : `Caisse clôturée avec un écart de ${diff} F (justifié).` };
+    return { message: diff === 0 ? "Caisse clôturée sans écart." : `Caisse clôturée avec un écart de ${diff} F (justifié)${input.adjust !== false ? " : le solde repart du montant compté" : ""}.` };
   });
 
 export const requestCredit: Service<{ clientId: string; ceiling: number; dueDate: string; reason: string }> = (db, ctx, input) =>

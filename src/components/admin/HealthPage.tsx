@@ -11,7 +11,7 @@ import { idbGet, idbKeys } from "@/lib/idb";
 import { APP_VERSION, clearIncidents, subscribeIncidents, type Incident } from "@/lib/incidents";
 import { checkIntegrity } from "@/lib/integrity";
 import { MODULE_LABELS, type ModuleId } from "@/lib/permissions";
-import { ALWAYS_ON, disabledModule, setModuleDisabled } from "@/lib/services/healthService";
+import { ALWAYS_ON, disabledModule, setMaintenance, setModuleDisabled } from "@/lib/services/healthService";
 import type { Service } from "@/lib/services/core";
 import { downloadText } from "@/utils/export";
 import { cn } from "@/utils";
@@ -71,6 +71,7 @@ export default function HealthPage() {
   return (
     <div className="space-y-4 md:space-y-6">
       <PageBreadcrumb pageTitle="Santé de l'application" subtitle="Incidents, modules coupés et contrôle des données : un problème dans un module n'arrête pas les autres" trail={[{ label: "Administration", href: "/administration/parametres" }]} actions={<Button size="sm" variant="outline" onClick={exportAll}>Exporter pour le développeur</Button>} />
+      {isDg && <MaintenanceCard />}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
           ["Incidents sur 24 h", String(last24.length), last24.length ? "text-warning-700 dark:text-warning-400" : "text-success-700 dark:text-success-400"],
@@ -207,5 +208,42 @@ export default function HealthPage() {
         </Panel>
       )}
     </div>
+  );
+}
+
+/** Mode maintenance : couper les enregistrements (ou l'accès) de toute l'équipe le temps d'une mise à jour ou d'une correction. */
+function MaintenanceCard() {
+  const { db, run } = useDemo();
+  const m = db.settings.maintenance;
+  const [mode, setMode] = useState<"lecture" | "fermee">(m?.mode ?? "lecture");
+  const [message, setMessage] = useState(m?.active ? m.message : "Mise à jour de Cliva en cours");
+  const [until, setUntil] = useState(m?.active ? (m.until ?? "") : "");
+  return (
+    <section data-testid="maintenance-card" className={cn(card, "space-y-3", m?.active && "border-warning-300 bg-warning-25 dark:border-warning-500/40")}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="font-semibold text-gray-900 dark:text-white">Mode maintenance {m?.active ? <span className="ms-1 rounded-full bg-warning-100 px-2 py-0.5 text-theme-xs font-medium text-warning-800">activé</span> : null}</p>
+          <p className="text-theme-xs text-gray-500">Pour une mise à jour ou un bug grave : l&apos;équipe est prévenue, plus rien ne s&apos;enregistre sauf par vous. Un seul module en cause ? Coupez plutôt ce module plus bas.</p>
+        </div>
+        {m?.active ? (
+          <Button size="sm" onClick={() => run(setMaintenance, { active: false })}>Terminer la maintenance</Button>
+        ) : (
+          <Button size="sm" variant="outline" onClick={() => run(setMaintenance, { active: true, mode, message, until })}>Mettre Cliva en maintenance</Button>
+        )}
+      </div>
+      {!m?.active && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="text-theme-xs text-gray-600 dark:text-gray-400">
+            Pour l&apos;équipe
+            <select value={mode} onChange={(e) => setMode(e.target.value as "lecture" | "fermee")} className="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-2 text-sm dark:border-gray-700 dark:bg-gray-900">
+              <option value="lecture">Consultation seule (rien ne s&apos;enregistre)</option>
+              <option value="fermee">Accès fermé (seul le DG entre)</option>
+            </select>
+          </label>
+          <TextField label="Message affiché" value={message} onChange={setMessage} />
+          <TextField label="Retour prévu (facultatif)" value={until} onChange={setUntil} placeholder="Ex. 14 h 30" />
+        </div>
+      )}
+    </section>
   );
 }

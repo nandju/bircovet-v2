@@ -3,7 +3,7 @@ import { accountBalance } from "../calc";
 import { uid } from "../format";
 import { billState, dueFromTerms } from "../payables";
 import type { DemoDB, PaymentMethod, Reception, SupplierBill } from "../types";
-import { audit, fail, must, nextCode, notify, produce, type Service } from "./core";
+import { audit, fail, must, nextCode, notify, produce, type Service, checkOpenPeriod } from "./core";
 import { baseRole } from "../permissions";
 
 export type BillInput = Pick<SupplierBill, "supplierId" | "kind" | "ref" | "label" | "date" | "dueDate" | "amount" | "payAsSold" | "notes"> & { lines?: SupplierBill["lines"] };
@@ -41,6 +41,7 @@ export const payBill: Service<{ id: string; amount: number; accountId: string; m
     if (!["dg", "comptable", "accueil"].includes(baseRole(ctx.user.roleId))) fail("Paiement réservé au DG, à l'accueil-caisse ou au comptable.");
     const b = must((d.bills ?? []).find((x) => x.id === input.id));
     if (b.status !== "ouverte") fail("Facture soldée ou annulée.");
+    checkOpenPeriod(d, ctx, input.date, "Paiement fournisseur");
     const st = billState(d, b, ctx.now.slice(0, 10));
     if (!(input.amount > 0)) fail("Montant invalide.");
     const max = b.kind === "depot_vente" ? Math.max(0, b.amount - st.paid) : st.remaining;

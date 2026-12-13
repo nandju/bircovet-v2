@@ -27,7 +27,7 @@ export default function ProtocolsPage() {
   const list = all.filter((p) => (!cat || p.category === cat) && (!t || normalize(`${p.title} ${p.subject} ${p.summary} ${p.species.join(" ")} ${p.steps.map((s) => s.text).join(" ")}`).includes(t)));
   return (
     <div className="space-y-4 md:space-y-6">
-      <PageBreadcrumb pageTitle="Protocoles et fiches" subtitle="Conduites à tenir, parcours client, accueil, préparation des visites et des chirurgies" actions={<Button size="sm" startIcon={<PlusIcon />} onClick={() => setEdit({ ...EMPTY_PROTOCOL, category: cat || "prise_en_charge" })}>Nouvelle fiche</Button>} />
+      <PageBreadcrumb pageTitle="Protocoles et fiches" subtitle="Conduites à tenir, parcours client, accueil, préparation des visites et des chirurgies" actions={<><Link href="/partage" className="inline-flex h-9 items-center rounded-xl border border-gray-300 px-3 text-sm font-medium hover:bg-gray-50 dark:border-gray-700">Importer / exporter</Link><Button size="sm" startIcon={<PlusIcon />} onClick={() => setEdit({ ...EMPTY_PROTOCOL, category: cat || "prise_en_charge" })}>Nouvelle fiche</Button></>} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="sm:w-96"><SearchInput value={q} onChange={setQ} placeholder="Pathologie, mot-clé, espèce…" /></div>
         <label className="flex items-center gap-2 text-theme-xs text-gray-600 dark:text-gray-400"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} className="accent-brand-500" />Afficher les archives</label>

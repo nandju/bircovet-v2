@@ -1,5 +1,6 @@
 "use client";
 
+import { waText } from "@/lib/humanText";
 import { signed } from "@/lib/messageSignature";
 
 /**
@@ -23,7 +24,7 @@ export default function CareStepsPlanner({ texts, steps, onSteps, date, patientI
   const pet = db.patients.find((p) => p.id === patientId);
   const owner = pet ? db.clients.find((c) => c.id === pet.ownerId) : undefined;
   const msg = steps.length && pet ? careStepsMessage(steps, date || new Date().toISOString(), pet.name, db.settings.clinicName) : "";
-  const wa = msg && owner?.phone ? `https://wa.me/${waNumber(owner.phoneCode, owner.phone)}?text=${encodeURIComponent(signed(db, msg))}` : "";
+  const wa = msg && owner?.phone ? `https://wa.me/${waNumber(owner.phoneCode, owner.phone)}?text=${waText(signed(db, msg))}` : "";
   const upd = (id: string, patch: Partial<CareStep>) => onSteps(steps.map((s) => (s.id === id ? { ...s, ...patch } : s)).sort((a, b) => a.day - b.day));
   const day0 = (date || new Date().toISOString()).slice(0, 10);
   return (

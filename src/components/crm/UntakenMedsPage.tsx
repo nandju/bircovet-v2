@@ -1,5 +1,7 @@
 "use client";
 
+import { greetName } from "@/lib/humanText";
+import { waText } from "@/lib/humanText";
 import { signed } from "@/lib/messageSignature";
 
 /**
@@ -51,8 +53,8 @@ export function UntakenGroup({ lines, compact }: { lines: UntakenLine[]; compact
   const c = db.clients.find((x) => x.id === lines[0].clientId);
   const p = db.patients.find((x) => x.id === lines[0].patientId);
   const canAct = can("relation", "create") || can("relation", "update") || can("stock", "create") || can("facturation", "create");
-  const text = `Bonjour ${c?.name ?? ""}, ici ${db.settings.clinicName}. Pour ${p?.name ?? "votre animal"}, l'ordonnance du ${formatDate(lines[0].date)} prévoyait aussi : ${lines.map((l) => l.productName).join(", ")}. Il est important de suivre tout le traitement. Nous l'avons à la pharmacie ; dites-nous si vous voulez qu'on vous le prépare.`;
-  const wa = c?.phone ? `https://wa.me/${waNumber(c.phoneCode, c.phone)}?text=${encodeURIComponent(signed(db, text))}` : "";
+  const text = `Bonjour ${greetName(c)}, ici ${db.settings.clinicName}. Pour ${p?.name ?? "votre animal"}, l'ordonnance du ${formatDate(lines[0].date)} prévoyait aussi : ${lines.map((l) => l.productName).join(", ")}. Il est important de suivre tout le traitement. Nous l'avons à la pharmacie ; dites-nous si vous voulez qu'on vous le prépare.`;
+  const wa = c?.phone ? `https://wa.me/${waNumber(c.phoneCode, c.phone)}?text=${waText(signed(db, text))}` : "";
   const last = lines.find((l) => l.lastFollowUp)?.lastFollowUp;
   return (
     <li className="py-3">

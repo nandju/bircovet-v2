@@ -1,5 +1,7 @@
 "use client";
 
+import MobileOperatorPicker from "@/components/finances/MobileOperatorPicker";
+import type { MobileOperator } from "@/lib/types";
 import { unitPriceFor } from "@/lib/packPrice";
 
 import Thumb from "@/components/common/Thumb";
@@ -52,6 +54,7 @@ export default function CounterSalePage() {
   const [wk, setWk] = useState({ name: "", phone: "" });
   const [purpose, setPurpose] = useState("");
   const [method, setMethod] = useState<PaymentMethod>("especes");
+  const [operator, setOperator] = useState<MobileOperator | undefined>();
   const [received, setReceived] = useState("");
   const [done, setDone] = useState<{ code: string; total: number; clientName: string; clientId?: string; invoiceId?: string; lines: Line[] } | null>(null);
   const [rxOpen, setRxOpen] = useState(false);
@@ -154,7 +157,7 @@ export default function CounterSalePage() {
       lines,
       rxSkipped: served?.skipped.map((x) => x.id),
       settleInvoiceIds: settleInv.map((x) => x.inv.id),
-      payment: { method, accountId: account?.id ?? "", amount: Math.min(recv || total, total) },
+      payment: { method, operator: method === "mobile_money" ? operator : undefined, accountId: account?.id ?? "", amount: Math.min(recv || total, total) },
       taxIds,
       species: species || undefined,
       purpose,
@@ -466,7 +469,8 @@ export default function CounterSalePage() {
               {recv > total && <span className="text-sm text-gray-600 dark:text-gray-400">Monnaie : <strong className="tabular-nums">{formatXOF(recv - total)}</strong></span>}
               {recv > 0 && recv < total && mode !== "passage" && <span className="text-sm text-warning-700 dark:text-warning-400">Reste dû : <strong className="tabular-nums">{formatXOF(total - recv)}</strong></span>}
             </div>
-            <Button className="w-full" disabled={!canSell} onClick={submit}>
+            {method === "mobile_money" && <MobileOperatorPicker value={operator} onChange={setOperator} />}
+            <Button className="w-full" disabled={!canSell || (method === "mobile_money" && !operator)} onClick={submit}>
               Valider la vente
             </Button>
             {!account && (

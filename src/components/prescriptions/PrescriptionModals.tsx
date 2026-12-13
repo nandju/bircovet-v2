@@ -1,5 +1,6 @@
 "use client";
 
+import LabelDoseHint from "./LabelDoseHint";
 import { RxSourceFields } from "@/components/consultations/RxDraftEditor";
 import { FOOD_CATEGORIES } from "@/lib/labels";
 import RxAdvicePanel, { appendNote } from "./RxAdvicePanel";
@@ -31,7 +32,7 @@ const EMPTY_LINE: RxLine = { productId: "", form: "", route: "", quantity: 1, do
  * Ordonnance de un ou plusieurs médicaments (consultation, hospitalisation, calculateur, vente au comptoir).
  * `preset` = un médicament pré-rempli ; `presetLines` = plusieurs.
  */
-export function PrescriptionModal({ isOpen, onClose, patientId, clientId, consultationId, hospitalizationId, preset, presetLines, presetAdvice, sale, onCreated }: { isOpen: boolean; onClose: () => void; patientId: string; clientId?: string; consultationId?: string; hospitalizationId?: string; preset?: Partial<PrescriptionInput>; presetLines?: Partial<RxLine>[]; presetAdvice?: AdviceNote[]; sale?: { invoiceId: string }; onCreated?: (orderId: string) => void }) {
+export function PrescriptionModal({ isOpen, onClose, patientId, clientId, consultationId, hospitalizationId, preset, presetLines, presetAdvice, sale, onCreated, litter }: { isOpen: boolean; onClose: () => void; patientId: string; clientId?: string; consultationId?: string; hospitalizationId?: string; preset?: Partial<PrescriptionInput>; presetLines?: Partial<RxLine>[]; presetAdvice?: AdviceNote[]; sale?: { invoiceId: string }; onCreated?: (orderId: string) => void; litter?: { id: string; note: string; animals: number; young: string } }) {
   const { run, user, db } = useDemo();
   const opts = useOptions();
   const defaultVet = user && ["dg", "vet"].includes(baseRole(user.roleId)) ? user.id : "";
@@ -44,11 +45,14 @@ export function PrescriptionModal({ isOpen, onClose, patientId, clientId, consul
   const [pending, setPending] = useState<string | null>(null);
   const [foodOpen, setFoodOpen] = useState(false);
   const [foodHint, setFoodHint] = useState("");
+  /** Ordonnance de portée : nombre d'animaux traités par ligne (la quantité reste le total à délivrer). */
+  const [animals, setAnimals] = useState<number[]>([]);
   useEffect(() => {
     if (!isOpen) return;
     setPid(patientId || preset?.patientId || "");
     setVetId(preset?.vetId ?? defaultVet);
-    setNote("");
+    setNote(litter?.note ?? "");
+    setAnimals([]);
     setAdvice(presetAdvice ?? []);
     setFoodHint("");
     const base = presetLines?.length ? presetLines : preset ? [preset] : [{}];
@@ -76,7 +80,8 @@ export function PrescriptionModal({ isOpen, onClose, patientId, clientId, consul
     setAdvice((a) => [...a.filter((x) => x.title !== f.advice.title), { id: uid("adn"), title: f.advice.title, body: f.advice.body }]);
   };
   const save = (print: boolean) => {
-    const r = run(createPrescriptionOrder, { patientId: pid, consultationId, hospitalizationId, vetId, lines, note, advice, sale });
+    const finalLines = litter ? lines.map((l, i) => { const n = animals[i] ?? litter.animals; return n > 0 ? { ...l, instructions: [`Pour ${n} animal${n > 1 ? "aux" : ""}, dose par animal`, l.instructions].filter(Boolean).join(". ") } : l; }) : lines;
+    const r = run(createPrescriptionOrder, { patientId: pid, consultationId, hospitalizationId, vetId, lines: finalLines, note, advice, sale, litterId: litter?.id });
     if (!r.ok || !r.data) return;
     onClose();
     if (print && r.db) {
@@ -91,8 +96,8 @@ export function PrescriptionModal({ isOpen, onClose, patientId, clientId, consul
         isOpen={isOpen}
         onClose={onClose}
         size="xl"
-        title={lines.length > 1 ? `Nouvelle ordonnance · ${lines.length} médicaments` : "Nouvelle ordonnance"}
-        description={sale ? "Les médicaments ont déjà été remis à la vente : l'ordonnance ne touche pas au stock." : undefined}
+        title={litter ? "Ordonnance de la portée" : lines.length > 1 ? `Nouvelle ordonnance · ${lines.length} médicaments` : "Nouvelle ordonnance"}
+        description={sale ? "Les médicaments ont déjà été remis à la vente : l'ordonnance ne touche pas au stock." : litter ? `Au nom de la mère, pour elle et ses ${litter.young}. Écrivez la dose par animal ; la quantité est le total à délivrer.` : undefined}
         footer={
           <>
             <Button size="sm" variant="outline" onClick={onClose}>Annuler</Button>
@@ -102,7 +107,7 @@ export function PrescriptionModal({ isOpen, onClose, patientId, clientId, consul
         }
       >
         <div className="space-y-4">
-          {!sale && <DemoNotice>La prescription seule ne modifie jamais le stock. Dose, fréquence et durée sont saisies par le professionnel (aucune valeur proposée automatiquement).</DemoNotice>}
+          {!sale && <DemoNotice>La prescription seule ne modifie jamais le stock. Dose, fréquence et durée sont saisies par le professionnel ; la dose de la notice, quand elle est renseignée, n’est reportée que sur votre clic.</DemoNotice>}
           <FormGrid>
             {(!patientId || clientId) && <SelectField label="Animal" required value={pid} onChange={setPid} options={patientOpts} />}
             <SelectField label="Responsable clinique" required value={vetId} onChange={setVetId} options={opts.vets} />
@@ -118,9 +123,11 @@ export function PrescriptionModal({ isOpen, onClose, patientId, clientId, consul
                   </div>
                   <FormGrid>
                     <RxSourceFields line={l} onPatch={(patch) => setLine(i, patch)} productOptions={opts.products} label="Produit / médicament" />
+                    <LabelDoseHint productId={l.productId} patientId={pid} onApply={(dose, frequency, duration) => setLine(i, { dose, frequency: frequency ?? l.frequency, duration: duration ?? l.duration })} />
                     <TextField label="Forme" value={l.form} onChange={(x) => setLine(i, { form: x })} />
                     <TextField label="Voie d'administration" value={l.route} onChange={(x) => setLine(i, { route: x })} />
-                    <NumberField label={`Quantité${product ? ` (${product.saleUnit})` : ""}`} required value={l.quantity} onChange={(x) => setLine(i, { quantity: x })} min={1} />
+                    {litter && <NumberField label="Nombre d'animaux traités" value={animals[i] ?? litter.animals} onChange={(x) => setAnimals((a) => { const n = [...a]; n[i] = x || 0; return n; })} min={1} hint="Mère et petits concernés par ce produit" />}
+                    <NumberField label={`Quantité${litter ? " totale" : ""}${product ? ` (${product.saleUnit})` : ""}`} required value={l.quantity} onChange={(x) => setLine(i, { quantity: x })} min={1} />
                     <TextField label="Dose (saisie professionnelle)" required value={l.dose} onChange={(x) => setLine(i, { dose: x })} placeholder="Ex. 1 cp/10 kg · 0,5 mL · 2 g/kg d'aliment" />
                     <TextField label="Fréquence" value={l.frequency} onChange={(x) => setLine(i, { frequency: x })} placeholder="Ex. 2 fois par jour" />
                     <TextField label="Durée" value={l.duration} onChange={(x) => setLine(i, { duration: x })} placeholder="Ex. 7 jours" />

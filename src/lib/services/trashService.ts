@@ -11,6 +11,7 @@
  *   par qui a le droit de valider le stock, sinon proposé au DG.
  * Chaque suppression garde qui l'a faite, sa fonction, quand, pourquoi, et qui avait enregistré l'élément.
  */
+import { syncVaccines } from "./vaccinationService";
 import { can, roleLabel, type ModuleId } from "../permissions";
 import { uid } from "../format";
 import type { ActionCtx, Consultation, DemoDB, Prescription, Product, StockCorrection, TrashItem } from "../types";
@@ -88,6 +89,12 @@ export const deleteConsultation: Service<{ id: string; reason: string }> = (db, 
     const rx = d.prescriptions.filter((p) => p.consultationId === c.id);
     const delivered = rx.filter((p) => p.status === "delivree" || p.status === "partiellement_delivree");
     if (delivered.length) fail(`Une ordonnance de cette consultation a déjà été délivrée (${delivered[0]!.code}) : la consultation ne peut pas être supprimée.`);
+    // Vaccins faits : doses remises en stock et lignes du carnet retirées.
+    if (c.vaccines?.length) {
+      const before = c.vaccines.map((x) => ({ ...x }));
+      c.vaccines = [];
+      syncVaccines(d, ctx, c, before);
+    }
     d.consultations = d.consultations.filter((x) => x.id !== c.id);
     d.prescriptions = d.prescriptions.filter((p) => p.consultationId !== c.id);
     for (const a of d.appointments) if (a.consultationId === c.id) a.consultationId = undefined;

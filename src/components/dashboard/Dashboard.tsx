@@ -105,7 +105,7 @@ export default function Dashboard() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {can("patients", "create") && (
-              <Link href="/patients?nouveau=1" className="cliva-press inline-flex h-11 items-center gap-2 rounded-full bg-white/15 px-5 text-sm font-semibold text-white ring-1 ring-white/30 hover:bg-white/25">
+              <Link href="/patients?nouveau=1" className="cliva-press inline-flex h-11 items-center gap-2 rounded-full bg-accent-400 px-5 text-sm font-semibold text-brand-800 hover:bg-accent-300">
                 + Nouveau patient
               </Link>
             )}

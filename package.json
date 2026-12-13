@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "test:rules": "tsc scripts/test-business-rules.ts --outDir scripts/tmp --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck --strict --resolveJsonModule && node scripts/tmp/scripts/test-business-rules.js",
     "lint:api": "pnpm --filter api lint",
-    "ops:coverage": "tsc scripts/opsCoverage.ts --outDir scripts/tmp/cov --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck --strict && node scripts/tmp/cov/opsCoverage.js"
+    "ops:coverage": "tsc scripts/opsCoverage.ts --outDir scripts/tmp/cov --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck --strict && node scripts/tmp/cov/opsCoverage.js",
+    "console:build": "node console/build.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.30.0",
@@ -39,7 +40,8 @@
     "prettier": "^3.9.6",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "^4.1.17",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "esbuild": "^0.25.10"
   },
   "overrides": {
     "@react-jvectormap/core": {

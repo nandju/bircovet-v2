@@ -84,7 +84,7 @@ export default function TaskLauncher() {
   };
   return (
     <>
-      <button onClick={() => setOpen(true)} className="flex h-10 items-center gap-1.5 rounded-full bg-linear-to-br from-brand-500 to-brand-600 px-4 text-sm font-medium text-white shadow-theme-sm hover:from-brand-600 hover:to-brand-700 lg:h-11 lg:px-5">
+      <button onClick={() => setOpen(true)} className="flex h-10 items-center gap-1.5 rounded-full bg-accent-400 px-4 text-sm font-semibold text-brand-800 shadow-theme-sm hover:bg-accent-300 lg:h-11 lg:px-5">
         <span aria-hidden className="text-base leading-none">＋</span>
         <span className="hidden 2xl:inline">Que voulez-vous faire ?</span>
         <span className="2xl:hidden">Que faire ?</span>

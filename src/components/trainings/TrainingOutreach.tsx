@@ -1,5 +1,6 @@
 "use client";
 
+import { waText } from "@/lib/humanText";
 import ComponentCard from "@/components/common/ComponentCard";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
@@ -106,7 +107,7 @@ export function TrainingMessages({ s }: { s: TrainingSession }) {
     if (channel === "email") return p.email ? `mailto:${p.email}?subject=${encodeURIComponent(s.title)}&body=${encodeURIComponent(m)}` : "";
     if (channel === "sms") return p.phone ? `sms:${p.phone.replace(/\s/g, "")}?body=${encodeURIComponent(m)}` : "";
     const n = p.phone ? waNumber("+225", p.phone) : "";
-    return n ? `https://wa.me/${n}?text=${encodeURIComponent(m)}` : "";
+    return n ? `https://wa.me/${n}?text=${waText(m)}` : "";
   };
   const reachable = recipients.filter((p) => linkOf(p));
   const copyAll = () => void navigator.clipboard?.writeText(recipients.map((p) => `— ${p.name} (${p.phone || p.email || "sans contact"})\n${msgOf(p)}`).join("\n\n"));

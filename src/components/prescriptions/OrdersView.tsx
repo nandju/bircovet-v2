@@ -1,5 +1,7 @@
 "use client";
 
+import { greetName } from "@/lib/humanText";
+import { waText } from "@/lib/humanText";
 import { rxDrugName } from "@/lib/services/prescriptionsService";
 import { clinicSignature } from "@/lib/messageSignature";
 
@@ -111,12 +113,12 @@ export default function OrdersView({ q, status }: { q: string; status?: string }
 }
 
 /** Statut le plus « en attente » parmi les lignes. */
-function worst(lines: Prescription[]) {
+export function worst(lines: Prescription[]) {
   const order = ["brouillon", "a_valider", "validee", "partiellement_delivree", "delivree", "annulee"];
   return [...lines].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))[0].status;
 }
 
-function OrderReader({ g, onClose }: { g: OrderGroup; onClose: () => void }) {
+export function OrderReader({ g, onClose }: { g: OrderGroup; onClose: () => void }) {
   const { db, run, can } = useDemo();
   const f = g.lines[0];
   const [edit, setEdit] = useState(false);
@@ -127,7 +129,7 @@ function OrderReader({ g, onClose }: { g: OrderGroup; onClose: () => void }) {
   const owner = db.clients.find((c) => c.id === (pt?.ownerId ?? f.clientId));
   const n = owner ? waNumber(owner.phoneCode, owner.phone) : "";
   const meds = g.lines.map((l, i) => `${i + 1}. ${rxDrugName(db, l)} : ${[l.dose, l.frequency, l.duration && `pendant ${l.duration}`].filter(Boolean).join(", ")}${l.instructions ? ` (${l.instructions})` : ""}`).join("\n");
-  const text = `Bonjour ${owner?.name ?? ""}, voici l'ordonnance ${g.code} du ${formatDate(g.date.slice(0, 10))} pour ${pt?.name ?? "votre animal"} :\n\n${meds}${f.orderNote ? `\n\nConsignes : ${f.orderNote}` : ""}${(f.orderAdvice ?? []).length ? `\n\nConseils :\n${adviceText(f.orderAdvice)}` : ""}\n\n${clinicSignature(db)}`;
+  const text = `Bonjour ${greetName(owner)}, voici l'ordonnance ${g.code} du ${formatDate(g.date.slice(0, 10))} pour ${pt?.name ?? "votre animal"} :\n\n${meds}${f.orderNote ? `\n\nConsignes : ${f.orderNote}` : ""}${(f.orderAdvice ?? []).length ? `\n\nConseils :\n${adviceText(f.orderAdvice)}` : ""}\n\n${clinicSignature(db)}`;
   const canEdit = can("prescriptions", "update") || can("prescriptions", "create");
   const consult = f.consultationId ? db.consultations.find((c) => c.id === f.consultationId) : undefined;
   return (
@@ -140,7 +142,7 @@ function OrderReader({ g, onClose }: { g: OrderGroup; onClose: () => void }) {
         description={`${formatDate(g.date.slice(0, 10))} · ${pt?.name ?? "—"}${pt ? ` (${pt.species})` : ""} · ${owner?.name ?? "—"}`}
         footer={
           <>
-            {n && !edit && <a href={`https://wa.me/${n}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center rounded-lg border border-success-300 px-3 text-sm font-medium text-success-700 hover:bg-success-50 dark:text-success-300">Envoyer par WhatsApp</a>}
+            {n && !edit && <a href={`https://wa.me/${n}?text=${waText(text)}`} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center rounded-lg border border-success-300 px-3 text-sm font-medium text-success-700 hover:bg-success-50 dark:text-success-300">Envoyer par WhatsApp</a>}
             {!edit && <Button size="sm" variant="outline" onClick={() => setPrint(true)}>Imprimer</Button>}
             {edit ? (
               <>
@@ -189,5 +191,76 @@ function OrderReader({ g, onClose }: { g: OrderGroup; onClose: () => void }) {
       </AppModal>
       <OrderPrint lines={print ? g.lines : null} onClose={() => setPrint(false)} />
     </>
+  );
+}
+
+/**
+ * Ordonnances d'un animal ou d'une consultation, une ligne par ordonnance : on la déplie pour voir les médicaments,
+ * les consignes et les conseils, puis on l'imprime ou l'envoie au propriétaire avec ses conseils.
+ */
+export function OrderGroupsList({ rows, emptyText = "Aucune ordonnance.", openFirst }: { rows: Prescription[]; emptyText?: string; openFirst?: boolean }) {
+  const { db } = useDemo();
+  const groups = useMemo(() => groupOrders(rows.filter((r) => r.status !== "annulee")), [rows]);
+  const [unfolded, setUnfolded] = useState<string | null>(openFirst ? groups[0]?.key ?? null : null);
+  const [reader, setReader] = useState<string | null>(null);
+  const [print, setPrint] = useState<Prescription[] | null>(null);
+  if (!groups.length) return <p className="text-sm text-gray-500">{emptyText}</p>;
+  const current = reader ? groups.find((g) => g.key === reader) : undefined;
+  return (
+    <div data-testid="order-groups">
+      <ul className="divide-y divide-gray-100 rounded-2xl border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
+        {groups.map((g) => {
+          const f = g.lines[0]!;
+          const isOpen = unfolded === g.key;
+          const pt = db.patients.find((p) => p.id === f.patientId);
+          const owner = db.clients.find((c) => c.id === (pt?.ownerId ?? f.clientId));
+          const n = owner ? waNumber(owner.phoneCode, owner.phone) : "";
+          const meds = g.lines.map((l, i) => `${i + 1}. ${rxDrugName(db, l)} : ${[l.dose, l.frequency, l.duration && `pendant ${l.duration}`].filter(Boolean).join(", ")}${l.instructions ? ` (${l.instructions})` : ""}`).join("\n");
+          const text = `Bonjour ${greetName(owner)}, voici l'ordonnance de ${pt?.name ?? "votre animal"} du ${formatDate(g.date.slice(0, 10))} :\n\n${meds}${f.orderNote ? `\n\nConsignes : ${f.orderNote}` : ""}${(f.orderAdvice ?? []).length ? `\n\nNos conseils :\n${adviceText(f.orderAdvice)}` : ""}\n\n${clinicSignature(db, userName(db, f.vetId))}`;
+          return (
+            <li key={g.key}>
+              <button type="button" aria-expanded={isOpen} onClick={() => setUnfolded(isOpen ? null : g.key)} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-left hover:bg-gray-50 dark:hover:bg-white/3">
+                <span className={cn("text-gray-400 transition-transform", isOpen && "rotate-90")} aria-hidden>›</span>
+                <span className="w-20 shrink-0 text-theme-sm text-gray-500">{formatDate(g.date.slice(0, 10))}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium text-gray-900 dark:text-white">Ordonnance {g.code} · {g.lines.length} produit{g.lines.length > 1 ? "s" : ""}</span>
+                  {!isOpen && <span className="block truncate text-theme-xs text-gray-600 dark:text-gray-400">{g.lines.map((l) => rxDrugName(db, l)).join(" · ")}</span>}
+                </span>
+                {(f.orderAdvice ?? []).length > 0 && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">{f.orderAdvice!.length} conseil(s)</span>}
+                <StatusBadge kind="prescription" value={worst(g.lines)} />
+              </button>
+              {isOpen && (
+                <div className="space-y-3 border-t border-gray-100 bg-gray-50/60 px-4 py-3 dark:border-gray-800 dark:bg-white/2">
+                  <ol className="space-y-1.5">
+                    {g.lines.map((l, i) => (
+                      <li key={l.id} className="text-theme-sm">
+                        <span className="font-medium text-gray-900 dark:text-white">{i + 1}. {rxDrugName(db, l)}</span>
+                        {l.external && <span className="ms-2 rounded border border-gray-400 px-1 text-[10px]">à acheter en pharmacie</span>}
+                        <span className="block text-gray-700 dark:text-gray-300">{[l.dose, l.route && `voie ${l.route}`, l.frequency, l.duration && `pendant ${l.duration}`].filter(Boolean).join(" · ")} · quantité {l.quantity}</span>
+                        {l.instructions && <span className="block text-theme-xs text-gray-600 dark:text-gray-400">{l.instructions}</span>}
+                      </li>
+                    ))}
+                  </ol>
+                  {f.orderNote && <p className="text-theme-sm"><strong>Consignes :</strong> {f.orderNote}</p>}
+                  {(f.orderAdvice ?? []).length > 0 && (
+                    <div className="text-theme-sm">
+                      <p className="font-medium">Conseils donnés</p>
+                      <p className="whitespace-pre-line text-gray-700 dark:text-gray-300">{adviceText(f.orderAdvice)}</p>
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="xs" variant="accent" onClick={() => setPrint(g.lines)}>Imprimer pour le client</Button>
+                    {n && <a href={`https://wa.me/${n}?text=${waText(text)}`} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center rounded-xl border border-success-300 px-3 text-theme-xs font-medium text-success-700 hover:bg-success-50 dark:text-success-300">Envoyer avec les conseils (WhatsApp)</a>}
+                    <Button size="xs" variant="outline" onClick={() => setReader(g.key)}>Conseils, délivrance, détail</Button>
+                  </div>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {current && <OrderReader g={current} onClose={() => setReader(null)} />}
+      <OrderPrint lines={print} onClose={() => setPrint(null)} />
+    </div>
   );
 }

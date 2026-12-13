@@ -1,5 +1,6 @@
 "use client";
 
+import RecordNotFound from "@/components/common/RecordNotFound";
 import { BillFormModal, BillItem, PayBillModal } from "@/components/payables/PayablesParts";
 import { billState, debtsBySupplier, type BillState } from "@/lib/payables";
 import { useState } from "react";
@@ -27,7 +28,7 @@ export default function SupplierDetail({ id }: { id: string }) {
   const [pay, setPay] = useState<BillState | null>(null);
   const [newBill, setNewBill] = useState(false);
   const s = db.suppliers.find((x) => x.id === id);
-  if (!s) return <p className="text-sm text-gray-500">Fournisseur introuvable.</p>;
+  if (!s) return <RecordNotFound what="Fournisseur" href="/achats/fournisseurs" list="fournisseurs" />;
   const pos = db.purchaseOrders.filter((p) => p.supplierId === s.id);
   const bills = (db.bills ?? []).filter((b) => b.supplierId === s.id && b.status !== "annulee").map((b) => billState(db, b, today)).sort((a, b) => Number(b.bill.status === "ouverte") - Number(a.bill.status === "ouverte") || a.bill.dueDate.localeCompare(b.bill.dueDate));
   const debt = debtsBySupplier(db, today).find((x) => x.supplier.id === s.id);

@@ -1,5 +1,6 @@
 "use client";
 
+import RecordNotFound from "@/components/common/RecordNotFound";
 import ComponentCard from "@/components/common/ComponentCard";
 import { apiMode } from "@/lib/api";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -60,7 +61,7 @@ export default function MissionDetail({ id }: { id: string }) {
     setSections(m.reportSections ?? (m.report ? { [REPORT_SECTIONS[rt][0].key]: m.report } : {}));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [m?.id, m?.stock.length, m?.status]);
-  if (!m) return <p className="text-sm text-gray-500">Mission introuvable.</p>;
+  if (!m) return <RecordNotFound what="Mission" href="/missions" list="missions" />;
   const rtype = ruralTypeOf(m);
   const farmContact = db.farms.find((f) => f.id === m.farmIds[0]);
   const reportText = composeReport(rtype, sections);

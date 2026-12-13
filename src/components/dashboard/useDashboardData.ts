@@ -25,7 +25,7 @@ export function useDashboardData(est?: string) {
 
     const revenue = (w: Win) => db.invoices.filter((i) => inWin(i.date, w) && inEst(i.establishmentId)).reduce((s, i) => s + signedRevenue(i), 0);
     const collected = (w: Win) => db.payments.filter((p) => inWin(p.date, w) && inEst(accEst(p.accountId))).reduce((s, p) => s + p.amount, 0);
-    const consults = (w: Win) => db.consultations.filter((c) => inWin(c.date, w) && inEst(c.establishmentId)).length;
+    const consults = (w: Win) => db.consultations.filter((c) => !c.legacy && inWin(c.date, w) && inEst(c.establishmentId)).length;
     const unpaid = db.invoices.filter((i) => i.kind === "facture" && isActiveInvoice(i) && inEst(i.establishmentId) && invoiceBalance(db, i) > 0);
     const alerts = stockAlerts(db, today, est);
     const todayAppts = db.appointments.filter((a) => a.start.startsWith(today) && inEst(a.establishmentId) && a.status !== "annule" && a.status !== "demande");

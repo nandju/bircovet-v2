@@ -30,16 +30,16 @@ export const metadata: Metadata = {
   },
   description: process.env.NEXT_PUBLIC_API_URL
     ? "Cliva — plateforme de gestion de clinique vétérinaire."
-    : "Cliva — plateforme de gestion de clinique vétérinaire. Environnement de démonstration frontend avec données fictives.",
+    : "Cliva — logiciel de gestion de clinique ou de cabinet vétérinaire. Environnement de démonstration frontend avec données fictives.",
   // Application installable (PWA) : manifeste + icône et mode plein écran sur iPhone.
   manifest: "/manifest.webmanifest",
   applicationName: "Cliva",
   appleWebApp: { capable: true, title: "Cliva", statusBarStyle: "default" },
-  icons: { apple: "/icons/apple-touch-icon.png" },
+  icons: { apple: "/images/logo/cliva-192.png" },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#04a154",
+  themeColor: "#0E1822",
 };
 
 export function generateStaticParams() {

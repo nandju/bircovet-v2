@@ -54,7 +54,7 @@ export default function ReportsPage() {
       const end = addDays(period.to, -i * 7);
       const start = addDays(end, -6);
       labels.push(formatDate(start).slice(0, 5));
-      cons.push(db.consultations.filter((c) => c.date.slice(0, 10) >= start && c.date.slice(0, 10) <= end && (!est || c.establishmentId === est)).length);
+      cons.push(db.consultations.filter((c) => !c.legacy && c.date.slice(0, 10) >= start && c.date.slice(0, 10) <= end && (!est || c.establishmentId === est)).length);
       rev.push(db.payments.filter((p) => p.date >= start && p.date <= end).reduce((t, p) => t + p.amount, 0));
     }
     return { labels, cons, rev };

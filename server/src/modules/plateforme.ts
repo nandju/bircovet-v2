@@ -10,13 +10,25 @@
  *   chèque) s'enregistrent à la main.
  * - Aucun blocage : une maintenance échue n'empêche jamais une clinique d'accéder à ses données.
  */
-import { randomUUID } from "node:crypto";
+import { randomUUID, webcrypto } from "node:crypto";
+import * as licNs from "../../../src/lib/licence.ts";
+import type { LicencePayload, UsageCounters } from "../../../src/lib/licence.ts";
+
+// Le fichier de l'application est chargé en CommonJS : ses fonctions peuvent arriver sous « default ».
+const { signLicence } = ((licNs as unknown as { default?: typeof licNs }).default ?? licNs) as typeof licNs;
 import { pushOutbox, rls, type Sql } from "../core/db.ts";
 import { fail, must } from "../core/errors.ts";
 import { EDITOR_TENANT, type ModuleDef } from "../core/module.ts";
 import type { PaiementsApi, PaymentTarget, Purpose } from "./paiements.ts";
 
 export type Period = "mensuel" | "annuel";
+
+/** Clé privée de signature des licences (JWK JSON), fournie par l'environnement du serveur de l'éditeur. */
+let LICENCE_KEY: JsonWebKey | null = null;
+export function configureLicences(o: { privateJwk?: string }) {
+  LICENCE_KEY = o.privateJwk ? (JSON.parse(o.privateJwk) as JsonWebKey) : null;
+}
+const EDITOR_TEAM = ["editeur", "editeur_tech", "editeur_paiements"] as const;
 export type CoverState = "a_jour" | "a_renouveler" | "en_retard" | "sans";
 
 const DAY = 86400_000;
@@ -145,6 +157,34 @@ ${rls("plat_clinics")}
 ${rls("plat_payments")}
 ${rls("licence_status")}`,
     },
+    {
+      name: "002_licences_usage",
+      sql: `
+CREATE TABLE plat_licences (
+  clinic_id text NOT NULL, id text NOT NULL, target text NOT NULL, payload jsonb NOT NULL, key text NOT NULL,
+  issued_by text NOT NULL, issued_at timestamptz NOT NULL DEFAULT now(), revoked_at timestamptz, revoke_reason text, PRIMARY KEY (clinic_id, id)
+);
+CREATE TABLE plat_usage (
+  clinic_id text NOT NULL, target text NOT NULL, month text NOT NULL, counters jsonb NOT NULL, received_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (clinic_id, target, month)
+);
+ALTER TABLE licence_status ADD COLUMN revoked_keys text[] NOT NULL DEFAULT '{}';
+${rls("plat_licences")}
+${rls("plat_usage")}`,
+    },
+    {
+      name: "003_publicites",
+      sql: `
+CREATE TABLE plat_ads (
+  clinic_id text NOT NULL, id text NOT NULL, ad jsonb NOT NULL, targets text[] NOT NULL DEFAULT '{}', active boolean NOT NULL DEFAULT true,
+  updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (clinic_id, id)
+);
+CREATE TABLE clinic_ads (
+  clinic_id text NOT NULL, id text NOT NULL, ad jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (clinic_id, id)
+);
+${rls("plat_ads")}
+${rls("clinic_ads")}`,
+    },
   ],
   routes(r) {
     /* ───── Éditeur ───── */
@@ -212,6 +252,42 @@ ${rls("licence_status")}`,
       for (const c of due) await createLink(t.sql, t.use, (topic, payload) => t.outbox.push(topic, payload), t.ctx.userId, { clinicId: c.id });
       return { liens: due.length };
     });
+    /** Signe une clé de licence avec la clé privée de l'éditeur (jamais exposée à la console ni aux cliniques). */
+    r.post(
+      "/licences",
+      async ({ body }, t) => {
+        t.requireRole("editeur", "editeur_tech", "editeur_paiements");
+        if (!LICENCE_KEY) fail("Signature des licences non configurée (LICENCE_PRIVATE_KEY).");
+        const p = body as LicencePayload;
+        if (p?.v !== 1 || !p.id || !p.clinicId || !/^\d{4}-\d{2}-\d{2}$/.test(p.expiresAt ?? "") || !Array.isArray(p.features)) fail("Contenu de licence invalide.");
+        must(await clinicOf(t.sql, p.clinicId), "Cabinet introuvable.");
+        const payload: LicencePayload = { ...p, issuedAt: t.ctx.now.toISOString() };
+        const key = await signLicence(payload, LICENCE_KEY, webcrypto.subtle as unknown as SubtleCrypto);
+        await t.sql.query("INSERT INTO plat_licences (clinic_id, id, target, payload, key, issued_by) VALUES ($1,$2,$3,$4,$5,$6)", [EDITOR_TENANT, payload.id, payload.clinicId, JSON.stringify(payload), key, t.ctx.userId]);
+        await t.audit("Clé de licence délivrée", payload.clinicId, { id: payload.id, plan: payload.plan, expiresAt: payload.expiresAt });
+        return { key, payload };
+      },
+      { idempotent: true },
+    );
+    r.get("/licences", async ({ query }, t) => {
+      t.requireRole(...EDITOR_TEAM);
+      return t.sql.query("SELECT id, target, payload, key, issued_by, issued_at, revoked_at, revoke_reason FROM plat_licences WHERE ($1::text IS NULL OR target = $1) ORDER BY issued_at DESC", [query.clinique ?? null]);
+    });
+    r.post("/licences/:id/revoquer", async ({ params, body }, t) => {
+      t.requireRole("editeur");
+      const reason = String((body as { motif?: string })?.motif ?? "").trim();
+      if (!reason) fail("Motif requis.");
+      const rows = await t.sql.query<{ target: string }>("UPDATE plat_licences SET revoked_at = now(), revoke_reason = $2 WHERE id = $1 AND revoked_at IS NULL RETURNING target", [params.id, reason]);
+      const row = must(rows[0], "Clé introuvable ou déjà révoquée.");
+      const c = await clinicOf(t.sql, row.target);
+      if (c) await mirrorRevocation(t.sql, c.id, params.id!);
+      await t.audit("Clé de licence révoquée", row.target, { id: params.id, reason });
+      return { ok: true };
+    });
+    r.get("/usage", async ({ query }, t) => {
+      t.requireRole(...EDITOR_TEAM);
+      return t.sql.query("SELECT target, month, counters, received_at FROM plat_usage WHERE ($1::text IS NULL OR month = $1) ORDER BY month DESC, target", [query.mois ?? null]);
+    });
     r.get("/synthese", async (_i, t) => {
       t.requireRole("editeur");
       const today = iso(t.ctx.now);
@@ -227,11 +303,63 @@ ${rls("licence_status")}`,
       };
     });
 
+    /* ───── Éditeur : publicités poussées dans les applications des cliniques (les cliniques n'en créent pas) ───── */
+    r.post(
+      "/publicites",
+      async ({ body }, t) => {
+        t.requireRole("editeur", "editeur_tech");
+        const ad = cleanAd(body);
+        const targets = Array.isArray((body as { targets?: unknown }).targets) ? ((body as { targets: unknown[] }).targets.filter((x) => typeof x === "string") as string[]).slice(0, 500) : [];
+        const active = (body as { active?: boolean }).active !== false;
+        await t.sql.query(
+          `INSERT INTO plat_ads (clinic_id, id, ad, targets, active, updated_at) VALUES ($1,$2,$3,$4,$5, now())
+           ON CONFLICT (clinic_id, id) DO UPDATE SET ad = $3, targets = $4, active = $5, updated_at = now()`,
+          [EDITOR_TENANT, ad.id, JSON.stringify(ad), targets, active],
+        );
+        // Chaque clinique reçoit la publicité (ou son retrait) dans SON espace, par la file d'envois.
+        const clinics = await t.sql.query<{ id: string }>("SELECT id FROM plat_clinics WHERE status IN ('actif','suspendu')");
+        for (const c of clinics) await pushOutbox(t.sql, c.id, "plateforme.publicite", { ad, show: active && (!targets.length || targets.includes(c.id)) });
+        await t.audit(active ? "Publicité diffusée" : "Publicité retirée", ad.id, { cliniques: targets.length || "toutes" });
+        return { id: ad.id, cliniques: targets.length ? targets.length : clinics.length };
+      },
+      { idempotent: true },
+    );
+    r.get("/publicites", async (_i, t) => {
+      t.requireRole(...EDITOR_TEAM);
+      return t.sql.query("SELECT id, ad, targets, active, updated_at FROM plat_ads ORDER BY updated_at DESC");
+    });
+    /** Cabinet : publicités reçues de l'éditeur (lecture seule, dans son espace). */
+    r.get("/publicites-recues", async (_i, t) => t.sql.query("SELECT id, ad FROM clinic_ads ORDER BY updated_at DESC"));
+
+    /* ───── Cabinet : compteurs d'usage (nombres seulement) déposés dans l'espace éditeur ───── */
+    r.post(
+      "/usage",
+      async ({ body }, t) => {
+        t.requireRole("dg", "gerant", "associe");
+        const u = body as UsageCounters;
+        if (!/^\d{4}-\d{2}$/.test(u?.month ?? "")) fail("Mois invalide.");
+        // Seuls des nombres passent : tout autre champ est retiré avant de quitter l'espace de la clinique.
+        const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? Math.round(x) : 0);
+        const species = Object.fromEntries(Object.entries(u.species ?? {}).slice(0, 30).map(([k, v]) => [String(k).slice(0, 30), num(v)]));
+        // Maladies (si la clinique l'accepte) : un libellé court et deux nombres, rien d'autre.
+        const pathologies = u.pathologies && typeof u.pathologies === "object" ? Object.fromEntries(Object.entries(u.pathologies).slice(0, 30).map(([k, v]) => [String(k).replace(/[\u0000-\u001f<>]/g, "").slice(0, 60), { d: num((v as { d?: unknown })?.d), s: num((v as { s?: unknown })?.s) }])) : undefined;
+        const ads = u.ads && typeof u.ads === "object" ? Object.fromEntries(Object.entries(u.ads).slice(0, 50).filter(([k]) => /^[\w-]{3,40}$/.test(k)).map(([k, v]) => [k, { v: num((v as { v?: unknown })?.v), c: num((v as { c?: unknown })?.c) }])) : undefined;
+        // Comptes par libellé (molécules, maladies, couples) : un libellé court et un nombre, rien d'autre.
+        const key = (k: string, n = 120) => String(k).replace(/[\u0000-\u001f<>]/g, "").slice(0, n);
+        const counts = (o: unknown, max: number) => (o && typeof o === "object" ? Object.fromEntries(Object.entries(o).slice(0, max).map(([k, v]) => [key(k), num(v)])) : undefined);
+        const pairsDS = (o: unknown, max: number) => (o && typeof o === "object" ? Object.fromEntries(Object.entries(o).slice(0, max).map(([k, v]) => [key(k, 60), { d: num((v as { d?: unknown })?.d), s: num((v as { s?: unknown })?.s) }])) : undefined);
+        const campaigns = u.campaigns && typeof u.campaigns === "object" ? Object.fromEntries(Object.entries(u.campaigns).slice(0, 20).map(([k, v]) => [key(k, 60), { kind: key(String((v as { kind?: unknown })?.kind ?? ""), 20), acts: num((v as { acts?: unknown })?.acts) }])) : undefined;
+        const clean = { month: u.month, animalsTotal: num(u.animalsTotal), animalsSeen: num(u.animalsSeen), newAnimals: num(u.newAnimals), consultations: num(u.consultations), vaccinations: num(u.vaccinations), hospitalisations: num(u.hospitalisations), necropsies: num(u.necropsies), prescriptions: num(u.prescriptions), activeUsers: num(u.activeUsers), sites: num(u.sites), species, appVersion: String(u.appVersion ?? "").slice(0, 20), missions: num(u.missions), farmVaccinated: num(u.farmVaccinated), pharmacySales: num(u.pharmacySales), diagnosed: num(u.diagnosed), suspected: num(u.suspected), pathologies, ads, campaigns, vaccinesByDisease: counts(u.vaccinesByDisease, 30), mdo: pairsDS(u.mdo, 20), molecules: counts(u.molecules, 40), pairs: counts(u.pairs, 60) };
+        await t.outbox.push("plateforme.usage", { clinicId: t.ctx.clinicId, counters: clean }, { clinicId: EDITOR_TENANT });
+        return { statut: "envoye" };
+      },
+    );
+
     /* ───── Cabinet (DG) : sa propre couverture ───── */
     r.get("/ma-licence", async ({ query }, t) => {
       t.requireRole("dg");
-      const s = (await t.sql.query<{ paid_until: string | null; maintenance_amount: number | null; period: Period | null; pending_url: string | null; pending_amount: number | null; last_payment: unknown }>(
-        "SELECT to_char(paid_until, 'YYYY-MM-DD') AS paid_until, maintenance_amount::float AS maintenance_amount, period, pending_url, pending_amount::float AS pending_amount, last_payment FROM licence_status",
+      const s = (await t.sql.query<{ paid_until: string | null; maintenance_amount: number | null; period: Period | null; pending_url: string | null; pending_amount: number | null; last_payment: unknown; revoked_keys: string[] }>(
+        "SELECT to_char(paid_until, 'YYYY-MM-DD') AS paid_until, maintenance_amount::float AS maintenance_amount, period, pending_url, pending_amount::float AS pending_amount, last_payment, revoked_keys FROM licence_status",
       ))[0];
       if (!s) return { state: "sans", days: null };
       return { ...s, ...coverState(s.paid_until, iso(t.ctx.now), Number(query.tolerance ?? 15)) };
@@ -250,6 +378,25 @@ ${rls("licence_status")}`,
     );
   },
   jobs: {
+    /** Compteurs d'usage d'une clinique, rangés dans l'espace éditeur (un enregistrement par mois). */
+    async "plateforme.usage"(payload, jc) {
+      const b = payload as { clinicId: string; counters: UsageCounters };
+      await jc.tx(async (sql) => {
+        await sql.query(
+          `INSERT INTO plat_usage (clinic_id, target, month, counters) VALUES ($1,$2,$3,$4)
+           ON CONFLICT (clinic_id, target, month) DO UPDATE SET counters = $4, received_at = now()`,
+          [EDITOR_TENANT, b.clinicId, b.counters.month, JSON.stringify(b.counters)],
+        );
+      });
+    },
+    /** Publicité de l'éditeur rangée (ou retirée) dans l'espace de la clinique. */
+    async "plateforme.publicite"(payload, jc) {
+      const p = payload as { ad: { id: string }; show: boolean };
+      await jc.tx(async (sql) => {
+        if (p.show) await sql.query("INSERT INTO clinic_ads (clinic_id, id, ad, updated_at) VALUES ($1,$2,$3, now()) ON CONFLICT (clinic_id, id) DO UPDATE SET ad = $3, updated_at = now()", [jc.clinicId, p.ad.id, JSON.stringify(p.ad)]);
+        else await sql.query("DELETE FROM clinic_ads WHERE id = $1", [p.ad.id]);
+      });
+    },
     /** Traité dans l'espace éditeur. */
     async "plateforme.demande_lien"(payload, jc) {
       const b = payload as { clinicId: string; periods: number; by: string };
@@ -274,5 +421,36 @@ ${rls("licence_status")}`,
         );
       });
     },
+    /** Traité dans l'espace de la clinique : la clé révoquée est notée, Cliva revient au cœur à la prochaine lecture. */
+    async "plateforme.revocation"(payload, jc) {
+      const p = payload as { keyId: string };
+      await jc.tx(async (sql) => {
+        await sql.query(
+          `INSERT INTO licence_status (clinic_id, revoked_keys, updated_at) VALUES ($1, ARRAY[$2]::text[], now())
+           ON CONFLICT (clinic_id) DO UPDATE SET revoked_keys = array_append(array_remove(licence_status.revoked_keys, $2), $2), updated_at = now()`,
+          [jc.clinicId, p.keyId],
+        );
+      });
+    },
   },
 };
+
+/** Fait savoir à la clinique qu'une de ses clés est révoquée (elle le lit dans sa propre fiche licence_status). */
+/** Publicité reçue de la console : seuls les champs attendus, tailles bornées, liens https uniquement. */
+function cleanAd(b: unknown) {
+  const a = (b ?? {}) as Record<string, unknown>;
+  const str = (x: unknown, n: number) => (typeof x === "string" ? x.trim().slice(0, n) : "");
+  const id = str(a.id, 40);
+  if (!/^[\w-]{3,40}$/.test(id)) fail("Identifiant de publicité invalide.");
+  const title = str(a.title, 120);
+  const image = typeof a.image === "string" && /^data:image\/(png|jpeg|webp|gif);base64,/.test(a.image) && a.image.length <= 1_500_000 ? a.image : undefined;
+  if (!title && !image) fail("Titre ou image requis.");
+  const link = typeof a.link === "string" && /^https:\/\//.test(a.link) ? a.link.slice(0, 300) : undefined;
+  const placements = Array.isArray(a.placements) ? a.placements.filter((p) => p === "dashboard" || p === "connexion" || p === "pharmacie") : [];
+  const day = (x: unknown) => (typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : undefined);
+  return { id, title, sponsor: str(a.sponsor, 80), text: str(a.text, 400), image, link, placements: placements.length ? placements : ["dashboard"], from: day(a.from), to: day(a.to) };
+}
+
+async function mirrorRevocation(sql: Sql, clinicId: string, keyId: string) {
+  await pushOutbox(sql, clinicId, "plateforme.revocation", { keyId });
+}

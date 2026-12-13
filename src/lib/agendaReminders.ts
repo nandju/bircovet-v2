@@ -1,3 +1,4 @@
+import { greetName } from "./humanText";
 import { birthdayMessage, nextBirthday, ageText, birthdaySettings } from "./birthdays";
 import { addDays, formatDate } from "./format";
 import { clinicSignature } from "./messageSignature";
@@ -36,7 +37,7 @@ const fr = (d: string) => formatDate(d);
 export function agendaReminders(db: DemoDB, from: string, to: string, today: string): AgendaReminder[] {
   const out: AgendaReminder[] = [];
   const sign = clinicSignature(db);
-  const clientName = (id?: ID) => db.clients.find((c) => c.id === id)?.name ?? "";
+  const clientName = (id?: ID) => greetName(db.clients.find((c) => c.id === id));
 
   // Anniversaires : tous les animaux vivants dont la date de naissance est exacte.
   const until = addDays(today, birthdaySettings(db).validDays);

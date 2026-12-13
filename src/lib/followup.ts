@@ -3,6 +3,7 @@
  * J0 visite/action → J3 évolution du traitement → J7, J14, J30 nouvelles →
  * J60, J120 salutations, difficultés et besoins → puis toutes les 4 à 6 mois.
  */
+import { greetName, humanize } from "./humanText";
 import { addDays } from "./format";
 import type { DemoDB, FollowUpContext, FollowUpPlan, FollowUpSettings, FollowUpTouch, MessageTemplate, Prospect } from "./types";
 import { baseRole } from "./permissions";
@@ -38,7 +39,7 @@ const T = (context: FollowUpContext | "prospect", stage: string, name: string, b
 /** Modèles prédéfinis, modifiables dans Relation client → Suivi client → Modèles. */
 export const FOLLOWUP_TEMPLATES: MessageTemplate[] = [
   T("compagnie", "J0", "Compagnie · J0 merci et consignes", "Bonjour {client} 😊 Merci de nous avoir confié {patient} aujourd'hui, c'était un plaisir de vous voir tous les deux. Le traitement est simple, mais au moindre doute, même tard, écrivez-moi : je préfère une question de trop qu'un souci qui traîne. Faites un câlin à {patient} pour nous. {signature}"),
-  T("compagnie", "J3", "Compagnie · J3 évolution du traitement", "Coucou {client} ! Je pense à {patient} : comment ça se passe depuis trois jours ? Il mange bien, il prend ses médicaments sans faire d'histoires ? Racontez-moi, même en deux mots. {signature}"),
+  T("compagnie", "J3", "Compagnie · J3 évolution du traitement", "Bonjour {client} ! Je pense à {patient} : comment ça se passe depuis trois jours ? Il mange bien, il prend ses médicaments sans faire d'histoires ? Racontez-moi, même en deux mots. {signature}"),
   T("compagnie", "J7", "Compagnie · J7 nouvelles", "Bonjour {client}, déjà une semaine ! Comment va notre {patient} ? Si quelque chose vous inquiète encore, on se voit quand vous voulez pour un petit contrôle, sans souci. {signature}"),
   T("compagnie", "J14", "Compagnie · J14 nouvelles", "Bonjour {client}, petit message juste pour prendre des nouvelles de {patient} 🐾 Tout va bien à la maison ? Vous savez où nous trouver si besoin. {signature}"),
   T("compagnie", "J30", "Compagnie · J30 nouvelles et bilan", "Bonjour {client} ! Un mois déjà depuis la visite de {patient}. J'espère qu'il est en pleine forme. C'est le bon moment pour vérifier ensemble ses vaccins et son déparasitage : dites-moi quand ça vous arrange. {signature}"),
@@ -132,7 +133,7 @@ export function templateFor(db: DemoDB, context: FollowUpContext | "prospect", s
 }
 
 export function fillTemplate(body: string, vars: Record<string, string>) {
-  return body.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
+  return humanize(body.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? ""));
 }
 
 export function planVars(db: DemoDB, plan: FollowUpPlan, vetName?: string): Record<string, string> {
@@ -140,7 +141,7 @@ export function planVars(db: DemoDB, plan: FollowUpPlan, vetName?: string): Reco
   const patient = plan.patientId ? db.patients.find((p) => p.id === plan.patientId) : undefined;
   const farm = plan.farmId ? db.farms.find((f) => f.id === plan.farmId) : undefined;
   return {
-    client: client?.name.split(" ").slice(0, 2).join(" ") ?? "",
+    client: greetName(client),
     patient: patient?.name ?? (farm ? "vos animaux" : "votre animal"),
     exploitation: farm?.name ?? "votre exploitation",
     motif: plan.motif,
@@ -154,9 +155,9 @@ export function planVars(db: DemoDB, plan: FollowUpPlan, vetName?: string): Reco
 export function signatureOf(db: DemoDB, vetName?: string) {
   const clinic = db.settings.clinicName || "Cliva";
   const name = vetName?.trim();
-  if (!name) return `— Toute l'équipe de ${clinic}`;
+  if (!name) return `L'équipe de ${clinic}`;
   const last = name.split(" ")[0];
-  return `— ${name.startsWith("Dr") ? name : `${last}`}, ${clinic}`;
+  return `${name.startsWith("Dr") ? name : `${last}`}, ${clinic}`;
 }
 
 /** Numéro au format international pour un lien WhatsApp (Côte d'Ivoire par défaut). */

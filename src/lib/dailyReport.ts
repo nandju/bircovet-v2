@@ -13,7 +13,7 @@ export function dailyReport(db: DemoDB, day: string, est?: string) {
   const invoiced = db.invoices.filter((i) => i.kind === "facture" && isActiveInvoice(i) && i.date.slice(0, 10) === day && site(i.establishmentId)).reduce((s, i) => s + docTotal(i.lines), 0);
   const out = stockOut(db, day, est);
   const consults = db.consultations
-    .filter((c) => c.date.slice(0, 10) === day && site(c.establishmentId))
+    .filter((c) => !c.legacy && c.date.slice(0, 10) === day && site(c.establishmentId))
     .sort((a, b) => a.date.localeCompare(b.date))
     .map((c) => ({ code: c.code, patient: db.patients.find((p) => p.id === c.patientId)?.name ?? "—", reason: c.reason, amount: c.acts.reduce((s, a) => s + a.qty * a.unitPrice, 0), status: c.status }));
   const missions = db.missions

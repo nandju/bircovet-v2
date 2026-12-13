@@ -4,6 +4,7 @@
  * Le produit ne porte jamais de posologie : elle vient toujours de la molécule.
  */
 import base from "./formulaire-base.json";
+import ajouts from "./formulaire-ajouts.json";
 
 export type SpeciesCode = "ch" | "ca" | "la" | "bo" | "ov" | "cp" | "eq" | "po";
 export type MoleculeStatus = "brouillon" | "a_valider" | "valide" | "retire";
@@ -43,7 +44,7 @@ export interface Family {
 }
 export const FAMILIES: Family[] = base.familles.map((f) => ({ code: f.code, name: f.nom, note: f.note_alerte ?? undefined }));
 export const familyName = (code: string) => FAMILIES.find((f) => f.code === code)?.name ?? code;
-export const SOURCES: Record<string, string> = base.sources as Record<string, string>;
+export const SOURCES: Record<string, string> = { ...(base.sources as Record<string, string>), ...(ajouts.sources as Record<string, string>) };
 
 export interface Posology {
   id: string;
@@ -152,7 +153,7 @@ let cache: Molecule[] | null = null;
 export function baseMolecules(): Molecule[] {
   if (cache) return cache;
   const byKey = new Map<string, Molecule>();
-  for (const f of base.fiches) {
+  for (const f of [...base.fiches, ...(ajouts.fiches as unknown as typeof base.fiches)]) {
     const { dci, synonyms, qualifier } = splitName(f.molecule);
     const key = norm(dci).replace(/®/g, "").replace(/\d+([,.]\d+)?\s*%/g, "").replace(FORM_WORDS, "").replace(/\s+/g, " ").trim();
     const id = slug(key) || slug(dci);

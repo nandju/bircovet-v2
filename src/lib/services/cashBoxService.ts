@@ -1,7 +1,7 @@
 import { lineTotal } from "../calc";
 import { uid } from "../format";
 import type { CashBox, CashBoxEntry, DemoDB } from "../types";
-import { audit, fail, must, nextCode, produce, requireRole, type Service } from "./core";
+import { audit, fail, must, nextCode, produce, requireRole, type Service, checkOpenPeriod } from "./core";
 
 const ROLES = ["dg", "accueil", "comptable"] as const;
 
@@ -68,6 +68,7 @@ export const addCashBoxEntry: Service<{ boxId: string; label: string; amount: nu
     const box = must((d.cashBoxes ?? []).find((b) => b.id === input.boxId));
     if (!input.label.trim()) fail("Libellé requis.");
     if (!(input.amount > 0)) fail("Montant requis.");
+    checkOpenPeriod(d, ctx, input.date, "Entrée de caisse");
     box.entries.push({ id: uid("bxe"), kind: "entree", label: input.label.trim(), amount: input.amount, date: input.date, byId: ctx.user.id });
     return { message: "Entrée ajoutée." };
   });

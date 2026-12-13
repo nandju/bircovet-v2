@@ -1,5 +1,6 @@
 "use client";
 
+import { waText } from "@/lib/humanText";
 import ComponentCard from "@/components/common/ComponentCard";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import { TextField } from "@/components/form/Field";
@@ -12,32 +13,48 @@ import { formatDate, formatXOF } from "@/lib/format";
 import { pushDailyReport } from "@/lib/services/reportsService";
 import { useQueryParam } from "@/hooks/useQueryFlag";
 import { useMemo, useState } from "react";
+import KpiBoard from "./KpiBoard";
+import { periodKpis, type PeriodKind } from "@/lib/periodKpis";
+import { cn } from "@/utils";
 
 /** Rapport du jour : imprimable sur une page, à partager dans un groupe ou à envoyer au DG. */
 export default function DailyReportPage() {
   const { db, today, establishment, run, user } = useDemo();
   const [day, setDay] = useState(useQueryParam("jour") || today);
   const [print, setPrint] = useState(false);
+  const [kind, setKind] = useState<PeriodKind>("jour");
   const r = useMemo(() => dailyReport(db, day, establishment?.id), [db, day, establishment?.id]);
+  const pk = useMemo(() => periodKpis(db, kind, day, establishment?.id), [db, kind, day, establishment?.id]);
   const clinic = db.settings.clinicName || "Cabinet";
-  const text = dailyReportText(r, clinic);
+  const periodTitle = kind === "jour" ? `Rapport du ${formatDate(day)}` : `Rapport ${kind === "semaine" ? "de la semaine" : "du mois"}, du ${formatDate(pk.range.from)} au ${formatDate(pk.range.to)}`;
+  const kpiText = pk.kpis.map((k) => `${k.label} : ${k.money ? formatXOF(k.value) : Math.round(k.value).toLocaleString("fr-FR")}${k.value === k.prev ? " (=)" : ` (${k.value > k.prev ? "▲" : "▼"} ${k.pct == null ? "nouveau" : `${k.pct > 0 ? "+" : ""}${String(k.pct).replace(".", ",")} %`})`}`).join("\n");
+  const text = kind === "jour" ? `${dailyReportText(r, clinic)}\n\nIndicateurs (par rapport ${pk.range.vs}) :\n${kpiText}` : `${clinic} · ${periodTitle}\n\nIndicateurs (par rapport ${pk.range.vs}) :\n${kpiText}`;
   return (
     <div className="space-y-4">
-      <PageBreadcrumb pageTitle="Rapport du jour" subtitle="Chiffre d'affaires, produits sortis, consultations, missions, stocks urgents et crédits, en une page" trail={[{ label: "Rapports", href: "/rapports" }]} />
+      <PageBreadcrumb pageTitle="Rapport du jour, de la semaine, du mois" subtitle="Indicateurs comparés à la période précédente (hausse en vert, baisse en rouge), puis le détail du jour, en une page" trail={[{ label: "Rapports", href: "/rapports" }]} />
+      <div role="tablist" aria-label="Période" className="inline-grid grid-cols-3 gap-1 rounded-2xl border border-gray-200 bg-gray-50 p-1 dark:border-gray-800 dark:bg-gray-900">
+        {(["jour", "semaine", "mois"] as const).map((k) => <button key={k} role="tab" aria-selected={kind === k} onClick={() => setKind(k)} className={cn("rounded-xl px-4 py-1.5 text-sm font-medium", kind === k ? "bg-white text-gray-900 shadow-theme-xs dark:bg-gray-800 dark:text-white" : "text-gray-600")}>{k === "jour" ? "Jour" : k === "semaine" ? "Semaine" : "Mois"}</button>)}
+      </div>
       <div className="flex flex-wrap items-end gap-2">
         <TextField label="Jour" type="date" value={day} max={today} onChange={(x) => x && setDay(x)} />
-        <Button size="sm" variant="outline" onClick={() => setPrint(true)}>Imprimer (1 page)</Button>
-        <a href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center rounded-lg bg-success-600 px-3 text-sm font-medium text-white hover:bg-success-700">Partager sur WhatsApp</a>
+        <Button size="sm" variant="outline" onClick={() => setPrint(true)}>Imprimer / PDF</Button>
+        <a href={`https://wa.me/?text=${waText(text)}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center rounded-lg bg-success-600 px-3 text-sm font-medium text-white hover:bg-success-700">Partager sur WhatsApp</a>
         <Button size="sm" variant="ghost" onClick={() => void navigator.clipboard?.writeText(text)}>Copier le texte (Google Chat, e-mail…)</Button>
         {user?.roleId !== "dg" && <Button size="sm" onClick={() => run(pushDailyReport, { day, text })}>Envoyer au DG dans l&apos;application</Button>}
       </div>
-      <ComponentCard title={`Rapport du ${formatDate(day)}`}>
-        <ReportBody r={r} />
+      <ComponentCard title={periodTitle} desc={`Comparé ${pk.range.vs}`}>
+        <KpiBoard kpis={pk.kpis} prevLabel={pk.range.label} vs={pk.range.vs} />
       </ComponentCard>
-      <PrintFrame open={print} onClose={() => setPrint(false)} title={`Rapport du ${formatDate(day)}`}>
+      {kind === "jour" && (
+        <ComponentCard title={`Détail du ${formatDate(day)}`}>
+          <ReportBody r={r} />
+        </ComponentCard>
+      )}
+      <PrintFrame open={print} onClose={() => setPrint(false)} title={periodTitle}>
         <article className="mx-auto w-[190mm] bg-white p-[8mm] text-[10.5px] leading-snug text-gray-900">
-          <PrintHeader title="Rapport du jour" sub={formatDate(day)} />
-          <div className="mt-2"><ReportBody r={r} print /></div>
+          <PrintHeader title={kind === "jour" ? "Rapport du jour" : kind === "semaine" ? "Rapport de la semaine" : "Rapport du mois"} sub={kind === "jour" ? formatDate(day) : `${formatDate(pk.range.from)} au ${formatDate(pk.range.to)}`} />
+          <div className="mt-2"><KpiBoard kpis={pk.kpis} prevLabel={pk.range.label} vs={pk.range.vs} print /></div>
+          {kind === "jour" && <div className="mt-2"><ReportBody r={r} print /></div>}
         </article>
       </PrintFrame>
     </div>

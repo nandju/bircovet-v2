@@ -1,5 +1,6 @@
 "use client";
 
+import { ClientLink } from "@/components/common/RecordLinks";
 import { BarChart } from "@/components/charts/AppCharts";
 import AppModal from "@/components/common/AppModal";
 import ComponentCard from "@/components/common/ComponentCard";
@@ -62,7 +63,7 @@ export default function ReceivablesPage() {
             initialSort={{ key: "e", dir: "asc" }}
             columns={[
               { key: "c", header: "Facture", primary: true, render: (i) => i.code },
-              { key: "cl", header: "Client", render: (i) => clientName(db, i.clientId) },
+              { key: "cl", header: "Client", render: (i) => <ClientLink id={i.clientId} /> },
               { key: "e", header: "Échéance", sortValue: (i) => i.dueDate, render: (i) => { const d = daysBetween(i.dueDate, today); return <span className={d > 0 ? "text-error-600" : ""}>{formatDate(i.dueDate)}{d > 0 && ` (+${d} j)`}</span>; } },
               { key: "b", header: "Solde", align: "end", sortValue: (i) => invoiceBalance(db, i), render: (i) => formatXOF(invoiceBalance(db, i)) },
               { key: "s", header: "Statut", render: (i) => <StatusBadge kind="invoice" value={i.status} /> },
@@ -76,7 +77,7 @@ export default function ReceivablesPage() {
           rowKey={(r) => r.id}
           columns={[
             { key: "c", header: "Réf.", primary: true, render: (r) => r.code },
-            { key: "cl", header: "Client", render: (r) => clientName(db, r.clientId) },
+            { key: "cl", header: "Client", render: (r) => <ClientLink id={r.clientId} /> },
             { key: "l", header: "Libellé", render: (r) => r.label },
             { key: "o", header: "Origine", render: (r) => formatDate(r.originDate) },
             { key: "a", header: "Montant", align: "end", render: (r) => formatXOF(r.amount) },

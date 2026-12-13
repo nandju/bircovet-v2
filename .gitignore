@@ -48,6 +48,7 @@ next-env.d.ts
 nul
 
 *.orig
+console/dist/
 
 # Fichiers générés par Prisma et le build de l'API
 apps/api/dist/

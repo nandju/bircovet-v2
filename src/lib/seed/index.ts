@@ -35,7 +35,7 @@ import type {
 import { ACCOUNTS, ESTABLISHMENTS, PRODUCTS, ROLE_DEMO_USERS, SETTINGS, SUPPLIERS, TEMPLATES, TRAININGS, USERS } from "./base";
 import { baseRole } from "../permissions";
 
-export const SCHEMA_VERSION = 42;
+export const SCHEMA_VERSION = 45;
 
 function rng(seed: number) {
   let a = seed;

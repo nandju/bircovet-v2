@@ -1,5 +1,7 @@
 "use client";
 
+import MobileOperatorPicker from "./MobileOperatorPicker";
+import type { MobileOperator } from "@/lib/types";
 import AppModal from "@/components/common/AppModal";
 import { apiMode } from "@/lib/api";
 import DemoNotice from "@/components/common/DemoNotice";
@@ -36,6 +38,7 @@ export default function PaymentModal({ isOpen, onClose, clientId, invoiceId, def
   const [kind, setKind] = useState<Payment["kind"]>("reglement");
   const [target, setTarget] = useState("");
   const [reference, setReference] = useState("");
+  const [operator, setOperator] = useState<MobileOperator | undefined>();
   const [opKey, setOpKey] = useState("");
 
   useEffect(() => {
@@ -83,6 +86,7 @@ export default function PaymentModal({ isOpen, onClose, clientId, invoiceId, def
       clientId: client,
       amount,
       method,
+      operator: method === "mobile_money" ? operator : undefined,
       accountId: account,
       kind: target.startsWith("rec:") ? "ancienne_creance" : target ? kind : "acompte",
       allocations,
@@ -106,7 +110,7 @@ export default function PaymentModal({ isOpen, onClose, clientId, invoiceId, def
           <Button size="sm" variant="outline" onClick={onClose}>
             Annuler
           </Button>
-          <Button size="sm" onClick={save} disabled={!client || !(amount > 0) || !account}>
+          <Button size="sm" onClick={save} disabled={!client || !(amount > 0) || !account || (method === "mobile_money" && !operator)}>
             {apiMode ? "Encaisser" : "Encaisser (simulation)"}
           </Button>
         </>
@@ -118,6 +122,7 @@ export default function PaymentModal({ isOpen, onClose, clientId, invoiceId, def
           <SelectField label="Client" required value={client} onChange={(x) => { setClient(x); setTarget(""); }} options={opts.clients} disabled={!!clientId || !!invoiceId} />
           <NumberField label="Montant" required suffix="FCFA" value={amount} onChange={setAmount} min={0} step={100} />
           <SelectField label="Moyen de paiement" value={method} onChange={(x) => setMethod(x as PaymentMethod)} options={optionsOf("paymentMethod")} />
+          {method === "mobile_money" && <MobileOperatorPicker value={operator} onChange={setOperator} />}
           <SelectField label="Compte d'encaissement" required value={account} onChange={setAccount} options={accounts.map((a) => ({ value: a.id, label: a.name }))} />
           <SelectField label="Affectation" value={target} onChange={setTarget} options={targets} allowEmpty placeholder="Aucune (acompte / avance)" disabled={!!invoiceId} />
           {target.startsWith("inv:") && <SelectField label="Nature" value={kind} onChange={(x) => setKind(x as Payment["kind"])} options={[{ value: "reglement", label: "Règlement" }, { value: "acompte", label: "Acompte" }]} />}

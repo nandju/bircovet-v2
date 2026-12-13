@@ -7,8 +7,8 @@ import { activatePlannedFor } from "../treatments";
 import { invoiceBalance, pickLotsFEFO, invoiceTotal } from "../calc";
 import { phoneKey, WALK_IN_ID } from "../clientActivity";
 import { addDays, uid } from "../format";
-import type { Client, DemoDB, Farm, FarmType, PaymentMethod } from "../types";
-import { audit, fail, must, nextCode, positive, produce, requireRole, today, type Service } from "./core";
+import type { Client, DemoDB, Farm, FarmType, PaymentMethod, MobileOperator } from "../types";
+import { audit, fail, must, nextCode, positive, produce, requireRole, today, type Service, notify } from "./core";
 import { applyMovement } from "./inventoryService";
 
 export const HERD_SPECIES = ["Volaille", "Bovin", "Ovin", "Caprin", "Porcin", "Lapin", "Poisson", "Équidé"] as const;
@@ -26,7 +26,7 @@ export interface CounterSaleInput {
   rxSkipped?: string[];
   /** Factures déjà validées du client (consultation…) réglées avec le même encaissement. */
   settleInvoiceIds?: string[];
-  payment: { method: PaymentMethod; accountId: string; amount: number; reference?: string };
+  payment: { method: PaymentMethod; accountId: string; amount: number; reference?: string; operator?: MobileOperator };
   /** Taxes appliquées à cette vente (TVA…), parmi celles du régime de la clinique. */
   taxIds?: string[];
   species?: string;
@@ -98,12 +98,14 @@ export const counterSale: Service<CounterSaleInput, { invoiceId: string; clientI
     // 3. Facture validée + sortie de stock FEFO (vente directe, pas de prescription).
     const invId = uid("inv");
     const code = nextCode(d, "invoice", d.settings.invoicePrefix);
+    const review: string[] = [];
     const lines = input.lines.map((l) => {
       const p = must(d.products.find((x) => x.id === l.productId), "Article introuvable.");
       positive(l.qty, `Quantité de ${p.name}`);
       if (l.unitPrice < 0) fail("Prix invalide.");
       if (l.discountPct < 0 || l.discountPct > 100) fail("Remise invalide.");
-      if (l.discountPct > d.settings.discountDelegationPct && ctx.user.roleId !== "dg") fail(`Remise de ${l.discountPct} % hors délégation (${d.settings.discountDelegationPct} %) : validation DG requise.`);
+      // Remise au-delà de la délégation : la vente se fait quand même, le DG est prévenu et vérifie ensuite.
+      if (l.discountPct > d.settings.discountDelegationPct && ctx.user.roleId !== "dg") review.push(`Remise de ${l.discountPct} % sur ${p.name} (délégation ${d.settings.discountDelegationPct} %)`);
       const pick = pickLotsFEFO(d, p.id, ctx.establishmentId, l.qty, today(ctx));
       if (!pick.ok) fail(`${p.name} : ${pick.error}`);
       for (const a of pick.allocations) applyMovement(d, ctx, { lotId: a.lotId, type: "delivrance", qty: -a.qty, ref: { kind: "facture", id: invId }, note: `Vente comptoir ${code}`, opKey: `${input.opKey}-${p.id}-${a.lotId}` });
@@ -114,10 +116,16 @@ export const counterSale: Service<CounterSaleInput, { invoiceId: string; clientI
     d.invoices.unshift({ id: invId, code, kind: "facture", channel: "comptoir", ...(taxes.length ? { taxes } : {}), clientId: client.id, payerName: client.isWalkIn ? input.walkIn?.name?.trim() || "Client de passage" : client.payerName || client.name, establishmentId: ctx.establishmentId, date: today(ctx), dueDate: addDays(today(ctx), 0), lines, status: "validee", authorId: ctx.user.id, validatedById: ctx.user.id, validatedAt: ctx.now, creditNoteIds: [], fiscalStatus: "a_transmettre_backend", notes: `Vente comptoir [${input.opKey}]`, saleInfo: { species: input.species, purpose: input.purpose?.trim() || undefined, sellerId: ctx.user.id, contact: client.isWalkIn && (input.walkIn?.name?.trim() || input.walkIn?.phone?.trim()) ? { name: input.walkIn?.name?.trim() || undefined, phone: input.walkIn?.phone?.trim() || undefined } : undefined } });
 
     // 3 bis. Ordonnance servie : les lignes vendues sont remises (sans second mouvement de stock), les autres notées « non prises ».
+    const unvalidated = new Map<string, string[]>();
     for (const l of input.lines.filter((x) => x.rxId)) {
       const rx = must(d.prescriptions.find((x) => x.id === l.rxId), "Ligne d'ordonnance introuvable.");
       if (rx.productId !== l.productId) fail("Le produit vendu ne correspond pas à l'ordonnance.");
-      if (rx.status !== "validee" && rx.status !== "partiellement_delivree") fail(`Ordonnance ${rx.orderCode ?? rx.code} : à faire valider par le vétérinaire avant de la servir.`);
+      if (rx.status === "annulee" || rx.status === "delivree") fail(`Ordonnance ${rx.orderCode ?? rx.code} : déjà servie ou annulée.`);
+      // Le vétérinaire peut être sur le terrain : l'ordonnance non encore validée se sert quand même, il est prévenu.
+      if (rx.status !== "validee" && rx.status !== "partiellement_delivree" && !rx.servedUnvalidated) {
+        rx.servedUnvalidated = { at: ctx.now, byId: ctx.user.id };
+        unvalidated.set(rx.vetId, [...(unvalidated.get(rx.vetId) ?? []), rx.orderCode ?? rx.code]);
+      }
       if (rx.clientId !== client.id) fail("Cette ordonnance est celle d'un autre client.");
       const rest = rx.quantity - rx.deliveries.reduce((t, x) => t + x.qty, 0);
       const qty = Math.min(rest, l.qty);
@@ -127,6 +135,17 @@ export const counterSale: Service<CounterSaleInput, { invoiceId: string; clientI
       rx.counterSkippedById = undefined;
       rx.status = rx.deliveries.reduce((t, x) => t + x.qty, 0) >= rx.quantity ? "delivree" : "partiellement_delivree";
       activatePlannedFor(d, rx.id, ctx.now.slice(0, 10));
+    }
+    for (const [vetId, codes] of unvalidated) {
+      const list = [...new Set(codes)].join(", ");
+      notify(d, ctx, { title: `Ordonnance servie avant votre validation : ${list}`, body: `Servie au comptoir par ${ctx.user.name} (vente ${code}). Vérifiez-la et validez-la ; s'il faut corriger, faites-le sur l'ordonnance et la facture.`, level: "alerte", toUserIds: [vetId], toRoles: ["dg"], link: "/prescriptions", push: true });
+      audit(d, ctx, { module: "Pharmacie", action: "Ordonnance servie avant validation", target: list, newValue: code });
+    }
+    if (review.length) {
+      const inv = d.invoices.find((x) => x.id === invId)!;
+      inv.review = { reasons: review, at: ctx.now, byId: ctx.user.id };
+      notify(d, ctx, { title: `Vente ${code} à vérifier`, body: `${review.join(" ; ")}. Vente faite par ${ctx.user.name}.`, level: "alerte", toRoles: ["dg"], link: `/facturation/factures/${invId}`, push: true });
+      audit(d, ctx, { module: "Pharmacie", action: "Vente hors délégation", target: code, newValue: review.join(" ; ") });
     }
     for (const id of input.rxSkipped ?? []) {
       const rx = d.prescriptions.find((x) => x.id === id && x.clientId === client.id);
@@ -145,7 +164,7 @@ export const counterSale: Service<CounterSaleInput, { invoiceId: string; clientI
       if (input.payment.method === "especes" && acc.type !== "caisse") fail("Un paiement en espèces doit être affecté à une caisse.");
       if (input.payment.method === "mobile_money" && acc.type !== "mobile_money") fail("Un paiement Mobile Money doit être affecté à un compte Mobile Money.");
       if (client.isWalkIn && paid < total) fail("Un client de passage règle la totalité : enregistrez son nom et son téléphone pour un crédit.");
-      d.payments.unshift({ id: uid("pay"), code: nextCode(d, "payment", "DEMO-ENC"), date: today(ctx), clientId: client.id, amount: paid, method: input.payment.method, accountId: acc.id, kind: "reglement", allocations: (() => {
+      d.payments.unshift({ id: uid("pay"), code: nextCode(d, "payment", "DEMO-ENC"), date: today(ctx), clientId: client.id, amount: paid, method: input.payment.method, operator: input.payment.method === "mobile_money" ? input.payment.operator : undefined, accountId: acc.id, kind: "reglement", allocations: (() => {
         const out = [{ invoiceId: invId, amount: Math.min(paid, total) }].filter((a) => a.amount > 0);
         let left = paid - Math.min(paid, total);
         for (const o of owed) {

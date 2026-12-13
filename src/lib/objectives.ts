@@ -17,7 +17,7 @@ export interface AutoMetric {
 const inRange = (d: string | undefined, from: string, to: string) => !!d && d.slice(0, 10) >= from && d.slice(0, 10) <= to;
 
 export const AUTO_METRICS: AutoMetric[] = [
-  { key: "consultations", label: "Consultations validées", unit: "consultations", hint: "Vétérinaires", compute: (db, u, f, t) => db.consultations.filter((c) => c.vetId === u && c.status === "valide" && inRange(c.date, f, t)).length },
+  { key: "consultations", label: "Consultations validées", unit: "consultations", hint: "Vétérinaires", compute: (db, u, f, t) => db.consultations.filter((c) => !c.legacy && c.vetId === u && c.status === "valide" && inRange(c.date, f, t)).length },
   { key: "rdv_honores", label: "Rendez-vous honorés", unit: "rendez-vous", hint: "Vétérinaires", compute: (db, u, f, t) => db.appointments.filter((a) => a.practitionerId === u && a.status === "honore" && inRange(a.start, f, t)).length },
   { key: "factures", label: "Factures établies", unit: "factures", hint: "Accueil", compute: (db, u, f, t) => db.invoices.filter((i) => i.kind === "facture" && i.authorId === u && isActiveInvoice(i) && inRange(i.date, f, t)).length },
   { key: "ca", label: "Chiffre d'affaires facturé", unit: "FCFA", hint: "Accueil, vétérinaires", compute: (db, u, f, t) => db.invoices.filter((i) => i.kind === "facture" && i.authorId === u && isActiveInvoice(i) && inRange(i.date, f, t)).reduce((s, i) => s + docTotal(i.lines), 0) },

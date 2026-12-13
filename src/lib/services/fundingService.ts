@@ -8,7 +8,7 @@
 import { accountBalance } from "../calc";
 import { formatXOF, uid } from "../format";
 import type { DemoDB, Funding, FundingKind } from "../types";
-import { audit, fail, must, nextCode, positive, produce, requireOnline, requireRole, today, type Service } from "./core";
+import { audit, fail, must, nextCode, positive, produce, requireOnline, requireRole, today, type Service, checkOpenPeriod } from "./core";
 
 export const FUNDING_KIND: Record<FundingKind, { label: string; short: string; account: string; repayable: boolean; help: string }> = {
   compte_courant: { label: "Apport en compte courant d'associé", short: "Compte courant d'associé", account: "46 — Associés, comptes courants", repayable: true, help: "L'associé prête à la clinique ; elle le rembourse quand la trésorerie le permet." },
@@ -58,6 +58,7 @@ export const recordFunding: Service<FundingInput, string> = (db, ctx, input) =>
     if (acc.type === "avance") fail("Versez l'apport sur la caisse principale, la banque ou le Mobile Money.");
     const date = input.date || today(ctx);
     if (date > today(ctx)) fail("La date de l'apport ne peut pas être dans le futur.");
+    checkOpenPeriod(d, ctx, date, "Apport");
     if (input.dueDate && input.dueDate <= date) fail("L'échéance de remboursement doit être après la date de l'apport.");
     if (input.kind === "capital" && input.dueDate) fail("Un apport au capital ne se rembourse pas : pas d'échéance.");
     if (input.interestRate !== undefined && (input.interestRate < 0 || input.interestRate > 50)) fail("Taux d'intérêt invalide.");
@@ -100,6 +101,7 @@ export const repayFunding: Service<{ id: string; amount: number; accountId: stri
     if (accountBalance(d, acc.id) < input.amount) fail(`Solde insuffisant sur ${acc.name}.`);
     const date = input.date || today(ctx);
     if (date < f.date) fail("Le remboursement ne peut pas précéder l'apport.");
+    checkOpenPeriod(d, ctx, date, "Remboursement");
     f.repayments.push({ id: uid("rmb"), date, amount: input.amount, accountId: acc.id, reference: input.reference?.trim() || undefined, byId: ctx.user.id });
     if (fundingRemaining(f) === 0) f.status = "rembourse";
     audit(d, ctx, { module: "Finances", action: "Remboursement d'apport", target: `${f.code} — ${f.lender}`, newValue: `${formatXOF(input.amount)} depuis ${acc.name}` });

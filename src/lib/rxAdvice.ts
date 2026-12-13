@@ -7,6 +7,7 @@
  * Les molécules sont reconnues par mots-clés dans le nom du produit, le principe actif et la composition.
  */
 import { normalize } from "./format";
+import { ELIM_LABEL, organMetaFor, patientOrganStatus, type OrganStatus } from "./pharma/organs";
 import type { DemoDB, Patient, Product } from "./types";
 
 export type RxClass =
@@ -96,6 +97,8 @@ export interface RxAdviceContext {
   /** Médicaments des ordonnances récentes du même animal (jours écoulés). */
   recent?: { name: string; activeIngredient?: string; category?: string; daysAgo: number }[];
   today?: string;
+  /** Atteinte du rein ou du foie relevée dans le dossier (d'où elle vient). */
+  organ?: OrganStatus;
 }
 
 /** Conseils pour l'ensemble des médicaments prescrits (et ceux des 10 derniers jours pour l'animal). */
@@ -173,14 +176,31 @@ export function rxAdvice(ctx: RxAdviceContext): RxAdviceItem[] {
   const vit = has("vitamine").filter((m) => !m.classes.includes("cation"));
   if (vit.length && others.length > 1) add({ id: "vitamines", level: "conseil", meds: vit, title: "Vitamines avec les autres médicaments", text: "Les vitamines se donnent en général avec le repas. Si le complément contient aussi des minéraux (fer, calcium, zinc), l'espacer de 2 heures des tétracyclines et fluoroquinolones.", note: "Donner les vitamines avec le repas." });
 
+  // --- Rein, foie : élimination et toxicité (données à valider, l'alerte n'interdit rien) ---
+  const seen = new Set<string>();
+  for (const p of ctx.products) {
+    for (const m of organMetaFor(`${p.name} ${p.activeIngredient ?? ""}`)) {
+      if (seen.has(m.label)) continue;
+      seen.add(m.label);
+      const med: Med = { name: p.name, classes: [] };
+      if (ctx.organ?.renal.length && (m.nephrotoxic || m.elimination === "renale" || m.elimination === "mixte") && m.renal) {
+        add({ id: `rein-${m.label}`, level: m.nephrotoxic ? "danger" : "attention", meds: [med], title: `${m.label} chez un animal atteint aux reins`, text: `Atteinte rénale notée (${ctx.organ.renal.join(", ")}). Élimination ${ELIM_LABEL[m.elimination]}${m.nephrotoxic ? ", toxique pour le rein" : ""}. ${m.renal}${m.altRenal ? ` Alternative à envisager : ${m.altRenal}` : ""}` });
+      }
+      if (ctx.organ?.hepatic.length && (m.hepatotoxic || m.elimination === "hepatique" || m.elimination === "mixte" || m.elimination === "biliaire") && m.hepatic) {
+        add({ id: `foie-${m.label}`, level: m.hepatotoxic ? "danger" : "attention", meds: [med], title: `${m.label} chez un animal atteint au foie`, text: `Atteinte hépatique notée (${ctx.organ.hepatic.join(", ")}). Élimination ${ELIM_LABEL[m.elimination]}${m.hepatotoxic ? ", toxique pour le foie" : ""}. ${m.hepatic}${m.altHepatic ? ` Alternative à envisager : ${m.altHepatic}` : ""}` });
+      }
+      if (m.ti === "etroit") add({ id: `ti-${m.label}`, level: "conseil", meds: [med], title: `${m.label} : index thérapeutique étroit`, text: "Peu d'écart entre la dose utile et la dose toxique : peser l'animal, calculer la dose exacte et respecter l'intervalle." });
+    }
+  }
+
   const rank = { danger: 0, attention: 1, conseil: 2 } as const;
   return out.sort((a, b) => rank[a.level] - rank[b.level]);
 }
 
 /** Contexte prêt à l'emploi à partir de la base : produits choisis et médicaments des 10 derniers jours de l'animal. */
-export function rxAdviceFor(db: DemoDB, productIds: string[], patientId?: string, opts: { excludeOrderId?: string; today?: string } = {}): RxAdviceItem[] {
+export function rxAdviceFor(db: DemoDB, productIds: string[], patientId?: string, opts: { excludeOrderId?: string; today?: string; contextText?: string; extra?: Pick<Product, "id" | "name" | "activeIngredient">[] } = {}): RxAdviceItem[] {
   const today = opts.today ?? new Date().toISOString().slice(0, 10);
-  const products = productIds.map((id) => db.products.find((p) => p.id === id)).filter((p): p is Product => !!p);
+  const products: RxAdviceContext["products"] = [...(opts.extra ?? []), ...productIds.map((id) => db.products.find((p) => p.id === id)).filter((p): p is Product => !!p)];
   const patient = patientId ? db.patients.find((p) => p.id === patientId) : undefined;
   const recent = patientId
     ? db.prescriptions
@@ -192,5 +212,5 @@ export function rxAdviceFor(db: DemoDB, productIds: string[], patientId?: string
           return { name: p?.name ?? "Médicament", activeIngredient: p?.activeIngredient, category: p?.category, daysAgo: d };
         })
     : [];
-  return rxAdvice({ products, patient, recent, today });
+  return rxAdvice({ products, patient, recent, today, organ: patientOrganStatus(db, patientId, today, opts.contextText) });
 }
