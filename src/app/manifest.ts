@@ -12,14 +12,14 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "any",
-    background_color: "#ffffff",
-    theme_color: "#04a154",
+    background_color: "#F0EAE5",
+    theme_color: "#0E1822",
     categories: ["business", "medical", "productivity"],
     icons: [
-      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/icons/icon-maskable-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
-      { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/images/logo/cliva-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/images/logo/cliva-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/images/logo/cliva-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
+      { src: "/images/logo/cliva-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }

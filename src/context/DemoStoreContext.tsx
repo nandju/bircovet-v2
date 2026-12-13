@@ -794,7 +794,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       const offlineNow = session.offline || serverLost;
       const ctx: ActionCtx = { user, establishmentId: establishment.id, offline: offlineNow, now, opKey };
       let r: ServiceResult<T>;
-      const maint = maintenanceRefusal(current.settings, user.roleId, serviceName(svc));
+      const maint = maintenanceRefusal(current.settings, user.roleId, serviceName(svc) ?? undefined);
       if (maint) {
         if (!opts?.silent) toast.show("error", maint);
         return { ok: false, error: maint };
@@ -997,6 +997,13 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         void detachPushDevice().finally(() => void apiLogout());
       } else clearAccessToken();
       forgetPinKey();
+      // Brouillons de formulaires (cliva.draft.*) : poste potentiellement
+      // partagé à l'accueil — tout ce qui était en cours de saisie part.
+      try {
+        for (const k of Object.keys(localStorage)) if (k.startsWith("cliva.draft.")) localStorage.removeItem(k);
+      } catch {
+        /* stockage indisponible */
+      }
       queueRef.current = [];
       queueKeyRef.current = null;
       setPendingCount(0);

@@ -19,6 +19,10 @@ const eslintConfig = defineConfig([
     "apps/**",
     "packages/**",
     "server/**",
+    // Console éditeur du client : extraite du zip pour référence, jamais fusionnée.
+    "console/**",
+    // Dossier de travail (extraction des sources du Docteur, scripts jetables).
+    ".tmp/**",
   ]),
   {
     rules: {

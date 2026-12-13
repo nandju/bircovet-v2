@@ -56,6 +56,7 @@ const AppSidebar: React.FC = () => {
     });
   const showText = isExpanded || isHovered || isMobileOpen;
 
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization -- can() est recréé à chaque rechargement d'état : la mémoïsation manuelle reste la meilleure approximation.
   const groups = useMemo(() => {
     // Sous-entrée avec règle propre (Préférences : tous ; Sauvegardes : DG / Associé autorisé).
     const subAllowed = (s: NavSubItem, it: NavItem) =>
@@ -78,6 +79,7 @@ const AppSidebar: React.FC = () => {
     let best: string | null = null;
     for (const g of groups) for (const it of g.items) for (const s of it.subItems ?? []) if (matches(pathname, s.path) && (!best || s.path.length > best.length)) best = s.path;
     return best;
+    // eslint-disable-next-line react-hooks/preserve-manual-memoization -- groups est recréé à chaque rechargement d'état.
   }, [groups, pathname]);
 
   // Ouvrir le sous-menu de la route active UNIQUEMENT quand la route change.

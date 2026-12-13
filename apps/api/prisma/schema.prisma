@@ -135,6 +135,15 @@ model Clinic {
   dataPlatformState DataPlatformState?
   dataCounter DataCounter[]
   dataAlertLog DataAlertLog[]
+  dataLitter DataLitter[]
+  dataNecropsy DataNecropsy[]
+  dataExamReport DataExamReport[]
+  dataClinicDay DataClinicDay[]
+  dataLexiconTerm DataLexiconTerm[]
+  dataMonthClosing DataMonthClosing[]
+  dataBonusRule DataBonusRule[]
+  dataBonusProposal DataBonusProposal[]
+  dataTravelFee DataTravelFee[]
   // ==== FIN RELATIONS TABLES D'ÉTAT ====
 
   @@map("clinics")
@@ -434,6 +443,7 @@ model DataEstablishment {
   dataFollowUpPlan_establishment_id DataFollowUpPlan[] @relation("rel_DataFollowUpPlan_establishment_id")
   dataKit_establishment_id DataKit[] @relation("rel_DataKit_establishment_id")
 
+  dataNecropsy_establishment_id DataNecropsy[] @relation("rel_DataNecropsy_establishment_id")
   @@id([clinicId, id])
   @@index([clinicId])
   @@index([clinicId, name])
@@ -516,6 +526,17 @@ model DataUser {
   dataLibraryItem_user_id DataLibraryItem[] @relation("rel_DataLibraryItem_user_id")
   dataWrittenReport_user_id DataWrittenReport[] @relation("rel_DataWrittenReport_user_id")
 
+  dataLitter_user_id DataLitter[] @relation("rel_DataLitter_user_id")
+  dataNecropsy_user_id DataNecropsy[] @relation("rel_DataNecropsy_user_id")
+  dataNecropsy_author_id DataNecropsy[] @relation("rel_DataNecropsy_author_id")
+  dataExamReport_user_id DataExamReport[] @relation("rel_DataExamReport_user_id")
+  dataExamReport_author_id DataExamReport[] @relation("rel_DataExamReport_author_id")
+  dataClinicDay_user_id DataClinicDay[] @relation("rel_DataClinicDay_user_id")
+  dataLexiconTerm_user_id DataLexiconTerm[] @relation("rel_DataLexiconTerm_user_id")
+  dataMonthClosing_user_id DataMonthClosing[] @relation("rel_DataMonthClosing_user_id")
+  dataBonusProposal_user_id DataBonusProposal[] @relation("rel_DataBonusProposal_user_id")
+  dataTravelFee_user_id DataTravelFee[] @relation("rel_DataTravelFee_user_id")
+  dataTravelFee_author_id DataTravelFee[] @relation("rel_DataTravelFee_author_id")
   @@id([clinicId, id])
   @@index([clinicId])
   @@index([clinicId, name])
@@ -560,6 +581,9 @@ model DataClient {
   dataFollowUpPlan_client_id DataFollowUpPlan[] @relation("rel_DataFollowUpPlan_client_id")
   dataWrittenReport_client_id DataWrittenReport[] @relation("rel_DataWrittenReport_client_id")
 
+  dataNecropsy_client_id DataNecropsy[] @relation("rel_DataNecropsy_client_id")
+  dataExamReport_client_id DataExamReport[] @relation("rel_DataExamReport_client_id")
+  dataTravelFee_client_id DataTravelFee[] @relation("rel_DataTravelFee_client_id")
   @@id([clinicId, id])
   @@index([clinicId])
   @@index([clinicId, code])
@@ -625,6 +649,10 @@ model DataPatient {
   dataProphylaxisPlan_patient_id DataProphylaxisPlan[] @relation("rel_DataProphylaxisPlan_patient_id")
   dataNutritionPlan_patient_id DataNutritionPlan[] @relation("rel_DataNutritionPlan_patient_id")
 
+  dataLitter_patient_id DataLitter[] @relation("rel_DataLitter_patient_id")
+  dataNecropsy_patient_id DataNecropsy[] @relation("rel_DataNecropsy_patient_id")
+  dataExamReport_patient_id DataExamReport[] @relation("rel_DataExamReport_patient_id")
+  dataTravelFee_patient_id DataTravelFee[] @relation("rel_DataTravelFee_patient_id")
   @@id([clinicId, id])
   @@index([clinicId])
   @@index([clinicId, code])
@@ -656,6 +684,7 @@ model DataFarm {
   dataFarmRation_farm_id DataFarmRation[] @relation("rel_DataFarmRation_farm_id")
   dataWrittenReport_farm_id DataWrittenReport[] @relation("rel_DataWrittenReport_farm_id")
 
+  dataNecropsy_farm_id DataNecropsy[] @relation("rel_DataNecropsy_farm_id")
   @@id([clinicId, id])
   @@index([clinicId])
   @@index([clinicId, code])
@@ -740,6 +769,7 @@ model DataAppointment {
   user             DataUser?            @relation("rel_DataAppointment_user_id", fields: [clinicId, userId], references: [clinicId, id], onDelete: NoAction)
   dataConsultation_appointment_id DataConsultation[] @relation("rel_DataConsultation_appointment_id")
 
+  dataTravelFee_appointment_id DataTravelFee[] @relation("rel_DataTravelFee_appointment_id")
   @@id([clinicId, id])
   @@index([clinicId])
   @@index([clinicId, day])
@@ -801,6 +831,7 @@ model DataConsultation {
   dataPrescription_consultation_id DataPrescription[] @relation("rel_DataPrescription_consultation_id")
   dataNutritionPlan_consultation_id DataNutritionPlan[] @relation("rel_DataNutritionPlan_consultation_id")
 
+  dataExamReport_consultation_id DataExamReport[] @relation("rel_DataExamReport_consultation_id")
   @@id([clinicId, id])
   @@index([clinicId])
   @@index([clinicId, code])
@@ -837,6 +868,7 @@ model DataPrescription {
   product          DataProduct?            @relation("rel_DataPrescription_product_id", fields: [clinicId, productId], references: [clinicId, id], onDelete: NoAction)
   user             DataUser?            @relation("rel_DataPrescription_user_id", fields: [clinicId, userId], references: [clinicId, id], onDelete: NoAction)
 
+  dataExamReport_order_id DataExamReport[] @relation("rel_DataExamReport_order_id")
   @@id([clinicId, id])
   @@index([clinicId])
   @@index([clinicId, code])
@@ -3007,4 +3039,261 @@ model DataAlertLog {
   @@id([clinicId, key])
   @@map("alert_log")
 }
+model DataLitter {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  code             String?       @map("code")
+  day              DateTime?       @map("day")
+  status           String?       @map("status")
+  patientId        String?            @map("patient_id")
+  userId           String?            @map("user_id")
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient          DataPatient?            @relation("rel_DataLitter_patient_id", fields: [clinicId, patientId], references: [clinicId, id], onDelete: NoAction)
+  user             DataUser?            @relation("rel_DataLitter_user_id", fields: [clinicId, userId], references: [clinicId, id], onDelete: NoAction)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@index([clinicId, code])
+  @@index([clinicId, status])
+  @@map("litters")
+}
+
+model DataNecropsy {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  code             String?       @map("code")
+  day              DateTime?       @map("day")
+  status           String?       @map("status")
+  species          String?       @map("species")
+  establishmentId  String?            @map("establishment_id")
+  patientId        String?            @map("patient_id")
+  clientId         String?            @map("client_id")
+  farmId           String?            @map("farm_id")
+  userId           String?            @map("user_id")
+  authorId         String?            @map("author_id")
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  establishment    DataEstablishment?            @relation("rel_DataNecropsy_establishment_id", fields: [clinicId, establishmentId], references: [clinicId, id], onDelete: NoAction)
+  patient          DataPatient?            @relation("rel_DataNecropsy_patient_id", fields: [clinicId, patientId], references: [clinicId, id], onDelete: NoAction)
+  client           DataClient?            @relation("rel_DataNecropsy_client_id", fields: [clinicId, clientId], references: [clinicId, id], onDelete: NoAction)
+  farm             DataFarm?            @relation("rel_DataNecropsy_farm_id", fields: [clinicId, farmId], references: [clinicId, id], onDelete: NoAction)
+  user             DataUser?            @relation("rel_DataNecropsy_user_id", fields: [clinicId, userId], references: [clinicId, id], onDelete: NoAction)
+  author           DataUser?            @relation("rel_DataNecropsy_author_id", fields: [clinicId, authorId], references: [clinicId, id], onDelete: NoAction)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@index([clinicId, code])
+  @@index([clinicId, day])
+  @@index([clinicId, status])
+  @@map("necropsies")
+}
+
+model DataExamReport {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  code             String?       @map("code")
+  day              DateTime?       @map("day")
+  kind             String?       @map("kind")
+  status           String?       @map("status")
+  patientId        String?            @map("patient_id")
+  clientId         String?            @map("client_id")
+  consultationId   String?            @map("consultation_id")
+  orderId          String?            @map("order_id")
+  userId           String?            @map("user_id")
+  authorId         String?            @map("author_id")
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient          DataPatient?            @relation("rel_DataExamReport_patient_id", fields: [clinicId, patientId], references: [clinicId, id], onDelete: NoAction)
+  client           DataClient?            @relation("rel_DataExamReport_client_id", fields: [clinicId, clientId], references: [clinicId, id], onDelete: NoAction)
+  consultation     DataConsultation?            @relation("rel_DataExamReport_consultation_id", fields: [clinicId, consultationId], references: [clinicId, id], onDelete: NoAction)
+  order            DataPrescription?            @relation("rel_DataExamReport_order_id", fields: [clinicId, orderId], references: [clinicId, id], onDelete: NoAction)
+  user             DataUser?            @relation("rel_DataExamReport_user_id", fields: [clinicId, userId], references: [clinicId, id], onDelete: NoAction)
+  author           DataUser?            @relation("rel_DataExamReport_author_id", fields: [clinicId, authorId], references: [clinicId, id], onDelete: NoAction)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@index([clinicId, code])
+  @@index([clinicId, day])
+  @@index([clinicId, status])
+  @@index([clinicId, patientId])
+  @@map("exam_reports")
+}
+
+model DataClinicDay {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  name             String?       @map("name")
+  kind             String?       @map("kind")
+  cat              String?       @map("cat")
+  day              DateTime?       @map("day")
+  userId           String?            @map("user_id")
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  user             DataUser?            @relation("rel_DataClinicDay_user_id", fields: [clinicId, userId], references: [clinicId, id], onDelete: NoAction)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@index([clinicId, kind])
+  @@index([clinicId, day])
+  @@map("clinic_days")
+}
+
+model DataLexiconTerm {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  name             String?       @map("name")
+  cat              String?       @map("cat")
+  day              DateTime?       @map("day")
+  userId           String?            @map("user_id")
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  user             DataUser?            @relation("rel_DataLexiconTerm_user_id", fields: [clinicId, userId], references: [clinicId, id], onDelete: NoAction)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@index([clinicId, name])
+  @@index([clinicId, cat])
+  @@map("lexicon_terms")
+}
+
+model DataMonthClosing {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  code             String?       @map("code")
+  day              DateTime?       @map("day")
+  userId           String?            @map("user_id")
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  user             DataUser?            @relation("rel_DataMonthClosing_user_id", fields: [clinicId, userId], references: [clinicId, id], onDelete: NoAction)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@index([clinicId, code])
+  @@map("month_closings")
+}
+
+model DataBonusRule {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  weekendPct       Float?       @map("weekend_pct")
+  outingPct        Float?       @map("outing_pct")
+  overallPct       Float?       @map("overall_pct")
+  threshold        BigInt?       @map("threshold")
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@map("bonus_rules")
+}
+
+model DataBonusProposal {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  code             String?       @map("code")
+  status           String?       @map("status")
+  day              DateTime?       @map("day")
+  userId           String?            @map("user_id")
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  user             DataUser?            @relation("rel_DataBonusProposal_user_id", fields: [clinicId, userId], references: [clinicId, id], onDelete: NoAction)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@index([clinicId, code])
+  @@index([clinicId, status])
+  @@map("bonus_proposals")
+}
+
+model DataTravelFee {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  day              DateTime?       @map("day")
+  status           String?       @map("status")
+  amount           BigInt?       @map("amount")
+  userId           String?            @map("user_id")
+  clientId         String?            @map("client_id")
+  patientId        String?            @map("patient_id")
+  appointmentId    String?            @map("appointment_id")
+  authorId         String?            @map("author_id")
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  user             DataUser?            @relation("rel_DataTravelFee_user_id", fields: [clinicId, userId], references: [clinicId, id], onDelete: NoAction)
+  client           DataClient?            @relation("rel_DataTravelFee_client_id", fields: [clinicId, clientId], references: [clinicId, id], onDelete: NoAction)
+  patient          DataPatient?            @relation("rel_DataTravelFee_patient_id", fields: [clinicId, patientId], references: [clinicId, id], onDelete: NoAction)
+  appointment      DataAppointment?            @relation("rel_DataTravelFee_appointment_id", fields: [clinicId, appointmentId], references: [clinicId, id], onDelete: NoAction)
+  author           DataUser?            @relation("rel_DataTravelFee_author_id", fields: [clinicId, authorId], references: [clinicId, id], onDelete: NoAction)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@index([clinicId, day])
+  @@index([clinicId, status])
+  @@index([clinicId, userId])
+  @@map("travel_fees")
+}
+
 // ==== FIN TABLES D'ÉTAT ====

@@ -208,6 +208,7 @@ import { markInvoiceReviewed } from "../src/lib/services/invoicesService";
 import { createUser, saveAnnouncement } from "../src/lib/services/adminService";
 import type { Prescription } from "../src/lib/types";
 import { readFileSync } from "fs";
+import { join } from "path";
 const db0User = (id: string) => createSeed(new Date()).users.find((x) => x.id === id)!;
 let db: DemoDB = createSeed(new Date());
 const now = isoLocal(new Date());
@@ -1486,6 +1487,66 @@ test("Production : v36 rempli + nos rôles (estampillé 37) → v42 sans perte, 
   const healed = applySystemRoles(missing);
   check(!!healed.settings.permissions?.stagiaire && healed.settings.permissions?.gerant?.finances === "r", "« systeme.roles » : ajoute le rôle manquant, ne touche pas au réglage du DG");
   check(missingSystemRoles(healed).length === 0, "« systeme.roles » : plus rien à ajouter ensuite");
+});
+
+test("Production : état réel au schéma 42 → v45 — mêmes comptages, droits conservés, annonces du cabinet intactes, collections v43-v45 présentes et vides", () => {
+  // État « production » anonymisé au schéma 42 : graine de production
+  // (createEmptyState : aucune donnée de démonstration) + quelques fiches
+  // réelles fictives, SANS les collections introduites par les v43-v45.
+  const base42 = createEmptyState({
+    clinicName: "Clinique Bircovet", city: "Abidjan", phone: "+225 00 00 00 00 00", email: "dg@bircovet.ci",
+    dgName: "DG Prod", dgEmail: "dg@bircovet.ci",
+    team: [{ name: "Vet Prod", email: "vet@bircovet.ci", roleId: "vet" }],
+    today: "2026-11-23",
+  });
+  const fic = <T,>(x: T): T => ({ ...x, establishmentId: "est-1" }) as T;
+  const annonces = [
+    { id: "ann-pub-1", kind: "pub" as const, sponsor: "Laboratoire XYZ", title: "Spot partenaire", text: "Publicité créée par le DG.", placements: ["dashboard" as const], active: true, order: 1, createdAt: "2026-10-01T08:00:00", views: 0, clicks: 0 },
+    { id: "ann-actu-1", kind: "actualite" as const, title: "Portes ouvertes", text: "Actualité du cabinet.", placements: ["dashboard" as const], active: true, order: 2, createdAt: "2026-10-02T08:00:00", views: 0, clicks: 0 },
+  ];
+  const prod42: DemoDB = {
+    ...base42, schemaVersion: 42,
+    clients: db.clients.slice(0, 3).map(fic),
+    patients: db.patients.slice(0, 2).map(fic),
+    consultations: db.consultations.slice(0, 2).map(fic),
+    invoices: db.invoices.slice(0, 2).map(fic),
+    payments: db.payments.slice(0, 1).map(fic),
+    products: db.products.slice(0, 3).map(fic),
+    lots: db.lots.slice(0, 2).map(fic),
+    accounts: db.accounts.filter((a) => a.type !== "avance"),
+    announcements: annonces,
+    litters: undefined, necropsies: undefined, examReports: undefined, clinicDays: undefined,
+    lexiconTerms: undefined, monthClosings: undefined, bonusProposals: undefined, travelFees: undefined, bonusRules: undefined,
+  };
+  // En production, « systeme.roles » a déjà matérialisé la matrice des 12 rôles.
+  const prod42m = applySystemRoles(prod42);
+  const before = JSON.stringify(prod42m.settings.permissions);
+  const migrated = migrateDb(prod42m, new Date(), false);
+
+  check(migrated.schemaVersion === 45, `schéma attendu v45, obtenu v${migrated.schemaVersion}`);
+  check(JSON.stringify(prod42m.settings.permissions) === before, "l'état d'origine n'est pas muté");
+  // Mêmes comptages sur toutes les collections préexistantes.
+  const ids = (xs?: { id: string }[]) => new Set((xs ?? []).map((x) => x.id));
+  for (const key of ["clients", "patients", "consultations", "invoices", "payments", "products", "lots", "accounts", "announcements"] as const) {
+    const b = ids(prod42m[key] as { id: string }[] | undefined), a = ids(migrated[key] as { id: string }[] | undefined);
+    check(b.size === a.size && [...b].every((id) => a.has(id)), `${key} : mêmes éléments avant/après (${b.size})`);
+  }
+  // Annonces du cabinet intactes (la pub du DG n'est PAS convertie en pub « éditeur »).
+  check(JSON.stringify(migrated.announcements) === JSON.stringify(prod42m.announcements), "annonces du cabinet inchangées (pub et actualité conservées)");
+  check(migrated.announcements!.every((a) => !a.platform && !a.fromEditor), "aucune annonce n'est marquée « éditeur »");
+  // Droits du DG et des 12 rôles conservés.
+  check(JSON.stringify(migrated.settings.permissions?.dg ?? null) === JSON.stringify(prod42m.settings.permissions?.dg ?? null), "droits du DG inchangés");
+  for (const r of SYSTEM_ROLES) check(rightsKept(prod42m.settings.permissions?.[r], migrated.settings.permissions?.[r]), `droits du rôle ${r} conservés`);
+  // Collections v43-v45 présentes et vides ; aucun contenu d'exemple hors
+  // modèles de conseils marqués « example » (voulus par le Docteur).
+  for (const key of ["litters", "necropsies", "examReports", "clinicDays", "lexiconTerms", "monthClosings", "bonusProposals", "travelFees"] as const)
+    check(Array.isArray(migrated[key]) && (migrated[key] as unknown[]).length === 0, `${key} : présente et vide`);
+  check(!!migrated.bonusRules && typeof migrated.bonusRules.threshold === "number", "bonusRules présent avec les règles par défaut");
+  check(migrated.patients.every((p) => !(p.heats ?? []).length && !(p.youngExams ?? []).length && !p.litterId), "aucune chaleur, aucun examen de nouveau-né, aucun chiot ajouté");
+  check((migrated.adviceTemplates ?? []).every((a) => a.example), "seuls les modèles de conseils « example » sont ajoutés");
+  // Idempotence : rejouer la chaîne ne change rien.
+  const again = migrateDb(migrated, new Date(), false);
+  check(again.schemaVersion === 45 && again.clients.length === migrated.clients.length && JSON.stringify(again.announcements) === JSON.stringify(migrated.announcements), "seconde passe sans effet");
 });
 
 test("Mini Marc (mode API) : contexte construit sur l'état redigé — aucun salaire pour un rôle sans droit, fiches filtrées par les permissions", () => {
@@ -3705,7 +3766,7 @@ test("v76 : journées de la clinique récurrentes, export, indicateurs et statis
 
 
 test("v77 : fiches partagées entre cabinets (format Cliva), lexique, repères des nouveau-nés et des races, oligo-éléments", () => {
-  const raw = readFileSync(require("path").join(process.cwd(), "scripts/fixture-protocole-parvovirose.json"), "utf8");
+  const raw = readFileSync(join(process.cwd(), "scripts/fixture-protocole-parvovirose.json"), "utf8");
   const parsed = parseShareFile(raw);
   check(parsed.items.length === 1 && parsed.items[0]!.kind === "protocol" && parsed.items[0]!.title === "Parvovirose canine suspectée" && !parsed.errors.length, "le fichier reçu est reconnu");
   const before = (db.protocols ?? []).length;

@@ -25,8 +25,14 @@ export default function BroodTracker({ start, records, young, canEdit, onAdd, cu
   const dead = current != null ? Math.max(0, start - current) : b.dead;
   const mortalityPct = start ? Math.round((dead / start) * 1000) / 10 : 0;
   const preview = sampleStats(parseWeights(f.sample));
-  let cum = 0;
-  const rows = sorted.map((r) => { cum += r.dead; return { r, cum, st: sampleStats(r.sampleG) }; });
+  const rows: { r: (typeof sorted)[number]; cum: number; st: ReturnType<typeof sampleStats> }[] = [];
+  {
+    let cum = 0;
+    for (const r of sorted) {
+      cum += r.dead;
+      rows.push({ r, cum, st: sampleStats(r.sampleG) });
+    }
+  }
   const series = [{ id: "m", name: "Poids moyen", color: "#1F3A52", pts: rows.filter((x) => x.st).map((x) => ({ date: x.r.date, v: Math.round(x.st!.mean) })) }];
   const save = () => {
     const ok = onAdd({ date: f.date, dead: Number(f.dead) || 0, cause: f.cause, sampleG: parseWeights(f.sample), waterL: num(f.water), feedKg: num(f.feed), tempC: num(f.temp), signs: f.signs });

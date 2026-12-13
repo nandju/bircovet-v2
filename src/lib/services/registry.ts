@@ -214,6 +214,24 @@ import * as treasuryService from "./treasuryService";
 import * as treatmentsService from "./treatmentsService";
 import * as tutorialsService from "./tutorialsService";
 /* Services v37-v42 du client : opérations ajoutées (les noms existants ne changent pas). */
+import { linkVisitorClient } from "./appointmentsService";
+import { reopenBonusProposal, saveBonusProposal, saveBonusRules } from "./bonusService";
+import { deleteClinicDay, saveClinicDay } from "./clinicDaysService";
+import { closeMonth, reopenMonth } from "./closingService";
+import { deleteExamReport, saveExamReport, validateExamReport } from "./examReportService";
+import { setMaintenance } from "./healthService";
+import { addHeat, addMating, deleteHeat, saveReproRefs, setPregnancy } from "./heatService";
+import { markInvoiceReviewed } from "./invoicesService";
+import { importLegacyRecord, setArchiveLink } from "./legacyService";
+import { deleteLexiconTerm, saveLexiconTerm } from "./lexiconService";
+import { addBroodRecord, addFarmBroodRecord, createLitter, examLitter, litterGroupCare, saveYoungBounds, setLitterStatus, weighLitter } from "./litterService";
+import { saveNecropsy, validateNecropsy } from "./necropsyService";
+import { markNotificationRead } from "./notificationsService";
+import { appendToOrder } from "./prescriptionsService";
+import { setAsideRepackSurplus, validateRepackThreshold } from "./repackService";
+import { importSharedItems } from "./shareService";
+import { addTravelFee, markTravelFeeCollected } from "./travelFeesService";
+import { farmVaccination, quickVaccination } from "./vaccinationService";
 import { createSubRole, deleteSubRole, saveTwoFactorPolicy, setRoleHiddenPages } from "./adminService";
 import { deleteBudget, setExpenseBudgetLine } from "./budgetsService";
 import { campaignEntry, closeCampaign, saveCampaign } from "./campaignsService";
@@ -725,6 +743,62 @@ export const OPERATIONS: Record<string, OperationDef> = {
   /* Plans de traitement hospitalisation/consultation (v50). */
   "traitements.plan.creer": opW(createTreatmentPlan, ["hospitalisation", "consultations", "patients"]),
   "traitements.plan.logTout": opW(logSlotForAll, ["hospitalisation", "consultations", "patients"]),
+
+  /* ---- Nouveautés v43–v45 : portées, autopsies, rapports, reprise, clôture,
+     primes, frais de déplacement, lexique, partage, journées, vaccination ---- */
+
+  /* Agenda : fiche visiteur rattachée à un client existant ; journées de la clinique. */
+  "agenda.rattacherVisiteur": op(linkVisitorClient, "agenda", "update"),
+  "journees.enregistrer": op(saveClinicDay, "agenda", "update"),
+  "journees.supprimer": op(deleteClinicDay, "agenda", "update"),
+  /* Reprise des dossiers papier (fiche + ancienneté, lien vers l'archive). */
+  "reprise.importer": opW(importLegacyRecord, ["clients", "patients", "consultations"]),
+  "reprise.lienArchive": opW(setArchiveLink, ["clients", "patients", "consultations"]),
+  /* Portées et reproduction (accueil + soins). */
+  "portee.creer": op(createLitter, "patients", "create"),
+  "portee.examiner": op(examLitter, "patients", "update"),
+  "portee.peser": op(weighLitter, "patients", "update"),
+  "portee.soinsGroupe": op(litterGroupCare, "patients", "update"),
+  "portee.statut": op(setLitterStatus, "patients", "update"),
+  "portee.couvee": op(addBroodRecord, "patients", "update"),
+  "portee.couveeElevage": op(addFarmBroodRecord, "exploitations", "update"),
+  "portee.reperesJeunes": op(saveYoungBounds, "admin", "admin"),
+  "reproduction.chaleurs": op(addHeat, "patients", "update"),
+  "reproduction.saillie": op(addMating, "patients", "update"),
+  "reproduction.supprimer": op(deleteHeat, "patients", "update"),
+  "reproduction.gestation": op(setPregnancy, "patients", "update"),
+  "reproduction.reperes": op(saveReproRefs, "admin", "admin"),
+  /* Autopsies et rapports d'examens. */
+  "autopsie.enregistrer": opW(saveNecropsy, ["consultations", "patients", "exploitations"]),
+  "autopsie.valider": op(validateNecropsy, "consultations", "validate"),
+  "examens.rapport.enregistrer": op(saveExamReport, "consultations", "create"),
+  "examens.rapport.valider": op(validateExamReport, "consultations", "validate"),
+  "examens.rapport.supprimer": op(deleteExamReport, "consultations", "delete"),
+  /* Clôture du mois et primes : droit « Chiffres » (f) sur Finances exigé. */
+  "finances.clotureMois": op(closeMonth, "finances", "figures"),
+  "finances.clotureMois.rouvrir": op(reopenMonth, "finances", "figures"),
+  "finances.primes.regles": op(saveBonusRules, "finances", "figures"),
+  "finances.primes.proposition": op(saveBonusProposal, "finances", "figures"),
+  "finances.primes.rouvrir": op(reopenBonusProposal, "finances", "figures"),
+  /* Frais de déplacement (visites à domicile). */
+  "domicile.frais.noter": op(addTravelFee, "consultations", "create"),
+  "domicile.frais.percu": op(markTravelFeeCollected, "consultations", "update"),
+  /* Lexique maison. */
+  "lexique.enregistrer": op(saveLexiconTerm, "documents", "create"),
+  "lexique.supprimer": op(deleteLexiconTerm, "documents", "delete"),
+  /* Partage de fiches entre cabinets (fichier .cliva). */
+  "partage.importer": opW(importSharedItems, ["documents", "consultations", "patients", "admin"]),
+  /* Vaccination seule au cabinet ou séance en élevage. */
+  "vaccination.rapide": op(quickVaccination, "consultations", "create"),
+  "vaccination.elevage": op(farmVaccination, "exploitations", "update"),
+  /* Reconditionnement : surplus mis de côté, seuil validé. */
+  "reconditionnement.surplus": op(setAsideRepackSurplus, "stock", "update"),
+  "reconditionnement.seuil": op(validateRepackThreshold, "stock", "update"),
+  /* Notification marquée lue ; facture revue ; ordonnance complétée ; maintenance. */
+  "notifications.lireUne": opT(markNotificationRead),
+  "facturation.revue": op(markInvoiceReviewed, "facturation", "update"),
+  "ordonnances.completer": op(appendToOrder, "prescriptions", "update"),
+  "admin.sante.maintenance": op(setMaintenance, "admin", "admin"),
 };
 
 /* ---- Compatibilité avec le serveur d'opérations du client (serverEntry.ts,

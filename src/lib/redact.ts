@@ -112,6 +112,15 @@ export function redactFigures(db: DemoDB, user: User): DemoDB {
       fixedCharges: [],
       ...(out.fundings ? { fundings: [] } : {}),
       ...(out.cashBoxes ? { cashBoxes: out.cashBoxes.map((b) => ({ ...b, target: undefined, entries: b.entries.filter((e) => e.byId === user.id) })) } : {}),
+      // Nouvelles collections v45 : les montants partent aussi sans le droit f.
+      ...(out.monthClosings
+        ? { monthClosings: out.monthClosings.map((m) => ({ ...m, snapshot: { ...m.snapshot, accounts: [], revenueHT: 0, taxes: 0, collected: 0, expenses: 0, stockValue: 0, receivables: 0, payables: 0, invoices: 0 } })) }
+        : {}),
+      ...(out.bonusProposals
+        ? { bonusProposals: out.bonusProposals.map((b) => ({ ...b, rules: { ...b.rules, threshold: 0 }, lines: b.lines.map((l) => ({ ...l, revenue: 0, weekend: 0, outings: 0, proposed: 0, final: 0 })) })) }
+        : {}),
+      ...(out.bonusRules ? { bonusRules: { ...out.bonusRules, threshold: 0 } } : {}),
+      ...(out.travelFees ? { travelFees: out.travelFees.map((f) => ({ ...f, amount: 0 })) } : {}),
     });
   }
   return out;

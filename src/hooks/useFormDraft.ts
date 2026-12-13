@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useDemo } from "@/context/DemoStoreContext";
 
 interface Saved<T> {
   at: number;
@@ -13,9 +14,12 @@ interface Saved<T> {
  * à l'enregistrement (clear).
  */
 export function useFormDraft<T>(key: string | null, value: T, apply: (v: T) => void, opts: { enabled?: boolean; isEmpty?: (v: T) => boolean } = {}) {
+  const { user } = useDemo();
   const [restoredAt, setRestoredAt] = useState<number | null>(null);
   const loaded = useRef<string | null>(null);
-  const storageKey = key ? `cliva.draft.${key}` : null;
+  // Brouillon PROPRE à l'utilisateur connecté : un poste peut être partagé
+  // à l'accueil, personne ne doit reprendre la saisie d'un collègue.
+  const storageKey = key ? `cliva.draft.${user?.id ?? "_"}.${key}` : null;
 
   // Reprise du brouillon à l'arrivée (une fois par clé).
   useEffect(() => {

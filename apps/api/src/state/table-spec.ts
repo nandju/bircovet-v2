@@ -52,6 +52,12 @@ export interface CollectionSpec {
    * (ex. DashboardPrefs : une disposition par personne, identifiée par userId).
    */
   idField?: string;
+  /**
+   * Objet UNIQUE (pas un tableau) stocké comme une seule ligne dont l'id est
+   * cette valeur fixe (ex. BonusRules : db.bonusRules est un objet). L'id
+   * synthétique n'apparaît ni dans `data` ni dans l'état reconstitué.
+   */
+  objectRow?: string;
 }
 
 const S = (column: string, field: string, kind: ScalarKind = "text"): ScalarSpec => ({ column, field, kind });
@@ -185,6 +191,21 @@ export const COLLECTIONS: CollectionSpec[] = [
   { key: "writtenReports", model: "DataWrittenReport", table: "written_reports", index: ["code", "day", "client_id"], scalars: [code, S("name", "title"), S("kind", "type"), dateCol], fks: [F("user_id", "authorId", "users"), F("client_id", "clientId", "clients"), F("farm_id", "farmId", "farms"), F("mission_id", "missionId", "missions")] },
   // Charges fixes (échéancier) : le paiement crée une dépense ordinaire dans « expenses ».
   { key: "fixedCharges", model: "DataFixedCharge", table: "fixed_charges", index: ["status"], scalars: [S("name", "label"), S("category", "category"), S("amount", "amount", "int"), S("frequency", "frequency"), S("status", "active", "bool")], fks: [F("account_id", "accountId", "cash_accounts")] },
+
+  // --- Nouveautés v43-v45 du client : portées, reproduction, autopsies,
+  //     rapports d'examens, journées, lexique, clôture du mois, primes,
+  //     frais de déplacement. Les chaleurs/examens des jeunes vivent dans
+  //     patients.data (champs heats, youngExams, litterId).
+  { key: "litters", model: "DataLitter", table: "litters", index: ["code", "status"], scalars: [code, S("day", "birthDate", "date"), status], fks: [F("patient_id", "motherId", "patients"), F("user_id", "createdById", "users")] },
+  { key: "necropsies", model: "DataNecropsy", table: "necropsies", index: ["code", "day", "status"], scalars: [code, dateCol, status, S("species", "species")], fks: [estab, F("patient_id", "patientId", "patients"), F("client_id", "clientId", "clients"), F("farm_id", "farmId", "farms"), F("user_id", "vetId", "users"), F("author_id", "authorId", "users")] },
+  { key: "examReports", model: "DataExamReport", table: "exam_reports", index: ["code", "day", "status", "patient_id"], scalars: [code, dateCol, S("kind", "kind"), status], fks: [F("patient_id", "patientId", "patients"), F("client_id", "clientId", "clients"), F("consultation_id", "consultationId", "consultations"), F("order_id", "orderId", "prescriptions"), F("user_id", "vetId", "users"), F("author_id", "authorId", "users")] },
+  { key: "clinicDays", model: "DataClinicDay", table: "clinic_days", index: ["kind", "day"], scalars: [S("name", "title"), S("kind", "kind"), S("cat", "cat"), dateCol], fks: [F("user_id", "createdById", "users")] },
+  { key: "lexiconTerms", model: "DataLexiconTerm", table: "lexicon_terms", index: ["name", "cat"], scalars: [S("name", "term"), S("cat", "cat"), S("day", "updatedAt", "date")], fks: [F("user_id", "authorId", "users")] },
+  { key: "monthClosings", model: "DataMonthClosing", table: "month_closings", index: ["code"], scalars: [S("code", "month"), S("day", "closedAt", "date")], fks: [F("user_id", "byId", "users")] },
+  // Réglages de primes : objet unique (pas un tableau) → une ligne « rules ».
+  { key: "bonusRules", model: "DataBonusRule", table: "bonus_rules", objectRow: "rules", index: [], scalars: [S("weekend_pct", "weekendPct", "float"), S("outing_pct", "outingPct", "float"), S("overall_pct", "overallPct", "float"), S("threshold", "threshold", "int")], fks: [] },
+  { key: "bonusProposals", model: "DataBonusProposal", table: "bonus_proposals", index: ["code", "status"], scalars: [S("code", "month"), status, S("day", "createdAt", "date")], fks: [F("user_id", "createdById", "users")] },
+  { key: "travelFees", model: "DataTravelFee", table: "travel_fees", index: ["day", "status", "user_id"], scalars: [dateCol, status, amountCol], fks: [F("user_id", "userId", "users"), F("client_id", "clientId", "clients"), F("patient_id", "patientId", "patients"), F("appointment_id", "appointmentId", "appointments"), F("author_id", "createdById", "users")] },
 ];
 
 /** Tables singleton (une ligne par clinique ; contenu intégral en jsonb). */

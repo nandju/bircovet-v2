@@ -175,6 +175,7 @@ function DoseTab() {
   // Associations avec les autres lignes du brouillon et les traitements récents, alertes rein/foie selon le dossier.
   const advice = useMemo(
     () => (mol ? rxAdviceFor(db, draft.map((l) => l.productId).filter((id) => id && id !== product?.id), patient?.id, { extra: [{ id: "calc", name: product ? `${mol.name} ${product.name}` : mol.name, activeIngredient: product?.activeIngredient ?? mol.name }] }).filter((a) => a.level !== "conseil" || a.id.startsWith("ti-")) : []),
+    // eslint-disable-next-line react-hooks/preserve-manual-memoization -- mol/product sont des objets dérivés, recréés à chaque rendu.
     [db, mol, product, draft, patient?.id],
   );
   const routeUsed = poso ? (product?.routes?.length && result?.alerts.some((a) => /s'administre en/.test(a.text)) ? product.routes.join(", ") : poso.route) : "";

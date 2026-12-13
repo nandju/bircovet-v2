@@ -28,6 +28,13 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
   </section>
 );
 
+const Opt = ({ on, onChange, children }: { on: boolean; onChange: () => void; children: React.ReactNode }) => (
+  <label className={cn("flex cursor-pointer items-start gap-2 rounded-xl border px-3 py-2 text-theme-sm", on ? "border-brand-500 bg-brand-50 dark:bg-brand-500/10" : "border-gray-200 dark:border-gray-700")}>
+    <input type="checkbox" className="mt-0.5" checked={on} onChange={onChange} />
+    <span>{children}</span>
+  </label>
+);
+
 /**
  * Rapport remis au propriétaire : le vétérinaire choisit ce qu'il y met (fiche médicale, carnet, rapports d'examen
  * avec leurs images, ordonnances, suivi de portée, conseils, mot du vétérinaire), puis l'imprime ou l'enregistre en PDF.
@@ -74,12 +81,6 @@ export default function ClientReportModal({ patient, open, onClose, examReportId
     "Le rapport complet imprimé vous est remis au cabinet.",
     clinicSignature(db, userName(db, vet ?? "")),
   ].filter(Boolean).join("\n\n");
-  const Opt = ({ on, onChange, children }: { on: boolean; onChange: () => void; children: React.ReactNode }) => (
-    <label className={cn("flex cursor-pointer items-start gap-2 rounded-xl border px-3 py-2 text-theme-sm", on ? "border-brand-500 bg-brand-50 dark:bg-brand-500/10" : "border-gray-200 dark:border-gray-700")}>
-      <input type="checkbox" className="mt-0.5" checked={on} onChange={onChange} />
-      <span>{children}</span>
-    </label>
-  );
   return (
     <>
       <AppModal isOpen={open} onClose={onClose} size="xl" title={`Rapport pour le propriétaire : ${patient.name}`} description="Cochez ce que vous voulez remettre : fiche médicale, rapports d'examen, ordonnances, portée, conseils"

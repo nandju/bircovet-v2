@@ -25,9 +25,11 @@
  * En développement (enregistré avec ?dev=1), aucun cache : seul le push sert.
  */
 const DEV = new URL(self.location.href).searchParams.has("dev");
-const META = "cliva-meta";
-const STATIC = "cliva-static";
-const PAGES_PREFIX = "cliva-pages-";
+// Suffixe v2 : les téléphones déjà installés reçoivent le nouveau logo et le
+// nouveau CSS (les anciens caches « cliva-* » sont supprimés à l'activation).
+const META = "cliva-meta-v2";
+const STATIC = "cliva-static-v2";
+const PAGES_PREFIX = "cliva-pages-v2-";
 const BUILD_KEY = "/__cliva/build";
 const MANIFEST_URL = "/offline-manifest.json";
 // Identifiant factice des modèles de routes dynamiques ([id]).
@@ -36,12 +38,8 @@ const STATIC_RE = /^\/(_next\/static\/|icons\/|images\/|sounds\/|favicon\.ico$|m
 const PUBLIC_ASSETS = [
   "/manifest.webmanifest",
   "/favicon.ico",
-  "/icons/icon-192.png",
-  "/icons/icon-512.png",
-  "/icons/icon-maskable-192.png",
-  "/icons/icon-maskable-512.png",
-  "/icons/apple-touch-icon.png",
-  "/icons/badge-96.png",
+  "/images/logo/cliva-192.png",
+  "/images/logo/cliva-512.png",
   "/sounds/notification.wav",
 ];
 // En-têtes à ne pas recopier : le corps servi depuis le cache est déjà décodé
@@ -306,8 +304,8 @@ self.addEventListener("push", (event) => {
       await self.registration.showNotification(title, {
         body: data.body || "",
         tag: data.tag,
-        icon: "/icons/icon-192.png",
-        badge: "/icons/badge-96.png",
+        icon: "/images/logo/cliva-192.png",
+        badge: "/images/logo/cliva-192.png",
         data: { url: data.url || "/" },
       });
     })(),

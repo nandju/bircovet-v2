@@ -242,6 +242,17 @@ export function createEmptyState(input: EmptyClinicInput): DemoDB {
     licences: [],
     news: [],
     orderReviews: [],
+    // Collections du schéma v43–v45 : présentes et vides (tables S7
+    // correspondantes en base), comme les migrations en mode structure.
+    litters: [],
+    necropsies: [],
+    examReports: [],
+    clinicDays: [],
+    lexiconTerms: [],
+    monthClosings: [],
+    bonusProposals: [],
+    travelFees: [],
+    bonusRules: { weekendPct: 5, outingPct: 5, overallPct: 0, threshold: 0 },
     settings: prodSettings(input),
     counters,
   };

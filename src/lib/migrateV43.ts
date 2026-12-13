@@ -59,5 +59,12 @@ export function migrateToV43(db: DemoDB, now: string, demo = false): DemoDB {
     patients = [...pups, ...db.patients];
     litters = [litter];
   }
-  return { ...db, schemaVersion: 43, adviceTemplates: lib, patients, litters, travelFees: db.travelFees ?? [], bonusProposals: db.bonusProposals ?? [] };
+  // Chez nous, TOUTES les collections v43-v45 existent après migration (vides
+  // sur un état réel) : les tables S7 correspondantes existent en base.
+  return {
+    ...db, schemaVersion: 43, adviceTemplates: lib, patients, litters,
+    travelFees: db.travelFees ?? [], bonusProposals: db.bonusProposals ?? [],
+    necropsies: db.necropsies ?? [], lexiconTerms: db.lexiconTerms ?? [], monthClosings: db.monthClosings ?? [],
+    bonusRules: db.bonusRules ?? { weekendPct: 5, outingPct: 5, overallPct: 0, threshold: 0 },
+  };
 }

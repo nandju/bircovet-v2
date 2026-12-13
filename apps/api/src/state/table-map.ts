@@ -55,14 +55,27 @@ const pickText = (entity: Record<string, unknown>, names: string[]): string | nu
 /** Identifiant d'une entité (« id » ou le champ idField de la collection). */
 export const idOf = (spec: CollectionSpec, e: unknown): string => String((e as Record<string, unknown>)[spec.idField ?? "id"]);
 
+type RowEntity = Record<string, unknown>;
+const isRecord = (v: unknown): v is RowEntity => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * Entités d'une collection : le tableau tel quel, ou l'objet unique
+ * (spec.objectRow) replié en une seule ligne dont l'id est synthétique.
+ */
+export const entitiesOf = (spec: CollectionSpec, v: unknown): RowEntity[] =>
+  Array.isArray(v) ? (v as RowEntity[]) : spec.objectRow && isRecord(v) ? [{ ...v, id: spec.objectRow }] : [];
+
+/** `data` stockée : l'entité sans l'id synthétique d'une ligne-objet. */
+const dataOf = (spec: CollectionSpec, e: RowEntity): RowEntity =>
+  spec.objectRow ? Object.fromEntries(Object.entries(e).filter(([k]) => k !== "id")) : e;
+
 /** Ensembles d'identifiants des collections du NOUVEL état (résolution des FK). */
 export type RefSets = ReadonlyMap<string, ReadonlySet<string>>;
 
 export function buildRefSets(db: Record<string, unknown>): RefSets {
   const sets = new Map<string, Set<string>>();
   for (const spec of COLLECTIONS) {
-    const arr = db[spec.key];
-    sets.set(spec.table, new Set(Array.isArray(arr) ? arr.map((e) => idOf(spec, e)) : []));
+    sets.set(spec.table, new Set(entitiesOf(spec, db[spec.key]).map((e) => idOf(spec, e))));
   }
   return sets;
 }
@@ -87,7 +100,7 @@ export function entityToRow(
     // corbeille (moment où l'élément a été supprimé), deleted.at d'un article masqué (supprimé mais déjà utilisé :
     // la ligne reste dans « products », seul deleted_at la distingue — NULL = article vivant).
     deletedAt: toDate(entity.deletedAt ?? entity.closedAt ?? dig(entity, "deleted.at")),
-    data: entity,
+    data: dataOf(spec, entity),
   };
   for (const s of spec.scalars) row[snakeToCamel(s.column)] = scalarValue(s.kind, dig(entity, s.field));
   for (const f of spec.fks) {
@@ -103,11 +116,6 @@ export interface CollectionDiff {
   deleteIds: string[];
 }
 
-type Entity = Record<string, unknown>;
-
-const asEntities = (v: unknown): Entity[] =>
-  Array.isArray(v) ? (v as Entity[]) : [];
-
 /** Différence entre l'ancienne et la nouvelle collection (par id). */
 export function diffEntities(
   spec: CollectionSpec,
@@ -116,8 +124,8 @@ export function diffEntities(
   newArr: unknown,
   refSets: RefSets,
 ): CollectionDiff {
-  const before = asEntities(oldArr);
-  const after = asEntities(newArr);
+  const before = entitiesOf(spec, oldArr);
+  const after = entitiesOf(spec, newArr);
   const oldById = new Map(before.map((e, i) => [idOf(spec, e), { e, i }]));
   const inserts: Record<string, unknown>[] = [];
   const updates: Record<string, unknown>[] = [];

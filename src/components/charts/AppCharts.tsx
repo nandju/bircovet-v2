@@ -12,7 +12,7 @@ const ReactApexChart = dynamic(() => import("react-apexcharts"), {
 });
 
 /** Palette Cliva (copiée du thème @theme : brand, tertiary, secondary, warning, error…). */
-export const CHART_COLORS = ["#04a154", "#019cc8", "#6ab391", "#f79009", "#f04438", "#7a5af8", "#ee46bc", "#98a2b3"];
+export const CHART_COLORS = ["#1f3a52", "#a6aa2c", "#8a4238", "#019cc8", "#f79009", "#f04438", "#7a5af8", "#ee46bc", "#98a2b3"];
 
 const fmtShort = (v: number) => (Math.abs(v) >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)} M` : Math.abs(v) >= 1000 ? `${Math.round(v / 1000)} k` : `${Math.round(v)}`);
 

@@ -14,7 +14,7 @@
 // survit à l'aller-retour, alors qu'une clé absente reste absente.
 import type { DemoDB } from "../../../../src/lib/types";
 import { COLLECTIONS, KV_TABLES, SINGLETONS, type CollectionSpec, type ScalarKind } from "./table-spec";
-import { buildRefSets, delegateName, diffEntities, entityToRow, snakeToCamel } from "./table-map";
+import { buildRefSets, delegateName, diffEntities, entitiesOf, entityToRow, snakeToCamel } from "./table-map";
 
 // Type simple : tout objet exposant les délégués générés (PrismaService ou tx).
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -23,7 +23,7 @@ type Client = Record<string, any>;
 const delegate = (client: Client, model: string) => client[delegateName(model)];
 
 type Entity = Record<string, unknown> & { id: string };
-const asEntities = (v: unknown): Entity[] => (Array.isArray(v) ? (v as Entity[]) : []);
+const asEntities = (spec: CollectionSpec, v: unknown): Entity[] => entitiesOf(spec, v) as Entity[];
 const isRecord = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 
 interface Envelope {
@@ -95,7 +95,10 @@ export async function loadStateFromTables(client: Client, clinicId: string): Pro
   };
   for (const spec of COLLECTIONS) {
     const rows2 = byKey.get(spec.key) ?? [];
-    if (rows2.length || present.has(spec.key)) db[spec.key] = rows2;
+    if (spec.objectRow) {
+      // Objet unique : une ligne, la donnée sans l'id synthétique.
+      if (rows2.length || present.has(spec.key)) db[spec.key] = rows2[0] ?? {};
+    } else if (rows2.length || present.has(spec.key)) db[spec.key] = rows2;
   }
   for (const s of SINGLETONS.slice(1)) {
     if (single.has(s.key)) db[s.key] = single.get(s.key);
@@ -124,10 +127,10 @@ export async function writeAllToTables(client: Client, clinicId: string, db: Rec
   const refSets = buildRefSets(db);
   await inParallel(COLLECTIONS, (spec) => delegate(client, spec.model).deleteMany({ where: { clinicId } }));
   await inParallel(
-    COLLECTIONS.filter((spec) => asEntities(db[spec.key]).length > 0),
+    COLLECTIONS.filter((spec) => asEntities(spec, db[spec.key]).length > 0),
     (spec) =>
       delegate(client, spec.model).createMany({
-        data: asEntities(db[spec.key]).map((e, i) => entityToRow(spec, clinicId, e, i, refSets)),
+        data: asEntities(spec, db[spec.key]).map((e, i) => entityToRow(spec, clinicId, e, i, refSets)),
       }),
   );
   await writeSingletons(client, clinicId, db);
