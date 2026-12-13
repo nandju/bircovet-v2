@@ -52,3 +52,7 @@ nul
 # Fichiers générés par Prisma et le build de l'API
 apps/api/dist/
 apps/api/src/generated/
+
+# sources du client (zips, extraction temporaire)
+cliva-v*-source.zip
+/.tmp/
