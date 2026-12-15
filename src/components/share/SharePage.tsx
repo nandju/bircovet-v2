@@ -32,6 +32,7 @@ export default function SharePage() {
     ...(db.lexiconTerms ?? []).map((t) => ({ key: `lex-${t.id}`, kind: "lexicon" as const, title: t.term, item: () => ({ kind: "lexicon" as const, data: { term: t.term, cat: t.cat, def: t.def, syn: t.syn } }) })),
     ...(db.clinicDays ?? []).map((c) => ({ key: `day-${c.id}`, kind: "clinicDay" as const, title: c.title, item: () => ({ kind: "clinicDay" as const, data: { title: c.title, kind: c.kind, cat: c.cat, recurrence: c.recurrence, md: c.md, date: c.date, nth: c.nth, weekday: c.weekday, month: c.month, days: c.days, remindDays: c.remindDays, idea: c.idea } }) })),
   ], [db]);
+  const [openKinds, setOpenKinds] = useState<Set<string>>(new Set());
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [parsed, setParsed] = useState<{ from?: string; items: ParsedItem[]; errors: string[]; name: string } | null>(null);
   const [pick, setPick] = useState<Set<number>>(new Set());
@@ -63,25 +64,46 @@ export default function SharePage() {
         <ComponentCard title="Exporter" desc="Cochez ce que vous voulez envoyer : Cliva produit un fichier (format Cliva, JSON) à transmettre par e-mail, WhatsApp ou clé USB. Il ne contient ni identifiant interne, ni nom de membre de l'équipe, ni client.">
           <div className="space-y-3" data-testid="share-export">
             {kinds.length === 0 && <p className="text-theme-sm text-gray-500">Rien à exporter pour l&apos;instant.</p>}
-            {kinds.map((k) => (
-              <div key={k}>
-                <div className="mb-1 flex items-center justify-between">
-                  <p className="text-theme-xs font-semibold text-gray-600 dark:text-gray-400">{SHARE_KINDS[k]}</p>
-                  <button type="button" className="text-theme-xs text-brand-600 underline" onClick={() => setSel((s) => { const n = new Set(s); rows.filter((r) => r.kind === k).forEach((r) => n.add(r.key)); return n; })}>tout cocher</button>
-                </div>
-                <ul className="space-y-1">
-                  {rows.filter((r) => r.kind === k).map((r) => (
-                    <li key={r.key}>
-                      <label className={cn("flex cursor-pointer items-start gap-2 rounded-lg border px-2.5 py-1.5 text-theme-sm", sel.has(r.key) ? "border-brand-500 bg-brand-50 dark:bg-brand-500/10" : "border-gray-200 dark:border-gray-700")}>
-                        <input type="checkbox" className="mt-0.5" checked={sel.has(r.key)} onChange={() => toggle(r.key)} />
-                        <span><span className="font-medium">{r.title}</span>{r.sub && <span className="block text-theme-xs text-gray-500">{r.sub}</span>}</span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
+            {kinds.length > 0 && (
+              <div className="sticky top-16 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-2xl border border-gray-200 bg-white/95 px-3 py-2 shadow-theme-xs backdrop-blur dark:border-gray-800 dark:bg-gray-900/95" data-testid="share-export-bar">
+                <span className="text-theme-sm font-medium text-gray-800 dark:text-white/90">{sel.size ? `${sel.size} fiche${sel.size > 1 ? "s" : ""} cochée${sel.size > 1 ? "s" : ""}` : "Cochez une ou plusieurs fiches"}</span>
+                {!!sel.size && <button type="button" className="text-theme-xs text-gray-500 underline" onClick={() => setSel(new Set())}>tout décocher</button>}
+                <span className="ms-auto flex gap-1.5">
+                  <button type="button" className="text-theme-xs text-brand-600 underline" onClick={() => setOpenKinds(new Set(kinds))}>tout déplier</button>
+                  <button type="button" className="text-theme-xs text-brand-600 underline" onClick={() => setOpenKinds(new Set())}>tout replier</button>
+                </span>
+                <Button size="sm" variant="accent" disabled={!sel.size} onClick={exportSel}>Exporter{sel.size ? ` (${sel.size})` : ""}</Button>
               </div>
-            ))}
-            <Button size="sm" variant="accent" disabled={!sel.size} onClick={exportSel}>Exporter ({sel.size})</Button>
+            )}
+            {kinds.map((k) => {
+              const krows = rows.filter((r) => r.kind === k);
+              const nSel = krows.filter((r) => sel.has(r.key)).length;
+              const isOpen = openKinds.has(k);
+              return (
+                <div key={k} className="rounded-2xl border border-gray-200 dark:border-gray-800">
+                  <div className="flex items-center gap-2 px-3 py-2">
+                    <button type="button" aria-expanded={isOpen} onClick={() => setOpenKinds((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; })} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                      <span className="text-gray-400">{isOpen ? "▾" : "▸"}</span>
+                      <span className="text-theme-sm font-semibold text-gray-800 dark:text-white/90">{SHARE_KINDS[k]}</span>
+                      <span className="text-theme-xs text-gray-500">{krows.length}{nSel ? ` · ${nSel} cochée${nSel > 1 ? "s" : ""}` : ""}</span>
+                    </button>
+                    <button type="button" className="text-theme-xs text-brand-600 underline" onClick={() => setSel((s) => { const n = new Set(s); const all = krows.every((r) => n.has(r.key)); krows.forEach((r) => (all ? n.delete(r.key) : n.add(r.key))); return n; })}>{krows.every((r) => sel.has(r.key)) ? "tout décocher" : "tout cocher"}</button>
+                  </div>
+                  {isOpen && (
+                    <ul className="space-y-1 border-t border-gray-100 p-2 dark:border-gray-800">
+                      {krows.map((r) => (
+                        <li key={r.key}>
+                          <label className={cn("flex cursor-pointer items-start gap-2 rounded-lg border px-2.5 py-1.5 text-theme-sm", sel.has(r.key) ? "border-brand-500 bg-brand-50 dark:bg-brand-500/10" : "border-gray-200 dark:border-gray-700")}>
+                            <input type="checkbox" className="mt-0.5" checked={sel.has(r.key)} onChange={() => toggle(r.key)} />
+                            <span><span className="font-medium">{r.title}</span>{r.sub && <span className="block text-theme-xs text-gray-500">{r.sub}</span>}</span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </ComponentCard>
         <ComponentCard title="Importer" desc="Choisissez un fichier reçu d'un autre cabinet (fiche seule ou paquet). Vous voyez ce qu'il contient avant d'importer ; les fiches arrivent en brouillon.">

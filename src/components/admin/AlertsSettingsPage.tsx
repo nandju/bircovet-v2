@@ -10,6 +10,7 @@ import { runAlertScan, saveAlertRules, sendTestNotification } from "@/lib/servic
 import type { AlertRule, RoleId } from "@/lib/types";
 import { cn } from "@/utils";
 import { useEffect, useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const ROLES: { id: RoleId; label: string }[] = [
   { id: "dg", label: "DG" },
@@ -94,7 +95,7 @@ export default function AlertsSettingsPage() {
                     {d.unit && (
                       <label className="flex items-center gap-1.5 text-theme-xs text-gray-600 dark:text-gray-400">
                         Seuil
-                        <input type="number" min={0} max={d.unit.includes("FCFA") ? 100000000 : 365} step={d.unit.includes("FCFA") ? 1000 : 1} value={r.threshold} disabled={!isDG} onChange={(e) => set(d.key, { threshold: Number(e.target.value) })} className={cn("h-8 rounded-lg border", d.unit.includes("FCFA") ? "w-24" : "w-16", " border-gray-300 bg-transparent px-2 text-sm tabular-nums dark:border-gray-700 dark:text-white/90")} />
+                        <DecimalInput min={0} max={d.unit.includes("FCFA") ? 100000000 : 365} step={d.unit.includes("FCFA") ? 1000 : 1} value={r.threshold} disabled={!isDG} onChange={(e) => set(d.key, { threshold: Number(e.target.value) })} className={cn("h-8 rounded-lg border", d.unit.includes("FCFA") ? "w-24" : "w-16", " border-gray-300 bg-transparent px-2 text-sm tabular-nums dark:border-gray-700 dark:text-white/90")} />
                         {d.unit}
                       </label>
                     )}

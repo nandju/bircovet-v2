@@ -1,17 +1,23 @@
 "use client";
 
-import { CheckField, FormGrid, NumberField, TextField } from "@/components/form/Field";
+import { CheckField, FormGrid, NumberField, SelectField, TextField } from "@/components/form/Field";
 import type { Watermark } from "@/lib/types";
-import { WatermarkMark } from "./Watermark";
+import { WatermarkMark, watermarkMode } from "./Watermark";
 
 export default function WatermarkFields({ value, onChange, logo }: { value: Watermark; onChange: (v: Watermark) => void; logo?: string }) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_9rem]">
       <FormGrid cols={1}>
-        <CheckField label="Imprimer un filigrane sur les documents" checked={value.enabled} onChange={(x) => onChange({ ...value, enabled: x })} hint="Factures, ordonnances, rapports, annuaires, bons de commande… et toute page imprimée." />
-        <TextField label="Texte du filigrane" value={value.text} onChange={(x) => onChange({ ...value, text: x })} placeholder="Ex. : BIRCOVET, COPIE, CONFIDENTIEL" />
+        <CheckField label="Imprimer un filigrane sur les documents" checked={value.enabled} onChange={(x) => onChange({ ...value, enabled: x })} hint="Factures, ordonnances, rapports, annuaires, bons de livraison… et toute page imprimée." />
+        <SelectField
+          label="Contenu du filigrane"
+          value={watermarkMode(value)}
+          onChange={(x) => onChange({ ...value, mode: x as NonNullable<Watermark["mode"]>, withLogo: x !== "texte" })}
+          options={[{ value: "texte", label: "Texte seul" }, { value: "logo", label: "Logo seul" }, { value: "les_deux", label: "Logo et texte" }]}
+          hint={logo ? undefined : "Pour le logo, chargez-le d'abord dans « Personnalisation de la plateforme »."}
+        />
+        {watermarkMode(value) !== "logo" && <TextField label="Texte du filigrane" value={value.text} onChange={(x) => onChange({ ...value, text: x })} placeholder="Ex. : BIRCOVET, COPIE, CONFIDENTIEL" />}
         <NumberField label="Intensité" suffix="%" value={value.opacity} onChange={(x) => onChange({ ...value, opacity: x })} min={3} max={40} step={1} />
-        <CheckField label="Ajouter le logo" checked={value.withLogo} onChange={(x) => onChange({ ...value, withLogo: x })} disabled={!logo} hint={logo ? undefined : "Chargez d'abord un logo dans « Personnalisation de la plateforme »."} />
       </FormGrid>
       <div>
         <p className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-400">Aperçu</p>

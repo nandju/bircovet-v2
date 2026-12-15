@@ -4,6 +4,7 @@ import { fmtNum, NUTRIENTS, unitOf } from "@/lib/nutrition";
 import type { NutrientKey, ProductNutrition } from "@/lib/types";
 import { cn } from "@/utils";
 import { useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const ctl = "h-10 w-full rounded-lg border border-gray-300 bg-transparent px-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
 
@@ -43,7 +44,7 @@ export default function NutritionEditor({ value, onChange, defaultOpen }: { valu
             </label>
             <label className="text-[11px] font-medium text-gray-500">
               Contenu d&apos;une unité vendue ({v.per})
-              <input className={cn(ctl, "mt-1")} type="number" min={0} step="any" inputMode="decimal" placeholder={v.per === "kg" ? "Ex. 15 pour un sac de 15 kg" : "Ex. 1"} value={v.packSize ?? ""} onChange={(e) => onChange({ ...v, packSize: e.target.value === "" ? undefined : Number(e.target.value) })} />
+              <DecimalInput className={cn(ctl, "mt-1")} min={0} step="any" inputMode="decimal" placeholder={v.per === "kg" ? "Ex. 15 pour un sac de 15 kg" : "Ex. 1"} value={v.packSize ?? ""} onChange={(e) => onChange({ ...v, packSize: e.target.value === "" ? undefined : Number(e.target.value) })} />
             </label>
           </div>
           {[...new Set(shown.map((n) => n.group))].map((g) => (
@@ -53,7 +54,7 @@ export default function NutritionEditor({ value, onChange, defaultOpen }: { valu
                 {shown.filter((n) => n.group === g).map((n) => (
                   <label key={n.key} className="text-[11px] font-medium text-gray-500">
                     {n.label} <span className="font-normal">({unitOf(n.key, v.per)})</span>
-                    <input className={cn(ctl, "mt-1")} type="number" min={0} step="any" inputMode="decimal" value={v.values[n.key] ?? ""} onChange={(e) => setVal(n.key, e.target.value)} />
+                    <DecimalInput className={cn(ctl, "mt-1")} min={0} step="any" inputMode="decimal" value={v.values[n.key] ?? ""} onChange={(e) => setVal(n.key, e.target.value)} />
                   </label>
                 ))}
               </div>

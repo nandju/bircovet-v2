@@ -1,6 +1,8 @@
 "use client";
 
 import ExamReportModal from "@/components/reports/ExamReportModal";
+import LabResultModal from "@/components/lab/LabResultModal";
+import DocFooter from "@/components/print/DocFooter";
 import ClientReportModal from "@/components/reports/ClientReportModal";
 import { EXAM_REPORT_KINDS } from "@/lib/services/examReportService";
 
@@ -28,6 +30,7 @@ import PrescriptionsTable from "@/components/prescriptions/PrescriptionsTable";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useModal } from "@/hooks/useModal";
+import { markBilledBeforeCliva, unmarkBilledBeforeCliva } from "@/lib/services/legacyService";
 import { Link, useRouter } from "@/i18n/navigation";
 import { PlusIcon, PrinterIcon } from "@/icons";
 import { clientName, patientName, userName } from "@/lib/calc";
@@ -44,7 +47,8 @@ import {
   validateConsultation,
   type ConsultationInput,
 } from "@/lib/services/consultationsService";
-import { createGroupedInvoice } from "@/lib/services/invoicesService";
+import { clinicRxToBill, createGroupedInvoice } from "@/lib/services/invoicesService";
+import { rxUnitPrice } from "@/lib/services/prescriptionsService";
 import type { Prescription } from "@/lib/types";
 import { printPage } from "@/utils/export";
 import ConsultationSheet from "./ConsultationSheet";
@@ -74,6 +78,8 @@ export default function ConsultationDetail({ id }: { id: string }) {
   const rx = useModal();
   const ret = useModal();
   const exc = useModal();
+  const before = useModal();
+  const [beforeAmount, setBeforeAmount] = useState("");
   const euth = useModal();
   const [del, setDel] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -96,7 +102,8 @@ export default function ConsultationDetail({ id }: { id: string }) {
   const prescriptions = db.prescriptions.filter((p) => p.consultationId === c.id);
   const isVetResp = user?.roleId === "dg" || (!!user && baseRole(user.roleId) === "vet" && user.id === c.vetId);
   const editing = c.status !== "valide" && draft && can("consultations", "create");
-  const total = c.acts.reduce((s, a) => s + a.qty * a.unitPrice, 0);
+  const rxBill = c.invoiceId ? [] : clinicRxToBill(db, c.id);
+  const total = c.acts.reduce((s, a) => s + a.qty * a.unitPrice, 0) + rxBill.reduce((s, r) => s + r.quantity * rxUnitPrice(db, r), 0);
   /** Enregistre le brouillon et l'ordonnance rédigée avec lui. */
   const saveDraft = (silent = false) => {
     if (!draft) return false;
@@ -116,7 +123,7 @@ export default function ConsultationDetail({ id }: { id: string }) {
       <PrintFrame open={sheet} onClose={() => setSheet(false)} title={`Consultation ${c.code}`}>
         <ConsultationSheet c={c} />
       </PrintFrame>
-      {c.legacy && <p className="rounded-2xl border border-blue-light-200 bg-blue-light-50 px-4 py-2.5 text-theme-sm text-blue-light-800 dark:border-blue-light-500/30 dark:bg-blue-light-500/10 dark:text-blue-light-300"><strong>Visite reprise du dossier papier</strong>, hors comptabilité{c.legacy.amount ? ` · montant noté : ${c.legacy.amount.toLocaleString("fr-FR")} F (estimation, non compté dans le chiffre d'affaires)` : ""}.</p>}
+      {c.legacy && <p className="rounded-2xl border border-blue-light-200 bg-blue-light-50 px-4 py-2.5 text-theme-sm text-blue-light-800 dark:border-blue-light-500/30 dark:bg-blue-light-500/10 dark:text-blue-light-300"><strong>{c.legacyPrevStatus !== undefined ? "Facturée avant Cliva (ancien cahier)" : "Visite reprise du dossier papier"}</strong>, hors comptabilité{c.legacy.amount ? ` · montant noté : ${c.legacy.amount.toLocaleString("fr-FR")} F (estimation, non compté dans le chiffre d'affaires)` : ""}.</p>}
       <PageBreadcrumb
         pageTitle={`${c.code} — ${patientName(db, c.patientId)}`}
         subtitle={`${formatDateTime(c.date)} · ${c.reason}`}
@@ -194,7 +201,7 @@ export default function ConsultationDetail({ id }: { id: string }) {
           const bal = inv && inv.kind === "facture" && inv.status !== "brouillon" && inv.status !== "annulee" ? invoiceBalance(db, inv) : 0;
           const canBill = can("facturation", "create");
           const canValidate = user?.roleId === "dg" || (!!user && baseRole(user.roleId) === "accueil");
-          if (!inv && c.financialStatus !== "regle_avance" && canBill && c.acts.length > 0)
+          if (!inv && !c.legacy && c.financialStatus !== "regle_avance" && canBill && c.acts.length > 0)
             return (
               <span className="flex flex-wrap gap-2" data-testid="quick-billing">
                 <Button size="xs" variant="outline" onClick={() => { const r = run(createGroupedInvoice, { clientId: c.clientId, consultationIds: [c.id] }); if (r.ok && r.data) router.push(`/facturation/factures/${r.data}`); }}>Facturer</Button>
@@ -305,7 +312,7 @@ export default function ConsultationDetail({ id }: { id: string }) {
                 </div>
               )}
               {c.euthanasiaRecorded && <DemoNotice tone="warning">Un acte d&apos;euthanasie a été saisi. Conformément aux règles de la démonstration, le statut vital du patient n&apos;est pas modifié automatiquement.</DemoNotice>}
-              <p className="hidden text-theme-xs text-gray-500 print:block">{db.settings.documentFooter}</p>
+              <div className="hidden print:block"><DocFooter /></div>
             </ComponentCard>
           </div>
           <ComponentCard title="Actes">
@@ -363,9 +370,19 @@ export default function ConsultationDetail({ id }: { id: string }) {
                   <Button size="xs" variant="outline" onClick={() => run(decidePaymentException, { id: c.id, approve: false })}>Refuser</Button>
                 </>
               )}
-              {!c.invoiceId && can("facturation", "create") && (
+              {!c.invoiceId && !c.legacy && can("facturation", "create") && (
+                <Button size="xs" variant="ghost" onClick={() => { setBeforeAmount(c.acts.length ? String(total) : ""); before.openModal(); }}>
+                  Déjà facturée avant Cliva
+                </Button>
+              )}
+              {c.legacy && c.legacyPrevStatus !== undefined && can("facturation", "create") && (
+                <Button size="xs" variant="ghost" onClick={() => run(unmarkBilledBeforeCliva, { id: c.id })}>
+                  Remettre à facturer dans Cliva
+                </Button>
+              )}
+              {!c.invoiceId && !c.legacy && can("facturation", "create") && (
                 <Button size="xs" variant="secondary" onClick={() => { const r = run(createGroupedInvoice, { clientId: c.clientId, consultationIds: [c.id] }); if (r.ok && r.data) router.push(`/facturation/factures/${r.data}`); }}>
-                  Facturer les actes
+                  Facturer actes et produits
                 </Button>
               )}
             </div>
@@ -409,6 +426,19 @@ export default function ConsultationDetail({ id }: { id: string }) {
       <PrescriptionModal isOpen={rx.isOpen} onClose={rx.closeModal} patientId={c.patientId} consultationId={c.id} />
       <DeliveryModal prescription={deliver} onClose={() => setDeliver(null)} />
       <ConfirmDialog isOpen={ret.isOpen} onClose={ret.closeModal} title="Renvoyer en brouillon" message="L'auteur pourra compléter le dossier." reasonLabel="Motif" onConfirm={(reason) => run(returnToDraft, { id: c.id, reason }).ok} />
+      <ConfirmDialog
+        isOpen={before.isOpen}
+        onClose={before.closeModal}
+        title="Déjà facturée avant Cliva"
+        confirmLabel="Marquer hors comptabilité"
+        message="Cette consultation a été facturée et encaissée dans l'ancien cahier ou l'ancien logiciel. Elle ne créera ni facture, ni encaissement dans Cliva, et ne comptera pas dans le chiffre d'affaires. Le montant noté sert seulement au panier moyen du client."
+        onConfirm={() => run(markBilledBeforeCliva, { id: c.id, amount: beforeAmount.trim() ? Number(beforeAmount.replace(/\s/g, "").replace(",", ".")) : undefined }).ok}
+      >
+        <label className="mt-3 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          Montant noté dans l&apos;ancien cahier (FCFA, facultatif)
+          <input value={beforeAmount} onChange={(e) => setBeforeAmount(e.target.value)} inputMode="numeric" aria-label="Montant noté dans l'ancien cahier" className="mt-1 h-11 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700" />
+        </label>
+      </ConfirmDialog>
       <ConfirmDialog isOpen={exc.isOpen} onClose={exc.closeModal} title="Exception au paiement préalable" message="La demande sera soumise à l'approbation du DG." reasonLabel="Motif" onConfirm={(reason) => run(requestPaymentException, { id: c.id, reason }).ok} />
       <ConfirmDialog isOpen={euth.isOpen} onClose={euth.closeModal} title="Saisir un acte d'euthanasie" tone="danger" message="L'acte est tracé. Le statut vital du patient NE sera PAS modifié automatiquement : une déclaration de décès distincte reste nécessaire." confirmLabel="Saisir l'acte" onConfirm={() => run(recordEuthanasia, { id: c.id }).ok} />
     </div>
@@ -420,14 +450,18 @@ function ConsultationReportsCard({ consultationId, patientId }: { consultationId
   const { db } = useDemo();
   const [open, setOpen] = useState(false);
   const [print, setPrint] = useState<string | null>(null);
+  const [lab, setLab] = useState(false);
   const patient = db.patients.find((p) => p.id === patientId);
   if (!patient) return null;
   const list = (db.examReports ?? []).filter((r) => r.consultationId === consultationId);
+  const labs = (db.labResults ?? []).filter((r) => r.consultationId === consultationId);
   return (
     <ComponentCard title="Rapports d'examen" desc="Échographie, radiographie, autopsie… avec images, ordonnance et conseils, à imprimer pour le propriétaire" className="print:hidden" collapsible={list.length ? "open" : "closed"} foldKey="cons-rapports" summary={list.length ? `${list.length} rapport(s)` : "Aucun"}
-      actions={<Button size="xs" variant="accent" onClick={() => setOpen(true)}>Nouveau rapport</Button>}>
+      actions={<div className="flex flex-wrap gap-2"><Button size="xs" variant="outline" onClick={() => setLab(true)}>Saisir des analyses de sang</Button><Button size="xs" variant="accent" onClick={() => setOpen(true)}>Nouveau rapport</Button></div>}>
+      {!!labs.length && <p className="mb-2 text-theme-sm">Analyses de sang : {labs.map((r) => r.code).join(", ")} — <Link href={`/patients/${patient.id}?tab=analyses`} className="text-brand-600 hover:underline">voir dans le dossier</Link></p>}
       {list.length ? <ul className="space-y-1.5 text-theme-sm">{list.map((r) => <li key={r.id} className="flex flex-wrap items-center gap-2"><span className="font-medium">{r.code}</span><span>{EXAM_REPORT_KINDS[r.kind]}</span><span className="text-gray-500">{r.conclusion.slice(0, 80)}</span><Button size="xs" variant="outline" onClick={() => setPrint(r.id)}>Imprimer / PDF</Button></li>)}</ul> : <p className="text-theme-sm text-gray-500">Aucun rapport pour cette consultation.</p>}
       <ExamReportModal patient={patient} open={open} consultationId={consultationId} onClose={() => setOpen(false)} />
+      <LabResultModal patient={patient} open={lab} consultationId={consultationId} onClose={() => setLab(false)} />
       <ClientReportModal patient={patient} open={!!print} examReportId={print ?? undefined} onClose={() => setPrint(null)} />
     </ComponentCard>
   );

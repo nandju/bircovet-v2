@@ -5,6 +5,7 @@
 import { accountBalance, docTotal, invoiceBalance, isActiveInvoice, lineTotal, productStock } from "../src/lib/calc";
 import type { Prescription } from "../src/lib/types";
 import { isoLocal, withIdTape } from "../src/lib/format";
+import { cleanDecimalDraft, formatDecimalInput, isDecimalDraft, normalizeDecimal, parseDecimal } from "../src/lib/decimal";
 import { SERVICE_FILES, serviceByName, serviceName } from "../src/lib/services/registry";
 import { GUARDED_FILES, guardOperation } from "../src/lib/services/guard";
 import { ROLE_LABELS, baseRole, can } from "../src/lib/permissions";
@@ -39,6 +40,9 @@ import { sanitaryStats } from "../src/lib/usage";
 import { exportMessage, exportOrgchart, exportProcess, exportProphylaxis, exportProtocol, parseShareFile, shareFile } from "../src/lib/share";
 import { importSharedItems } from "../src/lib/services/shareService";
 import { saveLexiconTerm } from "../src/lib/services/lexiconService";
+import { legalLine } from "../src/lib/docIdentity";
+import { interpretLab, LAB_REFS, LAB_SPECIES, labSpecies, readLab, toRefUnit } from "../src/lib/labRefs";
+import { deleteLabResult, saveLabResult } from "../src/lib/services/labResultService";
 import { newbornRef } from "../src/lib/newbornRefs";
 import { weightVsBreed } from "../src/lib/breedNorms";
 import { NUTRIENTS } from "../src/lib/nutrition";
@@ -90,7 +94,7 @@ import { vialResults } from "../src/lib/vialMargin";
 import { moveToClinic, returnToPharmacy } from "../src/lib/services/clinicUseService";
 import { invoiceCareCase, setCarePhotos } from "../src/lib/services/careService";
 import { saveTaxSettings, setInvoiceTaxes } from "../src/lib/services/invoicesService";
-import { setRoleHiddenPages } from "../src/lib/services/adminService";
+import { setRoleHiddenPages, updateSettings } from "../src/lib/services/adminService";
 import { hiddenPages } from "../src/lib/permissions";
 import { unitPriceFor } from "../src/lib/packPrice";
 import { dailyReport, dailyReportText } from "../src/lib/dailyReport";
@@ -129,11 +133,17 @@ import { leaveConflicts, searchProcesses, chainOf } from "../src/lib/organisatio
 import { deletePosition, savePosition, saveProcess, setProcessStatus } from "../src/lib/services/organisationService";
 import { generateAIResponse, processAnswer } from "../src/lib/services/aiService";
 import { activeMgPerUnit, alternativesOf, economics, groupByMolecule, pricePerGram, searchProducts } from "../src/lib/productCompare";
-import { convertQuote, validateInvoice, createCreditNote, createGroupedInvoice, updateInvoiceDraft } from "../src/lib/services/invoicesService";
+import { billableConsultations, clinicRxToBill, convertQuote, validateInvoice, createCreditNote, createGroupedInvoice, updateInvoiceDraft } from "../src/lib/services/invoicesService";
 import { recordPayment } from "../src/lib/services/paymentsService";
 import { requestCredit, decideCredit, createAccountTransfer } from "../src/lib/services/financesService";
 import { admitPatient, recordCareAct, dischargePatient, invoiceStay } from "../src/lib/services/hospitalizationsService";
-import { createMission, setMissionStatus, transferToMission, recordMissionUsage, reconcileMission } from "../src/lib/services/missionsService";
+import { createMission, setMissionStatus, transferToMission, recordMissionUsage, reconcileMission, saveMissionEstimate, estimateTotal, takeContainerToMission, recordMissionVolume, invoiceField, updateMissionPhoto, addMissionPhoto } from "../src/lib/services/missionsService";
+import { quickPhrases } from "../src/lib/rural";
+import { importProtocolModels } from "../src/lib/services/protocolsService";
+import { campaignEconomics } from "../src/lib/campaignEconomics";
+import { splitInvoice, mergeInvoices, validateInvoice as validateInv2 } from "../src/lib/services/invoicesService";
+import { appendNote, DEFAULT_PRICE_NOTES, priceNotesOf } from "../src/lib/priceNotes";
+import { PROTOCOL_MODELS } from "../src/lib/protocolModels";
 import { createSession, registerParticipant } from "../src/lib/services/trainingsService";
 import { synchronize } from "../src/lib/services/syncService";
 import { setUserActive } from "../src/lib/services/adminService";
@@ -147,6 +157,8 @@ import { createFarm } from "../src/lib/services/farmsService";
 import { farmHerd, farmScale } from "../src/lib/farmProfile";
 import { worldDaysBetween } from "../src/lib/worldDays";
 import { runAlertScan, saveAlertRules } from "../src/lib/services/alertsService";
+import { markNotificationsRead } from "../src/lib/services/notificationsService";
+import { isRead as isNotifRead, visibleTo as notifVisibleTo } from "../src/lib/notifications";
 import { decideApproval, requestApproval } from "../src/lib/services/approvalsService";
 import { saveFarmScaleSettings, setFarmScale, updateFarm } from "../src/lib/services/farmsService";
 import { addExternalLink, saveProtocol, setProtocolStatus } from "../src/lib/services/protocolsService";
@@ -159,7 +171,9 @@ import { setFneNumber } from "../src/lib/services/invoicesService";
 import { billState, payablesSummary, paymentPlan } from "../src/lib/payables";
 import { createBill, payBill } from "../src/lib/services/payablesService";
 import { decideBudget, saveBudget, submitBudget } from "../src/lib/services/budgetsService";
-import { createExpense } from "../src/lib/services/financesService";
+import { createExpense, createExpenses } from "../src/lib/services/financesService";
+import { expiryCost } from "../src/lib/expiryCost";
+import { defaultExpenseAccount, expenseLabels, findExpenseLabel, guessExpenseCategory } from "../src/lib/expenseLabels";
 import { forecast } from "../src/lib/forecast";
 import { saveEvaluation, saveObjectives, reviewObjective } from "../src/lib/services/staffService";
 import { objectiveScore } from "../src/lib/objectives";
@@ -206,6 +220,9 @@ import { vitalAlerts } from "../src/lib/vitals";
 import { suggestAdvice } from "../src/lib/advice";
 import { adjustProductStock, deleteConsultation, deleteProduct, restoreTrashItem } from "../src/lib/services/trashService";
 import { saveDashboardPrefs } from "../src/lib/services/dashboardService";
+import { acceptPreRegAsClient, acceptPreRegAsProspect, importPreRegistrations, rejectPreReg } from "../src/lib/services/preRegistrationService";
+import { cleanPreReg, decodeLinkInfo, encodeLinkInfo, preRegCode, preRegMessage } from "../src/lib/preRegistration";
+import { checkTrialAccess, cleanTrialRequest, issueTrialAccess, readTrialRequestCode, trialRequestCode } from "../src/lib/demoAccess";
 import { legacyDoses, productHits, productMolecules } from "../src/lib/pharma/productPosology";
 import { migrateToV37 } from "../src/lib/migrateV37";
 import { applyRoleSettings, can as canDo, CLINICAL_VALIDATORS, letters as lettersOf, roleIn, roleLabel } from "../src/lib/permissions";
@@ -234,7 +251,7 @@ import { rxDrugName } from "../src/lib/services/prescriptionsService";
 import { bracketAmount } from "../src/lib/calc";
 import { invoiceDocTitle } from "../src/lib/invoiceTitle";
 import { searchClinicalCases } from "../src/lib/clinicalCases";
-import { importLegacyRecord, legacySpend, setArchiveLink } from "../src/lib/services/legacyService";
+import { importLegacyRecord, legacySpend, markBilledBeforeCliva, setArchiveLink, unmarkBilledBeforeCliva } from "../src/lib/services/legacyService";
 import { saveNecropsy, validateNecropsy } from "../src/lib/services/necropsyService";
 import { examSystems, speciesFamily, systemExamSummary } from "../src/lib/systemExam";
 import { necropsyOrgans } from "../src/lib/necropsy";
@@ -253,6 +270,7 @@ import { installLicence } from "../src/lib/services/licenceService";
 import { usageCounters } from "../src/lib/usage";
 import { DEMO_PRIVATE_KEY } from "../console/src/demoKey";
 import { createUser } from "../src/lib/services/adminService";
+import { groupSteps } from "../src/lib/prophySchema";
 let db: DemoDB = createSeed(new Date());
 const now = isoLocal(new Date());
 const today = now.slice(0, 10);
@@ -2542,7 +2560,7 @@ test("v64 : commande validée par le DG, devis fournisseur, molécules, ordonnan
   check(rx.length === 2 && rx.every((r) => r.external) && remaining(rx[0]!) === 0, "lignes à acheter en pharmacie, rien à délivrer");
   check(rxDrugName(db, rx[0]!) === "Oméprazole 20 mg" && rxDrugName(db, rx[1]!) !== (prod.brandName ?? prod.name) || !prod.activeIngredient, "nom imprimé sans marque");
 
-  check(invoiceDocTitle({ kind: "facture" }) === "Reçu de caisse" && invoiceDocTitle({ kind: "facture", fneNumber: "FNE-1" }) === "Facture", "reçu puis facture avec le n° FNE");
+  check(invoiceDocTitle({ kind: "facture" }) === "Bon de livraison" && invoiceDocTitle({ kind: "facture", status: "payee" }) === "Bon de livraison" && invoiceDocTitle({ kind: "facture", fneNumber: "FNE-1" }) === "Facture", "bon de livraison sans FNE, facture avec le n° FNE");
   const br = [{ upTo: 5000, amount: 0 }, { upTo: 100000, amount: 100 }, { upTo: null, amount: 1000 }];
   check(bracketAmount(3000, br) === 0 && bracketAmount(50000, br) === 100 && bracketAmount(250000, br) === 1000, "timbre par tranches");
   ok(saveTaxSettings(db, ctx(DG), { regime: "TEE", taxes: [{ id: "t-st", label: "Timbre", ratePct: 0, brackets: br }], defaultIds: ["t-st"] }), "timbre au régime");
@@ -2663,6 +2681,28 @@ test("v67 : comptoir fluide (remise hors délégation signalée au DG), fiches c
   ok(markInvoiceReviewed(db, ctx(DG), { id: inv.id }), "vérifiée par le DG");
 });
 
+
+atest("v92 : démo sur invitation — demande d'essai, code signé et daté, expiration", async () => {
+  const pair = await globalThis.crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const priv = await globalThis.crypto.subtle.exportKey("jwk", pair.privateKey);
+  const pub = await globalThis.crypto.subtle.exportKey("jwk", pair.publicKey);
+  check(typeof cleanTrialRequest({ name: "Dr X", org: "", phone: "0700000000" }, today) === "string", "structure obligatoire");
+  const req = cleanTrialRequest({ name: "Dr Essai", org: "Cabinet Essai", orgType: "cabinet", phone: "07 01 02 03 04", city: "Daloa" }, today);
+  if (typeof req === "string") throw new Error(req);
+  const back = readTrialRequestCode(`Bonjour…\n${trialRequestCode(req)}`, today);
+  check(typeof back !== "string" && back.org === "Cabinet Essai" && back.id === req.id, "code de demande lu depuis un message WhatsApp");
+  const { key, access } = await issueTrialAccess(req, 14, today, priv);
+  check(access.until === addDays(today, 14), "valable 14 jours");
+  const now = await checkTrialAccess(key, today, pub);
+  check(now.ok && now.daysLeft === 14, "ouvre la démo aujourd'hui");
+  const after = await checkTrialAccess(key, addDays(today, 15), pub);
+  check(!after.ok && after.reason === "expire", "se referme après la date de fin");
+  // Un caractère au milieu de la signature (le dernier porte des bits ignorés au décodage).
+  const cut = key.lastIndexOf(".") + 10;
+  const tampered = key.slice(0, cut) + (key[cut] === "A" ? "B" : "A") + key.slice(cut + 1);
+  check(!(await checkTrialAccess(tampered, today, pub)).ok, "code modifié refusé");
+  check(!(await checkTrialAccess(key, today)).ok, "refusé avec une autre clé publique");
+});
 
 atest("v69 : clés de licence signées, fonctions par abonnement, limites, compteurs d'usage sans données personnelles", async () => {
   const p: LicencePayload = { v: 1, id: "LIC-T-1", clinicId: "cl-test", clinicName: "Clinique test", plan: "Pro", features: ["hospitalisation", "crm"], maxUsers: 2, maxSites: 1, issuedAt: now, expiresAt: "2099-01-31", graceDays: 15 };
@@ -3053,6 +3093,381 @@ test("v77 : fiches partagées entre cabinets (format Cliva), lexique, repères d
   check(["magnesium", "zinc", "fer", "cobalt", "cuivre", "selenium", "iode", "manganese"].every((k) => NUTRIENTS.some((n) => n.key === k)), "oligo-éléments dans la composition analytique");
 });
 
+test("v82 : consultation déjà facturée dans l'ancien cahier, panier moyen avec l'historique", () => {
+  const base = createSeed(new Date());
+  const c0 = base.consultations.find((c) => !c.invoiceId && !c.legacy && c.acts.length > 0)!;
+  const r = markBilledBeforeCliva(base, ctx(DG), { id: c0.id, amount: 15000 });
+  if (!r.ok) throw new Error(r.error);
+  const c1 = r.db.consultations.find((c) => c.id === c0.id)!;
+  check(!!c1.legacy && c1.legacy.amount === 15000 && c1.financialStatus === "facture" && !c1.invoiceId, "marquée hors comptabilité, sans facture");
+  check(!billableConsultations(r.db, c0.clientId).some((c) => c.id === c0.id), "n'apparaît plus dans les visites à facturer");
+  check(!createGroupedInvoice(r.db, ctx(DG), { clientId: c0.clientId, consultationIds: [c0.id] }).ok, "ne peut plus être facturée");
+  check(legacySpend(r.db, c0.clientId).priced >= 1, "compte dans le panier moyen avant Cliva");
+  check(!markBilledBeforeCliva(r.db, ctx(DG), { id: c0.id }).ok, "pas deux fois");
+  check(!markBilledBeforeCliva(base, ctx(ASST), { id: c0.id }).ok, "réservé à la direction, aux vétérinaires et à la comptabilité");
+  const back = unmarkBilledBeforeCliva(r.db, ctx(DG), { id: c0.id });
+  if (!back.ok) throw new Error(back.error);
+  const c2 = back.db.consultations.find((c) => c.id === c0.id)!;
+  check(!c2.legacy && c2.financialStatus === c0.financialStatus, "annulable : redevient à facturer");
+  const billed = base.consultations.find((c) => c.invoiceId)!;
+  check(!markBilledBeforeCliva(base, ctx(DG), { id: billed.id }).ok, "refusé si une facture Cliva existe");
+});
+
+test("v83 : devis sans nom de client", () => {
+  const base = createSeed(new Date());
+  const r = createQuote(base, ctx(DG), { clientId: "", lines: [{ id: "l1", label: "Consultation", kind: "service", qty: 1, unitPrice: 10000, vatRate: 0 } as never], validDays: 30, notes: "" });
+  if (!r.ok) throw new Error(r.error);
+  const q = r.db.quotes.find((x) => x.id === r.data)!;
+  check(q.prospect?.name === "Client de passage" && !q.clientId, "devis créé au nom « Client de passage »");
+  const r2 = createQuote(base, ctx(DG), { clientId: "", prospect: { name: "  M. Koffi " }, lines: [{ id: "l1", label: "Consultation", kind: "service", qty: 1, unitPrice: 10000, vatRate: 0 } as never], validDays: 30, notes: "" });
+  check(r2.ok && r2.db.quotes.find((x) => x.id === r2.data)!.prospect?.name === "M. Koffi", "nom libre gardé");
+  check(!createQuote(base, ctx(DG), { clientId: "inconnu", lines: [{ id: "l1", label: "Consultation", kind: "service", qty: 1, unitPrice: 10000, vatRate: 0 } as never], validDays: 30, notes: "" }).ok, "client inexistant refusé");
+});
+
+test("v84 : molécules du dictionnaire de thérapeutique (chien, chat)", () => {
+  const mols = baseMolecules();
+  const by = (n: string) => mols.find((m) => m.name === n);
+  check(!!by("Aténolol") && by("Aténolol")!.posologies.some((p) => p.species === "ch" && p.min === 0.5 && p.max === 1 && p.perDay === 2 && !!p.alert), "Aténolol ajouté, calculable, avec alerte « à vérifier »");
+  check(!!by("Ibuprofène") && !by("Ibuprofène")!.posologies.length, "Ibuprofène : texte seul, pas de dose calculée");
+  check(!!by("Médétomidine") && !by("Médétomidine")!.posologies.length, "ligne signalée « à vérifier » : pas de dose calculée");
+  check(!mols.some((m) => m.name === "Céphalexine" || m.name === "Gentamycine"), "pas de doublon d'une molécule déjà présente sous un autre nom");
+  check(mols.filter((m) => m.fiches.some((f) => f.source === "dict")).length >= 270, "plus de 270 molécules ajoutées");
+  check(mols.filter((m) => m.fiches.some((f) => f.source === "dict")).every((m) => m.posologies.filter((p) => p.ficheId.startsWith("D")).every((p) => p.unit === "mg/kg" || p.unit === "µg/kg")), "doses calculées seulement en mg/kg ou µg/kg par prise");
+});
+
+test("v85 : analyses de sang — normes par espèce, conversions, interprétation, enregistrement", () => {
+  check(toRefUnit("uree", { value: 0.3, unit: "g/L" })! > 4.9 && toRefUnit("uree", { value: 0.3, unit: "g/L" })! < 5.1, "urée 0,30 g/L ≈ 5 mmol/L");
+  check(Math.round(toRefUnit("crea", { value: 12, unit: "mg/L" })!) === 106, "créatinine 12 mg/L = 106 µmol/L");
+  check(toRefUnit("neut", { value: 70, unit: "%" }, 10) === 7, "formule en % convertie avec les globules blancs");
+  const r = readLab("Chien", { ht: { value: 25 }, vgm: { value: 80 }, uree: { value: 0.9, unit: "g/L" }, crea: { value: 30, unit: "mg/L" }, alat: { value: 60 } });
+  check(r.find((x) => x.key === "ht")!.flag === "bas" && r.find((x) => x.key === "uree")!.flag === "haut" && r.find((x) => x.key === "alat")!.flag === "normal", "repères bas / haut / normal");
+  const notes = interpretLab("Chien", r);
+  check(notes.some((n) => n.startsWith("Anémie macrocytaire")) && notes.some((n) => n.startsWith("Azotémie")), "pistes : anémie régénérative et azotémie");
+  check(readLab("Chien", { ht: { value: 25 } }, { ht: [20, 30] })[0]!.flag === "normal", "les normes du labo priment");
+  check(LAB_SPECIES.every((s) => Object.keys(LAB_REFS[s]).length >= 10), "chaque espèce a au moins 10 normes");
+  check(labSpecies("Vache") === "Bovin" && labSpecies("Chèvre") === "Caprin" && labSpecies("Poulet") === "Volaille" && labSpecies("Lapin") === "Lapin", "espèce de la fiche reconnue");
+  const base = createSeed(new Date());
+  const pat = base.patients[0]!;
+  const s1 = saveLabResult(base, ctx(VET), { patientId: pat.id, date: "2026-12-10", values: { ht: { value: 0.3, unit: "L/L" } }, photos: [], comment: "" });
+  if (!s1.ok) throw new Error(s1.error);
+  check(s1.db.labResults![0]!.code.startsWith("ANA-") && s1.db.labResults![0]!.values.ht!.unit === "L/L", "résultats enregistrés avec l'unité du bulletin");
+  check(!saveLabResult(base, ctx(VET), { patientId: pat.id, date: "2026-12-10", values: {}, photos: [], comment: "" }).ok, "rien à enregistrer refusé");
+  check(saveLabResult(base, ctx(VET), { patientId: pat.id, date: "2026-12-10", values: {}, photos: [{ id: "i", dataUrl: "data:image/jpeg;base64,AA", caption: "" }], comment: "" }).ok, "la photo seule du bulletin suffit");
+  check(!saveLabResult(base, ctx(VET), { patientId: pat.id, date: "2026-12-10", values: { ht: { value: 30, unit: "mg" } }, photos: [], comment: "" }).ok, "unité inconnue refusée");
+  check(!deleteLabResult(s1.db, ctx(ASST), { id: s1.db.labResults![0]!.id }).ok, "suppression réservée au DG et aux vétérinaires");
+});
+
+test("v85 : ordonnance de consultation — produits de la clinique facturés avec la consultation, pharmacie à part", () => {
+  const base = createSeed(new Date());
+  const c0 = base.consultations.find((c) => !c.invoiceId && !c.legacy && c.acts.length > 0 && base.patients.find((p) => p.id === c.patientId)?.vitalStatus !== "decede")!;
+  const prod = base.products.find((p) => p.salePrice > 0 && (p.category === "medicament" || p.category === "antiparasitaire" || true))!;
+  const o = createPrescriptionOrder(base, ctx(DG), { patientId: c0.patientId, consultationId: c0.id, vetId: "u-dg", lines: [
+    { productId: prod.id, form: "", route: "PO", quantity: 2, dose: "1 cp", frequency: "", duration: "", instructions: "", unitPrice: 1234 },
+    { productId: "", molecule: "Oméprazole 20 mg", form: "", route: "PO", quantity: 1, dose: "1 gélule", frequency: "", duration: "", instructions: "" },
+  ] });
+  if (!o.ok) throw new Error(o.error);
+  const rxs = o.db.prescriptions.filter((r) => r.orderId === o.data);
+  check(rxs.find((r) => r.productId === prod.id)!.unitPrice === 1234 && rxs.find((r) => r.external)!.unitPrice === undefined, "prix convenu gardé, ligne pharmacie sans prix");
+  check(clinicRxToBill(o.db, c0.id).length === 1, "une seule ligne à facturer (la ligne pharmacie ne l'est pas)");
+  const inv = createGroupedInvoice(o.db, ctx(DG), { clientId: c0.clientId, consultationIds: [c0.id] });
+  if (!inv.ok) throw new Error(inv.error);
+  const invoice = inv.db.invoices.find((i) => i.id === inv.data)!;
+  const pl = invoice.lines.find((l) => l.productId === prod.id)!;
+  check(!!pl && pl.qty === 2 && pl.unitPrice === 1234, "produit de la clinique sur la facture de la consultation, au prix convenu");
+  check(!invoice.lines.some((l) => l.label.includes("Oméprazole")), "médicament de pharmacie absent de la facture");
+  check(inv.db.prescriptions.find((r) => r.productId === prod.id && r.orderId === o.data)!.billedInvoiceId === inv.data && clinicRxToBill(inv.db, c0.id).length === 0, "marqué facturé : pas de double facturation");
+});
+
+test("v86 : identité légale et pied de page des documents", () => {
+  const base = createSeed(new Date());
+  const r = updateSettings(base, ctx(DG), { docTemplate: { rccm: "  CI-ABJ-2026-B-00000 ", ncc: "0000000A", ordre: "", paymentInfo: "Wave 07 00 00 00 00 (exemple inventé)" } });
+  if (!r.ok) throw new Error(r.error);
+  const t = r.db.settings.docTemplate!;
+  check(t.rccm === "CI-ABJ-2026-B-00000" && t.ordre === undefined && t.showLegalInHeader === true && t.showEditor === true, "champs nettoyés, options par défaut");
+  check(legalLine(r.db.settings) === "RCCM CI-ABJ-2026-B-00000 · NCC 0000000A", "ligne des identifiants légaux");
+  check(!updateSettings(base, ctx(VET), { docTemplate: { rccm: "x" } }).ok, "réservé au DG");
+});
+
+test("v87 : saisie des nombres avec virgule et zéros", () => {
+  check(parseDecimal("0,5") === 0.5 && parseDecimal("20") === 20 && parseDecimal("0,05") === 0.05 && parseDecimal(",5") === 0.5, "virgule décimale");
+  check(parseDecimal("1 500,25") === 1500.25 && parseDecimal("1\u202f500") === 1500, "espaces de milliers");
+  check(Number.isNaN(parseDecimal("")) && Number.isNaN(parseDecimal("-")), "vide = pas de valeur");
+  check(["0", "0,", "0,0", "20,", "-", "-1,5", "100.25"].every((x) => isDecimalDraft(x)) && !isDecimalDraft("1,2,3") && !isDecimalDraft("-1", false), "frappe en cours acceptée");
+  check(normalizeDecimal("0,5") === "0.5" && Number(normalizeDecimal("0,")) === 0, "normalisé pour Number()");
+  check(cleanDecimalDraft("20 mg/kg") === "20" && cleanDecimalDraft("2,5 mL") === "2,5", "copier-coller avec unité");
+  check(formatDecimalInput(0.5) === "0,5" && formatDecimalInput(0) === "0" && formatDecimalInput(NaN) === "", "affichage à la française");
+});
+
+test("v88 : saisie rapide de plusieurs dépenses, libellés harmonisés", () => {
+  const base = db;
+  const cash = [...base.accounts].filter((a) => a.type !== "avance" && !a.closedAt).sort((a, b) => accountBalance(base, b.id) - accountBalance(base, a.id))[0];
+  const n0 = base.expenses.length;
+  const r = createExpenses(base, ctx(DG), { accountId: cash.id, date: today, lines: [{ label: "Carburant moto", category: "Carburant", amount: 2000 }, { label: "Eau minérale", category: "Fournitures", amount: 1500 }, { label: "", category: "Divers", amount: NaN }] });
+  if (!r.ok) throw new Error(r.error);
+  check(r.db.expenses.length === n0 + 2 && r.data === 2, "deux dépenses enregistrées, ligne vide ignorée");
+  check(r.db.expenses.slice(0, 2).every((e) => e.accountId === cash.id && e.date === today), "même compte et même date");
+  const bad = createExpenses(base, ctx(DG), { accountId: cash.id, date: today, lines: [{ label: "Pain", category: "Divers", amount: 500 }, { label: "Sans montant", category: "Divers", amount: 0 }] });
+  check(!bad.ok && bad.error.includes("Ligne 2"), "une ligne incomplète : rien n'est enregistré");
+  const known = expenseLabels(r.db, { isDG: true });
+  const k = findExpenseLabel(known, "  CARBURANT moto ");
+  check(!!k && k.category === "Carburant" && k.lastAmount === 2000, "libellé retrouvé malgré majuscules et espaces, avec catégorie et dernier montant");
+  const cats = createSeed(new Date()).settings.expenseCategories;
+  check(guessExpenseCategory("Carburant moto visite élevage", cats) === "Carburant" && guessExpenseCategory("Fournitures de bureau", cats) === "Fournitures" && guessExpenseCategory("Facture CIE", cats) === "Électricité / eau" && guessExpenseCategory("Pain et eau", cats) === "Fournitures" && guessExpenseCategory("Imprimante", cats) === undefined, "catégorie devinée d'après le libellé");
+  check(!expenseLabels(r.db, { isDG: false }).some((x) => x.category === "Salaires"), "salaires masqués hors DG");
+  const petty = r.db.accounts.find((a) => a.type === "avance" && !a.closedAt);
+  if (petty?.holderId) {
+    check(defaultExpenseAccount(r.db, { id: petty.holderId, roleId: "accueil" }) === petty.id, "le titulaire part de sa caisse de dépenses");
+  }
+});
+
+test("v89 : coût des périmés et des pertes au prix d'achat", () => {
+  const d = structuredClone(db);
+  const l0 = d.lots.find((l) => l.qtyAvailable > 0)!;
+  const est = l0.establishmentId;
+  // Un lot périmé hier, un lot qui périme dans 20 jours, une perte « périmé » ce mois-ci.
+  Object.assign(l0, { expiryDate: addDays(today, -1), qtyAvailable: 4, unitCost: 2500, status: "disponible" });
+  const l1 = d.lots.find((l) => l.id !== l0.id && l.establishmentId === est && l.qtyAvailable > 0)!;
+  Object.assign(l1, { expiryDate: addDays(today, 20), qtyAvailable: 10, unitCost: 300, status: "disponible" });
+  d.movements.unshift({ id: "mv-test-perte", date: today, productId: l1.productId, lotId: l1.id, establishmentId: est, type: "perte", qty: -3, userId: DG, note: "Flacons périmés détruits", opKey: "t" });
+  const r = expiryCost(d, { today, est, from: `${today.slice(0, 7)}-01`, to: today, horizonDays: 30 });
+  const e = r.expired.find((x) => x.lot.id === l0.id);
+  check(!!e && e.value === 10000 && e.days === -1, "périmé en stock : 4 × 2 500 = 10 000 F");
+  check(r.atRisk.some((x) => x.lot.id === l1.id && x.value === 3000), "à risque sous 30 j : 10 × 300 = 3 000 F");
+  const loss = r.losses.find((x) => x.mv.id === "mv-test-perte");
+  check(!!loss && loss.value === 900 && loss.expired, "perte de 3 × 300 = 900 F, reconnue comme périmé");
+  check(r.totals.blocked >= 10000 && r.totals.lostExpired >= 900, "totaux");
+  check(!expiryCost(d, { today, est, from: addDays(today, 1), to: addDays(today, 2) }).losses.some((x) => x.mv.id === "mv-test-perte"), "hors période : pas comptée");
+});
+
+test("v90 : mission — estimation, flacons au volume, facturation de terrain (stock emporté ou pharmacie)", () => {
+  let d = structuredClone(db);
+  const step = <T,>(r: ServiceResult<T>, label: string): T => { if (!r.ok) throw new Error(`${label} : ${r.error}`); d = r.db; return r.data as T; };
+  const c = ctx(DG);
+  const mid = step(createMission(d, c, { objective: "Visite test", category: "exploitation", serviceType: "consultance", serviceLabel: "", date: today, endDate: today, location: "x", leaderId: VET, teamIds: [], farmIds: ["farm-1"], clientIds: ["cli-023"], plannedInterventions: ["Examen"], ruralType: "visite", departAt: `${today}T07:00`, farmerDirectives: "Animaux enfermés", equipment: ["Bottes"] }), "création");
+  step(setMissionStatus(d, c, { id: mid, status: "planifiee" }), "planifier");
+  step(saveMissionEstimate(d, c, { id: mid, lines: [{ id: "e1", kind: "transport", label: "Transport", qty: 1, unitPrice: 10000 }, { id: "e2", kind: "consultation", label: "Consultation du cheptel", qty: 1, unitPrice: 50000 }, { id: "e3", kind: "acte", label: "Vaccination (par sujet)", qty: 200, unitPrice: 50 }], markSent: true }), "estimation");
+  let m = d.missions.find((x) => x.id === mid)!;
+  check(estimateTotal(m.estimate) === 70000 && !!m.estimate?.sentAt && m.departAt === `${today}T07:00` && m.equipment?.[0] === "Bottes", "estimation 10 000 + 50 000 + 200 × 50 = 70 000 F, remise au client ; départ et matériel gardés");
+  // Flacon plein suivi au volume (2 × 100 mL) + flacon entamé de la clinique (reste 50 mL).
+  const lot = d.lots.find((l) => l.establishmentId === m.establishmentId && l.qtyAvailable >= 3 && l.expiryDate > today && l.status === "disponible")!;
+  step(transferToMission(d, c, { id: mid, lotId: lot.id, qty: 2, opKey: "v90-t", capacity: 100 }), "transfert au volume");
+  const vial = { id: "ctn-v90", productId: lot.productId, lotId: lot.id, lotRef: lot.ref, establishmentId: m.establishmentId, openedAt: today, openedById: DG, capacity: 100, remaining: 50 };
+  d.openContainers = [...(d.openContainers ?? []), vial];
+  step(takeContainerToMission(d, c, { id: mid, containerId: "ctn-v90" }), "flacon entamé emporté");
+  check(d.openContainers!.find((x) => x.id === "ctn-v90")!.missionId === mid, "flacon indisponible en clinique pendant la mission");
+  step(setMissionStatus(d, c, { id: mid, status: "en_cours" }), "démarrer");
+  m = d.missions.find((x) => x.id === mid)!;
+  const full = m.stock.find((x) => !x.containerId)!;
+  const open = m.stock.find((x) => x.containerId)!;
+  // Facture : prestations + 20 mL du flacon entamé + 30 mL des flacons pleins + 1 produit de la pharmacie.
+  const pharma = d.products.find((p) => p.status === "actif" && p.salePrice > 0 && d.lots.some((l) => l.productId === p.id && l.establishmentId === m.establishmentId && l.qtyAvailable > 2 && l.expiryDate > today && l.status === "disponible") && p.id !== lot.productId)!;
+  const before = d.lots.filter((l) => l.productId === pharma.id && l.establishmentId === m.establishmentId).reduce((t, l) => t + l.qtyAvailable, 0);
+  const inv = step(invoiceField(d, c, { clientId: "cli-023", missionId: mid, services: [{ label: "Consultation du cheptel", qty: 1, unitPrice: 50000 }, { label: "Acte fait sur place : autopsie", qty: 1, unitPrice: 15000 }], products: [{ from: "mission", lineId: open.id, productId: open.productId, qty: 20, unitPrice: 100 }, { from: "mission", lineId: full.id, productId: full.productId, qty: 30, unitPrice: 100 }, { from: "pharmacie", productId: pharma.id, qty: 1, unitPrice: pharma.salePrice }], opKey: "v90-f" }), "facturation terrain");
+  const doc = d.invoices.find((i) => i.id === inv)!;
+  check(doc.lines.length === 5 && doc.lines.some((l) => l.label.includes("20 mL")), "5 lignes, dont « 20 mL » du flacon entamé");
+  const after = d.lots.filter((l) => l.productId === pharma.id && l.establishmentId === m.establishmentId).reduce((t, l) => t + l.qtyAvailable, 0);
+  check(after === before - 1, "produit de la pharmacie sorti du stock (FEFO)");
+  const tooMuch = invoiceField(d, c, { clientId: "cli-023", missionId: mid, services: [], products: [{ from: "mission", lineId: open.id, productId: open.productId, qty: 40, unitPrice: 100 }], opKey: "v90-x" });
+  check(!tooMuch.ok, "refus : déjà facturé pour ce client / plus que le volume emporté");
+  // Retour : flacon entamé 50 mL → 20 facturés, 5 utilisés, 25 rapportés ; flacons pleins 200 mL → 30 facturés, 10 utilisés, 160 rapportés.
+  step(recordMissionVolume(d, c, { id: mid, lineId: open.id, used: 5, lost: 0, back: 25 }), "volumes flacon entamé");
+  step(recordMissionVolume(d, c, { id: mid, lineId: full.id, used: 10, lost: 0, back: 160 }), "volumes flacons pleins");
+  const lotBefore = d.lots.find((l) => l.id === lot.id)!.qtyAvailable;
+  step(reconcileMission(d, c, { id: mid }), "rapprochement");
+  check(d.openContainers!.find((x) => x.id === "ctn-v90")!.remaining === 25 && !d.openContainers!.find((x) => x.id === "ctn-v90")!.missionId, "flacon entamé revenu en clinique avec 25 mL");
+  check(d.lots.find((l) => l.id === lot.id)!.qtyAvailable === lotBefore + 1, "1 flacon intact (100 mL) rendu à la pharmacie");
+  check(d.openContainers!.some((x) => x.productId === lot.productId && x.remaining === 60 && x.id !== "ctn-v90"), "le reste (60 mL) devient un flacon entamé en clinique");
+  // Photos : exclure du rapport imprimé.
+  step(addMissionPhoto(d, c, { id: mid, dataUrl: "data:image/png;base64,AA", caption: "Abreuvoir", section: "alimentation" }), "photo");
+  const ph = d.missions.find((x) => x.id === mid)!.photos![0];
+  step(updateMissionPhoto(d, c, { id: mid, photoId: ph.id, hidden: true }), "photo exclue");
+  check(d.missions.find((x) => x.id === mid)!.photos![0].hidden === true, "photo gardée mais exclue du rapport imprimé");
+  check(quickPhrases("biosecurite").includes("Néant.") && quickPhrases("biosecurite").length > 3, "phrases rapides sous les rubriques");
+});
+
+test("v90 : facturation depuis l'exploitation, produits de la pharmacie", () => {
+  const d = structuredClone(db);
+  const p = d.products.find((x) => x.status === "actif" && x.salePrice > 0 && d.lots.some((l) => l.productId === x.id && l.establishmentId === "est-abj" && l.qtyAvailable > 1 && l.expiryDate > today && l.status === "disponible"))!;
+  const farm = d.farms[0];
+  const r = invoiceField(d, ctx(DG), { clientId: farm.clientId, farmId: farm.id, services: [{ label: "Visite", qty: 1, unitPrice: 25000 }], products: [{ from: "pharmacie", productId: p.id, qty: 1, unitPrice: p.salePrice }], opKey: "v90-farm" });
+  if (!r.ok) throw new Error(r.error);
+  const inv = r.db.invoices.find((i) => i.id === r.data)!;
+  check(inv.notes.includes(farm.name) && inv.lines.length === 2 && inv.status === "brouillon", "bon de commande lié à l'exploitation");
+  check(!invoiceField(d, ctx(DG), { clientId: farm.clientId, farmId: farm.id, services: [], products: [{ from: "mission", productId: p.id, qty: 1, unitPrice: 1 }], opKey: "x" }).ok, "stock emporté impossible sans mission");
+});
+
+test("v91 : fiches modèles (visites d'élevage par espèce, soins, hygiène), importées en brouillon une seule fois", () => {
+  const d = structuredClone(db);
+  for (const sp of ["Volaille", "Porcin", "Bovin", "Lapin"]) check(PROTOCOL_MODELS.some((m) => m.category === "avant_visite" && m.species.includes(sp)), `préparation de visite : ${sp}`);
+  check(PROTOCOL_MODELS.filter((m) => m.category === "soins").length >= 3, "fiches de soins");
+  check(PROTOCOL_MODELS.every((m) => /à valider/i.test(m.warnings) && !/\b\d+(,\d+)?\s?(mg|ml|mL)\/kg/.test(JSON.stringify(m))), "toutes « à valider », aucune posologie chiffrée");
+  const r = importProtocolModels(d, ctx(DG), { keys: ["visite-avicole", "soin-plaie"] });
+  if (!r.ok) throw new Error(r.error);
+  const added = r.db.protocols!.filter((p) => p.modelKey);
+  check(added.length === 2 && added.every((p) => p.status === "brouillon"), "2 fiches importées en brouillon");
+  check(!importProtocolModels(r.db, ctx(DG), { keys: ["visite-avicole"] }).ok, "pas de doublon");
+});
+
+test("v91 : bilan économique d'une campagne et recettes induites après", () => {
+  const d0 = structuredClone(db);
+  if (!(d0.campaigns ?? []).length) d0.campaigns = structuredClone(createSeed(new Date()).campaigns);
+  const camp0 = d0.campaigns![0];
+  const en = campaignEntry(d0, ctx(DG), { campaignId: camp0.id, register: { client: { name: "Client Bilan V91", phone: "0500112299" }, patient: { name: "Rex", species: "Chien" } }, acts: [{ actId: camp0.acts[0].id, price: 5000 }], paid: 5000, method: "especes" });
+  if (!en.ok) throw new Error(en.error);
+  const d = en.db;
+  const camp = d.campaigns!.find((x) => x.id === camp0.id)!;
+  Object.assign(camp, { endDate: addDays(today, -40), status: "terminee" });
+  const cash = [...d.accounts].filter((a) => a.type !== "avance" && !a.closedAt).sort((a, b) => accountBalance(d, b.id) - accountBalance(d, a.id))[0];
+  const r = createExpenses(d, ctx(DG), { accountId: cash.id, date: addDays(today, -45), campaignId: camp.id, lines: [{ label: "Affiches campagne", category: "Communication", amount: 7000 }, { label: "Carburant campagne", category: "Carburant", amount: 3000 }] });
+  if (!r.ok) throw new Error(r.error);
+  const before = campaignEconomics(r.db, camp.id, today);
+  check(before.spent === 10000 && before.margin === Math.round(before.billed - 10000 - before.productCost), "dépenses rattachées et marge");
+  // Un client de la campagne revient 10 jours après la fin : sa facture compte dans « 30 jours après ».
+  check(before.billed >= 5000 && before.clients >= 1, "recette de la saisie de campagne comptée");
+  const cid = en.data!.clientId;
+  const d2 = structuredClone(r.db);
+  d2.invoices.unshift({ ...structuredClone(d2.invoices.find((i) => i.kind === "facture")!), id: "inv-v91", code: "T-V91", clientId: cid, campaignId: undefined, status: "payee", date: addDays(today, -30), lines: [{ id: "l1", label: "Consultation", kind: "service", qty: 1, unitPrice: 15000, discountPct: 0 }] });
+  const after = campaignEconomics(d2, camp.id, today);
+  check(after.windows[0].revenue - before.windows[0].revenue === 15000 && after.windows[0].buyers >= 1, "achat d'un client de la campagne compté dans « 30 jours après »");
+  check(after.total180 === after.margin + after.windows[2].revenue, "marge + recettes induites sur 180 jours");
+});
+
+test("v91 : messages types sous les devis (consultation indépendante de l'ordonnance et des soins)", () => {
+  const c = DEFAULT_PRICE_NOTES.find((n) => n.id === "consultation")!;
+  check(/ordonnance/.test(c.text) && /soins/.test(c.text) && /pharmacie/.test(c.text), "la consultation est expliquée, distincte de l'ordonnance, de la pharmacie et des soins");
+  const once = appendNote("Devis valable 30 jours.", c.text);
+  check(once.startsWith("Devis valable") && appendNote(once, c.text) === once, "ajouté une seule fois, après les notes existantes");
+  const r = updateSettings(db, ctx(DG), { docTemplate: { priceNotes: [{ id: "x", title: "Mon message", text: "Texte de la clinique" }] } });
+  if (!r.ok) throw new Error(r.error);
+  check(priceNotesOf(r.db)[0].title === "Mon message", "textes personnalisés dans les paramètres");
+});
+
+test("v91 : rapports à la carte, choix gardé par utilisateur", () => {
+  const r = saveDashboardPrefs(db, ctx(VET), { reportHidden: ["cli-rdv", "fin-weekly", "cli-rdv", "<script>"] });
+  if (!r.ok) throw new Error(r.error);
+  const mine = r.db.dashboardPrefs!.find((p) => p.userId === VET)!;
+  check(JSON.stringify(mine.reportHidden) === JSON.stringify(["cli-rdv", "fin-weekly"]), "blocs masqués gardés, doublons et clés invalides écartés");
+  check(!r.db.dashboardPrefs!.find((p) => p.userId === DG)?.reportHidden?.includes("cli-rdv"), "le choix d'un utilisateur ne change pas celui des autres");
+});
+
+test("v93 : un ou deux documents de vente (actes / pharmacie et produits), séparer et regrouper", () => {
+  const d = structuredClone(db);
+  const p = d.products.find((x) => x.status === "actif" && x.salePrice > 0 && d.lots.some((l) => l.productId === x.id && l.establishmentId === "est-abj" && l.qtyAvailable > 2 && l.expiryDate > today && l.status === "disponible"))!;
+  const farm = d.farms[0];
+  // Facturation de terrain en deux documents : la sortie de stock suit le document des produits.
+  const r = invoiceField(d, ctx(DG), { clientId: farm.clientId, farmId: farm.id, services: [{ label: "Visite", qty: 1, unitPrice: 25000 }], products: [{ from: "pharmacie", productId: p.id, qty: 2, unitPrice: 1000 }], opKey: "v93-a", split: true });
+  if (!r.ok) throw new Error(r.error);
+  const a = r.db.invoices.find((i) => i.id === r.data)!;
+  const b = r.db.invoices.find((i) => i.id === a.pairId)!;
+  check(a.part === "actes" && b.part === "produits" && b.pairId === a.id, "deux documents liés");
+  check(a.lines.every((l) => l.kind !== "produit") && b.lines.every((l) => l.kind === "produit") && b.lines[0].qty === 2, "actes d'un côté, produits de l'autre");
+  check(r.db.movements.filter((m) => m.ref?.kind === "facture" && m.ref.id === b.id).length > 0 && !r.db.movements.some((m) => m.ref?.kind === "facture" && m.ref.id === a.id), "la sortie de stock suit le document des produits");
+  // Regrouper tant que rien n'est validé.
+  const m = mergeInvoices(r.db, ctx(DG), { id: b.id });
+  if (!m.ok) throw new Error(m.error);
+  const one = m.db.invoices.find((i) => i.id === a.id)!;
+  check(one.lines.length === 2 && !one.pairId && m.db.invoices.find((i) => i.id === b.id)!.status === "annulee", "un seul document, l'autre annulé");
+  check(m.db.movements.some((mv) => mv.ref?.kind === "facture" && mv.ref.id === a.id), "la sortie de stock revient au document unique");
+  // Séparer à nouveau ; une fois validé, on ne regroupe plus.
+  const s2 = splitInvoice(m.db, ctx(DG), { id: a.id });
+  if (!s2.ok) throw new Error(s2.error);
+  const v = validateInv2(s2.db, ctx(DG), { id: s2.data! });
+  if (!v.ok) throw new Error(v.error);
+  check(!mergeInvoices(v.db, ctx(DG), { id: a.id }).ok, "regroupement refusé si un des documents est validé");
+  check(!splitInvoice(v.db, ctx(DG), { id: s2.data! }).ok, "un document validé ne se sépare plus");
+  // Un seul document par défaut ; le réglage de la clinique peut changer le défaut.
+  const one2 = invoiceField(d, ctx(DG), { clientId: farm.clientId, farmId: farm.id, services: [{ label: "Visite", qty: 1, unitPrice: 25000 }], products: [{ from: "pharmacie", productId: p.id, qty: 1, unitPrice: 1000 }], opKey: "v93-b" });
+  check(one2.ok && !one2.db.invoices.find((i) => i.id === one2.data)!.pairId, "un seul document par défaut");
+  const d3 = structuredClone(d);
+  d3.settings.splitSales = true;
+  const two = invoiceField(d3, ctx(DG), { clientId: farm.clientId, farmId: farm.id, services: [{ label: "Visite", qty: 1, unitPrice: 25000 }], products: [{ from: "pharmacie", productId: p.id, qty: 1, unitPrice: 1000 }], opKey: "v93-c" });
+  check(two.ok && !!two.db.invoices.find((i) => i.id === two.data)!.pairId, "deux documents quand la clinique le règle par défaut");
+  check(!splitInvoice(two.ok ? two.db : d, ctx(DG), { id: two.ok ? two.data! : "x" }).ok, "déjà séparé");
+});
+
+test("v94 : pré-inscription par lien ou QR code — validation en client, prospect ou refus", () => {
+  const info = decodeLinkInfo(encodeLinkInfo({ clinic: "Clinique Test", whatsapp: "+225 07 00 00 00 99", origin: "https://cliva.example" }))!;
+  check(info.clinic === "Clinique Test" && info.whatsapp === "+2250700000099", "le lien ne porte que le nom et le WhatsApp de la clinique");
+  check(typeof cleanPreReg({ owner: { name: "A", phone: "1" }, animals: [], reason: "x", consent: true }, today) === "string", "champs contrôlés");
+  check(typeof cleanPreReg({ owner: { name: "Kouassi Yao", phone: "0701020304" }, animals: [{ species: "Chien" }], reason: "Vaccin", consent: false }, today) === "string", "consentement obligatoire");
+  const r1 = cleanPreReg({ owner: { name: "Kouassi Yao", phone: "07 01 02 03 04", city: "Yopougon" }, animals: [{ species: "Chien", name: "Rex <b>", age: "2 ans" }, { species: "Bovin", count: 12 }], reason: "Toux depuis 3 jours", urgent: true, consent: true }, today);
+  if (typeof r1 === "string") throw new Error(r1);
+  check(!r1.animals[0].name!.includes("<"), "balises retirées");
+  const msg = preRegMessage(r1, info);
+  check(msg.includes("/clients/inscriptions?code=") && msg.includes("URGENT"), "message WhatsApp avec le lien qui range la demande");
+  const d0 = structuredClone(db);
+  const imp = importPreRegistrations(d0, ctx(ACC), { text: msg });
+  if (!imp.ok) throw new Error(imp.error);
+  check(imp.data === 1 && imp.db.preRegistrations![0].status === "a_traiter", "demande reçue, à traiter");
+  const again = importPreRegistrations(imp.db, ctx(ACC), { text: msg });
+  check(again.ok && again.data === 0, "la même demande n'entre pas deux fois");
+  const nClients = imp.db.clients.length;
+  const ok1 = acceptPreRegAsClient(imp.db, ctx(ACC), { id: r1.id });
+  if (!ok1.ok) throw new Error(ok1.error);
+  check(ok1.db.clients.length === nClients + 1 && ok1.data!.patientIds.length === 1, "client et fiche du chien créés");
+  const farm = ok1.db.farms.find((f) => f.id === ok1.data!.farmId);
+  check(!!farm && farm.clientId === ok1.data!.clientId && farm.lots.some((l) => l.species === "Bovin") && farm.headcounts.some((h) => h.count === 12), "élevage : exploitation créée avec un lot de 12 bovins");
+  check(ok1.db.patients.find((p) => p.id === ok1.data!.patientIds[0])!.incomplete === true, "fiches à compléter pendant la prise en charge");
+  // Le même éleveur revient avec des porcs : lots ajoutés à son exploitation, pas une deuxième.
+  const r4 = cleanPreReg({ owner: { name: "Kouassi Yao", phone: "07 01 02 03 04" }, animals: [{ species: "Porcin", count: 30 }], reason: "Diarrhées", consent: true }, today) as import("../src/lib/preRegistration").PreRegRequest;
+  const imp4 = importPreRegistrations(ok1.db, ctx(ACC), { text: preRegCode(r4) });
+  const ok4 = imp4.ok ? acceptPreRegAsClient(imp4.db, ctx(ACC), { id: r4.id }) : imp4;
+  check(ok4.ok && ok4.data!.farmId === farm!.id && ok4.db.farms.filter((f) => f.clientId === farm!.clientId).length === 1 && ok4.db.farms.find((f) => f.id === farm!.id)!.lots.some((l) => l.species === "Porcin"), "lots ajoutés à l'exploitation existante");
+  check(!acceptPreRegAsProspect(ok1.db, ctx(ACC), { id: r1.id }).ok, "une demande traitée ne se traite pas deux fois");
+  // Même numéro qu'un client existant : rattaché à sa fiche, pas de doublon.
+  const known = ok1.db.clients[0];
+  const r2 = cleanPreReg({ owner: { name: "Autre nom", phone: known.phone }, animals: [{ species: "Chat", name: "Mimi" }], reason: "Stérilisation", consent: true }, today) as import("../src/lib/preRegistration").PreRegRequest;
+  const imp2 = importPreRegistrations(ok1.db, ctx(ACC), { text: preRegCode(r2) });
+  if (!imp2.ok) throw new Error(imp2.error);
+  check(imp2.db.preRegistrations![0].knownClientId === known.id, "client déjà connu repéré");
+  const ok2 = acceptPreRegAsClient(imp2.db, ctx(ACC), { id: r2.id });
+  check(ok2.ok && ok2.db.clients.length === imp2.db.clients.length && ok2.data!.clientId === known.id, "animal ajouté au client existant");
+  // Prospect et refus.
+  const r3 = cleanPreReg({ owner: { name: "Ferme Essai", phone: "0509080706" }, animals: [{ species: "Volaille", count: 2000 }], reason: "Visite de l'élevage", consent: true, preferredDate: today }, today) as import("../src/lib/preRegistration").PreRegRequest;
+  const imp3 = importPreRegistrations(d0, ctx(ACC), { text: preRegCode(r3) });
+  const pr = acceptPreRegAsProspect(imp3.ok ? imp3.db : d0, ctx(ACC), { id: r3.id });
+  check(pr.ok && pr.db.prospects!.some((p) => p.id === pr.data && p.activity === "rente" && p.animals.includes("2000")), "élevage gardé en prospect (rente)");
+  const rj = rejectPreReg(imp3.ok ? imp3.db : d0, ctx(ACC), { id: r3.id });
+  check(rj.ok && rj.db.preRegistrations![0].status === "refuse", "demande écartée");
+});
+
+test("v96 : une alerte lue ne revient que pour de nouveaux éléments ; elle disparaît quand tout est réglé", () => {
+  let d = structuredClone(db);
+  // Réglages par défaut des alertes (d'autres tests les modifient).
+  d.settings.alertRules = [];
+  d.alertSeen = undefined;
+  d.notifications = [];
+  const me = d.users.find((u) => u.id === DG)!;
+  const c = (iso: string) => ({ ...ctx(DG), now: iso });
+  const step = (r: ServiceResult<unknown>) => { if (!r.ok) throw new Error(r.error); d = r.db; };
+  const unread = () => d.notifications.filter((n) => n.rule && notifVisibleTo(n, me) && !isNotifRead(n, me.id));
+  const t0 = new Date(now).getTime();
+  const at = (min: number) => new Date(t0 + min * 60000).toISOString();
+  step(runAlertScan(d, c(at(0)), {}));
+  step(markNotificationsRead(d, c(at(1)), undefined));
+  check(unread().length === 0, "tout marqué comme lu");
+  step(runAlertScan(d, c(at(2)), {}));
+  check(unread().length === 0, "rien de nouveau : les alertes restent lues (réouverture de l'application)");
+  // Un élément réglé : l'alerte se met à jour sans redevenir non lue.
+  const imp = d.invoices.find((i) => i.kind === "facture" && i.status !== "annulee" && !i.fneNumber && i.validatedAt);
+  if (imp) {
+    imp.fneNumber = "FNE-TEST-1";
+    step(runAlertScan(d, c(at(3)), {}));
+    check(unread().length === 0, "élément réglé : pas de nouvelle alerte");
+  }
+  // Un élément nouveau : une alerte non lue qui dit ce qui est nouveau.
+  const one = d.invoices.find((i) => i.kind === "facture" && i.status !== "annulee" && !i.fneNumber && i.validatedAt)!;
+  const copy = { ...structuredClone(one), id: "inv-v96", code: "T-V96", validatedAt: at(-60 * 50), date: at(-60 * 50).slice(0, 10) };
+  d.invoices.unshift(copy);
+  step(runAlertScan(d, c(at(4)), {}));
+  const n = unread().find((x) => x.rule === "fne_manquante");
+  check(!!n && /nouveau/.test(n.title) && n.body.includes("T-V96"), "nouvel élément signalé comme nouveau");
+  // Tout réglé : l'alerte disparaît.
+  for (const i of d.invoices) if (i.kind === "facture") i.fneNumber = i.fneNumber || "FNE-X";
+  step(runAlertScan(d, c(at(5)), {}));
+  check(!d.notifications.some((x) => x.rule === "fne_manquante"), "situation réglée : l'alerte disparaît");
+});
+
 test("v75 : rendez-vous simple pour une personne sans fiche (prospect)", () => {
   const vet = db.users.find((u) => u.roleId === "vet")!;
   const base = { establishmentId: "est-abj", clientId: "", practitionerId: vet.id, start: `${addDays(today, 5)}T07:05:00`, durationMin: 20, reason: "Renseignements vaccination", resource: "", reminder: { enabled: false, channel: "sms" as const, offsetHours: 24 } };
@@ -3076,6 +3491,16 @@ function groupOrdersTest(rows: Prescription[]) {
   }
   return [...m.values()];
 }
+test("v97 : le schéma de prophylaxie groupe par semaine (court) ou par mois (long)", () => {
+  const st = (day: number, dueDate?: string) => ({ id: `s${day}`, day, kind: "vaccination" as const, label: "x", dueDate });
+  const court = groupSteps([st(1), st(5), st(8), st(21)], 0);
+  check(court.length === 3 && court[0].title === "Semaine 1" && court[0].steps.length === 2 && court[2].title === "Semaine 4", "semaines");
+  const long = groupSteps([st(0, "2027-01-10"), st(21, "2027-01-31"), st(365, "2028-01-10")], 0);
+  check(long.length === 2 && long[0].title === "janvier 2027" && long[0].steps.length === 2, "mois calendaires");
+  const modele = groupSteps([st(0), st(100)], 0);
+  check(modele[1].title === "Mois 4", "mois relatifs sans dates");
+});
+
 void Promise.all(pending).then(() => {
   console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);
   if (failed) process.exit(1);

@@ -19,6 +19,8 @@ import { formatDate, formatDateTime, formatXOF, uid } from "@/lib/format";
 import { optionsOf, SPECIES } from "@/lib/labels";
 import { CAMPAIGN_HEARD } from "@/lib/acquisition";
 import QuickChips from "@/components/common/QuickChips";
+import { campaignEconomics } from "@/lib/campaignEconomics";
+import QuickExpenseModal from "@/components/finances/QuickExpenseModal";
 import { campaignEntry, campaignStats, closeCampaign, saveCampaign, type CampaignInput } from "@/lib/services/campaignsService";
 import type { Campaign, CampaignAct, Patient, PaymentMethod } from "@/lib/types";
 import { cn } from "@/utils";
@@ -30,6 +32,7 @@ const KINDS: { value: Campaign["kind"]; label: string }[] = [
   { value: "sterilisation", label: "Stérilisation" },
   { value: "identification", label: "Identification" },
   { value: "mixte", label: "Mixte" },
+  { value: "action", label: "Action particulière (promotion, journée porte ouverte…)" },
 ];
 
 /** Actes de départ proposés à la création (prix d'exemple, à remplacer par vos tarifs). */
@@ -39,6 +42,7 @@ const STARTER: Record<Campaign["kind"], Omit<CampaignAct, "id">[]> = {
   sterilisation: [{ label: "Stérilisation femelle", price: 0 }, { label: "Castration mâle", price: 0 }],
   identification: [{ label: "Puce électronique", price: 0 }],
   mixte: [{ label: "Consultation rapide", price: 0 }],
+  action: [{ label: "Consultation offerte ou à tarif réduit", price: 0 }],
 };
 
 type EntryForm = { mode: "nouveau" | "existant"; patientId: string; clientId: string; owner: string; phone: string; city: string; pet: string; species: string; sex: Patient["sex"]; age: number; weight: number; acts: Record<string, number | null>; paid: number; method: PaymentMethod; note: string; heard: string; extras: { label: string; qty: number; unitPrice: number }[]; prods: { productId: string; qty: number; unitPrice: number }[]; quick: { reason: string; findings: string; discussion: string } };
@@ -192,6 +196,7 @@ function CampaignView({ c, fig, onEdit }: { c: Campaign; fig: boolean; onEdit: (
         {fig && <StatCard label="Encaissé" value={formatXOF(s.cashed)} icon={<WalletIcon />} tone="secondary" hint={s.billed > s.cashed ? `reste ${formatXOF(s.billed - s.cashed)}` : undefined} />}
       </div>
       {!fig && <FiguresHiddenNote what="Les montants de la campagne" />}
+      {fig && <CampaignEconomicsCard c={c} />}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-5 xl:gap-6">
         {c.status === "en_cours" && (
@@ -331,5 +336,52 @@ function CampaignView({ c, fig, onEdit }: { c: Campaign; fig: boolean; onEdit: (
         </ComponentCard>
       </div>
     </div>
+  );
+}
+
+/** Bilan économique : recettes, dépenses rattachées, coût des produits, marge, puis effet dans le temps (clients revenus). */
+function CampaignEconomicsCard({ c }: { c: Campaign }) {
+  const { db, today } = useDemo();
+  const [spend, setSpend] = useState(false);
+  const e = useMemo(() => campaignEconomics(db, c.id, today), [db, c.id, today]);
+  const max = Math.max(1, ...e.windows.map((w) => w.revenue));
+  return (
+    <ComponentCard
+      title="Bilan économique"
+      desc="Ce que la campagne a rapporté et coûté, puis ce que ses clients ont dépensé ensuite au cabinet (hors campagne)"
+      actions={<Button size="xs" variant="outline" onClick={() => setSpend(true)}>+ Dépenses de la campagne</Button>}
+    >
+      <div className="grid gap-5 lg:grid-cols-2" data-testid="campaign-economics">
+        <dl className="space-y-1.5 text-sm">
+          <div className="flex justify-between"><dt className="text-gray-600 dark:text-gray-400">Recettes de la campagne (facturé)</dt><dd className="font-medium tabular-nums">{formatXOF(e.billed)}</dd></div>
+          <div className="flex justify-between"><dt className="text-gray-600 dark:text-gray-400">− Dépenses rattachées ({e.expenses.length})</dt><dd className="tabular-nums">{formatXOF(e.spent)}</dd></div>
+          <div className="flex justify-between"><dt className="text-gray-600 dark:text-gray-400">− Coût d&apos;achat des produits vendus</dt><dd className="tabular-nums">{formatXOF(e.productCost)}</dd></div>
+          <div className="flex justify-between border-t border-gray-200 pt-1.5 dark:border-gray-700"><dt className="font-semibold">Marge de la campagne</dt><dd className={cn("font-semibold tabular-nums", e.margin < 0 ? "text-error-600" : "text-success-600")}>{formatXOF(e.margin)}</dd></div>
+          <div className="flex justify-between text-theme-xs text-gray-500"><dt>Recette par animal · coût par animal</dt><dd className="tabular-nums">{formatXOF(e.perAnimal)} · {formatXOF(e.costPerAnimal)}</dd></div>
+          {e.expenses.length > 0 && (
+            <ul className="mt-2 space-y-0.5 text-theme-xs text-gray-500">
+              {e.expenses.slice(0, 6).map((x) => <li key={x.id} className="flex justify-between"><span>{x.label}</span><span className="tabular-nums">{formatXOF(x.amount)}</span></li>)}
+            </ul>
+          )}
+        </dl>
+        <div>
+          <p className="text-sm font-medium text-gray-800 dark:text-white/90">Effet dans le temps</p>
+          <p className="mb-2 text-theme-xs text-gray-500">{e.clients} client{e.clients > 1 ? "s" : ""} touché{e.clients > 1 ? "s" : ""}, dont {e.newClients} nouveau{e.newClients > 1 ? "x" : ""} ({e.newClientsBack} revenu{e.newClientsBack > 1 ? "s" : ""} depuis). Achats comptés après le {formatDate(e.since)}.</p>
+          <ul className="space-y-2">
+            {e.windows.map((w) => (
+              <li key={w.days}>
+                <div className="flex justify-between text-theme-xs">
+                  <span>{w.days} jours après{!w.complete ? " (en cours)" : ""}</span>
+                  <span className="tabular-nums"><strong>{formatXOF(w.revenue)}</strong> · {w.buyers} client{w.buyers > 1 ? "s" : ""} revenu{w.buyers > 1 ? "s" : ""}</span>
+                </div>
+                <div className="mt-1 h-2 rounded-full bg-gray-100 dark:bg-white/5"><div className="h-2 rounded-full bg-brand-500" style={{ width: `${(w.revenue / max) * 100}%` }} /></div>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-sm">Marge + recettes induites sur 180 jours : <strong className={cn("tabular-nums", e.total180 < 0 ? "text-error-600" : "text-success-600")}>{formatXOF(e.total180)}</strong></p>
+        </div>
+      </div>
+      <QuickExpenseModal isOpen={spend} onClose={() => setSpend(false)} campaignId={c.id} />
+    </ComponentCard>
   );
 }

@@ -1,3 +1,4 @@
+import { rxUnitPrice } from "./prescriptionsService";
 import { addMinimalClient } from "./quickRegisterService";
 import { docTotal, invoiceCredited, invoiceTotal, isActiveInvoice } from "../calc";
 import { addDays, formatXOF, uid } from "../format";
@@ -86,8 +87,9 @@ export const createQuote: Service<{ clientId: string; patientId?: string; lines:
   produce(db, (d) => {
     checkLines(input.lines);
     checkFloors(ctx, input.lines);
-    const prospect = !input.clientId && input.prospect?.name.trim() ? { name: input.prospect.name.trim(), phone: input.prospect.phone?.trim() || undefined, animal: input.prospect.animal?.trim() || undefined, species: input.prospect.species || undefined } : undefined;
-    if (!prospect) must(d.clients.find((c) => c.id === input.clientId), "Client requis (ou un nom pour un devis sans fiche).");
+    // Sans client choisi : devis sans fiche ; le nom est facultatif (« Client de passage » par défaut).
+    const prospect = !input.clientId ? { name: input.prospect?.name?.trim() || "Client de passage", phone: input.prospect?.phone?.trim() || undefined, animal: input.prospect?.animal?.trim() || undefined, species: input.prospect?.species || undefined } : undefined;
+    if (!prospect) must(d.clients.find((c) => c.id === input.clientId), "Client introuvable.");
     const id = uid("quo");
     const code = nextCode(d, "quote", d.settings.quotePrefix);
     d.quotes.unshift({ id, code, clientId: prospect ? "" : input.clientId, patientId: prospect ? undefined : input.patientId, establishmentId: ctx.establishmentId, date: today(ctx), validUntil: addDays(today(ctx), input.validDays || 30), lines: input.lines, status: "brouillon", authorId: ctx.user.id, notes: input.notes, packageId: input.packageId, ...(prospect ? { prospect } : {}) });
@@ -264,20 +266,26 @@ export const createCreditNote: Service<{ invoiceId: string; lines: InvoiceLine[]
 /* ---------------- Facturation regroupée ---------------- */
 
 export function billableConsultations(db: DemoDB, clientId: string) {
-  return db.consultations.filter((c) => c.clientId === clientId && !c.invoiceId && c.acts.length > 0);
+  return db.consultations.filter((c) => c.clientId === clientId && !c.invoiceId && !c.legacy && c.acts.length > 0);
 }
 
-export const createGroupedInvoice: Service<{ clientId: string; consultationIds: string[] }, string> = (db, ctx, { clientId, consultationIds }) =>
+/** Lignes d'ordonnance d'une consultation fournies par la clinique et pas encore facturées. */
+export const clinicRxToBill = (db: Pick<DemoDB, "prescriptions" | "products">, consultationId: string) =>
+  db.prescriptions.filter((rx) => rx.consultationId === consultationId && !rx.external && !!rx.productId && rx.status !== "annulee" && !rx.saleInvoiceId && !rx.billedInvoiceId && db.products.some((p) => p.id === rx.productId));
+
+export const createGroupedInvoice: Service<{ clientId: string; consultationIds: string[]; split?: boolean }, string> = (db, ctx, { clientId, consultationIds, split }) =>
   produce(db, (d) => {
     requireRole(ctx, ["dg", "vet", "accueil"], "facturation");
     if (!consultationIds.length) fail("Sélectionnez au moins une visite.");
     const unique = Array.from(new Set(consultationIds));
     if (unique.length !== consultationIds.length) fail("Une visite a été sélectionnée deux fois.");
     const lines: InvoiceLine[] = [];
+    const billed: string[] = [];
     for (const cid of unique) {
       const c = must(d.consultations.find((x) => x.id === cid));
       if (c.clientId !== clientId) fail(`${c.code} n'appartient pas à ce payeur.`);
       if (c.invoiceId) fail(`La visite ${c.code} est déjà facturée.`);
+      if (c.legacy) fail(`La visite ${c.code} est hors comptabilité (facturée avant Cliva).`);
       const pName = d.patients.find((p) => p.id === c.patientId)?.name ?? "";
       // Produits injectés ou administrés : une ligne « Soins » pour le client (le détail reste dans le dossier médical),
       // sauf si la clinique choisit de les détailler.
@@ -292,9 +300,21 @@ export const createGroupedInvoice: Service<{ clientId: string; consultationIds: 
         lines.push({ id: uid("il"), label: `${a.label} — ${pName} (${c.date.slice(0, 10)})`, kind: "service", qty: a.qty, unitPrice: a.unitPrice, discountPct: 0, source: { kind: "consultation", id: c.id, label: c.code }, tariffId: a.tariffId, floorUnit: a.floorUnit });
       }
       if (grouped && care > 0) lines.push({ id: uid("il"), label: `Soins — ${pName} (${c.date.slice(0, 10)})`, kind: "service", qty: 1, unitPrice: Math.round(care), discountPct: 0, source: { kind: "consultation", id: c.id, label: c.code } });
+      // Produits de l'ordonnance fournis par la clinique : facturés avec la consultation (ceux à acheter en pharmacie, non).
+      for (const rx of clinicRxToBill(d, c.id)) {
+        const prod = d.products.find((p) => p.id === rx.productId)!;
+        lines.push({ id: uid("il"), label: `${prod.brandName ?? prod.name} — ${pName} (ordonnance ${rx.orderCode ?? rx.code})`, kind: "produit", productId: prod.id, qty: rx.quantity, unitPrice: rxUnitPrice(d, rx), discountPct: 0, source: { kind: "consultation", id: c.id, label: c.code } });
+        billed.push(rx.id);
+      }
     }
     const invId = buildInvoice(d, ctx, { clientId, lines, notes: `Facture regroupée de ${unique.length} visite(s)` });
-    return { message: `Facture regroupée créée (${unique.length} visite(s)).`, data: invId };
+    for (const id of billed) { const rx = d.prescriptions.find((x) => x.id === id); if (rx) rx.billedInvoiceId = invId; }
+    const inv = d.invoices.find((x) => x.id === invId)!;
+    if ((split ?? d.settings.splitSales) && inv.lines.some((l) => l.kind === "produit") && inv.lines.some((l) => l.kind !== "produit")) {
+      const second = splitDraft(d, ctx, invId);
+      return { message: `Deux documents créés : ${inv.code} (consultation et actes) et ${d.invoices.find((x) => x.id === second)!.code} (pharmacie et produits).`, data: invId };
+    }
+    return { message: `Document de vente créé (${unique.length} visite(s)).`, data: invId };
   });
 
 /* ---------------- Pro forma (document commercial non engageant) ---------------- */
@@ -418,4 +438,60 @@ export const markInvoiceReviewed: Service<{ id: string; note?: string }> = (db, 
     inv.review = { ...inv.review, doneAt: ctx.now, doneById: ctx.user.id };
     audit(d, ctx, { module: "Facturation", action: "Vente vérifiée", target: inv.code, decision: note?.trim() || "Acceptée" });
     return { message: "Vente vérifiée." };
+  });
+
+/* ---------------- Un ou deux documents : actes d'un côté, pharmacie et stock de l'autre ---------------- */
+
+export const PART_LABEL: Record<NonNullable<Invoice["part"]>, string> = { actes: "Consultation et actes", produits: "Pharmacie et produits" };
+
+/** Sépare un brouillon : les lignes de produits (pharmacie, stock) passent dans un second document lié. Renvoie l'id du second. */
+export function splitDraft(d: DemoDB, ctx: ActionCtx, id: string): string {
+  const inv = must(d.invoices.find((x) => x.id === id), "Document introuvable.");
+  if (inv.kind !== "facture") fail("Seul un document de vente se sépare.");
+  if (inv.status !== "brouillon" && inv.status !== "a_valider") fail("Document validé : il ne se sépare plus (avoir si besoin).");
+  if (inv.pairId) fail("Ce document est déjà séparé.");
+  const prods = inv.lines.filter((l) => l.kind === "produit");
+  const acts = inv.lines.filter((l) => l.kind !== "produit");
+  if (!prods.length || !acts.length) fail(prods.length ? "Ce document ne contient que des produits : rien à séparer." : "Ce document ne contient que des actes : rien à séparer.");
+  const newId = uid("inv");
+  const code = nextCode(d, "invoice", d.settings.invoicePrefix);
+  const copy: Invoice = { ...structuredClone(inv), id: newId, code, lines: prods, pairId: inv.id, part: "produits", creditNoteIds: [], review: undefined };
+  inv.lines = acts;
+  inv.pairId = newId;
+  inv.part = "actes";
+  d.invoices.splice(d.invoices.indexOf(inv) + 1, 0, copy);
+  // Ce qui suit les produits : ordonnances facturées, sorties de stock de la vente.
+  for (const rx of d.prescriptions) if (rx.billedInvoiceId === inv.id) rx.billedInvoiceId = newId;
+  for (const mv of d.movements) if (mv.ref?.kind === "facture" && mv.ref.id === inv.id) mv.ref = { kind: "facture", id: newId };
+  audit(d, ctx, { module: "Facturation", action: "Vente séparée en deux documents", target: `${inv.code} (actes) + ${code} (pharmacie et produits)` });
+  return newId;
+}
+
+export const splitInvoice: Service<{ id: string }, string> = (db, ctx, { id }) =>
+  produce(db, (d) => {
+    const newId = splitDraft(d, ctx, id);
+    const a = d.invoices.find((x) => x.id === id)!;
+    const b = d.invoices.find((x) => x.id === newId)!;
+    return { message: `Deux documents : ${a.code} (consultation et actes, ${docTotal(a.lines).toLocaleString("fr-FR")} F) et ${b.code} (pharmacie et produits, ${docTotal(b.lines).toLocaleString("fr-FR")} F).`, data: newId };
+  });
+
+/** Regroupe les deux documents d'une vente séparée (tant qu'ils ne sont pas validés). */
+export const mergeInvoices: Service<{ id: string }, string> = (db, ctx, { id }) =>
+  produce(db, (d) => {
+    const one = must(d.invoices.find((x) => x.id === id), "Document introuvable.");
+    const two = must(d.invoices.find((x) => x.id === one.pairId), "Document lié introuvable.");
+    for (const x of [one, two]) if (x.status !== "brouillon" && x.status !== "a_valider") fail(`${x.code} est validé : les deux documents restent séparés.`);
+    const main = one.part === "produits" ? two : one;
+    const other = main === one ? two : one;
+    main.lines = [...main.lines, ...other.lines];
+    main.pairId = undefined;
+    main.part = undefined;
+    main.status = "brouillon";
+    for (const rx of d.prescriptions) if (rx.billedInvoiceId === other.id) rx.billedInvoiceId = main.id;
+    for (const mv of d.movements) if (mv.ref?.kind === "facture" && mv.ref.id === other.id) mv.ref = { kind: "facture", id: main.id };
+    other.status = "annulee";
+    other.correctionReason = `Regroupé dans ${main.code}`;
+    other.lines = [];
+    audit(d, ctx, { module: "Facturation", action: "Documents regroupés", target: `${other.code} → ${main.code}` });
+    return { message: `Un seul document : ${main.code} (${docTotal(main.lines).toLocaleString("fr-FR")} F). ${other.code} est annulé.`, data: main.id };
   });

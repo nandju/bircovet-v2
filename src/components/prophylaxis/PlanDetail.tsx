@@ -12,6 +12,7 @@ import { clientName, userName } from "@/lib/calc";
 import { formatDate, formatXOF } from "@/lib/format";
 import { lineUnits, linePrice, planCost, stockOf } from "@/lib/prophylaxisCost";
 import ProductLines from "./ProductLines";
+import ProphySchema from "./ProphySchema";
 import { PLAN_STATUS, planProgress, planTarget, PROPHY_KIND, PROPHY_KINDS, STEP_STATE, stepState } from "@/lib/prophylaxis";
 import { addProphyStep, cancelProphyStep, closeProphyPlan, editProphyStep, markProphyStepDone, planToProgram, undoProphyStep } from "@/lib/services/prophylaxisService";
 import type { ProphylaxisPlan, ProphyKind, ProphyPlanStep, ProphyProduct } from "@/lib/types";
@@ -103,11 +104,61 @@ export function ProphySheet({ p }: { p: ProphylaxisPlan }) {
   );
 }
 
+/** Version schématique de la fiche : frise et étapes illustrées, pour le propriétaire ou l'éleveur. */
+export function ProphySchemaSheet({ p }: { p: ProphylaxisPlan }) {
+  const { db } = useDemo();
+  const f = db.farms.find((x) => x.id === p.farmId);
+  const pt = db.patients.find((x) => x.id === p.patientId);
+  const owner = f ? clientName(db, f.clientId) : pt ? clientName(db, pt.ownerId) : "";
+  const cost = planCost(db, p);
+  const steps = p.steps
+    .filter((s) => s.status !== "annule")
+    .map((s) => ({ id: s.id, day: s.day, kind: s.kind, label: s.label, product: s.product ?? ((s.products ?? []).filter((l) => l.role === "principal").map((l) => l.name).join(" + ") || undefined), dose: s.dose, route: s.route, note: s.note, dueDate: s.dueDate, done: s.status === "fait", doneDate: s.doneDate }));
+  return (
+    <ProphySchema
+      steps={steps}
+      startLabel={`${p.startLabel} · ${formatDate(p.startDate)}`}
+      header={
+        <>
+          <PrintHeader forClient title="Programme de prophylaxie" sub={<p className="font-semibold">{p.name} · {p.code}</p>} />
+          <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-0.5 rounded-xl bg-gray-50 px-3 py-2" style={{ printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}>
+            <p><strong>Pour :</strong> {planTarget(db, p)}</p>
+            <p><strong>{f ? "Éleveur" : "Propriétaire"} :</strong> {owner || "—"}</p>
+            <p><strong>Jour 0 :</strong> {formatDate(p.startDate)} ({p.startLabel})</p>
+            <p><strong>Vétérinaire :</strong> {userName(db, p.vetId)}</p>
+          </div>
+        </>
+      }
+      footer={
+        <div className="mt-3 break-inside-avoid space-y-1.5">
+          {cost.total > 0 && <p className="rounded-xl border-2 border-gray-900 px-3 py-1.5 text-[12px]"><strong>Coût des produits : {formatXOF(cost.total)}</strong>{cost.count > 1 ? ` · soit ${formatXOF(cost.perSubject)} par animal` : ""} <span className="text-[10px] text-gray-600">(actes du vétérinaire facturés à part)</span></p>}
+          {p.note && <p className="whitespace-pre-line"><strong>Remarques :</strong> {p.note}</p>}
+          <p className="text-[10px] text-gray-600">Respectez les dates, les doses et les délais d&apos;attente (lait, œufs, viande) indiqués par votre vétérinaire. En cas de mortalité, de baisse d&apos;appétit ou de ponte, appelez le cabinet sans attendre la prochaine action.</p>
+        </div>
+      }
+    />
+  );
+}
+
+/** Choix du format d'impression : schéma (par défaut, pour le client) ou tableau. */
+export function SheetModeToggle({ mode, onChange }: { mode: "schema" | "tableau"; onChange: (m: "schema" | "tableau") => void }) {
+  return (
+    <span className="inline-flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">Format :<span className="inline-flex overflow-hidden rounded-lg border border-gray-300 dark:border-gray-700">
+      {(["schema", "tableau"] as const).map((m) => (
+        <button key={m} type="button" onClick={() => onChange(m)} className={cn("px-3 py-1.5 text-sm font-medium", mode === m ? "bg-gray-900 text-white dark:bg-white dark:text-gray-900" : "text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/10")}>
+          {m === "schema" ? "Schéma (client)" : "Tableau"}
+        </button>
+      ))}
+    </span></span>
+  );
+}
+
 export default function PlanDetail({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { db, run, today, user, establishment } = useDemo();
   const [panel, setPanel] = useState<Panel>(null);
   const [form, setForm] = useState<Record<string, string | boolean>>({});
   const [print, setPrint] = useState(false);
+  const [sheet, setSheet] = useState<"schema" | "tableau">("schema");
   const [gcal, setGcal] = useState<GcalTarget | null>(null);
   const [lines, setLines] = useState<ProphyProduct[]>([]);
   const [vacc, setVacc] = useState<FarmVaccinationPreset | null>(null);
@@ -298,8 +349,8 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
         </div>
       </AppModal>
       <GcalModal target={gcal} onClose={() => setGcal(null)} />
-      <PrintFrame open={print} onClose={() => setPrint(false)} title={`Prophylaxie ${p.code}`}>
-        <ProphySheet p={p} />
+      <PrintFrame open={print} onClose={() => setPrint(false)} title={`Prophylaxie ${p.code}`} toolbar={<SheetModeToggle mode={sheet} onChange={setSheet} />}>
+        {sheet === "schema" ? <ProphySchemaSheet p={p} /> : <ProphySheet p={p} />}
       </PrintFrame>
       {ptn && petVacc && (
         <VaccinationModal

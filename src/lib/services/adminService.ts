@@ -107,6 +107,11 @@ export const updateSettings: Service<Partial<Settings>> = (db, ctx, patch) =>
     requireRole(ctx, ["dg"], "paramètres");
     if (patch.discountDelegationPct !== undefined || patch.expenseDelegationAmount !== undefined) requireOnline(ctx, "Changement de politique financière");
     if (patch.discountDelegationPct !== undefined && (patch.discountDelegationPct < 0 || patch.discountDelegationPct > 100)) fail("Délégation de remise invalide.");
+    if (patch.docTemplate) {
+      const t = patch.docTemplate;
+      const cut = (x?: string, n = 200) => (x ?? "").trim().slice(0, n) || undefined;
+      patch = { ...patch, docTemplate: { rccm: cut(t.rccm, 60), ncc: cut(t.ncc, 60), ordre: cut(t.ordre, 80), extraLegal: cut(t.extraLegal), paymentInfo: cut(t.paymentInfo, 300), hours: cut(t.hours), showLegalInHeader: t.showLegalInHeader !== false, showEditor: t.showEditor !== false, priceNotes: (t.priceNotes ?? []).filter((n) => n.title?.trim() && n.text?.trim()).slice(0, 10).map((n) => ({ id: n.id || n.title.slice(0, 20), title: cut(n.title, 80) ?? "", text: (n.text ?? "").slice(0, 1500) })) } };
+    }
     const changed = Object.keys(patch).filter((k) => JSON.stringify(d.settings[k as keyof Settings]) !== JSON.stringify(patch[k as keyof Settings]));
     Object.assign(d.settings, patch);
     audit(d, ctx, { module: "Administration", action: "Paramètres modifiés", target: changed.join(", ") || "—" });

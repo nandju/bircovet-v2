@@ -13,9 +13,12 @@
 import { randomUUID, webcrypto } from "node:crypto";
 import * as licNs from "../../../src/lib/licence.ts";
 import type { LicencePayload, UsageCounters } from "../../../src/lib/licence.ts";
+import * as trialNs from "../../../src/lib/demoAccess.ts";
+import type { TrialRequest } from "../../../src/lib/demoAccess.ts";
 
 // Le fichier de l'application est chargé en CommonJS : ses fonctions peuvent arriver sous « default ».
 const { signLicence } = ((licNs as unknown as { default?: typeof licNs }).default ?? licNs) as typeof licNs;
+const { cleanTrialRequest, issueTrialAccess } = ((trialNs as unknown as { default?: typeof trialNs }).default ?? trialNs) as typeof trialNs;
 import { pushOutbox, rls, type Sql } from "../core/db.ts";
 import { fail, must } from "../core/errors.ts";
 import { EDITOR_TENANT, type ModuleDef } from "../core/module.ts";
@@ -185,6 +188,17 @@ CREATE TABLE clinic_ads (
 ${rls("plat_ads")}
 ${rls("clinic_ads")}`,
     },
+    {
+      name: "004_essais",
+      sql: `
+CREATE TABLE plat_trials (
+  clinic_id text NOT NULL, id text NOT NULL, request jsonb NOT NULL,
+  status text NOT NULL DEFAULT 'en_attente' CHECK (status IN ('en_attente','valide','refuse')),
+  received_at timestamptz NOT NULL DEFAULT now(), decided_at timestamptz, decided_by text, until date, last_key text, note text,
+  PRIMARY KEY (clinic_id, id)
+);
+${rls("plat_trials")}`,
+    },
   ],
   routes(r) {
     /* ───── Éditeur ───── */
@@ -301,6 +315,59 @@ ${rls("clinic_ads")}`,
         echeances30j: await q("SELECT COALESCE(sum(maintenance_amount),0)::float AS v FROM plat_clinics WHERE status = 'actif' AND paid_until IS NOT NULL AND paid_until <= $1", [in30]),
         enRetard: await q("SELECT count(*)::float AS v FROM plat_clinics WHERE status = 'actif' AND paid_until < $1", [today]),
       };
+    });
+
+    /* ───── Démo publique : demandes d'essai (sans connexion), validées par l'éditeur pour une durée ───── */
+    r.post(
+      "/essai",
+      async ({ body }, t) => {
+        const req = cleanTrialRequest((body ?? {}) as Partial<TrialRequest>, t.ctx.now.toISOString());
+        if (typeof req === "string") fail(req);
+        const r0 = req as TrialRequest;
+        const pending = (await t.sql.query<{ n: number }>("SELECT count(*)::int AS n FROM plat_trials WHERE clinic_id = $1 AND status = 'en_attente'", [EDITOR_TENANT]))[0]?.n ?? 0;
+        if (pending >= 500) fail("Trop de demandes en attente : réessayez plus tard.");
+        const recent = (await t.sql.query<{ n: number }>("SELECT count(*)::int AS n FROM plat_trials WHERE clinic_id = $1 AND request->>'phone' = $2 AND received_at > now() - interval '1 day'", [EDITOR_TENANT, r0.phone]))[0]?.n ?? 0;
+        if (recent >= 3) fail("Votre demande est déjà enregistrée : l'équipe Cliva vous recontacte.");
+        await t.sql.query("INSERT INTO plat_trials (clinic_id, id, request) VALUES ($1,$2,$3) ON CONFLICT (clinic_id, id) DO NOTHING", [EDITOR_TENANT, r0.id, JSON.stringify(r0)]);
+        return { statut: "recue", id: r0.id };
+      },
+      { public: true },
+    );
+    r.get("/essais", async (_i, t) => {
+      t.requireRole(...EDITOR_TEAM);
+      return t.sql.query("SELECT id, request, status, received_at, decided_at, decided_by, to_char(until, 'YYYY-MM-DD') AS until, note FROM plat_trials ORDER BY received_at DESC LIMIT 500");
+    });
+    r.post(
+      "/essais/:id/valider",
+      async ({ params, body }, t) => {
+        t.requireRole(...EDITOR_TEAM);
+        if (!LICENCE_KEY) fail("Signature des accès non configurée (LICENCE_PRIVATE_KEY).");
+        const b = (body ?? {}) as { days?: number; request?: Partial<TrialRequest>; note?: string };
+        const days = Math.round(Number(b.days));
+        if (!(days >= 1 && days <= 365)) fail("Durée d'essai : de 1 à 365 jours.");
+        let row = (await t.sql.query<{ request: TrialRequest }>("SELECT request FROM plat_trials WHERE id = $1", [params.id]))[0];
+        if (!row && b.request) {
+          // Demande reçue par WhatsApp ou e-mail et collée dans la console.
+          const req = cleanTrialRequest({ ...b.request, id: params.id }, t.ctx.now.toISOString());
+          if (typeof req === "string") fail(req);
+          await t.sql.query("INSERT INTO plat_trials (clinic_id, id, request) VALUES ($1,$2,$3)", [EDITOR_TENANT, params.id, JSON.stringify(req)]);
+          row = { request: req as TrialRequest };
+        }
+        const req = must(row, "Demande d'essai introuvable.").request;
+        const { key, access } = await issueTrialAccess(req, days, iso(t.ctx.now), LICENCE_KEY, t.ctx.now.toISOString());
+        await t.sql.query("UPDATE plat_trials SET status = 'valide', decided_at = now(), decided_by = $2, until = $3, last_key = $4, note = COALESCE($5, note) WHERE id = $1", [params.id, t.ctx.userId, access.until, key, b.note?.trim() || null]);
+        await t.audit("Essai validé", params.id, { org: req.org, days, until: access.until });
+        return { key, until: access.until };
+      },
+      { idempotent: true },
+    );
+    r.post("/essais/:id/refuser", async ({ params, body }, t) => {
+      t.requireRole(...EDITOR_TEAM);
+      const note = String((body as { note?: string })?.note ?? "").slice(0, 300) || null;
+      const rows = await t.sql.query("UPDATE plat_trials SET status = 'refuse', decided_at = now(), decided_by = $2, note = $3 WHERE id = $1 RETURNING id", [params.id, t.ctx.userId, note]);
+      must(rows[0], "Demande d'essai introuvable.");
+      await t.audit("Demande d'essai refusée", params.id);
+      return { statut: "refusee" };
     });
 
     /* ───── Éditeur : publicités poussées dans les applications des cliniques (les cliniques n'en créent pas) ───── */

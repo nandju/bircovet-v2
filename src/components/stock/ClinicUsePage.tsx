@@ -18,6 +18,7 @@ import { vialAverages, vialForecast, vialResults } from "@/lib/vialMargin";
 import type { OpenContainer } from "@/lib/types";
 import { cn } from "@/utils";
 import { useMemo, useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const STATUS = {
   rupture: ["Rupture", "bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-300"],
@@ -88,7 +89,7 @@ export default function ClinicUsePage() {
                         <span className="text-gray-600 dark:text-gray-400">Pharmacie : <strong className="tabular-nums">{pharma}</strong> {r.p.stockUnit.toLowerCase()}(s) · Réserve clinique : <strong className="tabular-nums">{sealed.length}</strong> plein(s)</span>
                         {moving?.id === r.p.id ? (
                           <span className="ms-auto flex items-center gap-1.5">
-                            <input type="number" min={1} max={Math.max(1, pharma)} value={moving.units} onChange={(e) => setMoving({ id: r.p.id, units: Number(e.target.value) })} aria-label={`Nombre de ${r.p.stockUnit.toLowerCase()}s à mettre en clinique`} className="h-8 w-16 rounded-lg border border-gray-300 bg-white px-2 text-sm dark:border-gray-700 dark:bg-gray-900" />
+                            <DecimalInput min={1} max={Math.max(1, pharma)} value={moving.units} onChange={(e) => setMoving({ id: r.p.id, units: Number(e.target.value) })} aria-label={`Nombre de ${r.p.stockUnit.toLowerCase()}s à mettre en clinique`} className="h-8 w-16 rounded-lg border border-gray-300 bg-white px-2 text-sm dark:border-gray-700 dark:bg-gray-900" />
                             <Button size="xs" onClick={() => run(moveToClinic, { productId: r.p.id, units: moving.units, opKey: `mv-clinic-${r.p.id}-${Date.now()}` }).ok && setMoving(null)}>Mettre en clinique</Button>
                             <Button size="xs" variant="ghost" onClick={() => setMoving(null)}>Annuler</Button>
                           </span>

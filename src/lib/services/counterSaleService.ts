@@ -121,6 +121,7 @@ export const counterSale: Service<CounterSaleInput, { invoiceId: string; clientI
       const rx = must(d.prescriptions.find((x) => x.id === l.rxId), "Ligne d'ordonnance introuvable.");
       if (rx.productId !== l.productId) fail("Le produit vendu ne correspond pas à l'ordonnance.");
       if (rx.status === "annulee" || rx.status === "delivree") fail(`Ordonnance ${rx.orderCode ?? rx.code} : déjà servie ou annulée.`);
+      if (rx.billedInvoiceId) fail(`Ordonnance ${rx.orderCode ?? rx.code} : produit déjà facturé avec la consultation ; remettez-le depuis l'ordonnance (Délivrer), sans nouvelle vente.`);
       // Le vétérinaire peut être sur le terrain : l'ordonnance non encore validée se sert quand même, il est prévenu.
       if (rx.status !== "validee" && rx.status !== "partiellement_delivree" && !rx.servedUnvalidated) {
         rx.servedUnvalidated = { at: ctx.now, byId: ctx.user.id };

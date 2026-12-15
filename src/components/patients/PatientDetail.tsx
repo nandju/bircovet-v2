@@ -3,6 +3,8 @@
 import LittersCard from "@/components/litters/LittersCard";
 import HeatCard from "@/components/litters/HeatCard";
 import { normText, weightVsBreed } from "@/lib/breedNorms";
+import { useQueryParam } from "@/hooks/useQueryFlag";
+import PatientLabResults from "@/components/lab/PatientLabResults";
 import PatientReports from "@/components/reports/PatientReports";
 import TravelSheetModal from "./TravelSheetModal";
 import PatientReminderCard from "./PatientReminderCard";
@@ -56,7 +58,8 @@ import { baseRole } from "@/lib/permissions";
 export default function PatientDetail({ id }: { id: string }) {
   const { db, run, user, today, can } = useDemo();
   const router = useRouter();
-  const [tab, setTab] = useState("general");
+  const tabParam = useQueryParam("tab");
+  const [tab, setTab] = useState(tabParam || "general");
   const edit = useModal();
   const vital = useModal();
   const vac = useModal();
@@ -196,6 +199,7 @@ export default function PatientDetail({ id }: { id: string }) {
           { key: "vaccins", label: "Vaccins et prophylaxie", count: p.vaccinations.length },
           { key: "hosp", label: "Hospitalisations", count: stays.length },
           { key: "media", label: "Photos et examens", count: p.photos.length + p.exams.length },
+          { key: "analyses", label: "Analyses de sang", count: (db.labResults ?? []).filter((r) => r.patientId === p.id).length },
           { key: "rapports", label: "Rapports", count: (db.examReports ?? []).filter((r) => r.patientId === p.id).length },
           { key: "docs", label: "Documents et liens" },
           { key: "history", label: "Historique" },
@@ -299,6 +303,7 @@ export default function PatientDetail({ id }: { id: string }) {
       {travel && <TravelSheetModal patient={p} open onClose={() => setTravel(false)} />}
       {tab === "carnet" && <HealthBook patientId={p.id} />}
       {tab === "rapports" && <PatientReports patient={p} />}
+      {tab === "analyses" && <PatientLabResults patient={p} />}
       {tab === "general" && <LittersCard patient={p} />}
       {tab === "general" && <HeatCard patient={p} />}
       {tab === "general" && p.vitalStatus !== "decede" && <PatientReminderCard patient={p} />}

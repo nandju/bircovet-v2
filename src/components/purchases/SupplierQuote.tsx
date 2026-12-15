@@ -9,6 +9,7 @@ import { formatDate, formatXOF } from "@/lib/format";
 import { recordSupplierQuote } from "@/lib/services/suppliersService";
 import type { PurchaseOrder } from "@/lib/types";
 import { useEffect, useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 /** Bon de commande pour le fournisseur : produits et quantités seulement. Il répond par son devis, avec ses prix du moment. */
 export function SupplierOrderSheet({ po }: { po: PurchaseOrder }) {
@@ -73,7 +74,7 @@ export function SupplierQuoteModal({ po, onClose }: { po: PurchaseOrder | null; 
                 {(["meme_prix", "nouveau_prix", "indisponible"] as const).map((k) => (
                   <label key={k} className="flex items-center gap-1.5"><input type="radio" name={`q-${l.id}`} checked={v.status === k} onChange={() => set({ status: k })} />{k === "meme_prix" ? "Même prix" : k === "nouveau_prix" ? "Nouveau prix" : "Indisponible"}</label>
                 ))}
-                {v.status === "nouveau_prix" && <input type="number" min={0} step={50} aria-label={`Nouveau prix ${p?.name ?? l.label}`} value={v.unitPrice} onChange={(e) => set({ unitPrice: Number(e.target.value) })} className="h-8 w-28 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />}
+                {v.status === "nouveau_prix" && <DecimalInput min={0} step={50} aria-label={`Nouveau prix ${p?.name ?? l.label}`} value={v.unitPrice} onChange={(e) => set({ unitPrice: Number(e.target.value) })} className="h-8 w-28 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />}
               </div>
               {!l.productId && v.status !== "indisponible" && (
                 <select aria-label="Produit proposé" value={v.productId} onChange={(e) => set({ productId: e.target.value })} className="h-8 w-full rounded-lg border border-gray-300 bg-transparent px-2 text-sm dark:border-gray-700">

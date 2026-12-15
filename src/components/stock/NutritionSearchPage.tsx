@@ -14,6 +14,7 @@ import { fmtNum, NUTRIENTS, nutrientDef, searchByNutrition, unitOf, type Criteri
 import type { NutrientKey } from "@/lib/types";
 import { cn } from "@/utils";
 import { useMemo, useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const ctl = "h-10 rounded-lg border border-gray-300 bg-transparent px-2.5 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
 const MODES: { value: CriterionMode; label: string }[] = [
@@ -61,7 +62,7 @@ export default function NutritionSearchPage() {
                 <select aria-label={`Critère ${i + 1} : condition`} className={ctl} value={c.mode} onChange={(e) => set(i, { mode: e.target.value as CriterionMode })}>
                   {MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
                 </select>
-                <input aria-label={`Critère ${i + 1} : valeur`} type="number" min={0} step="any" inputMode="decimal" className={cn(ctl, "w-32")} value={Number.isFinite(c.value) ? c.value : ""} onChange={(e) => set(i, { value: Number(e.target.value) })} />
+                <DecimalInput aria-label={`Critère ${i + 1} : valeur`} min={0} step="any" inputMode="decimal" className={cn(ctl, "w-32")} value={Number.isFinite(c.value) ? c.value : ""} onChange={(e) => set(i, { value: Number(e.target.value) })} />
                 <span className="text-theme-sm text-gray-500">{nutrientDef(c.key).unit === "%" ? "%" : `${nutrientDef(c.key).unit} par kg ou L`}</span>
                 <Button size="xs" variant="ghost" onClick={() => setCriteria(criteria.filter((_, j) => j !== i))} disabled={criteria.length === 1}>Retirer</Button>
               </li>

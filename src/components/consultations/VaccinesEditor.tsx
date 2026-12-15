@@ -7,6 +7,7 @@ import { lotUsable } from "@/lib/calc";
 import { addDays, formatDate, formatXOF, uid } from "@/lib/format";
 import type { Product, VaccineGiven } from "@/lib/types";
 import { cn } from "@/utils";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const ctl = "h-10 w-full rounded-lg border border-gray-300 bg-transparent px-2 text-sm text-gray-800 disabled:opacity-60 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
 
@@ -79,11 +80,11 @@ export default function VaccinesEditor({ items, onChange, species, date, locked,
                 </label>
                 <label className="text-[11px] text-gray-500">
                   Quantité ({unit})
-                  <input aria-label="Quantité de vaccin" type="number" min={1} step={1} inputMode="numeric" className={ctl} value={Number.isFinite(it.qty) ? it.qty : ""} disabled={locked} onChange={(e) => set(it.id, { qty: Number(e.target.value), price: priceOf(p, Number(e.target.value)) })} />
+                  <DecimalInput aria-label="Quantité de vaccin" min={1} step={1} inputMode="numeric" className={ctl} value={Number.isFinite(it.qty) ? it.qty : ""} disabled={locked} onChange={(e) => set(it.id, { qty: Number(e.target.value), price: priceOf(p, Number(e.target.value)) })} />
                 </label>
                 <label className="text-[11px] text-gray-500">
                   Prix facturé
-                  <input aria-label="Prix du vaccin" type="number" min={0} step={500} inputMode="numeric" className={ctl} value={Number.isFinite(it.price) ? it.price : ""} disabled={locked} onChange={(e) => set(it.id, { price: Number(e.target.value) })} />
+                  <DecimalInput aria-label="Prix du vaccin" min={0} step={500} inputMode="numeric" className={ctl} value={Number.isFinite(it.price) ? it.price : ""} disabled={locked} onChange={(e) => set(it.id, { price: Number(e.target.value) })} />
                 </label>
                 <label className="text-[11px] text-gray-500">
                   Prochain rappel

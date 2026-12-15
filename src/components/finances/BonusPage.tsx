@@ -11,6 +11,7 @@ import { formatXOF } from "@/lib/format";
 import { reopenBonusProposal, saveBonusProposal, saveBonusRules } from "@/lib/services/bonusService";
 import type { BonusRules } from "@/lib/types";
 import { useEffect, useMemo, useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 /** Primes d'équipe : chiffre fait par chacun (week-end, sorties), proposition calculée, ajustée puis validée par le DG. */
 export default function BonusPage() {
@@ -66,7 +67,7 @@ export default function BonusPage() {
                     <td className="pe-3 text-end tabular-nums">{formatXOF(f.outings)}</td>
                     <td className="pe-3 text-end tabular-nums text-gray-500">{formatXOF(f.proposed)}</td>
                     <td className="pe-3 text-end">
-                      <input aria-label={`Prime de ${userName(db, f.userId)}`} type="number" min={0} step={500} disabled={!isDg || locked} value={finalOf(f.userId, f.proposed)} onChange={(e) => setAdj({ ...adj, [f.userId]: { final: Number(e.target.value), note: adj[f.userId]?.note ?? "" } })} className="h-9 w-28 rounded-lg border border-gray-300 bg-transparent px-2 text-end tabular-nums dark:border-gray-700" />
+                      <DecimalInput aria-label={`Prime de ${userName(db, f.userId)}`} min={0} step={500} disabled={!isDg || locked} value={finalOf(f.userId, f.proposed)} onChange={(e) => setAdj({ ...adj, [f.userId]: { final: Number(e.target.value), note: adj[f.userId]?.note ?? "" } })} className="h-9 w-28 rounded-lg border border-gray-300 bg-transparent px-2 text-end tabular-nums dark:border-gray-700" />
                     </td>
                     <td><input aria-label="Note" disabled={!isDg || locked} value={adj[f.userId]?.note ?? ""} onChange={(e) => setAdj({ ...adj, [f.userId]: { final: finalOf(f.userId, f.proposed), note: e.target.value } })} placeholder="Ex. très présent le week-end" className="h-9 w-48 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" /></td>
                   </tr>

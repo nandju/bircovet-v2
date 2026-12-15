@@ -1,5 +1,6 @@
 import BrandingApplier from "@/components/common/BrandingApplier";
 import { DemoStoreProvider } from "@/context/DemoStoreContext";
+import DemoAccessGate from "@/components/auth/DemoAccessGate";
 import { SidebarProvider } from "@/context/SidebarContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { ToastProvider } from "@/context/ToastContext";
@@ -53,7 +54,7 @@ export default async function RootLayout({
             <ToastProvider>
               <DemoStoreProvider>
                 <BrandingApplier />
-                <SidebarProvider>{children}</SidebarProvider>
+                <SidebarProvider><DemoAccessGate>{children}</DemoAccessGate></SidebarProvider>
               </DemoStoreProvider>
             </ToastProvider>
           </ThemeProvider>

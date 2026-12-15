@@ -60,6 +60,11 @@ export function rulesOf(db: DemoDB): AlertRule[] {
 
 export interface PendingAlert {
   dedupe: string;
+  /** Règle + destinataires : une seule notification vivante par clé. */
+  audience: string;
+  /** Éléments concernés (pour ne prévenir que des nouveaux). */
+  labels: string[];
+  def: { label: string };
   notif: Omit<AppNotification, "id" | "date" | "read">;
 }
 
@@ -83,14 +88,14 @@ export function evaluateAlerts(db: DemoDB, now: string): PendingAlert[] {
     if (!items.length) continue;
     const base = { level: def.level, link: def.link, push: rule.push, rule: rule.key };
     const summary = (xs: typeof items) => `${xs.slice(0, 3).map((x) => x.label).join(" ; ")}${xs.length > 3 ? ` … (+${xs.length - 3})` : ""}`;
-    if (rule.roles.length) out.push({ dedupe: `${rule.key}:roles:${itemsKey(items.map((x) => x.label))}`, notif: { ...base, title: `${def.label} (${items.length})`, body: summary(items), toRoles: rule.roles } });
+    if (rule.roles.length) out.push({ dedupe: `${rule.key}:roles:${itemsKey(items.map((x) => x.label))}`, audience: `${rule.key}:roles`, labels: items.map((x) => x.label), def, notif: { ...base, title: `${def.label} (${items.length})`, body: summary(items), toRoles: rule.roles } });
     if (rule.owner) {
       const by = new Map<string, typeof items>();
       for (const it of items) if (it.owner) by.set(it.owner, [...(by.get(it.owner) ?? []), it]);
       for (const [owner, xs] of by) {
         const u = db.users.find((x) => x.id === owner);
         if (!u || roleIn(u.roleId, rule.roles)) continue; // déjà prévenu par son rôle
-        out.push({ dedupe: `${rule.key}:${owner}:${itemsKey(xs.map((x) => x.label))}`, notif: { ...base, title: `${def.label} — vous êtes concerné (${xs.length})`, body: summary(xs), toUserIds: [owner] } });
+        out.push({ dedupe: `${rule.key}:${owner}:${itemsKey(xs.map((x) => x.label))}`, audience: `${rule.key}:${owner}`, labels: xs.map((x) => x.label), def, notif: { ...base, title: `${def.label} — vous êtes concerné (${xs.length})`, body: summary(xs), toUserIds: [owner] } });
       }
     }
   }

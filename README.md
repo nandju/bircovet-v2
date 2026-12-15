@@ -1,44 +1,42 @@
-# BIRCOVET — Plateforme de gestion vétérinaire (démonstration frontend)
+# Cliva — logiciel de gestion de clinique ou de cabinet vétérinaire
 
-BIRCOVET est une **démonstration frontend complète** d'une plateforme de gestion de clinique vétérinaire en Côte d'Ivoire, construite sur le template TailAdmin (Next.js + Tailwind CSS).
+Cliva gère une clinique ou un cabinet vétérinaire, animaux de compagnie et de rente, en Côte d'Ivoire et en Afrique de l'Ouest : agenda, consultations, ordonnances, analyses, élevages, prophylaxie, pharmacie et stock, facturation en FCFA et Mobile Money, finances, équipe et organisation. Il fonctionne aussi hors réseau.
 
-> Toutes les données sont **fictives**, générées localement et persistées dans `localStorage`.
-> Aucun backend, aucune base de données, aucun paiement, SMS, e-mail, WhatsApp ou appel IA réel.
+Version de l'application : voir `APP_VERSION` dans `src/lib/incidents.ts` (v86 au 14/12/2026). Schéma des données : `SCHEMA_VERSION` 45.
+
+> Les données de démonstration sont fictives. La documentation complète (mode d'emploi, tutoriels, architecture, passation, grille tarifaire) est tenue dans les documents du projet.
+
+## Dossiers
+
+| Dossier | Contenu |
+| --- | --- |
+| `src/` | Application (Next.js, App Router). Pages dans `src/app/[locale]/(admin)/`, services métier dans `src/lib/services/`, référentiels dans `src/lib/` (pharmacie, normes biologiques, races, nouveau-nés, lexique…) |
+| `console/` | Console de l'éditeur (licences, compteurs anonymes, publicités, analyses). Ne voit jamais les données des cliniques |
+| `server/` | Socle serveur (synchronisation, paiements, licences, CLIVA AI, maintenance) ; secrets dans le `.env` du serveur, jamais dans git |
+| `brand/` | Logo officiel et couleurs (bleu nuit #0E1822, lime #DEDF69, crème #F0EAE5) ; voir `brand/README.md` |
+| `scripts/` | Tests des règles métier |
 
 ## Lancement
 
 ```bash
 npm install
-npm run dev        # http://localhost:3000
-npm run build      # build de production
+npm run dev           # http://localhost:3000
+npm run build         # build de production
 npm run lint
-npm run test:rules # tests des règles métier simulées (20 scénarios)
+npm run test:rules    # 125 tests des règles métier
+npm run console:build # console de l'éditeur (fichier HTML unique)
+cd server && npm test # 63 tests du socle serveur
 ```
 
-## Comptes de démonstration
+## Règles à garder
 
-Tous les comptes partagent le mot de passe fictif **`Demo@2026`** :
-
-| Profil | Email | Rôle |
-| --- | --- | --- |
-| DG | `dg@bircovet.demo` | Directrice générale — accès complet, validations |
-| Accueil | `accueil@bircovet.demo` | Accueil, stock, encaissements |
-| Vétérinaire | `vet@bircovet.demo` | Clinique, consultations, hospitalisations |
-| Comptable | `comptable@bircovet.demo` | Facturation et finances (hors confidentialité DG) |
-
-Un menu **« Environnement de démonstration »** (Administration → Démo) permet de changer de profil à la volée, simuler le mode hors ligne, synchroniser la file d'attente, résoudre des conflits, exporter/importer une sauvegarde JSON et réinitialiser les données.
-
-## Modules
-
-Tableau de bord · Clients (doublons, fusion) · Patients (dossier clinique, décès/euthanasie) · Exploitations · Agenda et file d'attente · Consultations (assistant ≠ vétérinaire responsable, validation) · Ordonnances (délivrance partielle, reliquats, FEFO) · Hospitalisation · Stock (lots, péremptions, quarantaine, inventaires, transferts, corrections DG) · Achats / fournisseurs / réceptions (BLI-EDI simulé) · Facturation (devis, factures, avoirs, facturation regroupée, documents imprimables « SANS VALEUR FISCALE ») · Finances (encaissements, dépenses, comptes, transferts, crédits DG, créances) · Missions terrain (stock mobile, rapprochement) · Tâches, rappels et interactions · Formations (capacité, présences, facturation par payeur) · Documents · Rapports · Assistant IA simulé (brouillons uniquement) · Administration (utilisateurs, rôles, établissements, paramètres, journal, environnement démo) · Mode hors ligne simulé avec synchronisation idempotente.
-
-## Points d'intégration backend (à faire)
-
-- `src/context/DemoStoreContext.tsx` → `run` est le point unique d'appel des services simulés ; le remplacer par des appels API en conservant les signatures de `src/lib/services/*`.
-- Authentification réelle (JWT/session serveur) à la place de `login` simulé.
-- Paiements Mobile Money / banque, SMS/WhatsApp, e-mails, IA : services externes à brancher côté serveur.
-- Numérotation fiscale officielle : les documents portent la mention « DÉMONSTRATION — SANS VALEUR FISCALE ».
+- Comptes, code, domaine et comptes marchands au nom de l'éditeur.
+- L'éditeur ne voit jamais les données d'une clinique ; Cliva ne détient jamais l'argent d'une clinique.
+- Toutes les ventes passent par la facture normalisée (FNE) ; pas de sous-déclaration.
+- `LICENCE_PRIVATE_KEY` uniquement sur le serveur de l'éditeur, jamais sur un serveur de clinique ni dans git.
+- Données médicales (posologies, normes) affichées comme repères « à valider », avec leur source.
+- Documents imprimés : identité et coordonnées de la clinique (`Settings` et `docTemplate`), jamais un identifiant de connexion.
 
 ## Stack
 
-Next.js 16 (App Router, Turbopack) · React 19 · TypeScript · Tailwind CSS v4 · next-intl (fr) · ApexCharts.
+Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS v4 · next-intl (fr) · ApexCharts · FullCalendar.

@@ -9,6 +9,7 @@ import { FAMILIES, SPECIES } from "@/lib/pharma/model";
 import { pharmaOf } from "@/lib/pharma/state";
 import { saveDraftMolecule, type DraftInput } from "@/lib/services/pharmaService";
 import { useEffect, useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const UNITS = ["mg/kg", "µg/kg", "g/kg", "UI/kg", "mL/kg", "mL/kg/h", "mg/animal", "µg/animal", "g/animal", "UI/animal", "mL/animal", "mg/L"];
 const cell = "h-9 w-full rounded-md border border-gray-200 bg-transparent px-2 text-sm dark:border-gray-700 dark:text-white/90";
@@ -75,14 +76,14 @@ export default function MoleculeFormModal({ isOpen, onClose, draftId }: { isOpen
                   <tr key={i}>
                     <td className="pe-1 pb-1"><select aria-label="Espèce" value={p.species} onChange={(e) => setP(i, { species: e.target.value })} className={cell}>{SPECIES.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}</select></td>
                     <td className="pe-1 pb-1"><input aria-label="Schéma" value={p.scheme} onChange={(e) => setP(i, { scheme: e.target.value })} placeholder="entretien" className={cell} /></td>
-                    <td className="w-16 pe-1 pb-1"><input aria-label="Dose minimale" inputMode="decimal" value={p.min || ""} onChange={(e) => setP(i, { min: n(e.target.value) })} className={cell} /></td>
-                    <td className="w-16 pe-1 pb-1"><input aria-label="Dose maximale" inputMode="decimal" value={p.max || ""} onChange={(e) => setP(i, { max: n(e.target.value) })} className={cell} /></td>
+                    <td className="w-16 pe-1 pb-1"><DecimalInput aria-label="Dose minimale" inputMode="decimal" value={p.min || ""} onChange={(e) => setP(i, { min: n(e.target.value) })} className={cell} /></td>
+                    <td className="w-16 pe-1 pb-1"><DecimalInput aria-label="Dose maximale" inputMode="decimal" value={p.max || ""} onChange={(e) => setP(i, { max: n(e.target.value) })} className={cell} /></td>
                     <td className="pe-1 pb-1"><select aria-label="Unité" value={p.unit} onChange={(e) => setP(i, { unit: e.target.value })} className={cell}>{UNITS.map((u) => <option key={u}>{u}</option>)}</select></td>
                     <td className="pe-1 pb-1"><select aria-label="Type de borne" value={p.bound} onChange={(e) => setP(i, { bound: e.target.value as Poso["bound"] })} className={cell}><option value="fourchette">Fourchette</option><option value="plafond">Plafond</option><option value="minimum">Minimum</option></select></td>
                     <td className="w-16 pe-1 pb-1"><input aria-label="Voie" value={p.route} onChange={(e) => setP(i, { route: e.target.value })} className={cell} /></td>
                     <td className="w-20 pe-1 pb-1"><input aria-label="Rythme" value={p.frequency} onChange={(e) => setP(i, { frequency: e.target.value })} className={cell} /></td>
                     <td className="w-14 pe-1 pb-1"><input aria-label="Prises par jour" inputMode="numeric" value={p.perDay ?? ""} onChange={(e) => setP(i, { perDay: e.target.value ? n(e.target.value) : null })} className={cell} /></td>
-                    <td className="w-16 pe-1 pb-1"><input aria-label="Concentration par défaut" inputMode="decimal" value={p.concValue ?? ""} onChange={(e) => setP(i, { concValue: e.target.value ? n(e.target.value) : undefined })} className={cell} /></td>
+                    <td className="w-16 pe-1 pb-1"><DecimalInput aria-label="Concentration par défaut" inputMode="decimal" value={p.concValue ?? ""} onChange={(e) => setP(i, { concValue: e.target.value ? n(e.target.value) : undefined })} className={cell} /></td>
                     <td className="pe-1 pb-1"><select aria-label="Unité de concentration" value={p.concUnit ?? ""} onChange={(e) => setP(i, { concUnit: e.target.value || undefined })} className={cell}><option value="">—</option>{["mg/mL", "µg/mL", "%", "mg/comprimé", "UI/mL"].map((u) => <option key={u}>{u}</option>)}</select></td>
                     <td className="pb-1">{v.posologies.length > 1 && <button type="button" onClick={() => setV({ ...v, posologies: v.posologies.filter((_, j) => j !== i) })} className="text-theme-xs text-gray-400 hover:text-error-600">Retirer</button>}</td>
                   </tr>

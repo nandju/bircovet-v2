@@ -29,6 +29,9 @@ export default function MissionsList() {
   const create = useModal();
   const nouveau = useQueryParam("nouveau");
   const filtre = useQueryParam("filtre");
+  const ferme = useQueryParam("ferme");
+  const objet = useQueryParam("objet");
+  const qDate = useQueryParam("date");
   const [preset, setPreset] = useState<RuralType>("visite");
   const [type, setType] = useState<"all" | RuralType>(filtre === "urgence" || filtre === "visite" || filtre === "mission" ? filtre : "all");
   useEffect(() => {
@@ -126,7 +129,7 @@ export default function MissionsList() {
           </div>
         </ComponentCard>
       </div>
-      <MissionFormModal isOpen={create.isOpen} onClose={create.closeModal} preset={preset} onCreated={(id) => router.push(`/missions/${id}`)} />
+      <MissionFormModal isOpen={create.isOpen} onClose={create.closeModal} preset={preset} prefill={nouveau && (ferme || objet) ? { farmIds: ferme ? [ferme] : undefined, objective: objet ?? undefined, date: qDate && /^\d{4}-\d{2}-\d{2}$/.test(qDate) ? qDate : undefined } : undefined} onCreated={(id) => router.push(`/missions/${id}`)} />
     </div>
   );
 }

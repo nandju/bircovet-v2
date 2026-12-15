@@ -2,7 +2,8 @@
 
 import Button from "@/components/ui/button/Button";
 import { clinicContacts } from "@/lib/clinicContacts";
-import FollowUs from "./FollowUs";
+import DocFooter from "./DocFooter";
+import { legalLine, websiteOf } from "@/lib/docIdentity";
 import { useDemo } from "@/context/DemoStoreContext";
 import { PrinterIcon } from "@/icons";
 import { formatDateTime, isoLocal } from "@/lib/format";
@@ -61,8 +62,8 @@ export function PrintFrame({ open, onClose, title, toolbar, children, landscape 
       {toolbar && <div className={cn("mx-auto mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-white p-2 print:hidden dark:bg-gray-900", landscape ? "max-w-[297mm]" : "max-w-[210mm]")}>{toolbar}</div>}
       <article className={cn("relative mx-auto bg-white p-[12mm] text-[12px] text-gray-900 shadow-xl print:max-w-none print:p-0 print:shadow-none", landscape ? "max-w-[297mm]" : "max-w-[210mm]")}>
         {children}
-        <FollowUs />
-        <p className="mt-4 text-center text-[9px] text-gray-400">Document édité avec {db.settings.branding?.platformName || "Cliva"}</p>
+        <DocFooter />
+        <p className="mt-2 text-center text-[9px] text-gray-400">Document édité avec {db.settings.branding?.platformName || "Cliva"}</p>
       </article>
       <Watermark inFrame />
     </div>,
@@ -86,14 +87,15 @@ export function PrintHeader({ title, sub, forClient }: { title: string; sub?: Re
         <p className="text-base font-bold tracking-wide">{(db.settings.clinicName || db.settings.legalName || "").toUpperCase()}</p>
         {db.settings.legalName && db.settings.legalName !== db.settings.clinicName && <p>{db.settings.legalName}</p>}
         <p>{cc.name}{cc.address ? ` · ${cc.address}` : ""}</p>
-        <p>{[cc.phone, cc.email].filter(Boolean).join(" · ")}</p>
+        <p>{[cc.phone, cc.email, websiteOf(db.settings)].filter(Boolean).join(" · ")}</p>
+        {db.settings.docTemplate?.showLegalInHeader !== false && legalLine(db.settings) && <p className="text-[10px] text-gray-600">{legalLine(db.settings)}</p>}
         {cc.others.length > 0 && <p className="text-[10px] text-gray-600">Autres sites : {cc.others.map((o) => `${o.name} ${o.phone}`).join(" · ")}</p>}
         </div>
       </div>
       <div className="text-end">
         <h1 className="text-lg font-bold">{title}</h1>
         {sub}
-        <p>{forClient ? `Le ${formatDateTime(isoLocal()).slice(0, 10)}` : `Édité le ${formatDateTime(isoLocal())} par ${user?.name ?? ""}`}</p>
+        <p>{forClient || db.settings.docTemplate?.showEditor === false ? `Le ${formatDateTime(isoLocal()).slice(0, 10)}` : `Édité le ${formatDateTime(isoLocal())} par ${user?.name ?? ""}`}</p>
       </div>
     </header>
   );
@@ -135,7 +137,6 @@ export default function PrintSheet<T>({ open, onClose, title, filters = [], colu
       </table>
       <footer className="mt-6 flex justify-between border-t border-gray-300 pt-2 text-[10px] text-gray-500">
         <span>{rows.length} ligne(s)</span>
-        <span>{db.settings.documentFooter}</span>
       </footer>
     </PrintFrame>
   );

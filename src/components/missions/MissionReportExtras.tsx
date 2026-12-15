@@ -39,7 +39,7 @@ export function ReportPhotos({ m }: { m: Mission }) {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-medium text-gray-700 dark:text-gray-400">
-          Photos ({photos.length}/{MAX_REPORT_PHOTOS}) <span className="font-normal text-gray-500">— lésions, bâtiments, abreuvoirs, étiquettes…</span>
+          Photos ({photos.length}/{MAX_REPORT_PHOTOS}) <span className="font-normal text-gray-500">— choisissez la rubrique de chaque photo : elle s&apos;imprime sous cette rubrique. Décochez « Dans le rapport imprimé » pour la garder seulement dans la mission.</span>
         </p>
         {editable && photos.length < MAX_REPORT_PHOTOS && (
           <label className="cliva-press inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-gray-300 px-3 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5">
@@ -51,7 +51,7 @@ export function ReportPhotos({ m }: { m: Mission }) {
       {photos.length > 0 && (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {photos.map((p) => (
-            <li key={p.id} className="cliva-rise overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
+            <li key={p.id} className={`cliva-rise overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800 ${p.hidden ? "opacity-60" : ""}`}>
               {/* eslint-disable-next-line @next/next/no-img-element -- photo locale (data URL) */}
               <img src={p.dataUrl} alt={p.caption || "Photo du rapport"} className="aspect-[4/3] w-full object-cover" />
               <div className="space-y-1.5 p-2">
@@ -63,6 +63,10 @@ export function ReportPhotos({ m }: { m: Mission }) {
                   </select>
                   {editable && <button onClick={() => run(updateMissionPhoto, { id: m.id, photoId: p.id, remove: true })} className="px-1 text-[11px] text-gray-400 hover:text-error-600">Retirer</button>}
                 </div>
+                <label className="flex items-center gap-1.5 text-[11px] text-gray-600 dark:text-gray-400">
+                  <input type="checkbox" checked={!p.hidden} disabled={!editable} onChange={(e) => run(updateMissionPhoto, { id: m.id, photoId: p.id, hidden: !e.target.checked }, { silent: true })} />
+                  Dans le rapport imprimé
+                </label>
               </div>
             </li>
           ))}
@@ -90,7 +94,7 @@ export function ReportPrintButton({ m }: { m: Mission }) {
   const farms = db.farms.filter((f) => m.farmIds.includes(f.id));
   const client = m.clientIds[0] ? clientName(db, m.clientIds[0]) : farms[0] ? clientName(db, farms[0].clientId) : "";
   const sections = REPORT_SECTIONS[type].filter((s) => (m.reportSections?.[s.key] ?? "").trim());
-  const photos = m.photos ?? [];
+  const photos = (m.photos ?? []).filter((p) => !p.hidden);
   const loose = photos.filter((p) => !p.section || !sections.some((s) => s.key === p.section));
   return (
     <>
@@ -171,7 +175,7 @@ export function ReportPrintButton({ m }: { m: Mission }) {
           <div className="border-t border-gray-400 pt-1">Le vétérinaire : {userName(db, m.leaderId)}</div>
           <div className="border-t border-gray-400 pt-1">L&apos;éleveur : {client}</div>
         </div>
-        <p className="mt-4 text-[10px] text-gray-500">{db.settings.documentFooter} · {RURAL_LABEL[type]} {m.code}</p>
+        <p className="mt-4 text-[10px] text-gray-500">{RURAL_LABEL[type]} {m.code}</p>
       </PrintFrame>
     </>
   );

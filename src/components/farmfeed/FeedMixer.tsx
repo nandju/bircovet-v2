@@ -9,6 +9,7 @@ import type { FeedIngredient } from "@/lib/types";
 import { cn } from "@/utils";
 import { useState } from "react";
 import { inputCls, n1, RationActions, useIngredients } from "./common";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 interface Line { id: string; pct: number }
 
@@ -121,7 +122,7 @@ export default function FeedMixer() {
                   <select aria-label="Matière première" className={inputCls} value={l.id} onChange={(e) => setLine(i, { id: e.target.value })}>
                     {all.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                   </select>
-                  <input aria-label="Pourcentage" type="number" min={0} max={100} step={0.1} className={cn(inputCls, "text-end", max !== undefined && l.pct > max && "border-warning-500")} value={Number.isFinite(l.pct) ? l.pct : ""} onChange={(e) => setLine(i, { pct: Number(e.target.value) })} />
+                  <DecimalInput aria-label="Pourcentage" min={0} max={100} step={0.1} className={cn(inputCls, "text-end", max !== undefined && l.pct > max && "border-warning-500")} value={Number.isFinite(l.pct) ? l.pct : ""} onChange={(e) => setLine(i, { pct: Number(e.target.value) })} />
                   <span className="hidden text-theme-xs text-gray-500 tabular-nums sm:block">{n1((l.pct * batch) / 100, 1)} kg{max !== undefined ? ` · max ${n1(max)} %` : ""}</span>
                   <button type="button" aria-label="Retirer" className="h-9 rounded-lg px-2 text-gray-400 hover:bg-error-50 hover:text-error-600" onClick={() => setLines(lines.filter((_, k) => k !== i))}>✕</button>
                 </div>

@@ -20,13 +20,14 @@ import { Link, useRouter } from "@/i18n/navigation";
 import { clientName, lotBlockReason, lotRef, productName, userName } from "@/lib/calc";
 import { formatDate, formatDateTime, uid, formatExpiry } from "@/lib/format";
 import { labelOf } from "@/lib/labels";
-import { addMissionAction, invoiceMission, recordArrival, missionTransitions, reconcileMission, recordMissionUsage, saveMissionReport, setMissionStatus, toggleMissionAction, transferToMission } from "@/lib/services/missionsService";
+import { addMissionAction, recordArrival, missionTransitions, reconcileMission, recordMissionUsage, recordMissionVolume, saveMissionReport, setMissionStatus, takeContainerToMission, toggleMissionAction, transferToMission } from "@/lib/services/missionsService";
 import type { AdviceTemplate, MissionStatus } from "@/lib/types";
 import { useEffect, useState } from "react";
 import { CopyButton, waLink } from "@/components/crm/followup/FollowUpModals";
-import { composeReport, REPORT_SECTIONS, RURAL_LABEL, ruralTypeOf, SEVERITY } from "@/lib/rural";
+import { composeReport, quickPhrases, REPORT_SECTIONS, RURAL_LABEL, ruralTypeOf, SEVERITY } from "@/lib/rural";
 import MissionFormModal from "./MissionFormModal";
 import { ReportPhotos, ReportPrintButton } from "./MissionReportExtras";
+import { EstimateCard, FieldBilling, MissionPrints, MissionSheets } from "./MissionPlanning";
 import CareCaseDetail from "@/components/care/CareCaseDetail";
 import CareCaseModal, { type CarePrefill } from "@/components/care/CareCaseModal";
 import CareList from "@/components/care/CareList";
@@ -40,7 +41,9 @@ export default function MissionDetail({ id }: { id: string }) {
   const [careOpen, setCareOpen] = useState<string | null>(null);
   const edit = useModal();
   const [cancel, setCancel] = useState(false);
-  const [tr, setTr] = useState({ lotId: "", qty: 1 });
+  const [tr, setTr] = useState({ lotId: "", qty: 1, byVol: false, cap: NaN });
+  const [vial, setVial] = useState("");
+  const [vols, setVols] = useState<Record<string, { used: number; lost: number; back: number }>>({});
   const [usage, setUsage] = useState<Record<string, { consumed: number; delivered: number; lost: number; returned: number }>>({});
   const [report, setReport] = useState("");
   const [done, setDone] = useState<string[]>([]);
@@ -65,9 +68,10 @@ export default function MissionDetail({ id }: { id: string }) {
   const farmContact = db.farms.find((f) => f.id === m.farmIds[0]);
   const reportText = composeReport(rtype, sections);
   const reportPhone = m.emergency?.callerPhone || farmContact?.managerPhone || db.clients.find((c) => c.id === m.clientIds[0])?.phone || "";
-  const canBill = rtype === "urgence" ? m.status === "en_cours" || m.status === "terminee" : m.status === "terminee";
+  const canBill = m.status === "en_cours" || m.status === "terminee";
   const editable = can("missions", "update") && m.status !== "terminee" && m.status !== "annulee";
   const lots = db.lots.filter((l) => l.establishmentId === m.establishmentId && !lotBlockReason(l, today));
+  const openVials = (db.openContainers ?? []).filter((c) => c.establishmentId === m.establishmentId && !c.closedAt && !c.missionId && c.remaining > 0);
   const go = (s: MissionStatus) => (s === "annulee" ? setCancel(true) : run(setMissionStatus, { id: m.id, status: s }));
   const STATUS_BTN: Record<MissionStatus, string> = { planifiee: "Planifier", en_cours: "Démarrer", terminee: "Terminer", annulee: "Annuler", brouillon: "Repasser en brouillon" };
 
@@ -99,7 +103,7 @@ export default function MissionDetail({ id }: { id: string }) {
           { key: "stock", label: "Préparation et stock", count: m.stock.length },
           { key: "report", label: rtype === "visite" ? "Rapport de visite" : rtype === "urgence" ? "Rapport et prise en charge" : "Rapport et interventions" },
           { key: "reco", label: "Rapprochement" },
-          { key: "billing", label: rtype === "urgence" ? "Facture de la prestation" : "Facturation" },
+          { key: "billing", label: "Facturation" },
           { key: "docs", label: "Documents et liens" },
         ]}
       />
@@ -139,6 +143,23 @@ export default function MissionDetail({ id }: { id: string }) {
                 { label: "Clients", value: m.clientIds.map((c) => clientName(db, c)).join(", "), wide: true },
               ]}
             />
+          </ComponentCard>
+          <ComponentCard collapsible="open" foldKey="missiondetail-depart" title="Départ, consignes et documents à remettre" className="lg:col-span-2">
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-3" data-testid="mission-departure">
+              <div><dt className="text-theme-xs text-gray-500">Départ prévu</dt><dd className="font-medium">{m.departAt ? formatDateTime(m.departAt) : <span className="text-warning-600">à préciser (Modifier)</span>}</dd></div>
+              <div><dt className="text-theme-xs text-gray-500">Retour prévu</dt><dd>{m.returnAt ? formatDateTime(m.returnAt) : "—"}</dd></div>
+              <div><dt className="text-theme-xs text-gray-500">Rendez-vous</dt><dd>{m.meetingPoint || "—"}</dd></div>
+              <div className="sm:col-span-3 grid gap-3 sm:grid-cols-3">
+                <div><dt className="text-theme-xs text-gray-500">Consignes à l&apos;éleveur</dt><dd className="whitespace-pre-line">{m.farmerDirectives || "—"}</dd></div>
+                <div><dt className="text-theme-xs text-gray-500">Consignes à l&apos;équipe</dt><dd className="whitespace-pre-line">{m.teamDirectives || "—"}</dd></div>
+                <div><dt className="text-theme-xs text-gray-500">Matériel à emporter</dt><dd>{(m.equipment ?? []).join(", ") || "—"}</dd></div>
+              </div>
+            </dl>
+            <div className="mt-3"><MissionPrints m={m} /></div>
+            <div className="mt-3"><MissionSheets m={m} /></div>
+          </ComponentCard>
+          <ComponentCard collapsible="open" foldKey="missiondetail-estimation" title="Estimation pour le client" desc="Transport, consultation du cheptel et actes prévus, à communiquer avant la mission. Reprise à la facturation, où l'on ajoute les actes faits sur place." className="lg:col-span-2">
+            <EstimateCard key={m.id} m={m} />
           </ComponentCard>
           <ComponentCard collapsible="open" foldKey="missiondetail-interventions-prevues" title="Interventions prévues">
             <ul className="space-y-1 text-sm">
@@ -195,15 +216,30 @@ export default function MissionDetail({ id }: { id: string }) {
             <div className="grid grid-cols-1 items-end gap-2 sm:grid-cols-[1fr_8rem_auto]">
               <SelectField label="Lot (utilisable)" value={tr.lotId} onChange={(lotId) => setTr({ ...tr, lotId })} options={lots.map((l) => ({ value: l.id, label: `${productName(db, l.productId)} — ${l.ref} (dispo ${l.qtyAvailable}, pér. ${formatExpiry(l.expiryDate)})` }))} />
               <NumberField label="Quantité" value={tr.qty} onChange={(qty) => setTr({ ...tr, qty })} min={1} />
-              <Button size="sm" disabled={!tr.lotId || !(tr.qty > 0)} onClick={() => run(transferToMission, { id: m.id, lotId: tr.lotId, qty: tr.qty, opKey: uid("mt") }).ok && setTr({ lotId: "", qty: 1 })}>Transférer</Button>
+              <Button size="sm" disabled={!tr.lotId || !(tr.qty > 0) || (tr.byVol && !(tr.cap > 0))} onClick={() => run(transferToMission, { id: m.id, lotId: tr.lotId, qty: tr.qty, opKey: uid("mt"), capacity: tr.byVol ? tr.cap : undefined }).ok && setTr({ lotId: "", qty: 1, byVol: false, cap: NaN })}>Transférer</Button>
+            </div>
+          )}
+          {(m.status === "planifiee" || m.status === "en_cours") && can("missions", "update") && tr.lotId && (
+            <div className="mt-2 flex flex-wrap items-end gap-3 text-sm">
+              <CheckField label="Liquide : suivre au volume (mL) pour noter ce qui est utilisé et ce qui reste" checked={tr.byVol} onChange={(byVol) => {
+                const p = db.products.find((x) => x.id === db.lots.find((l) => l.id === tr.lotId)?.productId);
+                setTr({ ...tr, byVol, cap: Number.isFinite(tr.cap) ? tr.cap : (p?.clinicUse?.perStockUnit ?? NaN) });
+              }} />
+              {tr.byVol && <NumberField label="Contenance d'un flacon (mL)" value={tr.cap} onChange={(cap) => setTr({ ...tr, cap })} min={1} />}
+            </div>
+          )}
+          {(m.status === "planifiee" || m.status === "en_cours") && can("missions", "update") && openVials.length > 0 && (
+            <div className="mt-3 grid grid-cols-1 items-end gap-2 sm:grid-cols-[1fr_auto]">
+              <SelectField label="Ou emporter un flacon déjà entamé (usage en clinique)" value={vial} onChange={setVial} options={openVials.map((c) => ({ value: c.id, label: `${productName(db, c.productId)} — lot ${c.lotRef} · reste ${c.remaining} / ${c.capacity} ${db.products.find((p) => p.id === c.productId)?.clinicUse?.unit ?? "mL"}` }))} />
+              <Button size="sm" variant="outline" disabled={!vial} onClick={() => run(takeContainerToMission, { id: m.id, containerId: vial }).ok && setVial("")}>Emporter</Button>
             </div>
           )}
           {m.status === "brouillon" && <DemoNotice>Planifiez la mission pour préparer le stock.</DemoNotice>}
           <ul className="divide-y divide-gray-100 text-sm dark:divide-gray-800">
             {m.stock.map((s) => (
               <li key={s.id} className="flex flex-wrap justify-between gap-2 py-2">
-                <span>{productName(db, s.productId)} — lot {lotRef(db, s.lotId)}</span>
-                <span>Transféré : <strong>{s.transferred}</strong> {s.reconciled && <span className="ms-2 text-theme-xs text-success-600">Rapproché</span>}</span>
+                <span>{productName(db, s.productId)} — lot {lotRef(db, s.lotId)}{s.containerId ? <span className="ms-1.5 rounded-full bg-gray-100 px-1.5 text-[11px] dark:bg-white/5">flacon entamé</span> : null}</span>
+                <span>Transféré : <strong>{s.transferred}</strong>{s.vol ? <span className="text-gray-500"> · {s.vol.out} {s.vol.unit}</span> : null} {s.reconciled && <span className="ms-2 text-theme-xs text-success-600">Rapproché</span>}</span>
               </li>
             ))}
             {!m.stock.length && <li className="py-2 text-gray-500">Aucun stock transféré.</li>}
@@ -231,11 +267,21 @@ export default function MissionDetail({ id }: { id: string }) {
           <ReportPhotos m={m} />
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {REPORT_SECTIONS[rtype].map((s) => (
-              <TextAreaField key={s.key} label={s.label} value={sections[s.key] ?? ""} onChange={(x) => setSections({ ...sections, [s.key]: x })} rows={s.key === "recommandations" && (sections[s.key] ?? "").length > 200 ? 8 : 3} placeholder={s.hint} disabled={m.status === "annulee" || !can("missions", "update")} />
+              <div key={s.key}>
+                <TextAreaField label={s.label} value={sections[s.key] ?? ""} onChange={(x) => setSections({ ...sections, [s.key]: x })} rows={s.key === "recommandations" && (sections[s.key] ?? "").length > 200 ? 8 : 3} placeholder={s.hint} disabled={m.status === "annulee" || !can("missions", "update")} />
+                {m.status !== "annulee" && can("missions", "update") && (
+                  <QuickPhrases
+                    current={sections[s.key] ?? ""}
+                    phrases={quickPhrases(s.key)}
+                    onPick={(t) => setSections((cur) => ({ ...cur, [s.key]: /^(néant|rien à signaler)/i.test((cur[s.key] ?? "").trim()) || !(cur[s.key] ?? "").trim() ? t : `${(cur[s.key] ?? "").trim()}\n${t}` }))}
+                  />
+                )}
+              </div>
             ))}
           </div>
           {REPORT_SECTIONS[rtype].some((s) => s.key === "recommandations") && m.status !== "annulee" && can("missions", "update") && (
             <MissionAdvice
+              species={(() => { const f = db.farms.find((x) => x.id === m.farmIds[0]); return f?.lots.find((l) => l.status === "actif")?.species ?? f?.lots[0]?.species; })()}
               context={REPORT_SECTIONS[rtype].filter((s) => s.key !== "recommandations").map((s) => sections[s.key] ?? "").join(" \n ")}
               current={sections.recommandations ?? ""}
               onAdd={(t) => setSections({ ...sections, recommandations: [(sections.recommandations ?? "").trim(), t].filter(Boolean).join("\n\n") })}
@@ -273,6 +319,27 @@ export default function MissionDetail({ id }: { id: string }) {
             <p className="text-sm text-gray-500">Aucun stock à rapprocher.</p>
           ) : (
             m.stock.map((s) => {
+              if (s.vol) {
+                const v = vols[s.id] ?? { used: s.vol.used, lost: s.vol.lost, back: s.vol.back };
+                const gap = Math.round((s.vol.out - v.used - v.lost - v.back - s.vol.billed) * 100) / 100;
+                const setV = (k: keyof typeof v) => (x: number) => setVols({ ...vols, [s.id]: { ...v, [k]: x || 0 } });
+                return (
+                  <div key={s.id} className="rounded-xl border border-gray-100 p-3 dark:border-gray-800" data-testid="reco-volume">
+                    <p className="mb-2 flex flex-wrap justify-between gap-2 text-sm font-medium">
+                      <span>{productName(db, s.productId)} — {lotRef(db, s.lotId)} · emporté {s.vol.out} {s.vol.unit}{s.containerId ? " (flacon entamé)" : ` (${s.transferred} flacon${s.transferred > 1 ? "s" : ""} de ${s.vol.capacity} ${s.vol.unit})`}</span>
+                      <span className={gap === 0 ? "text-success-600" : "text-warning-600"}>{s.reconciled ? "Rapproché" : `Reste à justifier : ${gap} ${s.vol.unit}`}</span>
+                    </p>
+                    <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-5">
+                      <NumberField label={`Utilisé, non facturé (${s.vol.unit})`} value={v.used} onChange={setV("used")} min={0} disabled={s.reconciled} />
+                      <div className="pb-2 text-sm"><span className="block text-theme-xs text-gray-500">Facturé</span><strong>{s.vol.billed} {s.vol.unit}</strong></div>
+                      <NumberField label={`Perdu (${s.vol.unit})`} value={v.lost} onChange={setV("lost")} min={0} disabled={s.reconciled} />
+                      <NumberField label={`Rapporté (${s.vol.unit})`} value={v.back} onChange={setV("back")} min={0} disabled={s.reconciled} />
+                      {!s.reconciled && <Button size="sm" variant="outline" className="mb-0.5" onClick={() => run(recordMissionVolume, { id: m.id, lineId: s.id, ...v })}>Enregistrer</Button>}
+                    </div>
+                    {!s.reconciled && <p className="mt-1 text-theme-xs text-gray-500">Au rapprochement : {s.containerId ? "le flacon revient en clinique avec le volume rapporté." : `les flacons intacts (${s.vol.capacity} ${s.vol.unit}) retournent à la pharmacie, le reste devient un flacon entamé en clinique.`}</p>}
+                  </div>
+                );
+              }
               const u = usage[s.id] ?? { consumed: 0, delivered: 0, lost: 0, returned: 0 };
               const sum = u.consumed + u.delivered + u.lost + u.returned;
               const set = (k: keyof typeof u) => (x: number) => setUsage({ ...usage, [s.id]: { ...u, [k]: x || 0 } });
@@ -303,32 +370,11 @@ export default function MissionDetail({ id }: { id: string }) {
       )}
 
       {tab === "billing" && (
-        <ComponentCard collapsible="open" foldKey="missiondetail-facturation-de-la-mission" title="Facturation de la mission" desc="Facture l'intervention et les seuls produits délivrés (jamais les transferts)">
+        <ComponentCard collapsible="open" foldKey="missiondetail-facturation-de-la-mission" title="Facturation de la mission" desc="Prestations reprises de l'estimation, actes faits sur place et produits utilisés (stock emporté ou pharmacie)">
           {!canBill ? (
-            <p className="text-sm text-gray-500">{rtype === "urgence" ? "Disponible dès que l'urgence est en cours." : "Disponible une fois la mission terminée."}</p>
+            <p className="text-sm text-gray-500">{rtype === "urgence" ? "Disponible dès que l'urgence est en cours." : "Disponible une fois la mission démarrée."}</p>
           ) : (
-            <>
-              <div className="grid grid-cols-1 items-end gap-2 sm:grid-cols-[1fr_12rem_auto]">
-                <SelectField label="Client facturé" value={inv.clientId} onChange={(clientId) => setInv({ ...inv, clientId })} options={m.clientIds.map((c) => ({ value: c, label: clientName(db, c) }))} />
-                <NumberField label={rtype === "urgence" ? "Prise en charge (acte)" : rtype === "visite" ? "Visite / consultance" : "Montant de l'intervention"} suffix="F" value={inv.amount} onChange={(amount) => setInv({ ...inv, amount })} min={0} step={5000} />
-                <Button size="sm" disabled={!inv.clientId || !can("facturation", "create")} onClick={() => { const r = run(invoiceMission, { id: m.id, clientId: inv.clientId, serviceAmount: inv.amount, extras }); if (r.ok && r.data) router.push(`/facturation/factures/${r.data}`); }}>Créer la facture</Button>
-              </div>
-              {extras.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-sm font-medium text-gray-700 dark:text-gray-400">Frais liés à la prestation</p>
-                  {extras.map((x, i) => (
-                    <div key={i} className="grid grid-cols-[1fr_10rem] items-end gap-2">
-                      <input value={x.label} onChange={(e) => setExtras(extras.map((y, j) => (j === i ? { ...y, label: e.target.value } : y)))} aria-label="Libellé" className="h-10 rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90" />
-                      <NumberField label="Montant" suffix="F" value={x.amount} onChange={(amount) => setExtras(extras.map((y, j) => (j === i ? { ...y, amount } : y)))} min={0} step={5000} />
-                    </div>
-                  ))}
-                  <p className="text-theme-xs text-gray-500">Les produits délivrés pendant l&apos;intervention s&apos;ajoutent automatiquement après le rapprochement.</p>
-                </div>
-              )}
-              {db.invoices.filter((i) => i.lines.some((l) => l.source?.kind === "mission" && l.source.id === m.id)).map((i) => (
-                <Link key={i.id} href={`/facturation/factures/${i.id}`} className="block text-sm text-brand-600 hover:underline">{i.code} — {labelOf("invoice", i.status)}</Link>
-              ))}
-            </>
+            <FieldBilling key={m.id} mission={m} clientIds={m.clientIds} />
           )}
         </ComponentCard>
       )}
@@ -346,7 +392,7 @@ export default function MissionDetail({ id }: { id: string }) {
 }
 
 /** Recommandations à l'éleveur : conseils de la bibliothèque proposés d'après le rapport, ou choisis. */
-function MissionAdvice({ context, current, onAdd }: { context: string; current: string; onAdd: (text: string) => void }) {
+function MissionAdvice({ context, current, onAdd, species }: { context: string; current: string; onAdd: (text: string) => void; species?: string }) {
   const { db } = useDemo();
   const [open, setOpen] = useState(false);
   const lib = db.adviceTemplates ?? [];
@@ -356,7 +402,31 @@ function MissionAdvice({ context, current, onAdd }: { context: string; current: 
     <div className="space-y-2">
       {sugg.length > 0 && <AdviceSuggestions items={sugg} onAdd={(a) => add([a])} />}
       <Button size="xs" variant="outline" onClick={() => setOpen(true)}>Ajouter des conseils de la bibliothèque aux recommandations</Button>
-      <AdvicePickerModal isOpen={open} onClose={() => setOpen(false)} onAdd={add} />
+      <AdvicePickerModal isOpen={open} onClose={() => setOpen(false)} onAdd={add} species={species} />
+    </div>
+  );
+}
+
+/** Phrases toutes prêtes sous une rubrique : un clic les ajoute (« Néant » remplace, le reste s'ajoute à la ligne). */
+function QuickPhrases({ phrases, current, onPick }: { phrases: string[]; current: string; onPick: (t: string) => void }) {
+  const [more, setMore] = useState(false);
+  const shown = more ? phrases : phrases.slice(0, 5);
+  return (
+    <div className="mt-1.5 flex flex-wrap gap-1" data-testid="quick-phrases">
+      {shown.map((t) => {
+        const on = current.includes(t);
+        return (
+          <button key={t} type="button" disabled={on} onClick={() => onPick(t)} className={`rounded-full border px-2 py-0.5 text-[11px] transition ${on ? "border-success-300 bg-success-50 text-success-700 dark:bg-success-500/10" : "border-gray-200 text-gray-600 hover:border-brand-300 hover:bg-brand-25 dark:border-gray-700 dark:text-gray-400"}`}>
+            {on ? "✓ " : "+ "}
+            {t}
+          </button>
+        );
+      })}
+      {phrases.length > 5 && (
+        <button type="button" onClick={() => setMore(!more)} className="px-1 text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-400">
+          {more ? "moins" : `+${phrases.length - 5} autres`}
+        </button>
+      )}
     </div>
   );
 }

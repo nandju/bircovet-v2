@@ -124,4 +124,17 @@ export interface ConsoleDB {
   usage: UsageRow[];
   audit: AuditRow[];
   ads?: Ad[];
+  /** Demandes d'essai de la démonstration (prospects) et accès délivrés. */
+  trials?: Trial[];
+}
+
+export interface Trial {
+  request: import("../../src/lib/demoAccess").TrialRequest;
+  status: "en_attente" | "valide" | "refuse";
+  receivedAt: string;
+  decidedAt?: string;
+  byId?: string;
+  /** Accès délivrés (le dernier fait foi ; une prolongation en ajoute un). */
+  accesses: { key: string; from: string; until: string; days: number; issuedAt: string }[];
+  note?: string;
 }

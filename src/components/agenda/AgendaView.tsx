@@ -53,6 +53,10 @@ export default function AgendaView() {
   const { db, run, establishment, user, today, can } = useDemo();
   const opts = useOptions();
   const nouveau = useQueryParam("nouveau");
+  const qClient = useQueryParam("client");
+  const qPatient = useQueryParam("patient");
+  const qMotif = useQueryParam("motif");
+  const qDate = useQueryParam("date");
   const [view, setView] = useState<View>("semaine");
   const [cursor, setCursor] = useState(() => new Date());
   const [filters, setFilters] = useState({ practitioner: "", est: establishment?.id ?? "", status: "", q: "" });
@@ -98,10 +102,10 @@ export default function AgendaView() {
   useEffect(() => {
     if (nouveau) {
       setSelected(undefined);
-      setDefaultStart(undefined);
+      setDefaultStart(qDate && /^\d{4}-\d{2}-\d{2}$/.test(qDate) ? `${qDate}T09:00` : undefined);
       openAppt();
     }
-  }, [nouveau, openAppt]);
+  }, [nouveau, openAppt, qDate]);
   useEffect(() => {
     const onResize = () => window.innerWidth < 768 && setView((v) => (v === "semaine" ? "jour" : v));
     onResize();
@@ -369,7 +373,7 @@ export default function AgendaView() {
       <AgendaEventModal isOpen={evtModal.isOpen} onClose={evtModal.closeModal} event={evtSel ? (db.agendaEvents ?? []).find((x) => x.id === evtSel.id) : undefined} defaultStart={evtStart} />
       <ClinicDaysModal open={daysOpen} onClose={() => setDaysOpen(false)} />
       <AgendaExportModal open={exportOpen} onClose={() => setExportOpen(false)} />
-      <AppointmentModal isOpen={apptModal.isOpen} onClose={apptModal.closeModal} appointment={selected ? db.appointments.find((a) => a.id === selected.id) : undefined} defaultStart={defaultStart} />
+      <AppointmentModal isOpen={apptModal.isOpen} onClose={apptModal.closeModal} appointment={selected ? db.appointments.find((a) => a.id === selected.id) : undefined} defaultStart={defaultStart} prefill={nouveau && !selected ? { clientId: qClient ?? undefined, patientId: qPatient ?? undefined, reason: qMotif ?? undefined } : undefined} />
       <AppModal
         isOpen={unaModal.isOpen}
         onClose={unaModal.closeModal}

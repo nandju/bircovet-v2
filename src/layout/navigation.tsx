@@ -95,6 +95,7 @@ export const NAV_GROUPS: NavGroup[] = [
           { key: "clientsRanking", path: "/clients/classement", figures: true },
           { key: "clientsOrigins", path: "/clients/origines" },
           { key: "clientsNew", path: "/clients/nouveau" },
+          { key: "clientsPreReg", path: "/clients/inscriptions" },
           { key: "clientsLegacy", path: "/clients/reprise-dossiers" },
           { key: "clientsMerge", path: "/clients/fusion" },
         ],
@@ -150,6 +151,7 @@ export const NAV_GROUPS: NavGroup[] = [
           { key: "prophylaxis", path: "/prophylaxie" },
           { key: "advice", path: "/conseils" },
           { key: "vitalNorms", path: "/normes-constantes" },
+          { key: "labNorms", path: "/normes-biologiques" },
         ],
       },
     ],
@@ -198,6 +200,7 @@ export const NAV_GROUPS: NavGroup[] = [
           { key: "stockCalculator", path: "/stock/calculateur" },
           { key: "stockCorrections", path: "/stock/corrections" },
           { key: "stockAlerts", path: "/stock/alertes" },
+          { key: "stockExpired", path: "/stock/perimes" },
         ],
       },
       {

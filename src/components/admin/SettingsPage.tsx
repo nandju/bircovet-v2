@@ -1,5 +1,10 @@
 "use client";
 
+import { DEFAULT_PRICE_NOTES } from "@/lib/priceNotes";
+
+import { legalLine, websiteOf } from "@/lib/docIdentity";
+import { socialList } from "@/components/print/FollowUs";
+
 import TaxSettingsCard from "./TaxSettingsCard";
 
 import { ImageSpecHint } from "@/components/common/ImageSpecs";
@@ -107,12 +112,42 @@ export default function SettingsPage() {
           <CheckField label="Détailler les produits injectés sur la facture (sinon une ligne « Soins » ; le détail reste dans le dossier médical)" checked={!!v.careInvoiceDetail} onChange={(x) => set("careInvoiceDetail", x)} />
           <CheckField label="Notifier les tâches en retard" checked={v.notifyTasks} onChange={(x) => set("notifyTasks", x)} />
         </ComponentCard>
-        <ComponentCard collapsible="open" foldKey="settingspage-modeles-de-documents" title="Modèles de documents">
-          <FormGrid>
-            <TextField label="Préfixe des factures (démo)" value={v.invoicePrefix} onChange={(x) => set("invoicePrefix", x)} />
-            <TextField label="Préfixe des devis (démo)" value={v.quotePrefix} onChange={(x) => set("quotePrefix", x)} />
-            <TextAreaField label="Mention de pied de document" value={v.documentFooter} onChange={(x) => set("documentFooter", x)} rows={2} className="sm:col-span-2" hint="La mention « DÉMONSTRATION — SANS VALEUR FISCALE » doit rester présente." />
-          </FormGrid>
+        <ComponentCard collapsible="open" foldKey="settingspage-modeles-de-documents" title="Modèles de documents : en-tête et pied de page" desc="Imprimés sur toutes les factures, devis, ordonnances, comptes rendus et PDF, avec l'identité et les coordonnées ci-dessus (jamais un identifiant de connexion)" className="xl:col-span-2">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <FormGrid>
+              <TextField label="RCCM" value={v.docTemplate?.rccm ?? ""} onChange={(x) => set("docTemplate", { ...v.docTemplate, rccm: x })} placeholder="CI-ABJ-…" />
+              <TextField label="Compte contribuable (NCC)" value={v.docTemplate?.ncc ?? ""} onChange={(x) => set("docTemplate", { ...v.docTemplate, ncc: x })} />
+              <TextField label="Inscription à l'Ordre / autorisation d'exercer" value={v.docTemplate?.ordre ?? ""} onChange={(x) => set("docTemplate", { ...v.docTemplate, ordre: x })} className="sm:col-span-2" />
+              <TextField label="Autre mention légale (facultatif)" value={v.docTemplate?.extraLegal ?? ""} onChange={(x) => set("docTemplate", { ...v.docTemplate, extraLegal: x })} placeholder="Ex. agrément, capital social" className="sm:col-span-2" />
+              <TextAreaField label="Moyens de paiement (factures et devis)" value={v.docTemplate?.paymentInfo ?? ""} onChange={(x) => set("docTemplate", { ...v.docTemplate, paymentInfo: x })} rows={2} className="sm:col-span-2" placeholder="Ex. Orange Money / Wave : 07 00 00 00 00 · Banque : …" />
+              <TextField label="Horaires et urgences" value={v.docTemplate?.hours ?? ""} onChange={(x) => set("docTemplate", { ...v.docTemplate, hours: x })} placeholder="Ex. Lun-sam 8 h-19 h · urgences 24 h/24 : 07 …" className="sm:col-span-2" />
+              <TextAreaField label="Mention de pied de document" value={v.documentFooter} onChange={(x) => set("documentFooter", x)} rows={2} className="sm:col-span-2" hint="Texte libre imprimé en bas de chaque document." />
+              <TextField label="Préfixe des factures" value={v.invoicePrefix} onChange={(x) => set("invoicePrefix", x)} />
+              <TextField label="Préfixe des devis" value={v.quotePrefix} onChange={(x) => set("quotePrefix", x)} />
+              <div className="sm:col-span-2">
+                <CheckField label="Par défaut, deux documents de vente : consultation et actes d'un côté, pharmacie et produits de l'autre" checked={!!v.splitSales} onChange={(x) => set("splitSales", x)} />
+                <CheckField label="Imprimer les identifiants (RCCM, NCC, Ordre) sous l'en-tête" checked={v.docTemplate?.showLegalInHeader !== false} onChange={(x) => set("docTemplate", { ...v.docTemplate, showLegalInHeader: x })} />
+                <CheckField label="Indiquer qui a édité les documents internes (« Édité par … »)" checked={v.docTemplate?.showEditor !== false} onChange={(x) => set("docTemplate", { ...v.docTemplate, showEditor: x })} />
+              </div>
+            </FormGrid>
+            <div className="space-y-2 rounded-xl border border-gray-200 p-3 dark:border-gray-700" data-testid="price-notes-settings">
+              <p className="text-sm font-medium text-gray-800 dark:text-white/90">Messages types sous les devis et estimations</p>
+              <p className="text-theme-xs text-gray-500">Proposés en un clic sous les notes d&apos;un devis ou d&apos;une estimation de mission. Textes d&apos;exemple à adapter.</p>
+              {(v.docTemplate?.priceNotes?.length ? v.docTemplate.priceNotes : DEFAULT_PRICE_NOTES).map((n, i, all) => {
+                const put = (patch: Partial<typeof n>) => set("docTemplate", { ...v.docTemplate, priceNotes: all.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+                return (
+                  <div key={n.id} className="space-y-1.5 border-t border-gray-100 pt-2 first:border-0 first:pt-0 dark:border-gray-800">
+                    <TextField label="Titre du bouton" value={n.title} onChange={(title) => put({ title })} />
+                    <TextAreaField label="Texte" value={n.text} onChange={(text) => put({ text })} rows={5} />
+                  </div>
+                );
+              })}
+              <button type="button" onClick={() => set("docTemplate", { ...v.docTemplate, priceNotes: [...(v.docTemplate?.priceNotes?.length ? v.docTemplate.priceNotes : DEFAULT_PRICE_NOTES), { id: `pn-${Date.now()}`, title: "Nouveau message", text: "" }] })} className="text-theme-sm font-medium text-brand-600 hover:underline">
+                + Ajouter un message
+              </button>
+            </div>
+            <DocPreview s={v} logo={branding.logoDataUrl} />
+          </div>
         </ComponentCard>
         <TaxSettingsCard />
         <ComponentCard collapsible="open" foldKey="settingspage-reseaux" title="Réseaux sociaux et pied des documents" desc="Imprimés au bas des ordonnances, factures et comptes rendus remis aux clients">
@@ -238,6 +273,45 @@ export default function SettingsPage() {
       </div>
       <div className="flex justify-end">
         <Button onClick={save}>Enregistrer les paramètres</Button>
+      </div>
+    </div>
+  );
+}
+
+/** Aperçu de l'en-tête et du pied des documents, avec les valeurs en cours de saisie. */
+function DocPreview({ s, logo }: { s: Settings; logo?: string }) {
+  const legal = legalLine(s);
+  const site = websiteOf(s);
+  const socials = socialList(s.social);
+  return (
+    <div className="rounded-2xl border border-gray-200 bg-white p-4 text-[11px] text-gray-900 shadow-theme-xs" data-testid="doc-preview">
+      <p className="mb-2 text-theme-xs font-medium text-gray-500">Aperçu (A4, réduit)</p>
+      <div className="flex items-start justify-between gap-3 border-b-2 border-gray-900 pb-2">
+        <div className="flex items-start gap-2">
+          {/* eslint-disable-next-line @next/next/no-img-element -- logo local */}
+          {logo && <img src={logo} alt="" className="h-10 w-auto max-w-[25mm] object-contain" />}
+          <div>
+            <p className="font-bold tracking-wide">{(s.clinicName || s.legalName || "Nom de la clinique").toUpperCase()}</p>
+            {s.legalName && s.legalName !== s.clinicName && <p>{s.legalName}</p>}
+            <p>{s.address || "Adresse"}</p>
+            <p>{[s.phone, s.email, site].filter(Boolean).join(" · ") || "Téléphone · e-mail"}</p>
+            {s.docTemplate?.showLegalInHeader !== false && legal && <p className="text-[10px] text-gray-600">{legal}</p>}
+          </div>
+        </div>
+        <div className="text-end"><p className="text-sm font-bold">FACTURE</p><p className="text-gray-500">N° … · date</p></div>
+      </div>
+      <div className="my-3 h-16 rounded bg-gray-50 text-center text-[10px] leading-[4rem] text-gray-400">Contenu du document</div>
+      <div className="space-y-1 text-center text-[10px] text-gray-600">
+        {s.docTemplate?.paymentInfo?.trim() && <p className="rounded bg-gray-50 px-2 py-1 text-gray-800"><strong>Paiement :</strong> {s.docTemplate.paymentInfo.trim()}</p>}
+        {s.social?.onDocuments && (s.social.invite?.trim() || socials.length > 0) && (
+          <div className="rounded border border-gray-300 px-2 py-1">
+            {s.social.invite?.trim() && <p className="font-semibold">{s.social.invite.trim()}</p>}
+            {socials.length > 0 && <p>{socials.map((x) => `${x.label} : ${x.value}`).join(" · ")}</p>}
+          </div>
+        )}
+        {s.docTemplate?.hours?.trim() && <p>{s.docTemplate.hours.trim()}</p>}
+        {legal && <p>{s.legalName || s.clinicName} · {legal}</p>}
+        {s.documentFooter?.trim() && <p className="text-gray-500">{s.documentFooter.trim()}</p>}
       </div>
     </div>
   );

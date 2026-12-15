@@ -9,6 +9,7 @@ import { DEFAULT_FOLLOWUP, fillTemplate, PERIODIC_STAGE, settingsOf } from "@/li
 import { deleteTemplate, saveTemplate, updateFollowUpSettings } from "@/lib/services/followUpService";
 import type { FollowUpSettings, MessageTemplate } from "@/lib/types";
 import { useEffect, useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const CONTEXTS: { key: NonNullable<MessageTemplate["context"]>; title: string; desc: string }[] = [
   { key: "compagnie", title: "Clinique · animaux de compagnie", desc: "Relances après consultation, chirurgie ou hospitalisation." },
@@ -111,7 +112,7 @@ function CadenceCard() {
               <tr key={i} className="border-t border-gray-100 dark:border-gray-800">
                 <td className="py-1.5 pe-2 font-mono text-theme-xs font-semibold">J{st.day}</td>
                 <td className="py-1.5 pe-2">
-                  <input type="number" min={0} value={st.day} disabled={!editable} onChange={(e) => setStep(i, { day: Number(e.target.value), stage: `J${Number(e.target.value)}` })} aria-label={`Jour de l'étape ${i + 1}`} className="h-8 w-20 rounded-md border border-gray-200 bg-transparent px-2 tabular-nums dark:border-gray-700 dark:text-white/90" />
+                  <DecimalInput min={0} value={st.day} disabled={!editable} onChange={(e) => setStep(i, { day: Number(e.target.value), stage: `J${Number(e.target.value)}` })} aria-label={`Jour de l'étape ${i + 1}`} className="h-8 w-20 rounded-md border border-gray-200 bg-transparent px-2 tabular-nums dark:border-gray-700 dark:text-white/90" />
                 </td>
                 <td className="py-1.5 pe-2">
                   <input value={st.label} disabled={!editable} onChange={(e) => setStep(i, { label: e.target.value })} aria-label={`Objectif de l'étape ${i + 1}`} className="h-8 w-full rounded-md border border-gray-200 bg-transparent px-2 dark:border-gray-700 dark:text-white/90" />

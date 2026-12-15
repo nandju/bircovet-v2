@@ -10,6 +10,7 @@ import { EXPIRY_REQUIRED, type EntryLine } from "@/lib/services/stockEntryServic
 import type { Product } from "@/lib/types";
 import { cn } from "@/utils";
 import { useId } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 export type DraftLine = Omit<EntryLine, "unitCost"> & { key: string; unitCost: number | "" };
 
@@ -90,11 +91,11 @@ export default function LotLinesEditor({ lines, onChange, product, category, uni
                 </div>
                 <div>
                   <label className={lbl} htmlFor={`${l.key}-q`}>Quantité{p ? ` (${p.stockUnit.toLowerCase()})` : unit ? ` (${unit.toLowerCase()})` : ""}</label>
-                  <input id={`${l.key}-q`} type="number" min={1} inputMode="numeric" className={ctl} value={Number.isFinite(l.qty) ? l.qty : ""} onChange={(e) => set(l.key, { qty: Number(e.target.value) })} />
+                  <DecimalInput id={`${l.key}-q`} min={1} inputMode="numeric" className={ctl} value={Number.isFinite(l.qty) ? l.qty : ""} onChange={(e) => set(l.key, { qty: Number(e.target.value) })} />
                 </div>
                 <div>
                   <label className={lbl} htmlFor={`${l.key}-c`}>Coût unitaire</label>
-                  <input id={`${l.key}-c`} type="number" min={0} step={50} inputMode="numeric" className={ctl} value={l.unitCost} placeholder={p ? String(p.purchasePrice) : "Prix d'achat"} onChange={(e) => set(l.key, { unitCost: e.target.value === "" ? "" : Number(e.target.value) })} />
+                  <DecimalInput id={`${l.key}-c`} min={0} step={50} inputMode="numeric" className={ctl} value={l.unitCost} placeholder={p ? String(p.purchasePrice) : "Prix d'achat"} onChange={(e) => set(l.key, { unitCost: e.target.value === "" ? "" : Number(e.target.value) })} />
                 </div>
                 {product && (
                   <div>

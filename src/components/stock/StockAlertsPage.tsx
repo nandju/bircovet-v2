@@ -73,6 +73,9 @@ export default function StockAlertsPage() {
         <LotsTable rows={a.expiring} />
       </ComponentCard>
       <ComponentCard title={`Lots périmés et en quarantaine (${a.expired.length + a.quarantine.length})`} desc="Bloqués pour toute délivrance">
+        <p className="mb-3 text-sm">
+          <Link href="/stock/perimes" className="font-medium text-brand-600 hover:underline dark:text-brand-400">Voir ce que les périmés et les pertes coûtent, et les sortir du stock →</Link>
+        </p>
         <LotsTable rows={[...a.expired, ...a.quarantine]} />
       </ComponentCard>
       <PrintSheet

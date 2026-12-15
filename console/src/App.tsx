@@ -14,11 +14,13 @@ import Team from "./pages/Team";
 import Journal from "./pages/Journal";
 import Ads from "./pages/Ads";
 import Analyses from "./pages/Analyses";
+import Trials from "./pages/Trials";
 import ClivaWordmark from "../../src/components/common/ClivaWordmark";
 
 const NAV: { path: string; label: string; need: Action }[] = [
   { path: "/", label: "Tableau de bord", need: "voir" },
   { path: "/cliniques", label: "Cliniques", need: "voir" },
+  { path: "/essais", label: "Demandes d'essai", need: "voir" },
   { path: "/licences", label: "Clés de licence", need: "voir" },
   { path: "/paiements", label: "Paiements", need: "voir" },
   { path: "/statistiques", label: "Statistiques d'usage", need: "stats" },
@@ -75,6 +77,7 @@ export default function App() {
   else if (path === "/statistiques") page = can(me, "stats") ? <Stats /> : <p>Accès réservé.</p>;
   else if (path === "/analyses") page = can(me, "stats") ? <Analyses /> : <p>Accès réservé.</p>;
   else if (path === "/publicites") page = <Ads />;
+  else if (path === "/essais") page = <Trials />;
   else if (path === "/formules") page = <Plans />;
   else if (path === "/equipe") page = <Team />;
   else if (path === "/journal") page = <Journal />;

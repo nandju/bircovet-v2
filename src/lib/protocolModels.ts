@@ -1,0 +1,243 @@
+/**
+ * Fiches modèles proposées à toutes les cliniques : préparation des visites d'élevage par espèce,
+ * fiches de soins et d'hygiène. Contenu général de bonnes pratiques, rédigé pour Cliva :
+ * À VALIDER par le vétérinaire responsable avant usage. Aucune posologie : les doses viennent
+ * de l'ordonnance et de la notice du produit.
+ */
+import type { Protocol, ProtocolCategory } from "./types";
+
+export interface ProtocolModel {
+  key: string;
+  title: string;
+  category: ProtocolCategory;
+  subject: string;
+  species: string[];
+  summary: string;
+  steps: { text: string; critical?: boolean }[];
+  materials: string[];
+  warnings: string;
+}
+
+const s = (text: string, critical = false) => ({ text, critical });
+const AV = "Fiche modèle à valider par le vétérinaire responsable avant usage.";
+
+export const PROTOCOL_MODELS: ProtocolModel[] = [
+  {
+    key: "visite-avicole",
+    title: "Préparer une visite en élevage avicole",
+    category: "avant_visite",
+    subject: "Poulets de chair, pondeuses, reproducteurs",
+    species: ["Volaille"],
+    summary: "Préparer la visite d'une ferme avicole : historique, biosécurité, matériel d'autopsie et de prélèvement, ordre des bandes.",
+    steps: [
+      s("Relire la fiche de l'exploitation : bandes en cours, âge, effectifs, mortalités, vaccins faits et à venir"),
+      s("Appeler l'éleveur la veille : problème actuel, nombre de morts par jour, aliment, accès au site"),
+      s("Demander de garder au frais 3 à 5 sujets morts récents pour l'autopsie"),
+      s("Ne pas visiter un autre élevage avicole le même jour avant celui-ci (ou visiter les bandes saines d'abord)", true),
+      s("Tenue jetable, bottes désinfectées, pédiluve à l'entrée de chaque bâtiment", true),
+      s("Visiter des plus jeunes aux plus âgés, des bandes saines aux bandes malades", true),
+      s("Noter ambiance (odeur d'ammoniac, température, ventilation), densité, litière, abreuvoirs, mangeoires"),
+      s("Peser un échantillon de sujets et comparer au standard de la souche"),
+      s("Autopsier, photographier les lésions, prélever pour le laboratoire si besoin"),
+      s("Vérifier le registre d'élevage : mortalités, traitements, délais d'attente, vaccins"),
+      s("Désinfecter le véhicule et changer de tenue avant de repartir", true),
+    ],
+    materials: ["Combinaisons jetables, bottes, masques, gants", "Pédiluve portable et désinfectant", "Kit d'autopsie, sacs à déchets", "Glacière, accumulateurs, tubes et écouvillons", "Balance (pesée d'échantillon)", "Thermomètre d'ambiance", "Fiche de visite et appareil photo"],
+    warnings: `Mortalités brutales avec signes nerveux ou respiratoires : penser aux maladies à déclaration obligatoire, isoler et prévenir le responsable. ${AV}`,
+  },
+  {
+    key: "visite-porcine",
+    title: "Préparer une visite en élevage porcin",
+    category: "avant_visite",
+    subject: "Naisseurs, engraisseurs, naisseurs-engraisseurs",
+    species: ["Porcin"],
+    summary: "Biosécurité stricte (peste porcine africaine), matériel de contention et de prélèvement, ordre des loges.",
+    steps: [
+      s("Relire la fiche : truies, porcelets, engraissement, problèmes et traitements récents"),
+      s("Appeler l'éleveur : signes observés, morts récents, nouveaux animaux introduits, accès"),
+      s("Pas de visite d'un autre élevage porcin le même jour avant celui-ci si suspicion de maladie contagieuse", true),
+      s("Ne jamais apporter de produits de porc (viande, charcuterie) sur l'exploitation", true),
+      s("Tenue et bottes propres à l'exploitation, pédiluve, lavage des mains", true),
+      s("Visiter des porcelets et maternités vers l'engraissement, des loges saines aux malades"),
+      s("Observer : appétit, température de quelques sujets, toux, diarrhée, lésions de peau, boiteries"),
+      s("Vérifier l'abreuvement (débit des pipettes), l'aliment, la propreté des loges, la densité"),
+      s("Contention : prévoir une personne de l'élevage et un panneau de tri"),
+      s("Mortalité anormale avec fièvre ou hémorragies : prélèvements et alerte au responsable", true),
+      s("Nettoyer et désinfecter bottes, matériel et véhicule avant de partir", true),
+    ],
+    materials: ["Combinaison, bottes, gants", "Pédiluve et désinfectant", "Thermomètre", "Lasso groin ou panneau de tri", "Seringues et aiguilles adaptées", "Glacière, tubes de prélèvement", "Sacs à déchets"],
+    warnings: `Toute suspicion de peste porcine africaine se déclare : ne déplacez ni animaux ni matériel sans avis. ${AV}`,
+  },
+  {
+    key: "visite-ruminants",
+    title: "Préparer une visite chez les ruminants",
+    category: "avant_visite",
+    subject: "Bovins, ovins, caprins",
+    species: ["Bovin", "Ovin", "Caprin"],
+    summary: "Contention prévue avec l'éleveur, matériel d'examen et de prélèvement, registre des traitements et délais d'attente.",
+    steps: [
+      s("Relire la fiche : effectifs, mises bas attendues, vaccins et déparasitages faits, problèmes signalés"),
+      s("Appeler l'éleveur : animaux rassemblés le matin, couloir ou cordes pour la contention, eau disponible", true),
+      s("Demander le carnet ou registre (identification, traitements, mises bas)"),
+      s("Examiner d'abord les animaux sains, puis les malades ; isoler les animaux suspects"),
+      s("Noter état corporel, appétit, rumination, température, muqueuses, diarrhée, boiteries, mamelles"),
+      s("Contrôler l'eau, l'alimentation, le pâturage, la présence de tiques"),
+      s("Prélèvements si nécessaire (sang, fèces, lait) ; étiqueter chaque tube"),
+      s("Rappeler les délais d'attente lait et viande après chaque traitement", true),
+      s("Mettre à jour le plan de prophylaxie avec l'éleveur"),
+    ],
+    materials: ["Cordes, licols, mouchette", "Thermomètre", "Gants de fouille, lubrifiant", "Seringues, aiguilles adaptées au gabarit", "Tubes secs et EDTA, pots à fèces", "Glacière", "Boucles ou marqueur d'identification"],
+    warnings: `Avortements en série : porter gants et masque, garder les avortons au frais pour le laboratoire. ${AV}`,
+  },
+  {
+    key: "visite-cunicole",
+    title: "Préparer une visite en élevage de lapins",
+    category: "avant_visite",
+    subject: "Élevage cunicole (maternité, engraissement)",
+    species: ["Lapin"],
+    summary: "Lapins très sensibles au stress et aux courants d'air : visite calme, hygiène, contrôle de l'ambiance et des nids.",
+    steps: [
+      s("Relire la fiche : nombre de femelles, portées, mortalités au nid et en engraissement"),
+      s("Appeler l'éleveur : diarrhées, gros ventres, éternuements, croûtes sur les oreilles, morts récents"),
+      s("Visite calme, sans bruit ; mains et tenue propres", true),
+      s("Commencer par la maternité, finir par l'engraissement et les malades", true),
+      s("Observer l'ambiance : odeur d'ammoniac, courants d'air, température, humidité"),
+      s("Contrôler cages, nids, propreté des fonds de cage, abreuvoirs, qualité de l'aliment et du foin"),
+      s("Examiner quelques lapins : oreilles, nez, yeux, ventre, pattes, poids"),
+      s("Autopsier les morts récents et photographier les lésions"),
+      s("Vérifier le registre : saillies, mises bas, sevrages, traitements"),
+    ],
+    materials: ["Blouse, gants", "Balance", "Lampe", "Kit d'autopsie", "Pots de prélèvement, glacière", "Désinfectant"],
+    warnings: AV,
+  },
+  {
+    key: "soin-plaie",
+    title: "Soins d'une plaie superficielle",
+    category: "soins",
+    subject: "Plaie récente non pénétrante",
+    species: [],
+    summary: "Nettoyer, désinfecter, protéger et surveiller une plaie superficielle ; savoir quand référer au vétérinaire.",
+    steps: [
+      s("Contenir l'animal calmement ; se laver les mains, mettre des gants", true),
+      s("Couper ou tondre les poils autour de la plaie"),
+      s("Rincer abondamment au sérum physiologique ou à l'eau propre"),
+      s("Désinfecter avec l'antiseptique prescrit, sans produit irritant dans la plaie"),
+      s("Protéger (pansement ou spray) ; éloigner les mouches"),
+      s("Surveiller chaque jour : rougeur, chaleur, odeur, écoulement, fièvre"),
+      s("Appeler le vétérinaire si la plaie est profonde, saigne beaucoup, touche une articulation ou l'œil, ou s'infecte", true),
+    ],
+    materials: ["Gants", "Ciseaux ou tondeuse", "Sérum physiologique", "Antiseptique prescrit", "Compresses, bande", "Spray cicatrisant ou répulsif (selon prescription)"],
+    warnings: `Produits et fréquence des soins selon l'ordonnance du vétérinaire. ${AV}`,
+  },
+  {
+    key: "soin-injection-rente",
+    title: "Bonnes pratiques d'injection chez les animaux de rente",
+    category: "soins",
+    subject: "Injections, registre et délais d'attente",
+    species: ["Bovin", "Ovin", "Caprin", "Porcin", "Volaille"],
+    summary: "Injecter proprement, au bon endroit, et tracer chaque traitement avec son délai d'attente.",
+    steps: [
+      s("Vérifier le produit, le lot, la date de péremption et la prescription", true),
+      s("Agiter le flacon si la notice le demande ; noter la date d'ouverture sur le flacon"),
+      s("Aiguille propre pour prélever dans le flacon ; changer d'aiguille entre les animaux si possible", true),
+      s("Respecter la voie et le site d'injection indiqués par la notice et le vétérinaire"),
+      s("Contention correcte pour éviter les aiguilles cassées"),
+      s("Inscrire au registre : date, animal ou lot, produit, lot, voie, délai d'attente lait et viande", true),
+      s("Ne pas vendre lait, œufs ou viande avant la fin du délai d'attente", true),
+      s("Jeter aiguilles et seringues dans une boîte à aiguilles, jamais dans la nature"),
+    ],
+    materials: ["Seringues et aiguilles de taille adaptée", "Coton et alcool", "Boîte à aiguilles", "Registre d'élevage", "Glacière pour les vaccins"],
+    warnings: `Les doses sont celles de l'ordonnance et de la notice : cette fiche n'en donne pas. ${AV}`,
+  },
+  {
+    key: "soin-diarrhee-jeune",
+    title: "Diarrhée du jeune (veau, agneau, chevreau, porcelet) : soins de soutien",
+    category: "soins",
+    subject: "Premiers gestes en attendant ou en complément de la consultation",
+    species: ["Bovin", "Ovin", "Caprin", "Porcin"],
+    summary: "Isoler, réhydrater selon la consigne du vétérinaire, garder au chaud, surveiller les signes de gravité.",
+    steps: [
+      s("Isoler le jeune malade dans un endroit propre, sec et à l'abri du froid", true),
+      s("Appeler le vétérinaire : nombre de jeunes atteints, âge, aspect des selles, sang, faiblesse"),
+      s("Réhydratation orale selon la consigne du vétérinaire (produit et quantités prescrits)"),
+      s("Continuer le lait ou la tétée sauf avis contraire du vétérinaire"),
+      s("Nettoyer et désinfecter la case, changer la litière"),
+      s("Se laver les mains : certaines diarrhées se transmettent à l'homme", true),
+      s("Signes d'urgence : couché, ne tète plus, froid, yeux enfoncés → rappeler le vétérinaire immédiatement", true),
+    ],
+    materials: ["Réhydratant oral prescrit", "Biberon ou seau à tétine propre", "Litière propre", "Désinfectant", "Gants"],
+    warnings: AV,
+  },
+  {
+    key: "soin-mise-bas",
+    title: "Mise bas : quand appeler le vétérinaire",
+    category: "soins",
+    subject: "Vache, brebis, chèvre, truie : repères pour l'éleveur",
+    species: ["Bovin", "Ovin", "Caprin", "Porcin"],
+    summary: "Surveiller la mise bas, intervenir proprement, et appeler à temps.",
+    steps: [
+      s("Préparer un endroit propre et calme, de l'eau propre, du savon, des gants"),
+      s("Surveiller sans déranger ; noter l'heure de la perte des eaux"),
+      s("Appeler le vétérinaire si les efforts durent sans progrès, si un seul membre ou la tête seule apparaît, ou si la mère est épuisée", true),
+      s("Appeler aussi en cas de saignement important, de fièvre ou si le délivre n'est pas sorti dans le délai indiqué par le vétérinaire", true),
+      s("Après la naissance : dégager le nez et la bouche du petit, vérifier qu'il respire, désinfecter le cordon"),
+      s("Faire boire le colostrum au plus vite"),
+      s("Noter la mise bas au registre (date, nombre de petits, difficultés)"),
+    ],
+    materials: ["Gants de fouille, savon, eau propre", "Cordes de vêlage propres (bovins)", "Désinfectant pour le cordon", "Serviettes ou paille propre"],
+    warnings: AV,
+  },
+  {
+    key: "hygiene-vide-sanitaire",
+    title: "Nettoyage-désinfection et vide sanitaire d'un bâtiment avicole",
+    category: "hygiene",
+    subject: "Entre deux bandes",
+    species: ["Volaille"],
+    summary: "Sortir, nettoyer, laver, désinfecter, laisser sécher : la meilleure protection de la bande suivante.",
+    steps: [
+      s("Sortir tous les animaux, puis la litière et le fumier loin du bâtiment"),
+      s("Démonter et sortir mangeoires et abreuvoirs"),
+      s("Dépoussiérer (toiles, grillages, plafond) puis laver au détergent du haut vers le bas"),
+      s("Rincer, laisser sécher"),
+      s("Désinfecter le bâtiment et le matériel avec le désinfectant recommandé, à la dilution de la notice", true),
+      s("Nettoyer les canalisations d'eau"),
+      s("Lutter contre rongeurs et insectes"),
+      s("Respecter la durée de vide sanitaire conseillée par le vétérinaire avant la nouvelle bande", true),
+      s("Mettre une litière neuve et préchauffer avant l'arrivée des poussins"),
+    ],
+    materials: ["Pelles, brouettes", "Pulvérisateur, brosses", "Détergent", "Désinfectant (dilution selon notice)", "Tenue et gants"],
+    warnings: AV,
+  },
+  {
+    key: "hygiene-cadavres",
+    title: "Gérer les animaux morts sans propager les maladies",
+    category: "hygiene",
+    subject: "Toutes espèces de rente",
+    species: ["Volaille", "Porcin", "Bovin", "Ovin", "Caprin", "Lapin"],
+    summary: "Ramasser vite, éliminer proprement, ne jamais vendre ni jeter dans la nature.",
+    steps: [
+      s("Ramasser les morts au moins une fois par jour, avec des gants", true),
+      s("Noter chaque mort au registre (date, bande ou animal)"),
+      s("Garder au frais les morts récents si le vétérinaire veut autopsier"),
+      s("Éliminer : fosse couverte et chaulée loin des points d'eau, ou incinération selon les règles locales", true),
+      s("Ne jamais vendre, donner ou consommer un animal mort de maladie", true),
+      s("Désinfecter le matériel de ramassage et se laver les mains"),
+      s("Mortalité soudaine et nombreuse : prévenir le vétérinaire le jour même", true),
+    ],
+    materials: ["Gants", "Sacs étanches", "Pelle", "Chaux vive", "Désinfectant"],
+    warnings: AV,
+  },
+];
+
+export const modelToProtocolInput = (m: ProtocolModel) => ({
+  title: m.title,
+  category: m.category,
+  subject: m.subject,
+  species: m.species,
+  summary: m.summary,
+  steps: m.steps.map((x, i) => ({ id: `stm-${m.key}-${i}`, text: x.text, critical: x.critical })),
+  materials: m.materials,
+  warnings: m.warnings,
+  links: [] as Protocol["links"],
+  modelKey: m.key,
+});

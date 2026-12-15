@@ -17,7 +17,7 @@ import { activeLines } from "@/lib/budgets";
 import { useModal } from "@/hooks/useModal";
 import { useOptions } from "@/hooks/useOptions";
 import { accountName, userName } from "@/lib/calc";
-import { formatDate, formatXOF } from "@/lib/format";
+import { addDays, formatDate, formatXOF } from "@/lib/format";
 import { optionsOf } from "@/lib/labels";
 import { createExpense, decideExpense } from "@/lib/services/financesService";
 import { setExpenseProject } from "@/lib/services/projectsService";
@@ -27,6 +27,8 @@ import ProjectModal, { EMPTY_PROJECT } from "@/components/projects/ProjectModal"
 import type { ProjectInput } from "@/lib/services/projectsService";
 import { useQueryParam } from "@/hooks/useQueryFlag";
 import ExpenseDetailModal from "./ExpenseDetailModal";
+import QuickExpenseModal from "./QuickExpenseModal";
+import { accountLabel, defaultExpenseAccount, expenseLabels, findExpenseLabel, spendableAccounts } from "@/lib/expenseLabels";
 import { LinkAdder, LinkList, PhotoButtons, PhotoStrip, useProofInputs, type DraftLink, type DraftPhoto } from "./ProofPicker";
 import { useMemo, useState } from "react";
 import { dueFixedCharges, natureOf, natureOfCategory } from "@/lib/fixedCharges";
@@ -34,14 +36,17 @@ import { Link } from "@/i18n/navigation";
 import { cn } from "@/utils";
 
 export default function ExpensesPage() {
-  const { db, run, user, today } = useDemo();
+  const { db, run, user, today, establishment } = useDemo();
+  const quick = useModal();
+  const known = useMemo(() => expenseLabels(db, { isDG: user?.roleId === "dg" }), [db, user?.roleId]);
+  const spendable = spendableAccounts(db, user).map((a) => ({ value: a.id, label: accountLabel(a) }));
   const opts = useOptions();
   const create = useModal();
   const isDG = user?.roleId === "dg";
   const fig = useFigures("finances");
   const [f, setF] = useState<Record<string, string>>({});
   const projectParam = useQueryParam("projet") ?? "";
-  const [v, setV] = useState({ accountId: "", category: "Fournitures", detail: "", budgetLineId: "", projectId: "", label: "", amount: NaN, date: today, method: "" as "" | "cheque" | "virement" | "carte", reference: "", nature: "" as "" | "fixe" | "variable" });
+  const [v, setV] = useState({ accountId: "", category: "Fournitures", detail: "", budgetLineId: "", projectId: "", campaignId: "", label: "", amount: NaN, date: today, method: "" as "" | "cheque" | "virement" | "carte", reference: "", nature: "" as "" | "fixe" | "variable" });
   const isBank = db.accounts.find((a) => a.id === v.accountId)?.type === "banque";
   const [links, setLinks] = useState<DraftLink[]>([]);
   const [photos, setPhotos] = useState<DraftPhoto[]>([]);
@@ -79,7 +84,7 @@ export default function ExpensesPage() {
   const dueFixed = fig ? dueFixedCharges(db, today).filter((d) => isDG || d.charge.category !== "Salaires") : [];
   const noProof = db.expenses.filter((e) => (isDG || !e.confidential) && e.status !== "rejetee" && proofCount(e) === 0).length;
   const reset = () => {
-    setV({ accountId: opts.accounts[0]?.value ?? "", category: "Fournitures", detail: "", budgetLineId: "", projectId: pf && pf !== "aucun" ? pf : "", label: "", amount: NaN, date: today, method: "", reference: "", nature: "" });
+    setV({ accountId: defaultExpenseAccount(db, user, establishment?.id), category: "Fournitures", detail: "", budgetLineId: "", projectId: pf && pf !== "aucun" ? pf : "", campaignId: "", label: "", amount: NaN, date: today, method: "", reference: "", nature: "" });
     setLinks([]);
     setPhotos([]);
     setAttachment(null);
@@ -91,8 +96,11 @@ export default function ExpensesPage() {
         trail={[{ label: "Finances", href: "/finances" }]}
         actions={
           <Can module="finances" action="create">
-            <Button size="sm" onClick={() => { reset(); create.openModal(); }}>
-              Nouvelle dépense
+            <Button size="sm" onClick={quick.openModal}>
+              Saisie rapide
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => { reset(); create.openModal(); }}>
+              Dépense détaillée
             </Button>
           </Can>
         }
@@ -176,18 +184,19 @@ export default function ExpensesPage() {
         }
       >
         <FormGrid>
-          <TextField label="Libellé" required value={v.label} onChange={(label) => setV({ ...v, label })} className="sm:col-span-2" />
+          <TextField label="Libellé" required value={v.label} suggestions={known.map((k) => k.label)} onChange={(label) => { const k = findExpenseLabel(known, label); setV({ ...v, label, ...(k ? { category: k.category, detail: k.detail ?? "", amount: v.amount > 0 ? v.amount : k.lastAmount } : {}) }); }} className="sm:col-span-2" hint="Choisissez un libellé déjà utilisé pour garder la même écriture : la catégorie suit." />
           <SelectField label="Catégorie" value={v.category} onChange={(category) => setV({ ...v, category, detail: "" })} options={db.settings.expenseCategories.filter((c) => isDG || c !== "Salaires").map((c) => ({ value: c, label: c }))} />
           <SelectField label="Nature" value={v.nature || natureOfCategory(v.category)} onChange={(x) => setV({ ...v, nature: x as "fixe" | "variable" })} options={[{ value: "fixe", label: "Charge fixe (revient régulièrement)" }, { value: "variable", label: "Charge variable" }]} hint="Proposée d'après la catégorie, modifiable." />
           {(db.settings.expenseDetails?.[v.category]?.length ?? 0) > 0 && <SelectField label="Précision" value={v.detail} onChange={(detail) => setV({ ...v, detail })} options={(db.settings.expenseDetails?.[v.category] ?? []).map((d) => ({ value: d, label: d }))} allowEmpty placeholder="—" />}
           <SelectField label="Ligne de budget" value={v.budgetLineId} onChange={(budgetLineId) => setV({ ...v, budgetLineId })} options={activeLines(db, v.date || today).map((x) => ({ value: x.line.id, label: fig ? `${x.line.label} — reste ${formatXOF(x.left)}` : x.line.label }))} allowEmpty placeholder="Hors budget (validation DG)" />
           <NumberField label="Montant" required suffix="FCFA" value={v.amount} onChange={(amount) => setV({ ...v, amount })} min={0} step={500} hint={v.amount > db.settings.expenseDelegationAmount ? "Hors délégation : validation DG requise" : undefined} />
-          <SelectField label="Compte" required value={v.accountId} onChange={(accountId) => setV({ ...v, accountId })} options={opts.accounts} />
+          <SelectField label="Compte" required value={v.accountId} onChange={(accountId) => setV({ ...v, accountId })} options={spendable} />
           {isBank && <SelectField label="Payé par" value={v.method} onChange={(x) => setV({ ...v, method: x as typeof v.method })} options={[{ value: "cheque", label: "Chèque" }, { value: "virement", label: "Virement" }, { value: "carte", label: "Carte bancaire" }]} allowEmpty placeholder="—" />}
           {isBank && (v.method === "cheque" || v.method === "virement") && <TextField label={v.method === "cheque" ? "N° de chèque" : "Référence du virement"} required={v.method === "cheque"} value={v.reference} onChange={(reference) => setV({ ...v, reference })} hint="Déduit tout de suite du solde ; pointez-le sur la page Banque quand il passe sur le relevé." />}
           <TextField label="Date" type="date" value={v.date} onChange={(date) => setV({ ...v, date })} />
           <div className="sm:col-span-2">
             <SelectField label="Projet (facultatif)" value={v.projectId} onChange={(projectId) => setV({ ...v, projectId })} options={openProjects.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))} allowEmpty placeholder="Aucun projet" />
+            {(db.campaigns ?? []).length > 0 && <SelectField label="Campagne ou action (facultatif)" value={v.campaignId} onChange={(campaignId) => setV({ ...v, campaignId })} options={(db.campaigns ?? []).filter((c) => c.status === "en_cours" || c.endDate && c.endDate >= addDays(today, -60)).map((c) => ({ value: c.id, label: `${c.code} · ${c.name}` }))} allowEmpty placeholder="Aucune" hint="Compte dans le bilan économique de la campagne." />}
             <button type="button" className="mt-1 text-theme-xs font-medium text-brand-600 hover:underline dark:text-brand-400" onClick={() => setProject({ ...EMPTY_PROJECT })}>+ Créer un projet</button>
           </div>
           <div className="space-y-2 sm:col-span-2">
@@ -211,6 +220,7 @@ export default function ExpensesPage() {
           </div>
         </FormGrid>
       </AppModal>
+      <QuickExpenseModal isOpen={quick.isOpen} onClose={quick.closeModal} />
       <ExpenseDetailModal id={detail} onClose={() => setDetail(null)} onNewProject={() => setProject({ ...EMPTY_PROJECT })} />
       <ProjectModal
         value={project}

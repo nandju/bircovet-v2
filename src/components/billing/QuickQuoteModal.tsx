@@ -1,7 +1,7 @@
 "use client";
 
 import AppModal from "@/components/common/AppModal";
-import { FormGrid, NumberField, SelectField } from "@/components/form/Field";
+import { FormGrid, NumberField, SelectField, TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useOptions } from "@/hooks/useOptions";
@@ -40,6 +40,7 @@ export default function QuickQuoteModal({
   const router = useRouter();
   const [pkgId, setPkgId] = useState("");
   const [clientId, setClientId] = useState("");
+  const [guest, setGuest] = useState("");
   const [patientId, setPatientId] = useState("");
   const [species, setSpecies] = useState("");
   const [weight, setWeight] = useState(Number.NaN);
@@ -113,6 +114,7 @@ export default function QuickQuoteModal({
     const r = run(createQuote, {
       clientId,
       patientId: patientId || undefined,
+      prospect: clientId ? undefined : { name: guest.trim() },
       lines,
       validDays: p.validDays,
       notes: [
@@ -156,7 +158,7 @@ export default function QuickQuoteModal({
           <Button
             size="sm"
             onClick={save}
-            disabled={!p || !clientId || blocked}
+            disabled={!p || blocked}
           >
             Créer le devis
           </Button>
@@ -186,9 +188,10 @@ export default function QuickQuoteModal({
             }}
             options={opts.clients}
             allowEmpty
-            placeholder="Pas encore (simple estimation)"
-            hint="Nécessaire seulement pour enregistrer le devis"
+            placeholder="Sans fiche (client de passage)"
+            hint="Facultatif : sans client, le devis est enregistré au nom indiqué ou « Client de passage »"
           />
+          {!clientId && <TextField label="Nom du client (facultatif)" placeholder="Client de passage" value={guest} onChange={setGuest} />}
           <SelectField
             label="Animal"
             value={patientId}

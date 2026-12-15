@@ -24,42 +24,56 @@ const DEFAULTS: Record<RuralType, Partial<MissionInput> & { interventions: strin
   urgence: { objective: "", category: "urgence", serviceType: "intervention", interventions: "Examen clinique et autopsies\nTraitement de première intention" },
   mission: { objective: "", category: "exploitation", serviceType: "intervention", interventions: "" },
 };
+/** Exemples pré-remplis, à adapter à la visite. */
+const FARMER_DIRECTIVES = "Garder les animaux enfermés le matin de la visite.\nPrévoir une personne pour la contention.\nPréparer le registre d'élevage (mortalités, traitements, aliment).\nGarder les sujets morts récents au frais pour l'autopsie.";
+const EQUIPMENT_DEFAULT = "Combinaisons, bottes, gants, masques\nGlacière et accumulateurs\nThermomètre\nKit d'autopsie\nSeringues et aiguilles\nTubes et écouvillons de prélèvement\nBalance\nDésinfectant";
+
 const TYPES: { key: RuralType; label: string; desc: string }[] = [
   { key: "visite", label: "Visite de ferme", desc: "Planifiée, avec rapport de visite" },
   { key: "urgence", label: "Urgence", desc: "Appel reçu, départ immédiat" },
   { key: "mission", label: "Mission", desc: "Campagne, formation, insémination…" },
 ];
 
-export default function MissionFormModal({ isOpen, onClose, mission, onCreated, preset }: { isOpen: boolean; onClose: () => void; mission?: Mission; onCreated?: (id: string) => void; preset?: RuralType }) {
+export default function MissionFormModal({ isOpen, onClose, mission, onCreated, preset, prefill }: { isOpen: boolean; onClose: () => void; mission?: Mission; onCreated?: (id: string) => void; preset?: RuralType; prefill?: { farmIds?: string[]; objective?: string; date?: string } }) {
   const { db, run, today, user } = useDemo();
   const opts = useOptions();
   const [v, setV] = useState<MissionInput>({ objective: "", category: "exploitation", serviceType: "intervention", serviceLabel: "", date: "", endDate: "", location: "", leaderId: "", teamIds: [], farmIds: [], clientIds: [], plannedInterventions: [] });
   const [interventions, setInterventions] = useState("");
+  const [equip, setEquip] = useState("");
   const [type, setType] = useState<RuralType>("visite");
   const [call, setCall] = useState<EmergencyCall>(EMPTY_CALL);
   const applyType = (k: RuralType) => {
     const d = DEFAULTS[k];
     const day = k === "urgence" ? today : addDays(today, 3);
     setType(k);
-    setV((s) => ({ ...s, objective: d.objective ?? "", category: d.category!, serviceType: d.serviceType!, date: day, endDate: day, ruralType: k }));
+    setV((s) => ({ ...s, objective: d.objective ?? "", category: d.category!, serviceType: d.serviceType!, date: day, endDate: day, ruralType: k, departAt: k === "urgence" ? "" : `${day}T07:00`, farmerDirectives: k === "visite" ? FARMER_DIRECTIVES : s.farmerDirectives }));
     setInterventions(d.interventions);
+    setEquip(k === "urgence" ? "" : EQUIPMENT_DEFAULT);
     if (k === "urgence") setCall({ ...EMPTY_CALL, calledAt: nowLocal() });
   };
   useEffect(() => {
     if (!isOpen) return;
     const m = mission;
-    setV(m ? { objective: m.objective, category: m.category, serviceType: m.serviceType, serviceLabel: m.serviceLabel ?? "", date: m.date, endDate: m.endDate, location: m.location, leaderId: m.leaderId, teamIds: m.teamIds, farmIds: m.farmIds, clientIds: m.clientIds, plannedInterventions: m.plannedInterventions, ruralType: m.ruralType, emergency: m.emergency } : { objective: "", category: "exploitation", serviceType: "intervention", serviceLabel: "", date: addDays(today, 3), endDate: addDays(today, 3), location: "", leaderId: user && (baseRole(user.roleId) === "vet" || user.roleId === "dg") ? user.id : "", teamIds: [], farmIds: [], clientIds: [], plannedInterventions: [] });
+    setV(m ? { objective: m.objective, category: m.category, serviceType: m.serviceType, serviceLabel: m.serviceLabel ?? "", date: m.date, endDate: m.endDate, location: m.location, leaderId: m.leaderId, teamIds: m.teamIds, farmIds: m.farmIds, clientIds: m.clientIds, plannedInterventions: m.plannedInterventions, ruralType: m.ruralType, emergency: m.emergency , departAt: m.departAt ?? "", returnAt: m.returnAt ?? "", meetingPoint: m.meetingPoint ?? "", farmerDirectives: m.farmerDirectives ?? "", teamDirectives: m.teamDirectives ?? "", equipment: m.equipment ?? [] } : { objective: "", category: "exploitation", serviceType: "intervention", serviceLabel: "", date: addDays(today, 3), endDate: addDays(today, 3), location: "", leaderId: user && (baseRole(user.roleId) === "vet" || user.roleId === "dg") ? user.id : "", teamIds: [], farmIds: [], clientIds: [], plannedInterventions: [] });
     setInterventions(m?.plannedInterventions.join("\n") ?? "");
+    setEquip((m?.equipment ?? []).join("\n"));
     if (m) {
       setType(m.ruralType ?? "mission");
       setCall(m.emergency ?? EMPTY_CALL);
-    } else applyType(preset ?? "visite");
+    } else {
+      applyType(preset ?? "visite");
+      if (prefill) {
+        const t = preset ?? "visite";
+        setV((s) => ({ ...s, farmIds: prefill.farmIds ?? s.farmIds, objective: t === "urgence" ? s.objective : prefill.objective || s.objective, ...(prefill.date && t !== "urgence" ? { date: prefill.date, endDate: prefill.date, departAt: `${prefill.date}T07:00` } : {}) }));
+        if (t === "urgence" && prefill.objective) setCall((c) => ({ ...c, reason: prefill.objective! }));
+      }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, mission, today]);
   const toggle = (k: "teamIds" | "farmIds", id: string) => setV((s) => ({ ...s, [k]: s[k].includes(id) ? s[k].filter((x) => x !== id) : [...s[k], id] }));
   const save = () => {
     const objective = type === "urgence" && !v.objective.trim() ? call.reason.split(/[,.;]/)[0].slice(0, 80) : v.objective;
-    const input = { ...v, objective, ruralType: type, emergency: type === "urgence" ? call : undefined, plannedInterventions: interventions.split("\n").map((x) => x.trim()).filter(Boolean), clientIds: Array.from(new Set(v.farmIds.map((f) => db.farms.find((x) => x.id === f)?.clientId ?? ""))).filter(Boolean), location: v.location || v.farmIds.map((f) => db.farms.find((x) => x.id === f)?.location).join(", ") };
+    const input = { ...v, objective, ruralType: type, emergency: type === "urgence" ? call : undefined, plannedInterventions: interventions.split("\n").map((x) => x.trim()).filter(Boolean), equipment: equip.split("\n").map((x) => x.trim()).filter(Boolean), departAt: v.departAt || undefined, returnAt: v.returnAt || undefined, meetingPoint: v.meetingPoint?.trim() || undefined, farmerDirectives: v.farmerDirectives?.trim() || undefined, teamDirectives: v.teamDirectives?.trim() || undefined, clientIds: Array.from(new Set(v.farmIds.map((f) => db.farms.find((x) => x.id === f)?.clientId ?? ""))).filter(Boolean), location: v.location || v.farmIds.map((f) => db.farms.find((x) => x.id === f)?.location).join(", ") };
     if (mission) return run(updateMission, { id: mission.id, patch: input }).ok && onClose();
     const r = run(createMission, input);
     if (r.ok) {
@@ -132,6 +146,18 @@ export default function MissionFormModal({ isOpen, onClose, mission, onCreated, 
           </div>
         </div>
         <TextAreaField label="Interventions prévues (une par ligne)" value={interventions} onChange={setInterventions} rows={3} />
+        <fieldset className="space-y-3 rounded-xl border border-gray-200 p-3 dark:border-gray-700">
+          <legend className="px-1 text-sm font-semibold text-gray-800 dark:text-white/90">Départ et consignes</legend>
+          <FormGrid>
+            <TextField label="Départ prévu (date et heure)" type="datetime-local" value={v.departAt ?? ""} onChange={(departAt) => setV({ ...v, departAt })} />
+            <TextField label="Retour prévu" type="datetime-local" value={v.returnAt ?? ""} onChange={(returnAt) => setV({ ...v, returnAt })} />
+            <TextField label="Point de rendez-vous" value={v.meetingPoint ?? ""} onChange={(meetingPoint) => setV({ ...v, meetingPoint })} placeholder="Ex. : cabinet, carrefour du village…" className="sm:col-span-2" />
+            <TextAreaField label="Consignes à l'éleveur (imprimées pour lui)" value={v.farmerDirectives ?? ""} onChange={(farmerDirectives) => setV({ ...v, farmerDirectives })} rows={3} />
+            <TextAreaField label="Consignes à l'équipe" value={v.teamDirectives ?? ""} onChange={(teamDirectives) => setV({ ...v, teamDirectives })} rows={3} placeholder="Ex. : tenue jetable, commencer par les bandes saines…" />
+          </FormGrid>
+          <TextAreaField label="Matériel à emporter (un par ligne, hors produits)" value={equip} onChange={setEquip} rows={3} />
+          <p className="text-theme-xs text-gray-500">Le transport, la consultation du cheptel et les actes prévus avec leurs tarifs se chiffrent ensuite dans la fiche de la mission (Estimation pour le client).</p>
+        </fieldset>
       </div>
     </AppModal>
   );

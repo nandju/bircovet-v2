@@ -7,6 +7,7 @@ import type { BroodRecord } from "@/lib/types";
 import { broodAlive, parseWeights, sampleStats } from "@/lib/young";
 import { useState } from "react";
 import { ParamChart } from "./LitterExam";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const inp = "h-9 rounded-lg border border-gray-300 bg-transparent px-2 text-sm tabular-nums dark:border-gray-700";
 const num = (s: string) => (s.trim() ? Number(s.replace(",", ".")) : undefined);
@@ -44,11 +45,11 @@ export default function BroodTracker({ start, records, young, canEdit, onAdd, cu
           <p className="text-sm font-medium text-gray-800 dark:text-white/90">Relevé du jour</p>
           <div className="flex flex-wrap gap-2 text-theme-xs text-gray-600">
             <label>Date<input type="date" value={f.date} max={today} onChange={(e) => setF({ ...f, date: e.target.value })} className={`${inp} mt-0.5 block`} /></label>
-            <label>Morts<input aria-label="Morts du jour" type="number" min={0} value={f.dead} onChange={(e) => setF({ ...f, dead: e.target.value })} className={`${inp} mt-0.5 block w-20`} /></label>
+            <label>Morts<DecimalInput aria-label="Morts du jour" min={0} value={f.dead} onChange={(e) => setF({ ...f, dead: e.target.value })} className={`${inp} mt-0.5 block w-20`} /></label>
             <label className="min-w-40 flex-1">Cause ou signes à la mort<input value={f.cause} onChange={(e) => setF({ ...f, cause: e.target.value })} placeholder="écrasés, faibles, diarrhée…" className={`${inp} mt-0.5 block w-full`} /></label>
-            <label>Eau (L)<input aria-label="Eau bue en litres" inputMode="decimal" value={f.water} onChange={(e) => setF({ ...f, water: e.target.value })} className={`${inp} mt-0.5 block w-20`} /></label>
-            <label>Aliment (kg)<input aria-label="Aliment consommé en kg" inputMode="decimal" value={f.feed} onChange={(e) => setF({ ...f, feed: e.target.value })} className={`${inp} mt-0.5 block w-20`} /></label>
-            <label>Chaleur (°C)<input aria-label="Température sous la source de chaleur" inputMode="decimal" value={f.temp} onChange={(e) => setF({ ...f, temp: e.target.value })} className={`${inp} mt-0.5 block w-20`} /></label>
+            <label>Eau (L)<DecimalInput aria-label="Eau bue en litres" inputMode="decimal" value={f.water} onChange={(e) => setF({ ...f, water: e.target.value })} className={`${inp} mt-0.5 block w-20`} /></label>
+            <label>Aliment (kg)<DecimalInput aria-label="Aliment consommé en kg" inputMode="decimal" value={f.feed} onChange={(e) => setF({ ...f, feed: e.target.value })} className={`${inp} mt-0.5 block w-20`} /></label>
+            <label>Chaleur (°C)<DecimalInput aria-label="Température sous la source de chaleur" inputMode="decimal" value={f.temp} onChange={(e) => setF({ ...f, temp: e.target.value })} className={`${inp} mt-0.5 block w-20`} /></label>
           </div>
           <label className="block text-theme-xs text-gray-600">
             Pesée d&apos;un échantillon de {young} (g, séparés par des espaces)

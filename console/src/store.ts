@@ -1,5 +1,6 @@
 import { ALL_FEATURES, signLicence, type FeatureKey, type LicencePayload, type UsageCounters } from "../../src/lib/licence";
 import { DEMO_PRIVATE_KEY } from "./demoKey";
+import { issueTrialAccess, readTrialRequestCode, type TrialRequest } from "../../src/lib/demoAccess";
 import type { Ad, AuditRow, Clinic, ConsoleDB, Member, MemberRole, Payment, Plan, UsageRow } from "./types";
 
 const KEY = "cliva.console.v1";
@@ -13,15 +14,15 @@ export const addMonths = (month: string, n: number) => {
 };
 
 /* ───── Droits ───── */
-export type Action = "voir" | "paiements" | "licences" | "revoquer" | "cliniques" | "formules" | "equipe" | "stats" | "publicites";
+export type Action = "voir" | "paiements" | "licences" | "revoquer" | "cliniques" | "formules" | "equipe" | "stats" | "publicites" | "essais";
 export const ROLE_LABEL: Record<MemberRole, string> = { proprietaire: "Propriétaire", developpeur: "Développeur", assistant_paiements: "Assistant paiements et licences", lecture: "Lecture seule" };
 const RIGHTS: Record<MemberRole, Action[]> = {
-  proprietaire: ["voir", "paiements", "licences", "revoquer", "cliniques", "formules", "equipe", "stats", "publicites"],
-  developpeur: ["voir", "licences", "stats", "cliniques", "publicites"],
-  assistant_paiements: ["voir", "paiements", "licences", "stats"],
+  proprietaire: ["voir", "paiements", "licences", "revoquer", "cliniques", "formules", "equipe", "stats", "publicites", "essais"],
+  developpeur: ["voir", "licences", "stats", "cliniques", "publicites", "essais"],
+  assistant_paiements: ["voir", "paiements", "licences", "stats", "essais"],
   lecture: ["voir", "stats"],
 };
-export const ACTION_LABEL: Record<Action, string> = { voir: "Voir les cliniques et les chiffres", paiements: "Enregistrer des paiements", licences: "Délivrer des clés de licence", revoquer: "Révoquer une clé", cliniques: "Créer et modifier les cliniques", formules: "Modifier les formules", equipe: "Gérer l'équipe", stats: "Voir les statistiques d'usage", publicites: "Créer et diffuser les publicités" };
+export const ACTION_LABEL: Record<Action, string> = { voir: "Voir les cliniques et les chiffres", paiements: "Enregistrer des paiements", licences: "Délivrer des clés de licence", revoquer: "Révoquer une clé", cliniques: "Créer et modifier les cliniques", formules: "Modifier les formules", equipe: "Gérer l'équipe", stats: "Voir les statistiques d'usage", publicites: "Créer et diffuser les publicités", essais: "Valider les demandes d'essai de la démo" };
 export const can = (m: Member | undefined, a: Action) => !!m && m.active && RIGHTS[m.role].includes(a);
 export const RIGHTS_TABLE = RIGHTS;
 
@@ -331,4 +332,67 @@ export function adStats(db: ConsoleDB, id: string) {
   for (const u of db.usage) { const p = last.get(u.clinicId); if (!p || p.month < u.month) last.set(u.clinicId, u); }
   for (const u of last.values()) { const s = u.ads?.[id]; if (s) { views += s.v; clicks += s.c; } }
   return { views, clicks };
+}
+
+/* ───── Demandes d'essai de la démonstration ───── */
+
+/** Colle le code reçu par WhatsApp ou e-mail (ou plusieurs) : chaque demande est ajoutée une fois. */
+export function importTrialRequests(db0: ConsoleDB, me: Member, text: string): [ConsoleDB, string] {
+  need(me, "essais");
+  const codes = text.match(/CLIVA-ESSAI\.[A-Za-z0-9_-]+/g) ?? [];
+  if (!codes.length) fail("Aucun code de demande trouvé (il commence par CLIVA-ESSAI.).");
+  const db = copy(db0);
+  db.trials ??= [];
+  let added = 0;
+  for (const c of codes) {
+    const r = readTrialRequestCode(c, new Date().toISOString());
+    if (typeof r === "string") fail(r);
+    const req = r as TrialRequest;
+    if (db.trials.some((t) => t.request.id === req.id)) continue;
+    db.trials.unshift({ request: req, status: "en_attente", receivedAt: new Date().toISOString(), accesses: [] });
+    added++;
+  }
+  if (!added) fail("Ces demandes sont déjà dans la liste.");
+  log(db, me, "Demande d'essai reçue", `${added} demande(s)`);
+  return [db, `${added} demande${added > 1 ? "s" : ""} ajoutée${added > 1 ? "s" : ""} : validez en choisissant la durée.`];
+}
+
+/** Valide (ou prolonge) un essai : un code d'accès signé, valable `days` jours à partir d'aujourd'hui. */
+export async function approveTrial(db0: ConsoleDB, me: Member, id: string, days: number, note?: string): Promise<[ConsoleDB, string, string]> {
+  need(me, "essais");
+  const db = copy(db0);
+  const t = (db.trials ?? []).find((x) => x.request.id === id) ?? fail("Demande introuvable.");
+  if (!(days >= 1 && days <= 365)) fail("Durée : de 1 à 365 jours.");
+  const api = (globalThis as { CLIVA_CONSOLE_API?: string }).CLIVA_CONSOLE_API;
+  let key: string;
+  let until: string;
+  if (api) {
+    const r = await fetch(`${api}/api/plateforme/essais/${encodeURIComponent(id)}/valider`, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ days, request: t.request }) });
+    if (!r.ok) fail("Le serveur a refusé de signer l'accès.");
+    ({ key, until } = (await r.json()) as { key: string; until: string });
+  } else {
+    const out = await issueTrialAccess(t.request, days, today(), DEMO_PRIVATE_KEY);
+    key = out.key;
+    until = out.access.until;
+  }
+  const again = t.status === "valide";
+  t.status = "valide";
+  t.decidedAt = new Date().toISOString();
+  t.byId = me.id;
+  t.note = note?.trim() || t.note;
+  t.accesses.unshift({ key, from: today(), until, days, issuedAt: new Date().toISOString() });
+  log(db, me, again ? "Essai prolongé" : "Essai validé", `${t.request.org} · ${days} j · jusqu'au ${until}`);
+  return [db, `${again ? "Essai prolongé" : "Essai validé"} jusqu'au ${until.split("-").reverse().join("/")} : envoyez le code à ${t.request.name}.`, key];
+}
+
+export function refuseTrial(db0: ConsoleDB, me: Member, id: string, note: string): [ConsoleDB, string] {
+  need(me, "essais");
+  const db = copy(db0);
+  const t = (db.trials ?? []).find((x) => x.request.id === id) ?? fail("Demande introuvable.");
+  t.status = "refuse";
+  t.decidedAt = new Date().toISOString();
+  t.byId = me.id;
+  t.note = note.trim() || undefined;
+  log(db, me, "Demande d'essai refusée", t.request.org);
+  return [db, "Demande refusée."];
 }

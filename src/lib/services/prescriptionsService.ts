@@ -41,7 +41,10 @@ export const createPrescription: Service<PrescriptionInput, string> = (db, ctx, 
     return { message: `Prescription ${code} créée en brouillon. Le stock n'est pas modifié.`, data: id };
   });
 
-export type OrderLineInput = Pick<Prescription, "productId" | "form" | "route" | "quantity" | "dose" | "frequency" | "duration" | "instructions"> & Partial<Pick<Prescription, "care" | "repeat" | "external" | "molecule" | "genericOnly">>;
+export type OrderLineInput = Pick<Prescription, "productId" | "form" | "route" | "quantity" | "dose" | "frequency" | "duration" | "instructions"> & Partial<Pick<Prescription, "care" | "repeat" | "external" | "molecule" | "genericOnly" | "unitPrice">>;
+
+/** Prix unitaire d'une ligne fournie par la clinique : prix convenu, sinon prix de vente du produit ; 0 si achetée en pharmacie. */
+export const rxUnitPrice = (db: Pick<DemoDB, "products">, l: Pick<Prescription, "productId" | "external" | "unitPrice">) => (l.external || !l.productId ? 0 : l.unitPrice ?? db.products.find((p) => p.id === l.productId)?.salePrice ?? 0);
 
 /** Ligne remplie : un produit du catalogue ou une molécule écrite (achetée en pharmacie). */
 export const rxLineFilled = (l: Pick<OrderLineInput, "productId" | "molecule">) => !!l.productId || !!l.molecule?.trim();
@@ -70,13 +73,14 @@ export const createPrescriptionOrder: Service<OrderInput, string> = (db, ctx, in
   produce(db, (d) => {
     requireRole(ctx, ["dg", "vet"], "prescription");
     // Une molécule sans produit du catalogue s'achète forcément en pharmacie.
-    const lines = input.lines.filter(rxLineFilled).map((l) => (l.productId ? l : { ...l, productId: "", molecule: l.molecule!.trim(), external: true }));
+    const lines = input.lines.filter(rxLineFilled).map((l) => (l.productId ? (l.external ? { ...l, unitPrice: undefined } : l) : { ...l, productId: "", molecule: l.molecule!.trim(), external: true, unitPrice: undefined }));
     if (!lines.length) fail("Ajoutez au moins un médicament.");
     lines.forEach((l, i) => {
       positive(l.quantity, `La quantité du médicament ${i + 1}`);
       if (l.repeat && !(l.repeat.afterDays >= 1 && l.repeat.afterDays <= 365 && l.repeat.times >= 1 && l.repeat.times <= 12)) fail(`Médicament ${i + 1} : reprise entre 1 et 365 jours, 12 fois au plus.`);
       if (!l.dose.trim()) fail(`Médicament ${i + 1} : la dose doit être saisie par le professionnel.`);
       if (l.productId) must(d.products.find((p) => p.id === l.productId), `Médicament ${i + 1} : produit introuvable.`);
+      if (l.unitPrice != null && !(l.unitPrice >= 0)) fail(`Médicament ${i + 1} : prix invalide.`);
     });
     const vet = must(d.users.find((u) => u.id === input.vetId), "Responsable clinique requis.");
     if (!roleIn(vet.roleId, RESPONSIBLE_VET_ROLES)) fail("Le responsable clinique doit être un vétérinaire habilité.");

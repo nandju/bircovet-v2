@@ -7,6 +7,7 @@ import { BASIS_LABEL, lineUnits, linePrice, stockOf } from "@/lib/prophylaxisCos
 import type { ProphyProduct } from "@/lib/types";
 import { cn } from "@/utils";
 import { useMemo } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const cell = "h-9 w-full rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
 const OTHER = "__autre__";
@@ -57,12 +58,12 @@ export default function ProductLines({ lines, onChange, count, frozen = false }:
             {free && (
               <>
                 <input aria-label="Nom du produit" className={cn(cell, "sm:col-span-3")} placeholder="Nom du produit" value={l.name} onChange={(e) => set(i, { name: e.target.value })} />
-                <input aria-label="Prix de vente unitaire" type="number" min={0} className={cn(cell, "sm:col-span-2")} placeholder="Prix FCFA" value={l.unitPrice ?? ""} onChange={(e) => set(i, { unitPrice: e.target.value === "" ? undefined : Number(e.target.value) })} />
+                <DecimalInput aria-label="Prix de vente unitaire" min={0} className={cn(cell, "sm:col-span-2")} placeholder="Prix FCFA" value={l.unitPrice ?? ""} onChange={(e) => set(i, { unitPrice: e.target.value === "" ? undefined : Number(e.target.value) })} />
                 <input aria-label="Unité" className={cn(cell, "sm:col-span-1")} placeholder="unité" value={l.unit ?? ""} onChange={(e) => set(i, { unit: e.target.value })} />
               </>
             )}
             <div className={cn("flex items-center gap-1", free ? "sm:col-span-2" : "sm:col-span-2")}>
-              <input aria-label="Quantité" type="number" min={0} step="any" className={cell} value={Number.isFinite(l.qty) ? l.qty : ""} onChange={(e) => set(i, { qty: e.target.value === "" ? NaN : Number(e.target.value) })} />
+              <DecimalInput aria-label="Quantité" min={0} step="any" className={cell} value={Number.isFinite(l.qty) ? l.qty : ""} onChange={(e) => set(i, { qty: e.target.value === "" ? NaN : Number(e.target.value) })} />
               <span className="shrink-0 text-theme-xs text-gray-500">{prod?.saleUnit ?? l.unit ?? "u."}</span>
             </div>
             <select aria-label="Calcul de la quantité" className={cn(cell, "sm:col-span-2")} value={l.basis} onChange={(e) => set(i, { basis: e.target.value as ProphyProduct["basis"], per: e.target.value === "pour_n" ? l.per || 1000 : undefined })}>
@@ -71,7 +72,7 @@ export default function ProductLines({ lines, onChange, count, frozen = false }:
             {l.basis === "pour_n" && (
               <div className="flex items-center gap-1 sm:col-span-2">
                 <span className="shrink-0 text-theme-xs text-gray-500">pour</span>
-                <input aria-label="Nombre d'animaux couverts" type="number" min={1} className={cell} value={l.per ?? ""} onChange={(e) => set(i, { per: e.target.value === "" ? undefined : Number(e.target.value) })} />
+                <DecimalInput aria-label="Nombre d'animaux couverts" min={1} className={cell} value={l.per ?? ""} onChange={(e) => set(i, { per: e.target.value === "" ? undefined : Number(e.target.value) })} />
                 <span className="shrink-0 text-theme-xs text-gray-500">animaux</span>
               </div>
             )}

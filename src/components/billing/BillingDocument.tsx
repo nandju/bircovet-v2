@@ -1,7 +1,8 @@
 "use client";
 
 import { clinicContacts } from "@/lib/clinicContacts";
-import FollowUs from "@/components/print/FollowUs";
+import DocFooter from "@/components/print/DocFooter";
+import { legalLine, websiteOf } from "@/lib/docIdentity";
 import { useDemo } from "@/context/DemoStoreContext";
 import { docGross, docTotal, invoiceTotal, lineTotal, taxAmounts, taxLabel } from "@/lib/calc";
 import { formatDate, formatXOF } from "@/lib/format";
@@ -76,8 +77,9 @@ export default function BillingDocument({
               {cc.name}{cc.address ? ` · ${cc.address}` : ""}
             </p>
             <p className="text-theme-xs text-gray-500">
-              {[cc.phone, cc.email].filter(Boolean).join(" · ")}
+              {[cc.phone, cc.email, websiteOf(db.settings)].filter(Boolean).join(" · ")}
             </p>
+            {db.settings.docTemplate?.showLegalInHeader !== false && legalLine(db.settings) && <p className="text-[11px] text-gray-500">{legalLine(db.settings)}</p>}
             {cc.others.length > 0 && <p className="text-[11px] text-gray-500">Autres sites : {cc.others.map((o) => `${o.name} ${o.phone}`).join(" · ")}</p>}
           </div>
           <div className="sm:text-end">
@@ -202,14 +204,11 @@ export default function BillingDocument({
           ))}
         </div>
         {notes && (
-          <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">
+          <p className="mt-4 whitespace-pre-line text-sm text-gray-600 dark:text-gray-400">
             {notes}
           </p>
         )}
-        <FollowUs />
-        <p className="mt-6 border-t border-dashed border-gray-200 pt-3 text-center text-theme-xs font-semibold tracking-wide text-error-600 dark:border-gray-800">
-          {db.settings.documentFooter}
-        </p>
+        <DocFooter payment className="border-t border-dashed border-gray-200 pt-3 dark:border-gray-800" />
         <p className="text-center text-[11px] text-gray-400">
           Aucun numéro officiel, certificat, QR code fiscal ni confirmation
           FNE/RNE n&apos;est produit dans cette démonstration.

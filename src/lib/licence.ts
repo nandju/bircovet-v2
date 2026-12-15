@@ -143,6 +143,31 @@ export async function verifyLicenceKey(key: string, publicJwk: JsonWebKey, subtl
   }
 }
 
+/** Signe n'importe quel contenu JSON avec la clé de l'éditeur (licences, accès d'essai). */
+export async function signPayload(payload: unknown, privateJwk: JsonWebKey, subtle: Subtle = globalThis.crypto.subtle): Promise<string> {
+  const priv = await subtle.importKey("jwk", privateJwk, ALG, false, ["sign"]);
+  const body = b64url(enc.encode(JSON.stringify(payload)));
+  const sig = new Uint8Array(await subtle.sign(SIG, priv, enc.encode(body) as BufferSource));
+  return `${body}.${b64url(sig)}`;
+}
+
+/** Vérifie une signature de l'éditeur et renvoie le contenu JSON, ou null. */
+export async function verifyPayload<T>(key: string, publicJwk: JsonWebKey, subtle: Subtle = globalThis.crypto.subtle): Promise<T | null> {
+  const [body, sig] = key.trim().split(".");
+  if (!body || !sig) return null;
+  try {
+    const pub = await subtle.importKey("jwk", publicJwk, ALG, false, ["verify"]);
+    const ok = await subtle.verify(SIG, pub, unb64url(sig) as BufferSource, enc.encode(body) as BufferSource);
+    return ok ? (JSON.parse(dec.decode(unb64url(body))) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Encode un texte en base64url (codes de demande copiables). */
+export const toB64url = (s: string) => b64url(enc.encode(s));
+export const fromB64url = (s: string) => dec.decode(unb64url(s));
+
 /** Signe un contenu de licence (côté éditeur seulement : il faut la clé privée). */
 export async function signLicence(payload: LicencePayload, privateJwk: JsonWebKey, subtle: Subtle = globalThis.crypto.subtle): Promise<string> {
   const priv = await subtle.importKey("jwk", privateJwk, ALG, false, ["sign"]);

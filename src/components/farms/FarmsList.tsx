@@ -28,6 +28,7 @@ import ScaleSettingsModal from "./ScaleSettingsModal";
 import { cn } from "@/utils";
 import type { Farm } from "@/lib/types";
 import { useEffect, useMemo, useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const EMPTY: FarmInput = { name: "", clientId: "", type: "avicole", location: "", region: "", gps: "", access: "", managerName: "", managerPhone: "", status: "actif", herd: [{ species: "Volaille", count: 0 }] };
 
@@ -109,7 +110,7 @@ export function FarmFormModal({ isOpen, onClose, initial, onSave }: { isOpen: bo
                 <select aria-label="Espèce" value={h.species} onChange={(e) => setHerd(k, { species: e.target.value })} className="h-10 rounded-lg border border-gray-300 bg-transparent px-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
                   {HERD.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
-                <input aria-label="Effectif" type="number" min={0} value={h.count || ""} onChange={(e) => setHerd(k, { count: Number(e.target.value) })} placeholder="Effectif" className="h-10 rounded-lg border border-gray-300 bg-transparent px-2 text-sm tabular-nums dark:border-gray-700 dark:text-white/90" />
+                <DecimalInput aria-label="Effectif" min={0} value={h.count || ""} onChange={(e) => setHerd(k, { count: Number(e.target.value) })} placeholder="Effectif" className="h-10 rounded-lg border border-gray-300 bg-transparent px-2 text-sm tabular-nums dark:border-gray-700 dark:text-white/90" />
                 <input aria-label="Catégorie" value={h.category ?? ""} onChange={(e) => setHerd(k, { category: e.target.value })} placeholder="Ex. : pondeuses, chair, laitières…" className="h-10 rounded-lg border border-gray-300 bg-transparent px-2 text-sm dark:border-gray-700 dark:text-white/90" />
                 <Button size="xs" variant="ghost" onClick={() => set("herd", (v.herd ?? []).filter((_, i) => i !== k))} aria-label="Retirer">✕</Button>
               </div>

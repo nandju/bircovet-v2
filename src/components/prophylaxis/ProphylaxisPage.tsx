@@ -16,13 +16,30 @@ import type { ProphylaxisProgram } from "@/lib/types";
 import { cn } from "@/utils";
 import { useState } from "react";
 import AssignModal, { type AssignPrefill } from "./AssignModal";
-import PlanDetail from "./PlanDetail";
+import PlanDetail, { SheetModeToggle } from "./PlanDetail";
 import PlanList from "./PlanList";
+import ProphySchema from "./ProphySchema";
 import ProgramEditor, { EMPTY_PROGRAM } from "./ProgramEditor";
 import type { ProgramInput } from "@/lib/services/prophylaxisService";
 import { baseRole } from "@/lib/permissions";
 
 const sel = "h-9 rounded-lg border border-gray-300 bg-transparent px-2.5 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
+
+function ProgramSchema({ p }: { p: ProphylaxisProgram }) {
+  return (
+    <ProphySchema
+      steps={p.steps.map((s) => ({ id: s.id, day: s.day, kind: s.kind, label: s.label, product: s.product ?? ((s.products ?? []).filter((l) => l.role === "principal").map((l) => l.name).join(" + ") || undefined), dose: s.dose, route: s.route, note: s.note }))}
+      startLabel={p.startLabel}
+      header={
+        <>
+          <PrintHeader forClient title="Programme de prophylaxie" sub={<p className="font-semibold">{p.name}</p>} />
+          <p className="mt-2 rounded-xl bg-gray-50 px-3 py-2" style={{ printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}><strong>Espèce :</strong> {p.species}{p.category ? ` · ${p.category}` : ""} · <strong>Jour 0 :</strong> {p.startLabel}{p.description ? ` — ${p.description}` : ""}</p>
+        </>
+      }
+      footer={<p className="mt-3 text-[10px] text-gray-600">Les dates exactes sont calculées quand le programme est appliqué à l&apos;animal ou à la bande. Respectez les doses et délais d&apos;attente indiqués par votre vétérinaire.</p>}
+    />
+  );
+}
 
 function ProgramSheet({ p }: { p: ProphylaxisProgram }) {
   return (
@@ -82,6 +99,7 @@ export default function ProphylaxisPage() {
   const [edit, setEdit] = useState<ProgramInput | null>(null);
   const [planId, setPlanId] = useState<string | null>(null);
   const [printPg, setPrintPg] = useState<ProphylaxisProgram | null>(null);
+  const [sheet, setSheet] = useState<"schema" | "tableau">("schema");
   const [showArchived, setShowArchived] = useState(false);
   const isPet = (sp: string) => COMPANION.includes(sp);
   const keep = (sp: string, target?: string) => scope === "all" || (scope === "pet" ? target === "patient" || isPet(sp) : target !== "patient" && !isPet(sp));
@@ -194,7 +212,7 @@ export default function ProphylaxisPage() {
       <AssignModal prefill={assign} onClose={() => setAssign(null)} onSaved={(id) => { setTab("plans"); setStatus("en_cours"); setPlanId(id); }} />
       <ProgramEditor value={edit} onClose={() => setEdit(null)} onSaved={() => setTab("models")} />
       <PlanDetail id={planId} onClose={() => setPlanId(null)} />
-      <PrintFrame open={!!printPg} onClose={() => setPrintPg(null)} title="Modèle de prophylaxie">{printPg && <ProgramSheet p={printPg} />}</PrintFrame>
+      <PrintFrame open={!!printPg} onClose={() => setPrintPg(null)} title="Modèle de prophylaxie" toolbar={<SheetModeToggle mode={sheet} onChange={setSheet} />}>{printPg && (sheet === "schema" ? <ProgramSchema p={printPg} /> : <ProgramSheet p={printPg} />)}</PrintFrame>
     </div>
   );
 }

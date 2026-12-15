@@ -13,6 +13,7 @@ import { activeParticipants, participantDue, participantPayments, sessionTotals 
 import type { TrainingCost, TrainingSession } from "@/lib/types";
 import { useState } from "react";
 import TrainingPaymentModal from "./TrainingPaymentModal";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 /** Paiements reçus, factures (FNE) par payeur et affectation des avances. */
 export function TrainingPayments({ s }: { s: TrainingSession }) {
@@ -129,7 +130,7 @@ export function TrainingBalance({ s }: { s: TrainingSession }) {
           {costs.map((c, i) => (
             <div key={c.id || i} className="flex gap-2">
               <input aria-label="Libellé" className="h-10 flex-1 rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700" value={c.label} disabled={!editable} onChange={(e) => setCosts(costs.map((x, k) => (k === i ? { ...x, label: e.target.value } : x)))} placeholder="Ex. : location de la salle" />
-              <input aria-label="Montant" type="number" min={0} className="h-10 w-36 rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700" value={Number.isFinite(c.amount) ? c.amount : ""} disabled={!editable} onChange={(e) => setCosts(costs.map((x, k) => (k === i ? { ...x, amount: e.target.value === "" ? NaN : Number(e.target.value) } : x)))} placeholder="FCFA" />
+              <DecimalInput aria-label="Montant" min={0} className="h-10 w-36 rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700" value={Number.isFinite(c.amount) ? c.amount : ""} disabled={!editable} onChange={(e) => setCosts(costs.map((x, k) => (k === i ? { ...x, amount: e.target.value === "" ? NaN : Number(e.target.value) } : x)))} placeholder="FCFA" />
               {editable && <button type="button" aria-label="Retirer" className="px-2 text-gray-400 hover:text-error-600" onClick={() => setCosts(costs.filter((_, k) => k !== i))}>✕</button>}
             </div>
           ))}

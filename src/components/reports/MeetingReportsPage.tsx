@@ -278,7 +278,6 @@ export default function MeetingReportsPage() {
           <div className="border-t border-gray-400 pt-1">Décisions prises :</div>
           <div className="border-t border-gray-400 pt-1">Responsables et échéances :</div>
         </div>
-        <p className="mt-4 text-[10px] text-gray-500">{db.settings.documentFooter}</p>
       </PrintFrame>
     </div>
   );

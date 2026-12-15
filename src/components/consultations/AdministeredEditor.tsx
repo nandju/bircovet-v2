@@ -12,6 +12,7 @@ import { formatXOF, uid } from "@/lib/format";
 import type { ConsultationInput } from "@/lib/services/consultationsService";
 import type { AdministeredItem, Product } from "@/lib/types";
 import { cn } from "@/utils";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const ROUTES = ["IM", "SC", "IV", "Orale", "Locale", "Intramammaire"];
 const ctl = "h-10 w-full rounded-lg border border-gray-300 bg-transparent px-2 text-sm text-gray-800 disabled:opacity-60 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
@@ -95,7 +96,7 @@ export default function AdministeredEditor({ value: v, onChange, locked }: { val
               <div className="mt-2 grid grid-cols-3 gap-2">
                 <label className="text-[11px] text-gray-500">
                   Quantité ({unit})
-                  <input type="number" min={0} step="any" inputMode="decimal" className={ctl} value={Number.isFinite(it.qty) ? it.qty : ""} disabled={locked} onChange={(e) => set(it.id, { qty: Number(e.target.value) }, p?.clinicUse?.pricing === "unite")} />
+                  <DecimalInput min={0} step="any" inputMode="decimal" className={ctl} value={Number.isFinite(it.qty) ? it.qty : ""} disabled={locked} onChange={(e) => set(it.id, { qty: Number(e.target.value) }, p?.clinicUse?.pricing === "unite")} />
                 </label>
                 <label className="text-[11px] text-gray-500">
                   Voie
@@ -105,7 +106,7 @@ export default function AdministeredEditor({ value: v, onChange, locked }: { val
                 </label>
                 <label className="text-[11px] text-gray-500">
                   Prix facturé
-                  <input type="number" min={0} step={500} inputMode="numeric" className={ctl} value={Number.isFinite(it.price) ? it.price : ""} disabled={locked} onChange={(e) => set(it.id, { price: Number(e.target.value) })} />
+                  <DecimalInput min={0} step={500} inputMode="numeric" className={ctl} value={Number.isFinite(it.price) ? it.price : ""} disabled={locked} onChange={(e) => set(it.id, { price: Number(e.target.value) })} />
                 </label>
               </div>
               {(() => {

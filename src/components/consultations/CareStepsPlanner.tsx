@@ -15,6 +15,7 @@ import { waNumber } from "@/lib/followup";
 import type { CareStep } from "@/lib/types";
 import { cn } from "@/utils";
 import { useMemo, useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 export default function CareStepsPlanner({ texts, steps, onSteps, date, patientId }: { texts: string[]; steps: CareStep[]; onSteps: (s: CareStep[]) => void; date: string; patientId: string }) {
   const { db } = useDemo();
@@ -50,8 +51,8 @@ export default function CareStepsPlanner({ texts, steps, onSteps, date, patientI
         <ul className="mt-3 space-y-1.5">
           {steps.map((s) => (
             <li key={s.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-white p-2 text-theme-sm dark:bg-gray-900">
-              <label className="inline-flex items-center gap-1 text-theme-xs text-gray-500">J<input type="number" min={0} max={365} value={s.day} onChange={(e) => upd(s.id, { day: Math.max(0, Number(e.target.value) || 0) })} aria-label="Jour de l'étape" className="h-7 w-14 rounded-lg border border-gray-300 bg-transparent px-1.5 text-theme-xs dark:border-gray-700" /></label>
-              <label className="inline-flex items-center gap-1 text-theme-xs text-gray-500">pendant<input type="number" min={1} max={60} value={s.days} onChange={(e) => upd(s.id, { days: Math.max(1, Number(e.target.value) || 1) })} aria-label="Durée en jours" className="h-7 w-14 rounded-lg border border-gray-300 bg-transparent px-1.5 text-theme-xs dark:border-gray-700" />j</label>
+              <label className="inline-flex items-center gap-1 text-theme-xs text-gray-500">J<DecimalInput min={0} max={365} value={s.day} onChange={(e) => upd(s.id, { day: Math.max(0, Number(e.target.value) || 0) })} aria-label="Jour de l'étape" className="h-7 w-14 rounded-lg border border-gray-300 bg-transparent px-1.5 text-theme-xs dark:border-gray-700" /></label>
+              <label className="inline-flex items-center gap-1 text-theme-xs text-gray-500">pendant<DecimalInput min={1} max={60} value={s.days} onChange={(e) => upd(s.id, { days: Math.max(1, Number(e.target.value) || 1) })} aria-label="Durée en jours" className="h-7 w-14 rounded-lg border border-gray-300 bg-transparent px-1.5 text-theme-xs dark:border-gray-700" />j</label>
               <span className={cn("min-w-0 flex-1", s.kind === "controle" && "font-medium")}>{s.text}</span>
               <span className="text-[11px] text-gray-500">{formatDate(addDays(day0, s.day))}</span>
               <button type="button" onClick={() => upd(s.id, { kind: s.kind === "controle" ? "consigne" : "controle" })} className={cn("rounded-full px-2 py-0.5 text-[11px]", s.kind === "controle" ? "bg-warning-50 text-warning-800" : "bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300")}>{s.kind === "controle" ? "Contrôle" : "Consigne"}</button>
@@ -61,8 +62,8 @@ export default function CareStepsPlanner({ texts, steps, onSteps, date, patientI
         </ul>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <label className="inline-flex items-center gap-1 text-theme-xs text-gray-500">J<input type="number" min={0} value={manual.day} onChange={(e) => setManual({ ...manual, day: Number(e.target.value) || 0 })} aria-label="Jour de la nouvelle étape" className="h-8 w-14 rounded-lg border border-gray-300 bg-transparent px-1.5 text-theme-xs dark:border-gray-700" /></label>
-        <label className="inline-flex items-center gap-1 text-theme-xs text-gray-500">pendant<input type="number" min={1} value={manual.days} onChange={(e) => setManual({ ...manual, days: Number(e.target.value) || 1 })} aria-label="Durée de la nouvelle étape" className="h-8 w-14 rounded-lg border border-gray-300 bg-transparent px-1.5 text-theme-xs dark:border-gray-700" />j</label>
+        <label className="inline-flex items-center gap-1 text-theme-xs text-gray-500">J<DecimalInput min={0} value={manual.day} onChange={(e) => setManual({ ...manual, day: Number(e.target.value) || 0 })} aria-label="Jour de la nouvelle étape" className="h-8 w-14 rounded-lg border border-gray-300 bg-transparent px-1.5 text-theme-xs dark:border-gray-700" /></label>
+        <label className="inline-flex items-center gap-1 text-theme-xs text-gray-500">pendant<DecimalInput min={1} value={manual.days} onChange={(e) => setManual({ ...manual, days: Number(e.target.value) || 1 })} aria-label="Durée de la nouvelle étape" className="h-8 w-14 rounded-lg border border-gray-300 bg-transparent px-1.5 text-theme-xs dark:border-gray-700" />j</label>
         <input value={manual.text} onChange={(e) => setManual({ ...manual, text: e.target.value })} placeholder="Ex. Diète hydrique, puis petits repas" aria-label="Nouvelle étape" className="h-8 min-w-48 flex-1 rounded-lg border border-gray-300 bg-transparent px-2 text-theme-sm dark:border-gray-700" />
         <button type="button" disabled={!manual.text.trim()} onClick={() => { onSteps([...steps, { id: uid("cst"), day: manual.day, days: manual.days, text: manual.text.trim(), kind: (/revoir|contr[oô]le/i.test(manual.text) ? "controle" : "consigne") as CareStep["kind"] }].sort((a, b) => a.day - b.day)); setManual({ day: manual.day, days: 1, text: "" }); }} className="rounded-lg border border-brand-300 px-2.5 py-1.5 text-theme-xs font-medium text-brand-700 disabled:opacity-50 dark:border-brand-700 dark:text-brand-300">Ajouter une étape</button>
       </div>

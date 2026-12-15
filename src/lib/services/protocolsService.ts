@@ -1,3 +1,4 @@
+import { modelToProtocolInput, PROTOCOL_MODELS } from "../protocolModels";
 import { uid } from "../format";
 import { isHttpUrl } from "../protocols";
 import type { ExternalLink, Protocol } from "../types";
@@ -49,4 +50,19 @@ export const removeExternalLink: Service<{ id: string }> = (db, _ctx, { id }) =>
   produce(db, (d) => {
     d.links = (d.links ?? []).filter((l) => l.id !== id);
     return { message: "Lien retiré." };
+  });
+
+/** Importer des fiches modèles de Cliva (en brouillon, à adapter et valider). Une fiche déjà importée n'est pas recopiée. */
+export const importProtocolModels: Service<{ keys: string[] }, number> = (db, ctx, input) =>
+  produce(db, (d) => {
+    d.protocols = d.protocols ?? [];
+    const have = new Set(d.protocols.map((p) => p.modelKey).filter(Boolean));
+    const todo = PROTOCOL_MODELS.filter((m) => input.keys.includes(m.key) && !have.has(m.key));
+    if (!todo.length) fail(input.keys.length ? "Ces fiches sont déjà dans votre bibliothèque." : "Choisissez au moins une fiche.");
+    for (const m of todo) {
+      const code = nextCode(d, "pro", "PRO");
+      d.protocols.unshift({ ...modelToProtocolInput(m), id: uid("pro"), code, status: "brouillon", version: 1, authorId: ctx.user.id, updatedAt: ctx.now });
+    }
+    audit(d, ctx, { module: "Protocoles", action: "Import de fiches modèles", target: todo.map((m) => m.title).join(", ").slice(0, 200) });
+    return { message: `${todo.length} fiche${todo.length > 1 ? "s" : ""} importée${todo.length > 1 ? "s" : ""} en brouillon : relisez-les, adaptez-les et validez-les.`, data: todo.length };
   });

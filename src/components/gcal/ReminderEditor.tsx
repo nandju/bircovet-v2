@@ -4,6 +4,7 @@ import Button from "@/components/ui/button/Button";
 import { describeReminder, GCAL_MAX_REMINDERS, METHOD_LABEL, minutesOf, PRESETS, UNIT_LABEL } from "@/lib/gcal";
 import type { GcalRecurrence, GcalReminder } from "@/lib/types";
 import { cn } from "@/utils";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const ctl = "h-10 rounded-lg border border-gray-300 bg-transparent px-2 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
 
@@ -18,7 +19,7 @@ export function ReminderEditor({ value, onChange }: { value: GcalReminder[]; onC
         {value.map((r, i) => (
           <li key={i} className="flex flex-wrap items-center gap-2">
             <span aria-hidden className="text-gray-400">🔔</span>
-            <input aria-label={`Rappel ${i + 1} : durée`} type="number" min={1} className={cn(ctl, "w-20")} value={Number.isFinite(r.amount) ? r.amount : ""} onChange={(e) => set(i, { amount: Number(e.target.value) })} />
+            <DecimalInput aria-label={`Rappel ${i + 1} : durée`} min={1} className={cn(ctl, "w-20")} value={Number.isFinite(r.amount) ? r.amount : ""} onChange={(e) => set(i, { amount: Number(e.target.value) })} />
             <select aria-label={`Rappel ${i + 1} : unité`} className={ctl} value={r.unit} onChange={(e) => set(i, { unit: e.target.value as GcalReminder["unit"] })}>
               {(Object.keys(UNIT_LABEL) as GcalReminder["unit"][]).map((u) => <option key={u} value={u}>{UNIT_LABEL[u][r.amount > 1 ? 1 : 0]} avant</option>)}
             </select>
@@ -59,11 +60,11 @@ export function RecurrenceEditor({ value, onChange }: { value?: GcalRecurrence; 
         <>
           <label className="flex items-center gap-1.5 text-theme-sm text-gray-600 dark:text-gray-300">
             tous les
-            <input aria-label="Intervalle" type="number" min={1} max={99} className={cn(ctl, "w-16")} value={value.interval} onChange={(e) => onChange({ ...value, interval: Number(e.target.value) })} />
+            <DecimalInput aria-label="Intervalle" min={1} max={99} className={cn(ctl, "w-16")} value={value.interval} onChange={(e) => onChange({ ...value, interval: Number(e.target.value) })} />
           </label>
           <label className="flex items-center gap-1.5 text-theme-sm text-gray-600 dark:text-gray-300">
             nombre de fois
-            <input aria-label="Nombre de fois" type="number" min={2} max={100} className={cn(ctl, "w-20")} value={value.count} onChange={(e) => onChange({ ...value, count: Number(e.target.value) })} />
+            <DecimalInput aria-label="Nombre de fois" min={2} max={100} className={cn(ctl, "w-20")} value={value.count} onChange={(e) => onChange({ ...value, count: Number(e.target.value) })} />
           </label>
         </>
       )}

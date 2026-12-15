@@ -19,10 +19,11 @@ import { addDays, formatDate, formatXOF, normalize } from "@/lib/format";
 import { labelOf, optionsOf } from "@/lib/labels";
 import type { Invoice } from "@/lib/types";
 import { exportCsv } from "@/utils/export";
+import { invoiceDocTitle } from "@/lib/invoiceTitle";
 import { useMemo, useState } from "react";
 import { DocumentEditorModal } from "./BillingModals";
 
-const TITLES: Record<Invoice["kind"], string> = { facture: "Factures", avoir: "Avoirs", proforma: "Factures pro forma" };
+const TITLES: Record<Invoice["kind"], string> = { facture: "Bons de livraison et factures", avoir: "Avoirs", proforma: "Pro forma" };
 
 export default function InvoicesPage({ kind = "facture" }: { kind?: "facture" | "avoir" | "proforma" }) {
   const { db, today, user } = useDemo();
@@ -35,7 +36,7 @@ export default function InvoicesPage({ kind = "facture" }: { kind?: "facture" | 
     const t = normalize(q);
     const from = f.period ? addDays(today, -Number(f.period)) : "";
     // Sans le droit « Chiffres » : seulement les documents que la personne a faits (ou ses ventes au comptoir).
-    return db.invoices.filter((i) => i.kind === kind && (fig || ownInvoice(i, user?.id)) && i.date >= from && (!f.status || i.status === f.status) && (!t || normalize(`${i.code} ${i.payerName} ${clientName(db, i.clientId)}`).includes(t)));
+    return db.invoices.filter((i) => i.kind === kind && (fig || ownInvoice(i, user?.id)) && i.date >= from && (!f.status || i.status === f.status) && (!f.fne || (f.fne === "avec" ? !!i.fneNumber : !i.fneNumber)) && (!t || normalize(`${i.code} ${i.payerName} ${clientName(db, i.clientId)}`).includes(t)));
   }, [db, q, f, today, kind, fig, user?.id]);
   const active = db.invoices.filter((i) => i.kind === "facture" && isActiveInvoice(i));
   const overdue = active.filter((i) => i.status === "en_retard");
@@ -54,7 +55,7 @@ export default function InvoicesPage({ kind = "facture" }: { kind?: "facture" | 
             {(kind === "facture" || kind === "proforma") && (
               <Can module="facturation" action="create">
                 <Button size="sm" startIcon={<PlusIcon />} onClick={create.openModal}>
-                  {kind === "proforma" ? "Nouveau pro forma" : "Nouvelle facture"}
+                  {kind === "proforma" ? "Nouveau pro forma" : "Nouveau bon de livraison"}
                 </Button>
               </Can>
             )}
@@ -64,7 +65,7 @@ export default function InvoicesPage({ kind = "facture" }: { kind?: "facture" | 
       {!fig && <FiguresHiddenNote what="Les ventes des autres et les totaux" />}
       {kind === "facture" && fig && (
         <div className="grid grid-cols-1 gap-3 2xsm:grid-cols-2 lg:grid-cols-4">
-          <StatCard label="Factures validées" value={active.length} icon={<ReceiptIcon />} />
+          <StatCard label="Documents validés" value={active.length} icon={<ReceiptIcon />} />
           <StatCard label="Encours client" value={formatXOF(active.reduce((s, i) => s + Math.max(0, invoiceBalance(db, i)), 0))} icon={<WalletIcon />} tone="tertiary" />
           <StatCard label="En retard" value={overdue.length} hint={formatXOF(overdue.reduce((s, i) => s + invoiceBalance(db, i), 0))} icon={<AlertTriangleIcon />} tone="error" />
           <StatCard label="À valider / brouillons" value={db.invoices.filter((i) => i.status === "a_valider" || i.status === "brouillon").length} icon={<TimeIcon />} tone="warning" />
@@ -79,6 +80,7 @@ export default function InvoicesPage({ kind = "facture" }: { kind?: "facture" | 
           onChange={(k, v) => setF((s) => ({ ...s, [k]: v }))}
           filters={[
             { key: "status", label: "Tous statuts", options: optionsOf("invoice") },
+            ...(kind === "facture" ? [{ key: "fne", label: "Avec et sans FNE", options: [{ value: "sans", label: "Bons de livraison (sans FNE)" }, { value: "avec", label: "Factures (avec FNE)" }] }] : []),
             { key: "period", label: "Toute période", options: [{ value: "30", label: "30 jours" }, { value: "90", label: "90 jours" }, { value: "365", label: "12 mois" }] },
           ]}
         />
@@ -88,7 +90,7 @@ export default function InvoicesPage({ kind = "facture" }: { kind?: "facture" | 
           onRowClick={(i) => router.push(`/facturation/factures/${i.id}`)}
           initialSort={{ key: "d", dir: "desc" }}
           columns={[
-            { key: "c", header: "N°", primary: true, sortValue: (i) => i.code, render: (i) => <span className="font-medium">{i.code}</span> },
+            { key: "c", header: "N°", primary: true, sortValue: (i) => i.code, render: (i) => <span className="flex flex-col"><span className="font-medium">{i.code}</span>{kind === "facture" && <span className={i.fneNumber ? "text-theme-xs text-success-600" : "text-theme-xs text-gray-500"}>{invoiceDocTitle(i)}{i.fneNumber ? ` · FNE ${i.fneNumber}` : ""}</span>}</span> },
             { key: "d", header: "Date", sortValue: (i) => i.date, render: (i) => formatDate(i.date) },
             { key: "cl", header: "Client / payeur", render: (i) => <span className="flex flex-col"><span>{<ClientLink id={i.clientId} />}</span>{i.payerName !== clientName(db, i.clientId) && <span className="text-theme-xs text-gray-500">{i.payerName}</span>}</span> },
             ...(kind === "avoir" ? [{ key: "o", header: "Facture d'origine", render: (i: Invoice) => db.invoices.find((x) => x.id === i.originalInvoiceId)?.code ?? "—" }, { key: "m", header: "Motif", render: (i: Invoice) => i.correctionReason }] : kind === "proforma" ? [{ key: "cv", header: "Conversion", render: (i: Invoice) => (i.convertedToInvoiceId ? `Facture ${db.invoices.find((x) => x.id === i.convertedToInvoiceId)?.code ?? ""}` : "—") }] : [{ key: "e", header: "Échéance", sortValue: (i: Invoice) => i.dueDate, render: (i: Invoice) => formatDate(i.dueDate), hideOnMobile: true }]),

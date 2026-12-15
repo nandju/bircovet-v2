@@ -93,10 +93,43 @@ export const setArchiveLink: Service<{ kind: "client" | "patient"; id: string; u
     return { message: url ? "Lien du dossier ancien enregistré." : "Lien retiré." };
   });
 
+/**
+ * Consultation saisie dans Cliva mais déjà facturée et encaissée dans l'ancien cahier ou l'ancien logiciel :
+ * elle passe « hors comptabilité » (comme une visite reprise), sans facture ni encaissement dans Cliva.
+ * Son montant éventuel compte seulement dans le panier moyen « avec l'historique ».
+ */
+export const markBilledBeforeCliva: Service<{ id: string; amount?: number; note?: string }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "gerant", "associe", "vet", "comptable"], "marquer une consultation comme facturée avant Cliva");
+    const c = must(d.consultations.find((x) => x.id === input.id), "Consultation introuvable.");
+    if (c.invoiceId) fail("Cette consultation a déjà une facture dans Cliva : utilisez un avoir pour l'annuler d'abord.");
+    if (c.legacy) fail("Déjà marquée hors comptabilité.");
+    if (c.financialStatus === "regle_avance") fail("Un paiement a été constaté dans Cliva pour cette consultation.");
+    if (input.amount != null && !(input.amount >= 0)) fail("Montant invalide.");
+    c.legacy = { amount: input.amount && input.amount > 0 ? Math.round(input.amount) : undefined, source: input.note?.trim() || "ancien cahier" };
+    c.legacyPrevStatus = c.financialStatus;
+    c.financialStatus = "facture";
+    audit(d, ctx, { module: "Consultations", action: "Facturée avant Cliva (hors comptabilité)", target: c.code, newValue: c.legacy.amount ? `${c.legacy.amount} F notés` : undefined });
+    return { message: "Consultation marquée « facturée avant Cliva » : hors comptabilité, montant gardé pour le panier moyen." };
+  });
+
+/** Annule le marquage « facturée avant Cliva » (erreur de saisie) : la consultation redevient à facturer. */
+export const unmarkBilledBeforeCliva: Service<{ id: string }> = (db, ctx, { id }) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "gerant", "associe", "vet", "comptable"], "annuler le marquage");
+    const c = must(d.consultations.find((x) => x.id === id), "Consultation introuvable.");
+    if (!c.legacy || c.legacyPrevStatus === undefined) fail("Seule une consultation marquée depuis Cliva peut revenir à facturer (pas une visite reprise d'un dossier papier).");
+    c.financialStatus = c.legacyPrevStatus;
+    c.legacy = undefined;
+    c.legacyPrevStatus = undefined;
+    audit(d, ctx, { module: "Consultations", action: "Marquage « facturée avant Cliva » annulé", target: c.code });
+    return { message: "La consultation est de nouveau à facturer dans Cliva." };
+  });
+
 /** Dépenses antérieures estimées d'un client (visites reprises), hors chiffre d'affaires. */
 export function legacySpend(db: { consultations: Consultation[] }, clientId: string) {
   const list = db.consultations.filter((c) => c.clientId === clientId && c.legacy);
   const withAmount = list.filter((c) => c.legacy?.amount);
   const total = withAmount.reduce((s, c) => s + (c.legacy!.amount ?? 0), 0);
-  return { visits: list.length, total, average: withAmount.length ? Math.round(total / withAmount.length) : 0 };
+  return { visits: list.length, priced: withAmount.length, total, average: withAmount.length ? Math.round(total / withAmount.length) : 0 };
 }
