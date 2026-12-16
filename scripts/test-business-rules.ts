@@ -38,6 +38,7 @@ import { editFollowUpSchedule, startFollowUp, completeTouch } from "../src/lib/s
 import { dueFixedCharges, natureOf } from "../src/lib/fixedCharges";
 import { payFixedCharge, saveFixedCharge } from "../src/lib/services/fixedChargesService";
 import { stockPotential, margins, periodOf } from "../src/lib/margins";
+import { isPublicPath } from "../src/lib/publicPaths";
 import { migrateToV42 } from "../src/lib/migrateV42";
 import { parseCareSteps } from "../src/lib/careSteps";
 import { slotsFromFrequency, daysFromDuration, courseStats } from "../src/lib/treatments";
@@ -4252,6 +4253,27 @@ test("v97 : le schéma de prophylaxie groupe par semaine (court) ou par mois (lo
   check(long.length === 2 && long[0].title === "janvier 2027" && long[0].steps.length === 2, "mois calendaires");
   const modele = groupSteps([st(0), st(100)], 0);
   check(modele[1].title === "Mois 4", "mois relatifs sans dates");
+});
+
+test("v97 : /inscription est publique — ni API, ni PIN, ni cache du service worker", () => {
+  // Détection du chemin public (avec ou sans préfixe de locale).
+  check(isPublicPath("/inscription"), "chemin /inscription");
+  check(isPublicPath("/fr/inscription") && isPublicPath("/en/inscription/"), "préfixe de locale toléré");
+  check(!isPublicPath("/") && !isPublicPath("/signin") && !isPublicPath("/clients/inscriptions") && !isPublicPath("/tableau-de-bord"), "les autres routes restent privées");
+  // La page vit hors du gabarit admin (aucune garde « !user → /signin »).
+  check(fs.existsSync("src/app/[locale]/(full-width-pages)/inscription/page.tsx"), "page hors du gabarit admin");
+  // Le magasin ne démarre PAS l'API sur une route publique : la sortie
+  // anticipée précède l'appel bootstrapApi() (apiRefresh → /api).
+  const ctx = readFileSync("src/context/DemoStoreContext.tsx", "utf8");
+  const cut = ctx.indexOf("isPublicPath(location.pathname)");
+  check(cut > 0 && ctx.indexOf("void bootstrapApi()") > cut, "sortie publique avant tout appel API");
+  // Le service worker ne l'intercepte ni ne la met en cache.
+  const sw = readFileSync("public/sw.js", "utf8");
+  check(sw.includes("PUBLIC_ONLY") && sw.includes("inscription") && sw.indexOf("PUBLIC_ONLY.test(p)") > 0 && sw.indexOf("PUBLIC_ONLY.test(p)") < sw.indexOf("req.mode === \"navigate\""), "service worker : page publique jamais interceptée");
+  check(sw.includes("filter((r) => !PUBLIC_ONLY.test"), "page publique exclue du préchargement");
+  // Le formulaire ne touche ni le magasin ni l'API : lien → nom + WhatsApp.
+  const form = readFileSync("src/components/clients/PreRegForm.tsx", "utf8");
+  check(!form.includes("useDemo") && !form.includes("apiFetch") && !form.includes("@/lib/api") && form.includes("location.search"), "formulaire sans état clinique ni appel réseau");
 });
 
 console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);

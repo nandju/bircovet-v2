@@ -209,7 +209,6 @@ export default function BillingDocument({
             {notes}
           </p>
         )}
-        <FollowUs />
         <DocFooter payment className="mt-6 border-t border-dashed border-gray-200 pt-3 dark:border-gray-800" />
         {!apiMode && (
           <p className="text-center text-[11px] text-gray-400">

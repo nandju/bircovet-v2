@@ -31,7 +31,9 @@ export default function LabValuesGrid({ species, raw, onChange, labRefs, onLabRe
   const [open, setOpen] = useState<Record<LabSection, boolean>>({ hemato: true, biochimie: true });
   const [refsOpen, setRefsOpen] = useState(false);
   const values = fromRaw(raw);
-  const readings = useMemo(() => readLab(species, values, labRefs), [species, JSON.stringify(values), JSON.stringify(labRefs)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const valuesKey = JSON.stringify(values);
+  const labRefsKey = JSON.stringify(labRefs);
+  const readings = useMemo(() => readLab(species, values, labRefs), [species, valuesKey, labRefsKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const notes = useMemo(() => interpretLab(species, readings), [species, readings]);
   const refs = species ? LAB_REFS[species] : {};
   const shown = (key: string) => all || !!refs[key] || !!raw[key]?.text;

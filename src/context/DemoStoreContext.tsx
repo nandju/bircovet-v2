@@ -34,6 +34,7 @@ import { OPERATIONS } from "@/lib/services/registry";
 import { markNotificationsRead as markNotificationsReadSvc } from "@/lib/services/notificationsService";
 import { LOCAL_ONLY_API_OPS } from "@/lib/localOnlyOps";
 import { isoLocal } from "@/lib/format";
+import { isPublicPath } from "@/lib/publicPaths";
 import { applyRoleSettings, can as canRole, type ModuleId, type PermAction } from "@/lib/permissions";
 import { applyCategoryList, applyLabelOverrides } from "@/lib/labels";
 import { migrateDbWithRoles } from "@/lib/migrations";
@@ -202,10 +203,6 @@ const newOpKey = (): string => {
   const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 };
-
-/** Routes publiques (sans session, sans API, sans état de la clinique). */
-const PUBLIC_PATHS = new RegExp("^/(?:[a-z]{2}/)?inscription(?:/|$)");
-export const isPublicPath = (p: string) => PUBLIC_PATHS.test(p);
 
 export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   const toast = useToast();

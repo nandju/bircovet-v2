@@ -159,6 +159,9 @@ export function EstimateCard({ m }: { m: Mission }) {
   );
 }
 
+const Row = ({ k, v }: { k: string; v?: React.ReactNode }) => (v ? <tr><td className="w-40 py-0.5 align-top text-gray-600">{k}</td><td className="py-0.5">{v}</td></tr> : null);
+const Lines = ({ t }: { t?: string }) => <p className="whitespace-pre-line">{t?.trim() || "—"}</p>;
+
 /** Trois documents à remettre en main propre : fiche de mission (équipe), consignes à l'éleveur, matériel et stock emportés. */
 export function MissionPrints({ m }: { m: Mission }) {
   const { db } = useDemo();
@@ -167,8 +170,6 @@ export function MissionPrints({ m }: { m: Mission }) {
   const client = m.clientIds[0] ? clientName(db, m.clientIds[0]) : farms[0] ? clientName(db, farms[0].clientId) : "";
   const team = [m.leaderId, ...m.teamIds.filter((x) => x !== m.leaderId)].map((u) => userName(db, u));
   const close = () => setOpen("");
-  const Row = ({ k, v }: { k: string; v?: React.ReactNode }) => (v ? <tr><td className="w-40 py-0.5 align-top text-gray-600">{k}</td><td className="py-0.5">{v}</td></tr> : null);
-  const Lines = ({ t }: { t?: string }) => <p className="whitespace-pre-line">{t?.trim() || "—"}</p>;
   const stockTable = (
     <table className="w-full text-[11px]">
       <thead>
