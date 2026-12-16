@@ -22,6 +22,7 @@ import { logCalculation } from "@/lib/services/pharmaService";
 import { cn } from "@/utils";
 import { rxAdviceFor } from "@/lib/rxAdvice";
 import { useEffect, useMemo, useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const inputCls = "h-11 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 focus:border-brand-300 focus:ring-3 focus:ring-brand-500/10 focus:outline-hidden dark:border-gray-700 dark:text-white/90";
 const labelCls = "mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-400";
@@ -331,10 +332,10 @@ function DoseTab() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="calc-kg" className={labelCls}>Poids (kg)</label>
-                <input id="calc-kg" inputMode="decimal" value={kg} onChange={(e) => setKg(e.target.value)} className={inputCls} />
+                <DecimalInput id="calc-kg" inputMode="decimal" value={kg} onChange={(e) => setKg(e.target.value)} className={inputCls} />
                 {species === "bo" && (
                   <div className="mt-2 flex items-center gap-2">
-                    <input aria-label="Tour de poitrine en cm" inputMode="decimal" value={chest} onChange={(e) => setChest(e.target.value)} placeholder="Tour de poitrine (cm)" className={cn(inputCls, "h-9")} />
+                    <DecimalInput aria-label="Tour de poitrine en cm" inputMode="decimal" value={chest} onChange={(e) => setChest(e.target.value)} placeholder="Tour de poitrine (cm)" className={cn(inputCls, "h-9")} />
                     <Button size="xs" variant="soft" onClick={() => num(chest) > 0 && setKg(String(tapeWeight(num(chest) / 100)))}>Ruban → kg</Button>
                   </div>
                 )}
@@ -343,7 +344,7 @@ function DoseTab() {
                 <label htmlFor="calc-dose" className={labelCls}>
                   Dose ({poso.unit}) <span className="font-normal text-gray-500">· réf. {rangeText(poso)}</span>
                 </label>
-                <input id="calc-dose" inputMode="decimal" value={dose} onChange={(e) => setDose(e.target.value)} className={inputCls} />
+                <DecimalInput id="calc-dose" inputMode="decimal" value={dose} onChange={(e) => setDose(e.target.value)} className={inputCls} />
                 {sliderMax > sliderMin && (
                   <input type="range" aria-label="Ajuster la dose dans la fourchette" min={sliderMin} max={sliderMax} step={(sliderMax - sliderMin) / 100 || 0.01} value={Number.isFinite(num(dose)) ? num(dose) : sliderMin} onChange={(e) => setDose(String(Math.round(Number(e.target.value) * 1000) / 1000))} className="mt-2 w-full accent-brand-500" />
                 )}
@@ -395,7 +396,7 @@ function DoseTab() {
                   <p className="text-theme-sm text-gray-700 dark:text-gray-300">Flacon : <strong>{vial.components.map((c) => `${c.name} ${fmt(c.mg, 0)} mg`).join(" + ")}</strong></p>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <label className="text-theme-xs text-gray-500">{vialUnit === "mL" ? "Volume après reconstitution (mL)" : `Poids total du produit (${vialUnit})`}
-                      <input inputMode="decimal" value={Number.isFinite(vialMl) ? (vialVol || String(vialMl)) : vialVol} onChange={(e) => setVialVol(e.target.value)} className={cn(inputCls, "mt-1 h-9")} />
+                      <DecimalInput inputMode="decimal" value={Number.isFinite(vialMl) ? (vialVol || String(vialMl)) : vialVol} onChange={(e) => setVialVol(e.target.value)} className={cn(inputCls, "mt-1 h-9")} />
                     </label>
                     {vial.components.length > 1 && (
                       <label className="text-theme-xs text-gray-500">La dose recommandée porte sur
@@ -409,7 +410,7 @@ function DoseTab() {
                 </div>
               )}
               <div className="grid grid-cols-[1fr_auto] gap-2">
-                <input aria-label="Concentration" inputMode="decimal" value={conc} onChange={(e) => setConc(e.target.value)} placeholder="Concentration" className={inputCls} />
+                <DecimalInput aria-label="Concentration" inputMode="decimal" value={conc} onChange={(e) => setConc(e.target.value)} placeholder="Concentration" className={inputCls} />
                 <select aria-label="Unité de concentration" value={concUnit} onChange={(e) => setConcUnit(e.target.value as ConcUnit)} className={cn(inputCls, "w-36")}>
                   {CONC_UNITS.map((u) => (
                     <option key={u} value={u}>{u}</option>

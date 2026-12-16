@@ -37,11 +37,11 @@ import {
 import {
   createMission, updateMission, setMissionStatus, recordArrival, recordMissionUsage, saveMissionReport,
   addMissionAction, toggleMissionAction, addMissionPhoto, updateMissionPhoto, transferToMission, reconcileMission,
-  invoiceMission,
+  invoiceMission, saveMissionEstimate, takeContainerToMission, recordMissionVolume, invoiceField,
 } from "./missionsService";
 import { createBill, payBill, setPayAsSold } from "./payablesService";
 import { addExpenseProof, removeExpenseProof, saveProject, setExpenseProject } from "./projectsService";
-import { addExternalLink, removeExternalLink, saveProtocol, setProtocolStatus } from "./protocolsService";
+import { addExternalLink, removeExternalLink, saveProtocol, setProtocolStatus, importProtocolModels } from "./protocolsService";
 import { cancelLeave, decideLeave, requestLeave, reviewObjective, saveEvaluation, saveObjective, saveObjectives } from "./staffService";
 import { createTask, logInteraction, logSimulatedMessage, postponeTask, setTaskStatus, updateTask } from "./tasksService";
 import {
@@ -84,7 +84,7 @@ import {
 } from "./farmsService";
 import {
   createExpense, decideExpense, createAccountTransfer, closeCash, requestCredit, decideCredit,
-  createOpeningReceivable, setOpeningBalance, createAccount,
+  createOpeningReceivable, setOpeningBalance, createAccount, createExpenses,
 } from "./financesService";
 import { cancelFunding, recordFunding, repayFunding } from "./fundingService";
 import {
@@ -187,6 +187,7 @@ import * as projectsService from "./projectsService";
 import * as prophylaxisService from "./prophylaxisService";
 import * as protocolsService from "./protocolsService";
 import * as quickRegisterService from "./quickRegisterService";
+import * as preRegistrationService from "./preRegistrationService";
 import * as legacyService from "./legacyService";
 import * as closingService from "./closingService";
 import * as necropsyService from "./necropsyService";
@@ -196,6 +197,7 @@ import * as bonusService from "./bonusService";
 import * as litterService from "./litterService";
 import * as heatService from "./heatService";
 import * as examReportService from "./examReportService";
+import * as labResultService from "./labResultService";
 import * as clinicDaysService from "./clinicDaysService";
 import * as lexiconService from "./lexiconService";
 import * as shareService from "./shareService";
@@ -222,7 +224,9 @@ import { deleteExamReport, saveExamReport, validateExamReport } from "./examRepo
 import { setMaintenance } from "./healthService";
 import { addHeat, addMating, deleteHeat, saveReproRefs, setPregnancy } from "./heatService";
 import { markInvoiceReviewed } from "./invoicesService";
-import { importLegacyRecord, setArchiveLink } from "./legacyService";
+import { importLegacyRecord, setArchiveLink, markBilledBeforeCliva, unmarkBilledBeforeCliva } from "./legacyService";
+import { saveLabResult, deleteLabResult } from "./labResultService";
+import { importPreRegistrations, acceptPreRegAsClient, acceptPreRegAsProspect, rejectPreReg, saveRegistrationSettings } from "./preRegistrationService";
 import { deleteLexiconTerm, saveLexiconTerm } from "./lexiconService";
 import { addBroodRecord, addFarmBroodRecord, createLitter, examLitter, litterGroupCare, saveYoungBounds, setLitterStatus, weighLitter } from "./litterService";
 import { saveNecropsy, validateNecropsy } from "./necropsyService";
@@ -243,7 +247,7 @@ import { saveDashboardPrefs } from "./dashboardService";
 import { setFarmPhotos } from "./farmsService";
 import { deleteFixedCharge, payFixedCharge, saveFixedCharge } from "./fixedChargesService";
 import { editFollowUpSchedule } from "./followUpService";
-import { saveTaxSettings, setInvoiceTaxes } from "./invoicesService";
+import { saveTaxSettings, setInvoiceTaxes, splitInvoice, mergeInvoices } from "./invoicesService";
 import { deleteLibraryItem, saveLibraryItem } from "./libraryService";
 import { saveQuickPreset, saveVitalNorm } from "./normsService";
 import { updatePatientPhoto } from "./patientsService";
@@ -254,7 +258,8 @@ import { decidePO, recordSupplierQuote, reorderElsewhere, submitPOToDG } from ".
 import { adjustProductStock, deleteConsultation, deleteProduct, restoreTrashItem } from "./trashService";
 import { dropPlannedTreatments, startPlannedTreatments } from "./treatmentsService";
 
-const MODULES: Record<string, Record<string, unknown>> = { adminFilesService, adminService, adviceService, agendaEventService, aiService, alertsService, appointmentsService, approvalsService, budgetsService, campaignsService, crmService, dashboardService, fixedChargesService, libraryService, normsService, quickRxService, trashService, careService, cashBoxService, clientsService, clinicUseService, consignmentsService, consultationsService, counterSaleService, documentsService, drugIndexService, equipmentService, farmFeedService, farmsService, financesService, followUpService, fundingService, gcalService, healthService, hospitalizationsService, inventoryService, invoicesService, kitService, missionsService, notificationsService, nutritionService, organisationService, patientsService, payablesService, paymentsService, pharmaService, platformService, prescriptionsService, projectsService, prophylaxisService, protocolsService, quickRegisterService, legacyService, necropsyService, vaccinationService, travelFeesService, bonusService, litterService, heatService, examReportService, clinicDaysService, lexiconService, shareService, closingService, repackService, reportsService, staffService, stockEntryService, suppliersService, syncService, tariffService, tasksService, teamService, teamTasksService, trainingsService, treasuryService, treatmentsService, tutorialsService };
+const MODULES: Record<string, Record<string, unknown>> = { adminFilesService, adminService, adviceService, agendaEventService, aiService, alertsService, appointmentsService, approvalsService, budgetsService, campaignsService, crmService, dashboardService, fixedChargesService, libraryService, normsService, quickRxService, trashService, careService, cashBoxService, clientsService, clinicUseService, consignmentsService, consultationsService, counterSaleService, documentsService, drugIndexService, equipmentService, farmFeedService, farmsService, financesService, followUpService, fundingService, gcalService, healthService, hospitalizationsService, inventoryService, invoicesService, kitService, missionsService, notificationsService, nutritionService, organisationService, patientsService, payablesService, paymentsService, pharmaService, platformService, prescriptionsService, projectsService, prophylaxisService, protocolsService, quickRegisterService, preRegistrationService, legacyService, necropsyService, vaccinationService, travelFeesService, bonusService, litterService, heatService, examReportService, labResultService, clinicDaysService, lexiconService, shareService, closingService, repackService, reportsService, staffService, stockEntryService, suppliersService, syncService, tariffService, tasksService, teamService, teamTasksService, trainingsService, treasuryService, treatmentsService, tutorialsService };
+
 
 /** N'importe quel service (contravariance : accepte tout Service<I, T>). */
 export type AnyService = Service<never, unknown>;
@@ -799,6 +804,32 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "facturation.revue": op(markInvoiceReviewed, "facturation", "update"),
   "ordonnances.completer": op(appendToOrder, "prescriptions", "update"),
   "admin.sante.maintenance": op(setMaintenance, "admin", "admin"),
+  /* ---- Nouveautés v97 : analyses de sang, pré-inscriptions, dépenses
+     groupées, périmés, facturation de terrain, modèles de protocoles ---- */
+
+  /* Analyses de sang : même garde que la consultation et le dossier patient. */
+  "lab.resultat.enregistrer": opW(saveLabResult, ["consultations", "patients"]),
+  "lab.resultat.supprimer": opW(deleteLabResult, ["consultations", "patients"]),
+  /* Pré-inscriptions (lien public / collage du message) : écriture sur les clients. */
+  "clients.preInscriptions.importer": opW(importPreRegistrations, ["clients"]),
+  "clients.preInscriptions.client": opW(acceptPreRegAsClient, ["clients"]),
+  "clients.preInscriptions.prospect": opW(acceptPreRegAsProspect, ["clients"]),
+  "clients.preInscriptions.ecarter": opW(rejectPreReg, ["clients"]),
+  "clients.preInscriptions.reglages": opW(saveRegistrationSettings, ["clients"]),
+  /* Dépenses groupées ; facture séparée en deux documents ou regroupée. */
+  "depenses.creerPlusieurs": op(createExpenses, "finances", "create"),
+  "factures.separer": op(splitInvoice, "facturation", "update"),
+  "factures.regrouper": op(mergeInvoices, "facturation", "update"),
+  /* Reprise : consultation déjà réglée dans l'ancien cahier (bouton « facturation »). */
+  "reprise.dejaFacturee": op(markBilledBeforeCliva, "facturation", "create"),
+  "reprise.dejaFacturee.retirer": op(unmarkBilledBeforeCliva, "facturation", "create"),
+  /* Missions : estimation, flacons emportés, volumes, facturation de terrain. */
+  "missions.estimation": op(saveMissionEstimate, "missions", "update"),
+  "missions.flacons": op(takeContainerToMission, "missions", "update"),
+  "missions.volume": op(recordMissionVolume, "missions", "update"),
+  "missions.facturationTerrain": op(invoiceField, "facturation", "create"),
+  /* Fiches modèles de protocoles : écriture sur consultations ou hospitalisation. */
+  "protocoles.modeles.importer": opW(importProtocolModels, ["consultations", "hospitalisation"]),
 };
 
 /* ---- Compatibilité avec le serveur d'opérations du client (serverEntry.ts,

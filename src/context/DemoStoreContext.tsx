@@ -203,6 +203,10 @@ const newOpKey = (): string => {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 };
 
+/** Routes publiques (sans session, sans API, sans état de la clinique). */
+const PUBLIC_PATHS = new RegExp("^/(?:[a-z]{2}/)?inscription(?:/|$)");
+export const isPublicPath = (p: string) => PUBLIC_PATHS.test(p);
+
 export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   const toast = useToast();
   const [db, setDb] = useState<DemoDB | null>(null);
@@ -606,6 +610,15 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     installGlobalHandlers();
     if (apiMode) {
+      // Page publique (/inscription) : aucune donnée du cabinet chargée —
+      // pas d'appel à l'API, pas de porte PIN, pas de session. Le formulaire
+      // n'affiche que le nom du cabinet et son WhatsApp, lus dans le lien.
+      if (isPublicPath(location.pathname)) {
+        dbRef.current = createSeed(new Date());
+        setDb(dbRef.current);
+        setBooting(false);
+        return;
+      }
       void bootstrapApi();
       return; // pas de localStorage ni d'écoute inter-onglets en mode connecté
     }

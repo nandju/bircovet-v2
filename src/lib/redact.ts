@@ -98,12 +98,18 @@ export function redactFigures(db: DemoDB, user: User): DemoDB {
   }
   if (noFig("facturation")) {
     const mine = (x: { authorId: string; saleInfo?: { sellerId?: string } }) => x.authorId === user.id || x.saleInfo?.sellerId === user.id;
-    set({ invoices: out.invoices.filter(mine), quotes: out.quotes.filter((q) => q.authorId === user.id) });
+    // Notes de prix et estimations de mission : montants retirés sans « f » (v97).
+    const docT = out.settings?.docTemplate ? { ...out.settings.docTemplate, priceNotes: [] } : undefined;
+    set({
+      invoices: out.invoices.filter(mine), quotes: out.quotes.filter((q) => q.authorId === user.id),
+      ...(out.missions ? { missions: out.missions.map((m) => (m.estimate ? { ...m, estimate: { ...m.estimate, lines: m.estimate.lines.map((l) => ({ ...l, unitPrice: 0 })) } } : m)) } : {}),
+      ...(docT ? { settings: { ...out.settings, docTemplate: docT } } : {}),
+    });
   }
   if (noFig("finances")) {
     set({
       payments: out.payments.filter((p) => p.userId === user.id),
-      expenses: out.expenses.filter((e) => e.requestedById === user.id),
+      expenses: out.expenses.filter((e) => e.requestedById === user.id).map((e) => ({ ...e, amount: 0 })),
       accounts: out.accounts.map((a) => ({ ...a, openingBalance: 0 })),
       accountTransfers: [],
       closings: [],

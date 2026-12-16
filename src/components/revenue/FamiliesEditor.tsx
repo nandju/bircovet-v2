@@ -8,6 +8,7 @@ import { saveRevenueFamilies } from "@/lib/services/adminService";
 import type { RevenueFamily } from "@/lib/types";
 import { cn } from "@/utils";
 import { useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const inp = "h-9 rounded-lg border border-gray-300 bg-transparent px-2.5 text-sm text-gray-800 dark:border-gray-700 dark:text-white/90";
 
@@ -34,7 +35,7 @@ export default function FamiliesEditor({ onDone }: { onDone: () => void }) {
                 ))}
               </div>
               <input value={f.name} onChange={(e) => patch(f.id, { name: e.target.value })} className={cn(inp, "min-w-52 flex-1")} aria-label="Nom de la famille" />
-              <input type="number" min={0} step={50000} value={f.monthlyTarget ?? ""} onChange={(e) => patch(f.id, { monthlyTarget: e.target.value ? Number(e.target.value) : undefined })} placeholder="Objectif / mois (FCFA)" className={cn(inp, "w-48")} aria-label="Objectif mensuel" />
+              <DecimalInput min={0} step={50000} value={f.monthlyTarget ?? ""} onChange={(e) => patch(f.id, { monthlyTarget: e.target.value ? Number(e.target.value) : undefined })} placeholder="Objectif / mois (FCFA)" className={cn(inp, "w-48")} aria-label="Objectif mensuel" />
               <Button size="xs" variant="ghost" className="text-error-600" onClick={() => setFams(fams.filter((x) => x.id !== f.id))}>Supprimer</Button>
             </li>
           ))}

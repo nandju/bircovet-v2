@@ -12,6 +12,7 @@ import { billState, openBills, paymentPlan, payablesSummary, type BillState } fr
 import { cn } from "@/utils";
 import { useState } from "react";
 import { BillFormModal, BillItem, PayBillModal } from "./PayablesParts";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 export function PayablesKpis() {
   const { db, today } = useDemo();
@@ -72,7 +73,7 @@ export default function PayablesPage() {
           <div className="flex flex-wrap items-end gap-3 rounded-3xl border border-gray-200/70 bg-white p-4 shadow-cliva dark:border-gray-800 dark:bg-white/3">
             <label className="text-sm text-gray-700 dark:text-gray-300">
               Budget que je peux consacrer aux fournisseurs
-              <input type="number" min={0} step={5000} value={budget} onChange={(e) => setBudget(Number(e.target.value))} className="mt-1 block h-10 w-48 rounded-lg border border-gray-300 bg-transparent px-3 text-sm tabular-nums dark:border-gray-700 dark:text-white/90" />
+              <DecimalInput min={0} step={5000} value={budget} onChange={(e) => setBudget(Number(e.target.value))} className="mt-1 block h-10 w-48 rounded-lg border border-gray-300 bg-transparent px-3 text-sm tabular-nums dark:border-gray-700 dark:text-white/90" />
             </label>
             <p className="text-theme-xs text-gray-500">Trésorerie disponible : {formatXOF(sum.cash)}. Ordre suggéré : l&apos;échu d&apos;abord, puis ce que les ventes couvrent déjà, puis les échéances des 7 jours.</p>
             <p className="ms-auto text-sm">Paiements proposés : <strong className="tabular-nums">{formatXOF(planned)}</strong></p>

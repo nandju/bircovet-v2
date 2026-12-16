@@ -6,6 +6,7 @@ import { DOSE_UNITS_CALC } from "@/lib/pharma/productPosology";
 import { SHELVES } from "@/lib/pharma/shelves";
 import type { ProductDose } from "@/lib/types";
 import { cn } from "@/utils";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const ctl = "h-9 w-full rounded-lg border border-gray-300 bg-transparent px-2 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
 const lbl = "mb-1 block text-[11px] font-medium text-gray-500";
@@ -24,8 +25,8 @@ export function SpeciesDosesEditor({ value, onChange }: { value: ProductDose[]; 
               {SPECIES.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
             </select>
           </label>
-          <label><span className={lbl}>Dose</span><input className={ctl} inputMode="decimal" defaultValue={Number.isFinite(d.min) ? String(d.min).replace(".", ",") : ""} onChange={(e) => set(i, { min: num(e.target.value) })} /></label>
-          <label><span className={lbl}>à (max)</span><input className={ctl} inputMode="decimal" defaultValue={d.max ? String(d.max).replace(".", ",") : ""} placeholder="—" onChange={(e) => set(i, { max: Number.isFinite(num(e.target.value)) ? num(e.target.value) : undefined })} /></label>
+          <label><span className={lbl}>Dose</span><DecimalInput className={ctl} inputMode="decimal" defaultValue={Number.isFinite(d.min) ? String(d.min).replace(".", ",") : ""} onChange={(e) => set(i, { min: num(e.target.value) })} /></label>
+          <label><span className={lbl}>à (max)</span><DecimalInput className={ctl} inputMode="decimal" defaultValue={d.max ? String(d.max).replace(".", ",") : ""} placeholder="—" onChange={(e) => set(i, { max: Number.isFinite(num(e.target.value)) ? num(e.target.value) : undefined })} /></label>
           <label><span className={lbl}>Unité</span>
             <select className={ctl} value={d.unit} onChange={(e) => set(i, { unit: e.target.value })}>
               {DOSE_UNITS_CALC.map((u) => <option key={u} value={u}>{u}</option>)}

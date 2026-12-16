@@ -26,6 +26,7 @@ function defOf(name: string): OperationDef | null {
   return null;
 }
 
+
 /** Message de refus, ou null si l'opération est permise à ce rôle. */
 export function guardOperation(roleId: RoleId, name: string): string | null {
   const def = defOf(name);

@@ -12,6 +12,7 @@ import { useRouter } from "@/i18n/navigation";
 import { patientName, userName } from "@/lib/calc";
 import { formatDate, formatXOF } from "@/lib/format";
 import { billableConsultations, createGroupedInvoice } from "@/lib/services/invoicesService";
+import { SplitChoice } from "@/components/missions/MissionPlanning";
 import { cn } from "@/utils";
 import { useMemo, useState } from "react";
 
@@ -21,6 +22,7 @@ export default function GroupedBillingPage() {
   const payers = useMemo(() => db.clients.filter((c) => billableConsultations(db, c.id).length > 0).map((c) => ({ value: c.id, label: `${c.name} (${billableConsultations(db, c.id).length} visite(s))` })), [db]);
   const [client, setClient] = useState(payers.find((p) => p.label.startsWith("Résidence"))?.value ?? "");
   const [sel, setSel] = useState<string[]>([]);
+  const [split, setSplit] = useState(!!db.settings.splitSales);
   const visits = client ? billableConsultations(db, client) : [];
   const invoiced = client ? db.consultations.filter((c) => c.clientId === client && c.invoiceId).slice(0, 5) : [];
   const total = visits.filter((v) => sel.includes(v.id)).reduce((s, v) => s + v.acts.reduce((a, x) => a + x.qty * x.unitPrice, 0), 0);
@@ -35,9 +37,12 @@ export default function GroupedBillingPage() {
         <ComponentCard
           title="Visites facturables"
           actions={
-            <Button size="sm" disabled={!sel.length} onClick={() => { const r = run(createGroupedInvoice, { clientId: client, consultationIds: sel }); if (r.ok && r.data) router.push(`/facturation/factures/${r.data}`); }}>
+            <span className="flex flex-wrap items-center gap-3">
+            <SplitChoice value={split} onChange={setSplit} />
+            <Button size="sm" disabled={!sel.length} onClick={() => { const r = run(createGroupedInvoice, { clientId: client, consultationIds: sel, split }); if (r.ok && r.data) router.push(`/facturation/factures/${r.data}`); }}>
               Générer la facture ({sel.length} visite(s) · {formatXOF(total)})
             </Button>
+            </span>
           }
         >
           {visits.length === 0 ? (

@@ -4,6 +4,7 @@ import { SPECIES } from "@/lib/labels";
 import AppModal from "@/components/common/AppModal";
 import DemoNotice from "@/components/common/DemoNotice";
 import { FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
+import PriceNotePicker from "./PriceNotePicker";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useOptions } from "@/hooks/useOptions";
@@ -48,7 +49,7 @@ export function DocumentEditorModal({ isOpen, onClose, kind, invoice, quote, onC
     else if (quote) r = run(updateQuote, { id: quote.id, lines, notes });
     else if (kind === "facture") r = run(createInvoice, { clientId, lines, notes });
     else if (kind === "proforma") r = run(createProforma, { clientId, lines, notes });
-    else r = run(createQuote, free ? { clientId: "", prospect, lines, validDays, notes } : { clientId, patientId: patientId || undefined, lines, validDays, notes });
+    else r = run(createQuote, free || !clientId ? { clientId: "", prospect, lines, validDays, notes } : { clientId, patientId: patientId || undefined, lines, validDays, notes });
     if (r.ok) {
       onClose();
       if (r.data) onCreated?.(r.data as string);
@@ -66,7 +67,7 @@ export function DocumentEditorModal({ isOpen, onClose, kind, invoice, quote, onC
           <Button size="sm" variant="outline" onClick={onClose}>
             Annuler
           </Button>
-          <Button size="sm" onClick={save} disabled={(free ? !prospect.name.trim() : !clientId) || !lines.length}>
+          <Button size="sm" onClick={save} disabled={(kind === "devis" ? false : !clientId) || !lines.length}>
             Enregistrer
           </Button>
         </>
@@ -78,7 +79,7 @@ export function DocumentEditorModal({ isOpen, onClose, kind, invoice, quote, onC
         )}
         {free ? (
           <FormGrid cols={3}>
-            <TextField label="Nom du client" required value={prospect.name} onChange={(x) => setProspect({ ...prospect, name: x })} disabled={editing} />
+            <TextField label="Nom du client (facultatif)" placeholder="Client de passage" value={prospect.name} onChange={(x) => setProspect({ ...prospect, name: x })} disabled={editing} />
             <TextField label="Téléphone" type="tel" value={prospect.phone} onChange={(x) => setProspect({ ...prospect, phone: x })} disabled={editing} />
             <TextField label="Animal (nom)" value={prospect.animal} onChange={(x) => setProspect({ ...prospect, animal: x })} disabled={editing} />
             <SelectField label="Espèce" value={prospect.species} onChange={(x) => setProspect({ ...prospect, species: x })} options={SPECIES.map((x) => ({ value: x, label: x }))} allowEmpty placeholder="—" disabled={editing} />
@@ -86,7 +87,7 @@ export function DocumentEditorModal({ isOpen, onClose, kind, invoice, quote, onC
           </FormGrid>
         ) : (
         <FormGrid cols={3}>
-          <SelectField label="Client" required value={clientId} onChange={(x) => { setClientId(x); setPatientId(""); }} options={opts.clients} disabled={editing} />
+          <SelectField label="Client" required={kind !== "devis"} value={clientId} onChange={(x) => { setClientId(x); setPatientId(""); }} options={opts.clients} disabled={editing} {...(kind === "devis" ? { allowEmpty: true, placeholder: "Sans fiche (client de passage)" } : {})} />
           {kind === "devis" && <SelectField label="Patient (optionnel)" value={patientId} onChange={setPatientId} options={opts.patientsOf(clientId)} allowEmpty placeholder="Aucun" disabled={editing} />}
           {kind === "devis" && !editing && <NumberField label="Validité" suffix="jours" value={validDays} onChange={setValidDays} min={1} />}
           {invoice && <TextField label="Échéance" type="date" value={dueDate} onChange={setDueDate} />}
@@ -106,7 +107,10 @@ export function DocumentEditorModal({ isOpen, onClose, kind, invoice, quote, onC
             hint="Ajoute les actes et produits obligatoires du forfait, au prix de l'animal choisi."
           />
         )}
-        <TextAreaField label="Notes" value={notes} onChange={setNotes} rows={2} />
+        <div>
+          <TextAreaField label="Notes (imprimées sous le document)" value={notes} onChange={setNotes} rows={notes.length > 200 ? 6 : 2} />
+          <PriceNotePicker value={notes} onChange={setNotes} />
+        </div>
       </div>
     </AppModal>
   );

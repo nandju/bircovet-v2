@@ -11,6 +11,7 @@ import { NEWBORN_REFS, newbornRef, rangeText } from "@/lib/newbornRefs";
 import { cn } from "@/utils";
 import { useMemo, useState } from "react";
 import { markColor } from "./LitterModal";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const inputCls = "h-9 w-full min-w-[4.5rem] rounded-lg border border-gray-300 bg-transparent px-2 text-sm tabular-nums dark:border-gray-700 dark:bg-gray-900";
 
@@ -107,7 +108,7 @@ export default function LitterExam({ litter, mother, pups }: { litter: Litter; m
                       {prof.exam.map((e) => (
                         <td key={e.key} className="pe-2">
                           {e.kind === "number" ? (
-                            <input aria-label={`${e.label} de ${p.name}`} inputMode="decimal" value={vals[p.id]?.[e.key] ?? ""} onChange={(ev) => set(p.id, e.key, ev.target.value)} className={inputCls} />
+                            <DecimalInput aria-label={`${e.label} de ${p.name}`} inputMode="decimal" value={vals[p.id]?.[e.key] ?? ""} onChange={(ev) => set(p.id, e.key, ev.target.value)} className={inputCls} />
                           ) : (
                             <select aria-label={`${e.label} de ${p.name}`} value={vals[p.id]?.[e.key] ?? ""} onChange={(ev) => set(p.id, e.key, ev.target.value)} className={inputCls}>
                               <option value="">—</option>
@@ -142,8 +143,8 @@ export default function LitterExam({ litter, mother, pups }: { litter: Litter; m
               {numeric.map((e) => (
                 <div key={e.key} className="flex flex-wrap items-center gap-2">
                   <span className="w-44">{e.label}{e.unit ? ` (${e.unit})` : ""}</span>
-                  <input aria-label={`${e.label} minimum`} placeholder="min" inputMode="decimal" value={bounds[e.key]?.min ?? ""} onChange={(ev) => setBounds({ ...bounds, [e.key]: { ...bounds[e.key], min: ev.target.value } })} className="h-8 w-20 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
-                  <input aria-label={`${e.label} maximum`} placeholder="max" inputMode="decimal" value={bounds[e.key]?.max ?? ""} onChange={(ev) => setBounds({ ...bounds, [e.key]: { ...bounds[e.key], max: ev.target.value } })} className="h-8 w-20 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
+                  <DecimalInput aria-label={`${e.label} minimum`} placeholder="min" inputMode="decimal" value={bounds[e.key]?.min ?? ""} onChange={(ev) => setBounds({ ...bounds, [e.key]: { ...bounds[e.key], min: ev.target.value } })} className="h-8 w-20 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
+                  <DecimalInput aria-label={`${e.label} maximum`} placeholder="max" inputMode="decimal" value={bounds[e.key]?.max ?? ""} onChange={(ev) => setBounds({ ...bounds, [e.key]: { ...bounds[e.key], max: ev.target.value } })} className="h-8 w-20 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
                 </div>
               ))}
               <Button size="xs" onClick={() => { const num = (v?: string) => (v && v.trim() ? Number(v.replace(",", ".")) : undefined); if (run(saveYoungBounds, { species: mother.species, bounds: Object.fromEntries(Object.entries(bounds).map(([k, b]) => [k, { min: num(b.min), max: num(b.max) }])) }).ok) setEditBounds(false); }}>Enregistrer mes repères</Button>

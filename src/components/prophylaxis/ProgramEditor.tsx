@@ -14,6 +14,7 @@ import type { ProphyKind, ProphyStepTemplate } from "@/lib/types";
 import { uid } from "@/lib/format";
 import { cn } from "@/utils";
 import { Fragment, useEffect, useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const cell = "h-9 w-full rounded-lg border border-gray-300 bg-transparent px-2 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
 
@@ -80,7 +81,7 @@ export default function ProgramEditor({ value, onClose, onSaved }: { value: Prog
                 {f.steps.map((s, i) => (
                   <Fragment key={s.id}>
                   <tr className="align-top">
-                    <td className="w-20 py-1 pe-2"><input aria-label="Jour" type="number" min={0} className={cell} value={Number.isFinite(s.day) ? s.day : ""} onChange={(e) => setStep(i, { day: e.target.value === "" ? NaN : Number(e.target.value) })} /></td>
+                    <td className="w-20 py-1 pe-2"><DecimalInput aria-label="Jour" min={0} className={cell} value={Number.isFinite(s.day) ? s.day : ""} onChange={(e) => setStep(i, { day: e.target.value === "" ? NaN : Number(e.target.value) })} /></td>
                     <td className="w-40 py-1 pe-2">
                       <select aria-label="Type" className={cell} value={s.kind} onChange={(e) => setStep(i, { kind: e.target.value as ProphyKind })}>
                         {PROPHY_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
@@ -119,7 +120,7 @@ export default function ProgramEditor({ value, onClose, onSaved }: { value: Prog
         <section className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border border-brand-200 bg-brand-25 px-4 py-3 dark:border-brand-500/30 dark:bg-brand-500/5">
           <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
             Coût estimé pour
-            <input aria-label="Nombre d'animaux pour l'estimation" type="number" min={1} className="h-9 w-24 rounded-lg border border-gray-300 bg-white px-2 text-sm tabular-nums dark:border-gray-700 dark:bg-gray-900" value={refCount} onChange={(e) => setRefCount(Math.max(1, Number(e.target.value) || 1))} />
+            <DecimalInput aria-label="Nombre d'animaux pour l'estimation" min={1} className="h-9 w-24 rounded-lg border border-gray-300 bg-white px-2 text-sm tabular-nums dark:border-gray-700 dark:bg-gray-900" value={refCount} onChange={(e) => setRefCount(Math.max(1, Number(e.target.value) || 1))} />
             animal(aux)
           </label>
           <span className="text-sm text-gray-800 dark:text-white/90">Total : <strong className="tabular-nums">{formatXOF(cost.total)}</strong></span>

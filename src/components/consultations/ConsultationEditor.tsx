@@ -36,7 +36,7 @@ import { useState } from "react";
 import { CONTEXT_LABELS, EXAM_CATALOG, EXAM_MODULES, examModule, moduleText, suggestExams, suggestModules } from "@/lib/consultationExam";
 import type { ConsultationContext, ExamRequest, Prescription } from "@/lib/types";
 import ContinuityCard from "./ContinuityCard";
-import RxDraftEditor, { rxFilled, type RxDraft } from "./RxDraftEditor";
+import RxDraftEditor, { rxFilled, type RxDraft, rxClinicTotal } from "./RxDraftEditor";
 import { cn } from "@/utils";
 
 export const SNIPPETS: Record<string, string[]> = {
@@ -379,7 +379,20 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
               )}
             </div>
           ))}
-          <p className="text-end text-sm font-semibold text-gray-800 dark:text-white/90">Total : {formatXOF(v.acts.reduce((s, a) => s + (a.qty || 0) * (a.unitPrice || 0), 0))}</p>
+          {(() => {
+            const actsT = v.acts.reduce((s, a) => s + (a.qty || 0) * (a.unitPrice || 0), 0);
+            const prev = (existingRx ?? []).filter((r) => r.status !== "annulee" && !r.saleInvoiceId && !r.billedInvoiceId);
+            const rxT = rxClinicTotal(db, rx ? rxFilled(rx) : []) + rxClinicTotal(db, prev);
+            const outside = (rx ? rxFilled(rx) : []).filter((l) => !l.productId || l.external).length + prev.filter((r) => r.external).length;
+            return (
+              <div className="rounded-2xl bg-gray-50 p-3 text-sm dark:bg-white/5" data-testid="consult-forecast">
+                <div className="flex justify-between gap-3"><span className="text-gray-600 dark:text-gray-400">Actes</span><span className="tabular-nums">{formatXOF(actsT)}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-gray-600 dark:text-gray-400">Produits de l&apos;ordonnance fournis par la clinique</span><span className="tabular-nums">{formatXOF(rxT)}</span></div>
+                <div className="mt-1 flex justify-between gap-3 border-t border-gray-200 pt-1.5 font-semibold text-gray-900 dark:border-gray-700 dark:text-white"><span>Total prévisionnel à facturer</span><span className="tabular-nums">{formatXOF(actsT + rxT)}</span></div>
+                {outside > 0 && <p className="mt-1 text-theme-xs text-gray-500">+ {outside} médicament(s) à acheter en pharmacie par le propriétaire (non facturés ici).</p>}
+              </div>
+            );
+          })()}
         </ComponentCard>
         <ComponentCard title="Aperçu du compte rendu" actions={<Button size="xs" variant="ghost" onClick={() => setPreview((p) => !p)}>{preview ? "Masquer" : "Afficher"}</Button>}>
           {preview ? (

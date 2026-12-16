@@ -18,7 +18,7 @@ export function injectionPrice(cu: ClinicUse, species: string | undefined, qty: 
 }
 
 export const openContainersOf = (db: DemoDB, productId: string, establishmentId?: string): OpenContainer[] =>
-  (db.openContainers ?? []).filter((c) => c.productId === productId && !c.closedAt && (!establishmentId || c.establishmentId === establishmentId)).sort((a, b) => a.openedAt.localeCompare(b.openedAt));
+  (db.openContainers ?? []).filter((c) => c.productId === productId && !c.closedAt && !c.missionId && (!establishmentId || c.establishmentId === establishmentId)).sort((a, b) => a.openedAt.localeCompare(b.openedAt));
 
 export interface ClinicStock {
   p: Product;

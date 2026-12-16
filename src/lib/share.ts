@@ -65,7 +65,7 @@ const PROPHY_KINDS: ProphyKind[] = ["vaccination", "deparasitage", "vitamines", 
 const BASES: ProphyQtyBasis[] = ["par_sujet", "pour_n", "forfait"];
 const pnum = (x: unknown, hi: number) => (typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= hi ? x : undefined);
 
-const PROTOCOL_CATS: ProtocolCategory[] = ["prise_en_charge", "parcours_client", "accueil", "avant_visite", "avant_chirurgie", "hygiene", "autre"];
+const PROTOCOL_CATS: ProtocolCategory[] = ["prise_en_charge", "parcours_client", "accueil", "avant_visite", "avant_chirurgie", "soins", "hygiene", "autre"];
 
 function clean(kind: ShareKind, d0: unknown): { data: Record<string, unknown>; title: string } | string {
   const d = obj(d0);

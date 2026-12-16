@@ -205,7 +205,10 @@ export const COLLECTIONS: CollectionSpec[] = [
   // Réglages de primes : objet unique (pas un tableau) → une ligne « rules ».
   { key: "bonusRules", model: "DataBonusRule", table: "bonus_rules", objectRow: "rules", index: [], scalars: [S("weekend_pct", "weekendPct", "float"), S("outing_pct", "outingPct", "float"), S("overall_pct", "overallPct", "float"), S("threshold", "threshold", "int")], fks: [] },
   { key: "bonusProposals", model: "DataBonusProposal", table: "bonus_proposals", index: ["code", "status"], scalars: [S("code", "month"), status, S("day", "createdAt", "date")], fks: [F("user_id", "createdById", "users")] },
-  { key: "travelFees", model: "DataTravelFee", table: "travel_fees", index: ["day", "status", "user_id"], scalars: [dateCol, status, amountCol], fks: [F("user_id", "userId", "users"), F("client_id", "clientId", "clients"), F("patient_id", "patientId", "patients"), F("appointment_id", "appointmentId", "appointments"), F("author_id", "createdById", "users")] },
+  { key: "travelFees", model: "DataTravelFee", table: "travel_fees", index: ["day", "status", "user_id"], scalars: [dateCol, status, amountCol], fks: [F("user_id", "userId", "users"), F("client_id", "clientId", "clients"), F("patient_id", "patientId", "patients"), F("appointment_id", "appointmentId", "appointments"), F("author_id", "createdById", "users")] },
+  // Nouveautés v97 : analyses de sang et pré-inscriptions (lien public).
+  { key: "labResults", model: "DataLabResult", table: "lab_results", index: ["code", "day", "patient_id"], scalars: [code, dateCol, S("lab", "lab")], fks: [F("patient_id", "patientId", "patients"), F("client_id", "clientId", "clients"), F("consultation_id", "consultationId", "consultations"), F("author_id", "authorId", "users")] },
+  { key: "preRegistrations", model: "DataPreRegistration", table: "pre_registrations", index: ["status", "day"], scalars: [S("day", "receivedAt", "date"), status], fks: [F("client_id", "clientId", "clients"), F("known_client_id", "knownClientId", "clients"), F("farm_id", "farmId", "farms"), F("prospect_id", "prospectId", "prospects"), F("user_id", "decidedById", "users")] },
 ];
 
 /** Tables singleton (une ligne par clinique ; contenu intégral en jsonb). */

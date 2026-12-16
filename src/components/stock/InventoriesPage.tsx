@@ -18,6 +18,7 @@ import { PrinterIcon } from "@/icons";
 import { labelOf, optionsOf } from "@/lib/labels";
 import { cn } from "@/utils";
 import { useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 export default function InventoriesPage() {
   const { db, run, establishment, user, can } = useDemo();
@@ -127,8 +128,7 @@ export default function InventoriesPage() {
                       </td>
                       <td className="px-2 py-2 text-end">{l.expected}</td>
                       <td className="px-2 py-2 text-end">
-                        <input
-                          type="number"
+                        <DecimalInput
                           min={0}
                           inputMode="numeric"
                           disabled={inv.status !== "en_cours"}

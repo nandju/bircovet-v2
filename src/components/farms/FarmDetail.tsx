@@ -18,6 +18,7 @@ import { FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/
 import DataTable from "@/components/tables/DataTable";
 import Button from "@/components/ui/button/Button";
 import Tabs from "@/components/ui/tabs/Tabs";
+import { FieldBilling } from "@/components/missions/MissionPlanning";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useOptions } from "@/hooks/useOptions";
 import { Link } from "@/i18n/navigation";
@@ -113,6 +114,7 @@ export default function FarmDetail({ id }: { id: string }) {
           { key: "interventions", label: "Interventions du cabinet", count: (f.interventions ?? []).length },
           { key: "history", label: "Historique" },
           { key: "visits", label: "Visites et interventions", count: f.visits.length + missions.length },
+          { key: "billing", label: "Facturation" },
           { key: "docs", label: "Documents et liens" },
         ]}
       />
@@ -208,6 +210,20 @@ export default function FarmDetail({ id }: { id: string }) {
       )}
 
       {tab === "history" && <FarmTimeline farm={f} />}
+
+      {tab === "billing" && (
+        <ComponentCard title="Facturer une intervention sur l'exploitation" desc="Actes et produits utilisés, sortis du stock de la pharmacie. Pour une mission, facturez depuis sa fiche : les produits du stock emporté y sont proposés.">
+          {missions.filter((x) => x.status === "en_cours" || x.status === "terminee").length > 0 && (
+            <p className="mb-3 text-sm">
+              Missions à facturer :{" "}
+              {missions.filter((x) => x.status === "en_cours" || x.status === "terminee").map((x) => (
+                <Link key={x.id} href={`/missions/${x.id}`} className="me-3 font-medium text-brand-600 hover:underline">{x.code} — {x.objective}</Link>
+              ))}
+            </p>
+          )}
+          <FieldBilling key={f.id} farmId={f.id} clientIds={[f.clientId]} />
+        </ComponentCard>
+      )}
 
       {tab === "docs" && (
         <ComponentCard collapsible="open" foldKey="farmdetail-rapports-et-interventions" title="Rapports et interventions">

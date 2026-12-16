@@ -27,6 +27,7 @@ export default function NewConsultation() {
   const rdvParam = useQueryParam("rdv");
   const contextParam = useQueryParam("cadre") as ConsultationContext | null;
   const suiteParam = useQueryParam("suite");
+  const motifParam = useQueryParam("motif");
   const [rx, setRx] = useState<RxDraft>(emptyRx);
   // Reçu par : la personne connectée si elle fait partie de l'équipe soignante (vétérinaire ou assistant).
   const [v, setV] = useState<ConsultationInput>(() => emptyConsultation("", "", user && ["dg", "vet"].includes(baseRole(user.roleId)) ? user.id : "", user && canReceive(user) ? user.id : ""));
@@ -40,7 +41,7 @@ export default function NewConsultation() {
         ...s,
         clientId: appt?.clientId ?? patient?.ownerId ?? "",
         patientId: patient?.id ?? "",
-        reason: appt?.reason ?? (prevCons ? `Contrôle — ${prevCons.reason}` : s.reason),
+        reason: appt?.reason ?? (prevCons ? `Contrôle — ${prevCons.reason}` : motifParam || s.reason),
         followsId: prevCons?.id ?? s.followsId,
         appointmentId: appt?.id,
         vetId: appt && db.users.find((u) => u.id === appt.practitionerId && ["dg", "vet"].includes(baseRole(u.roleId))) ? appt.practitionerId : s.vetId,
@@ -59,7 +60,7 @@ export default function NewConsultation() {
       }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [patientParam, rdvParam, suiteParam]);
+  }, [patientParam, rdvParam, suiteParam, motifParam]);
 
   useEffect(() => {
     // Urgence ou visite sur le terrain ouverte depuis « Consultations à domicile » : le cadre est déjà choisi.

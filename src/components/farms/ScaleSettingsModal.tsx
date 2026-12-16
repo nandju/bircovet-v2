@@ -9,6 +9,7 @@ import { formatXOF } from "@/lib/format";
 import { saveFarmScaleSettings } from "@/lib/services/farmsService";
 import type { FarmScaleSettings } from "@/lib/types";
 import { useEffect, useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const inp = "h-9 w-full rounded-lg border border-gray-300 bg-transparent px-2 text-sm tabular-nums dark:border-gray-700 dark:text-white/90";
 
@@ -56,8 +57,8 @@ export default function ScaleSettingsModal({ isOpen, onClose }: { isOpen: boolea
             {[...HERD, "Autre"].map((sp) => (
               <tr key={sp}>
                 <td className="py-1 pe-2 text-gray-800 dark:text-white/90">{sp}</td>
-                <td className="py-1 pe-2"><input type="number" min={0} value={v.herd[sp]?.[0] ?? 0} onChange={(e) => setHerd(sp, 0, Number(e.target.value))} className={inp} aria-label={`${sp} moyen`} /></td>
-                <td className="py-1"><input type="number" min={0} value={v.herd[sp]?.[1] ?? 0} onChange={(e) => setHerd(sp, 1, Number(e.target.value))} className={inp} aria-label={`${sp} gros`} /></td>
+                <td className="py-1 pe-2"><DecimalInput min={0} value={v.herd[sp]?.[0] ?? 0} onChange={(e) => setHerd(sp, 0, Number(e.target.value))} className={inp} aria-label={`${sp} moyen`} /></td>
+                <td className="py-1"><DecimalInput min={0} value={v.herd[sp]?.[1] ?? 0} onChange={(e) => setHerd(sp, 1, Number(e.target.value))} className={inp} aria-label={`${sp} gros`} /></td>
               </tr>
             ))}
           </tbody>
@@ -65,8 +66,8 @@ export default function ScaleSettingsModal({ isOpen, onClose }: { isOpen: boolea
         <CheckField label="Tenir compte des achats du client sur 12 mois" checked={v.useRevenue} onChange={(x) => setV({ ...v, useRevenue: x })} hint="Un client qui achète beaucoup peut monter de catégorie même avec un petit effectif." />
         {v.useRevenue && (
           <div className="grid grid-cols-2 gap-3">
-            <label className="text-theme-xs text-gray-600 dark:text-gray-400">{v.labels.moyen} dès (FCFA)<input type="number" min={0} step={50000} value={v.revenue[0]} onChange={(e) => setV({ ...v, revenue: [Number(e.target.value), v.revenue[1]] })} className={inp} /><span className="text-[11px]">{formatXOF(v.revenue[0])}</span></label>
-            <label className="text-theme-xs text-gray-600 dark:text-gray-400">{v.labels.gros} dès (FCFA)<input type="number" min={0} step={50000} value={v.revenue[1]} onChange={(e) => setV({ ...v, revenue: [v.revenue[0], Number(e.target.value)] })} className={inp} /><span className="text-[11px]">{formatXOF(v.revenue[1])}</span></label>
+            <label className="text-theme-xs text-gray-600 dark:text-gray-400">{v.labels.moyen} dès (FCFA)<DecimalInput min={0} step={50000} value={v.revenue[0]} onChange={(e) => setV({ ...v, revenue: [Number(e.target.value), v.revenue[1]] })} className={inp} /><span className="text-[11px]">{formatXOF(v.revenue[0])}</span></label>
+            <label className="text-theme-xs text-gray-600 dark:text-gray-400">{v.labels.gros} dès (FCFA)<DecimalInput min={0} step={50000} value={v.revenue[1]} onChange={(e) => setV({ ...v, revenue: [v.revenue[0], Number(e.target.value)] })} className={inp} /><span className="text-[11px]">{formatXOF(v.revenue[1])}</span></label>
           </div>
         )}
       </div>

@@ -10,6 +10,7 @@ import { cn } from "@/utils";
 import { FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
+import { formatXOF } from "@/lib/format";
 import { useOptions } from "@/hooks/useOptions";
 import RxAdvicePanel, { appendNote } from "@/components/prescriptions/RxAdvicePanel";
 import type { OrderLineInput } from "@/lib/services/prescriptionsService";
@@ -49,6 +50,11 @@ export default function RxDraftEditor({ value, onChange, patientId, contextText 
               <LabelDoseHint productId={l.productId} patientId={patientId} onApply={(dose, frequency, duration) => set(i, { dose, frequency: frequency ?? l.frequency, duration: duration ?? l.duration })} />
               <TextField label="Dose" required value={l.dose} onChange={(x) => set(i, { dose: x })} placeholder="Ex. 1 cp/10 kg · 0,5 mL" />
               <NumberField label={`Quantité${p ? ` (${p.saleUnit})` : ""}`} required value={l.quantity} onChange={(x) => set(i, { quantity: x })} min={1} />
+              {p && !l.external ? (
+                <NumberField label="Prix unitaire (FCFA)" value={l.unitPrice ?? p.salePrice} onChange={(x) => set(i, { unitPrice: x === p.salePrice ? undefined : x })} min={0} step={100} hint={`Fourni par la clinique · ${formatXOF((l.unitPrice ?? p.salePrice) * (l.quantity || 0))} facturés avec la consultation`} />
+              ) : (l.external || l.molecule !== undefined) ? (
+                <p className="self-end rounded-xl bg-blue-light-50 px-3 py-2 text-theme-xs text-blue-light-800 dark:bg-blue-light-500/10 dark:text-blue-light-300">À acheter par le propriétaire en pharmacie (humaine ou vétérinaire extérieure) : ni facturé, ni sorti du stock.</p>
+              ) : null}
               <TextField label="Fréquence" value={l.frequency} onChange={(x) => set(i, { frequency: x })} placeholder="Ex. 2 fois par jour" />
               <TextField label="Durée" value={l.duration} onChange={(x) => set(i, { duration: x })} placeholder="Ex. 5 jours" />
               <TextField label="Voie" value={l.route} onChange={(x) => set(i, { route: x })} />
@@ -85,12 +91,39 @@ export default function RxDraftEditor({ value, onChange, patientId, contextText 
           </div>
         );
       })}
+      {rxFilled(value).length > 0 && <RxTotals lines={rxFilled(value)} />}
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="soft" onClick={() => onChange({ ...value, lines: [...value.lines, { ...EMPTY_RX_LINE }] })}>{value.lines.length ? "Ajouter un médicament" : "Rédiger une ordonnance"}</Button>
+        <Button size="sm" variant="soft" onClick={() => onChange({ ...value, lines: [...value.lines, { ...EMPTY_RX_LINE }] })}>{value.lines.length ? "Ajouter un médicament de la clinique" : "Rédiger une ordonnance"}</Button>
+        {value.lines.length > 0 && <Button size="sm" variant="outline" onClick={() => onChange({ ...value, lines: [...value.lines, { ...EMPTY_RX_LINE, molecule: "", external: true }] })}>Ajouter un médicament à acheter en pharmacie</Button>}
         {value.lines.length > 0 && <span className="text-theme-xs text-gray-500">Enregistrée avec la consultation, en brouillon : à valider puis imprimer depuis le dossier.</span>}
       </div>
       {rxFilled(value).length > 0 && <RxAdvicePanel productIds={rxFilled(value).map((l) => l.productId).filter(Boolean)} patientId={patientId} contextText={contextText} note={value.note} onAddNote={(t) => onChange({ ...value, note: appendNote(value.note, t) })} />}
       {value.lines.length > 0 && <TextAreaField label="Consignes générales de l'ordonnance (facultatif)" value={value.note} onChange={(note) => onChange({ ...value, note })} rows={2} placeholder="Ex. revoir dans 7 jours, mettre une collerette…" />}
+    </div>
+  );
+}
+
+/** Montants de l'ordonnance : produits fournis par la clinique (facturés avec la consultation) et produits à acheter en pharmacie. */
+export function rxClinicTotal(db: { products: { id: string; salePrice: number }[] }, lines: OrderLineInput[]) {
+  return lines.reduce((s, l) => s + (l.productId && !l.external ? (l.unitPrice ?? db.products.find((p) => p.id === l.productId)?.salePrice ?? 0) * (l.quantity || 0) : 0), 0);
+}
+
+export function RxTotals({ lines }: { lines: OrderLineInput[] }) {
+  const { db } = useDemo();
+  const clinic = lines.filter((l) => l.productId && !l.external);
+  const outside = lines.filter((l) => !l.productId || l.external);
+  return (
+    <div className="grid gap-2 sm:grid-cols-2" data-testid="rx-totals">
+      <div className="rounded-xl border border-brand-200 bg-brand-25 p-3 dark:border-brand-900 dark:bg-brand-500/5">
+        <p className="text-theme-xs font-medium text-gray-600 dark:text-gray-400">Fournis par la clinique ({clinic.length})</p>
+        <p className="text-lg font-semibold text-gray-900 tabular-nums dark:text-white">{formatXOF(rxClinicTotal(db, lines))}</p>
+        <p className="text-[11px] text-gray-500">Facturés avec la consultation, puis remis au propriétaire (Délivrer).</p>
+      </div>
+      <div className="rounded-xl border border-gray-200 p-3 dark:border-gray-800">
+        <p className="text-theme-xs font-medium text-gray-600 dark:text-gray-400">À acheter en pharmacie ({outside.length})</p>
+        <p className="text-theme-sm text-gray-800 dark:text-gray-200">{outside.length ? outside.map((l) => l.molecule?.trim() || db.products.find((p) => p.id === l.productId)?.name || "?").join(" · ") : "Aucun"}</p>
+        <p className="text-[11px] text-gray-500">Imprimés sur l&apos;ordonnance, sans prix ni facturation ici.</p>
+      </div>
     </div>
   );
 }

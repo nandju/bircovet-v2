@@ -7,6 +7,7 @@ export const PROTOCOL_CATS: Record<ProtocolCategory, { label: string; desc: stri
   accueil: { label: "Accueil", desc: "Recevoir un client, le téléphone, le comptoir", chip: "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300", dot: "bg-brand-500" },
   avant_visite: { label: "Avant une visite", desc: "Préparer une sortie en élevage", chip: "bg-orange-50 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300", dot: "bg-orange-500" },
   avant_chirurgie: { label: "Avant une chirurgie", desc: "Préparation, bloc, réveil", chip: "bg-theme-purple-500/10 text-theme-purple-500", dot: "bg-theme-purple-500" },
+  soins: { label: "Fiche de soins", desc: "Gestes de soins, pour l'équipe et l'éleveur", chip: "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300", dot: "bg-success-500" },
   hygiene: { label: "Hygiène et biosécurité", desc: "Nettoyage, désinfection, déchets", chip: "bg-tertiary-50 text-tertiary-700 dark:bg-tertiary-500/15 dark:text-tertiary-300", dot: "bg-tertiary-500" },
   autre: { label: "Autre fiche", desc: "", chip: "bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-gray-300", dot: "bg-gray-400" },
 };

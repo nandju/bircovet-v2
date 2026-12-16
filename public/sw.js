@@ -47,6 +47,9 @@ const PUBLIC_ASSETS = [
 const DROP_HEADERS = ["content-length", "content-encoding", "transfer-encoding"];
 
 const normPath = (p) => (p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p);
+/** Pages publiques : jamais interceptées ni mises en cache (le lien porte
+ *  les données du cabinet — rien ne doit être servi depuis un cache). */
+const PUBLIC_ONLY = /^\/(?:[a-z]{2}\/)?inscription$/;
 const pageKey = (kind, p) => `/__cliva/${kind}${p}`;
 const tplPath = (route) => route.replace(/\[[^\]]+\]/g, TPL_ID);
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -114,7 +117,7 @@ async function precache(manifest) {
   const statics = await caches.open(STATIC);
   await pool(
     [
-      ...manifest.routes.map((r) => () => savePage(pages, tplPath(r))),
+      ...manifest.routes.filter((r) => !PUBLIC_ONLY.test(tplPath(r))).map((r) => () => savePage(pages, tplPath(r))),
       ...[...manifest.assets, ...PUBLIC_ASSETS].map((a) => async () => {
         if (!(await statics.match(a))) await putIfOk(statics, a, await fetch(a, { cache: "reload" }));
       }),
@@ -233,6 +236,8 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/") || url.pathname === "/api") return;
   if (req.headers.has("range")) return;
   const p = normPath(url.pathname);
+  // Page publique : réseau direct, aucun passage par le cache.
+  if (PUBLIC_ONLY.test(p)) return;
 
   // Charge RSC du routeur (changement d'écran ou préchargement d'un lien).
   if (req.headers.get("rsc") === "1" || url.searchParams.has("_rsc")) {

@@ -325,6 +325,27 @@ export interface ExamReport {
   validatedAt?: ISODate;
 }
 
+/** Résultats d'analyses de sang (hématologie, biochimie) saisis depuis un bulletin de laboratoire ou un automate. */
+export interface LabResult {
+  id: ID;
+  code: string;
+  patientId: ID;
+  clientId: ID;
+  consultationId?: ID;
+  date: ISODate;
+  /** Laboratoire ou appareil (ex. « Labo de la clinique », « LANADA Bingerville »). */
+  lab?: string;
+  /** Valeurs telles qu'écrites sur le bulletin : nombre et unité choisie (vide = unité de référence de Cliva). */
+  values: Record<string, { value: number; unit?: string }>;
+  /** Intervalles donnés par le laboratoire (prioritaires sur le référentiel), dans l'unité de référence. */
+  labRefs?: Record<string, [number, number]>;
+  /** Photos du bulletin papier (réduites sur l'appareil). */
+  photos: { id: ID; dataUrl: string; caption: string }[];
+  comment?: string;
+  authorId: ID;
+  createdAt: ISODate;
+}
+
 /** Examen d'un nouveau-né pris avec sa portée : valeurs par paramètre (clés de lib/young.ts). */
 export interface YoungExam {
   id: ID;
@@ -1334,6 +1355,8 @@ export interface Consultation {
   systemExam?: SystemExamEntry[];
   /** Consultation reprise d'un dossier papier (avant l'usage de Cliva) : hors comptabilité. */
   legacy?: { amount?: number; source?: string };
+  /** Statut financier avant le marquage « facturée avant Cliva » (pour pouvoir l'annuler). */
+  legacyPrevStatus?: FinancialStatus;
   /** Examens complémentaires demandés, avec leur résultat quand il arrive. */
   examRequests?: ExamRequest[];
   /** Mise en observation (en attendant des résultats, par exemple). */
@@ -1408,7 +1431,7 @@ export interface Campaign {
   id: ID;
   code: string;
   name: string;
-  kind: "vaccination" | "deparasitage" | "sterilisation" | "identification" | "mixte";
+  kind: "vaccination" | "deparasitage" | "sterilisation" | "identification" | "mixte" | "action";
   place: string;
   startDate: ISODate;
   endDate?: ISODate;
@@ -1519,6 +1542,10 @@ export interface Prescription {
   orderNote?: string;
   /** Médicaments déjà remis lors d'une vente au comptoir (pas de nouveau mouvement de stock). */
   saleInvoiceId?: ID;
+  /** Prix unitaire convenu à la consultation (produit fourni par la clinique) ; sinon le prix de vente du produit. */
+  unitPrice?: number;
+  /** Facture de la consultation qui a déjà facturé ce produit (fourni par la clinique). */
+  billedInvoiceId?: ID;
   /** Conseils imprimés avec l'ordonnance (repris sur chaque ligne, comme la consigne générale). */
   orderAdvice?: AdviceNote[];
   /** Ordonnance de portée : faite au nom de la mère pour elle et ses petits. */
@@ -1597,6 +1624,15 @@ export interface MissionStockLine {
   returned: number;
   transferMovementId?: ID;
   reconciled: boolean;
+  /** Unités déjà portées sur une facture (vente faite depuis la facturation de la mission). */
+  billed?: number;
+  /**
+   * Produit liquide suivi au volume (mL) : flacon entamé emporté, ou flacons pleins dont on n'utilise qu'une partie.
+   * volOut = volume emporté ; au retour : volUsed (utilisé, non facturé), volBilled (facturé), volLost, volBack (rapporté).
+   */
+  vol?: { unit: string; capacity: number; out: number; used: number; billed: number; lost: number; back: number };
+  /** Flacon entamé de la clinique emporté en mission (il revient avec ce qu'il reste). */
+  containerId?: ID;
 }
 
 export type MissionCategory = "exploitation" | "domicile" | "interne" | "urgence" | "hors_horaires";
@@ -1646,9 +1682,38 @@ export interface Mission {
   /** Rapport structuré par rubriques (le champ report en est la version texte). */
   reportSections?: Record<string, string>;
   /** Photos illustrant le rapport (compressées dans le navigateur). */
-  photos?: { id: ID; dataUrl: string; caption: string; section?: string; takenAt: ISODate; byId: ID }[];
+  photos?: { id: ID; dataUrl: string; caption: string; section?: string; takenAt: ISODate; byId: ID; /** Exclue du rapport imprimé. */ hidden?: boolean }[];
   /** Appel d'urgence : qui, quand, pourquoi, gravité. */
   emergency?: EmergencyCall;
+  /** Départ et retour prévus (date et heure), point de rendez-vous. */
+  departAt?: string;
+  returnAt?: string;
+  meetingPoint?: string;
+  /** Consignes remises à l'éleveur avant la visite (contention, jeûne, registre…). */
+  farmerDirectives?: string;
+  /** Consignes à l'équipe (tenue, biosécurité, ordre des visites…). */
+  teamDirectives?: string;
+  /** Matériel à emporter (hors stock de produits). */
+  equipment?: string[];
+  /** Estimation chiffrée communiquée au client avant la mission ; reprise à la facturation. */
+  estimate?: MissionEstimate;
+}
+
+export interface MissionEstimateLine {
+  id: ID;
+  kind: "transport" | "consultation" | "acte" | "produit";
+  label: string;
+  qty: number;
+  unitPrice: number;
+  tariffId?: ID;
+  productId?: ID;
+}
+
+export interface MissionEstimate {
+  lines: MissionEstimateLine[];
+  note?: string;
+  /** Envoyée ou remise au client. */
+  sentAt?: ISODate;
 }
 
 export type RuralType = "visite" | "urgence" | "mission";
@@ -1712,6 +1777,8 @@ export interface OpenContainer {
   establishmentId: ID;
   /** Flacon plein mis en clinique depuis la pharmacie, pas encore entamé. */
   sealed?: boolean;
+  /** Emporté en mission : indisponible en clinique jusqu'au rapprochement. */
+  missionId?: ID;
   /** Première utilisation (pour un flacon mis en clinique à l'avance). */
   firstUseAt?: ISODate;
   openedAt: ISODate;
@@ -2204,6 +2271,9 @@ export interface Invoice {
   originalInvoiceId?: ID; // pour un avoir ou une facture issue d'un pro forma
   /** Facture créée à partir de ce document (pro forma converti). */
   convertedToInvoiceId?: ID;
+  /** Vente séparée en deux documents : l'autre document et la partie que porte celui-ci. */
+  pairId?: ID;
+  part?: "actes" | "produits";
   creditNoteIds: ID[];
   /**
    * Distinction FNE / hors FNE (champ informatif de démonstration).
@@ -2325,6 +2395,8 @@ export interface Expense {
   attachmentDataUrl?: string;
   /** Projet auquel la dépense est rattachée. */
   projectId?: ID;
+  /** Campagne ou action particulière à laquelle la dépense est rattachée (bilan économique). */
+  campaignId?: ID;
   /** Preuves en ligne (Google Drive…). */
   proofLinks?: ProofLink[];
   /** Photos de factures / reçus prises avec le téléphone. */
@@ -2631,6 +2703,23 @@ export interface FollowUpPlan {
 
 export type ProspectStage = "nouveau" | "contacte" | "besoin_identifie" | "proposition" | "gagne" | "perdu";
 export type ProspectSource = "appel" | "whatsapp" | "recommandation" | "reseaux" | "passage" | "terrain";
+
+export interface PreRegistration {
+  id: ID;
+  request: import("./preRegistration").PreRegRequest;
+  receivedAt: ISODate;
+  status: "a_traiter" | "client" | "prospect" | "refuse";
+  /** Client déjà connu avec ce numéro (signalé à l'arrivée). */
+  knownClientId?: ID;
+  clientId?: ID;
+  patientIds?: ID[];
+  /** Exploitation créée ou complétée pour les animaux d'élevage. */
+  farmId?: ID;
+  prospectId?: ID;
+  decidedById?: ID;
+  decidedAt?: ISODate;
+  note?: string;
+}
 
 export interface Prospect {
   id: ID;
@@ -3081,6 +3170,8 @@ export interface DashboardPrefs {
   views: Partial<Record<"clinique" | "rural" | "gestion", { id: string; span: DashboardSpan; hidden?: boolean }[]>>;
   /** Graphiques épinglés depuis le module Graphiques. */
   charts: string[];
+  /** Blocs masqués dans Rapports et statistiques (rapports à la carte). */
+  reportHidden?: string[];
   updatedAt: ISODate;
 }
 
@@ -3209,6 +3300,8 @@ export interface Watermark {
   /** Opacité en % (3 à 40). */
   opacity: number;
   withLogo: boolean;
+  /** v96 : ce qui est imprimé. Absent = ancien réglage (texte, plus le logo si `withLogo`). */
+  mode?: "texte" | "logo" | "les_deux";
 }
 
 export interface Settings {
@@ -3262,6 +3355,8 @@ export interface Settings {
   notifyOverdueInvoices: boolean;
   notifyTasks: boolean;
   documentFooter: string;
+  /** Identité légale et pied de page des documents (factures, ordonnances, comptes rendus, PDF). */
+  docTemplate?: DocTemplate;
   /** Pages et réseaux sociaux du cabinet, rappelés au pied des documents imprimés. */
   social?: SocialLinks;
   /** Phrases préenregistrées ajoutées par la clinique pour la saisie rapide (motif, constat, échange). */
@@ -3271,6 +3366,10 @@ export interface Settings {
   /** Anniversaires des animaux : délai, offre et message. */
   birthday?: BirthdaySettings;
   invoicePrefix: string;
+  /** Lien d'inscription envoyé aux propriétaires : numéro WhatsApp qui reçoit les demandes. */
+  registration?: { whatsapp: string; welcome?: string };
+  /** Par défaut, deux documents de vente : consultation et actes d'un côté, pharmacie et produits de l'autre. */
+  splitSales?: boolean;
   /** Facture : les produits injectés ou administrés au cabinet sont-ils détaillés ? Par défaut, une seule ligne « Soins » ; le détail reste dans le dossier médical. */
   careInvoiceDetail?: boolean;
   /** Régime fiscal et taxes (TVA ou autres) ; absent : factures sans taxe. */
@@ -3312,6 +3411,8 @@ export interface DemoDB {
   bonusRules?: BonusRules;
   litters?: Litter[];
   examReports?: ExamReport[];
+  /** Analyses de sang (hématologie, biochimie). */
+  labResults?: LabResult[];
   clinicDays?: ClinicDay[];
   /** Termes ajoutés par la clinique au lexique vétérinaire. */
   lexiconTerms?: { id: ID; term: string; cat: import("./lexicon").LexiconCat; def: string; syn?: string; authorId: ID; updatedAt: ISODate }[];
@@ -3375,6 +3476,8 @@ export interface DemoDB {
   /** Fiches d'autopsie (toutes espèces, animal seul ou lot). */
   necropsies?: Necropsy[];
   campaigns?: Campaign[];
+  /** Pré-inscriptions reçues par lien (propriétaire ou éleveur), à valider. */
+  preRegistrations?: PreRegistration[];
   /** Bibliothèque : documents de référence rangés ailleurs (Drive…), internes ou à partager aux clients. */
   library?: LibraryItem[];
   /** Charges fixes et leurs échéances. */
@@ -3385,6 +3488,8 @@ export interface DemoDB {
   writtenReports?: WrittenReport[];
   /** Alertes déjà envoyées (clé de déduplication → date). */
   alertLog?: Record<string, string>;
+  /** Éléments déjà signalés, par règle et destinataires : une alerte ne revient que pour du nouveau. */
+  alertSeen?: Record<string, { labels: string[]; at: ISODate }>;
   /** Traitements suivis (hospitalisation ou domicile). */
   treatments?: TreatmentCourse[];
   /** Congés, permissions et absences du personnel. */
@@ -3739,7 +3844,7 @@ export interface ApprovalRequest {
   history: { date: ISODate; userId: ID; text: string }[];
 }
 
-export type ProtocolCategory = "prise_en_charge" | "parcours_client" | "accueil" | "avant_visite" | "avant_chirurgie" | "hygiene" | "autre";
+export type ProtocolCategory = "prise_en_charge" | "parcours_client" | "accueil" | "avant_visite" | "avant_chirurgie" | "soins" | "hygiene" | "autre";
 
 export interface Protocol {
   id: ID;
@@ -3759,6 +3864,8 @@ export interface Protocol {
   authorId: ID;
   validatedById?: ID;
   updatedAt: ISODate;
+  /** Importée depuis une fiche modèle de Cliva. */
+  modelKey?: string;
 }
 
 export interface BirthdaySettings {
@@ -3811,6 +3918,28 @@ export interface WrittenReport {
   missionId?: ID;
   createdAt: ISODate;
   updatedAt?: ISODate;
+}
+
+/** Modèle des documents imprimés : identifiants de l'entreprise et pied de page personnalisé. */
+export interface DocTemplate {
+  /** Registre du commerce (RCCM). */
+  rccm?: string;
+  /** Numéro de compte contribuable (NCC). */
+  ncc?: string;
+  /** Inscription à l'Ordre des vétérinaires / autorisation d'exercer. */
+  ordre?: string;
+  /** Autre mention (agrément, n° de TVA, capital…). */
+  extraLegal?: string;
+  /** Moyens de paiement imprimés sur les factures et devis (Mobile Money, banque). */
+  paymentInfo?: string;
+  /** Horaires d'ouverture et urgences. */
+  hours?: string;
+  /** Imprimer les identifiants sous l'en-tête (par défaut : oui). */
+  showLegalInHeader?: boolean;
+  /** Afficher qui a édité les documents internes (par défaut : oui). */
+  showEditor?: boolean;
+  /** Messages types sous les devis et estimations (ce que comprend la consultation…). */
+  priceNotes?: { id: string; title: string; text: string }[];
 }
 
 export interface SocialLinks {

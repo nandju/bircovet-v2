@@ -52,18 +52,18 @@ export default function QueueBoard() {
       {list.length === 0 ? (
         <EmptyState title="Aucun rendez-vous aujourd'hui pour cet établissement" action={<Link href="/agenda?nouveau=1" className="text-sm font-medium text-brand-600">Créer un rendez-vous</Link>} />
       ) : (
-        <div className="custom-scrollbar -mx-3 flex snap-x gap-3 overflow-x-auto px-3 pb-2 sm:mx-0 sm:px-0 xl:grid xl:grid-cols-6 xl:overflow-visible">
+        <div className="custom-scrollbar -mx-3 flex snap-x gap-3 overflow-x-auto px-3 pb-2 sm:mx-0 sm:px-0 lg:grid lg:grid-cols-3 lg:overflow-visible 2xl:grid-cols-6">
           {COLUMNS.map((col) => {
             const items = list.filter((a) => a.queueStatus === col.key);
             return (
-              <div key={col.key} className="w-72 shrink-0 snap-start rounded-2xl border border-gray-200 bg-gray-50/70 p-2.5 xl:w-auto dark:border-gray-800 dark:bg-white/2">
+              <div key={col.key} className="w-72 min-w-0 shrink-0 snap-start rounded-2xl border border-gray-200 bg-gray-50/70 p-2.5 lg:w-auto dark:border-gray-800 dark:bg-white/2">
                 <div className="mb-2 flex items-center justify-between px-1">
-                  <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">{col.label}</h3>
+                  <h3 className="min-w-0 text-sm font-medium text-gray-700 dark:text-gray-300">{col.label}</h3>
                   <span className="rounded-full bg-white px-2 text-theme-xs text-gray-500 dark:bg-gray-800">{items.length}</span>
                 </div>
                 <div className="space-y-2">
                   {items.map((a) => (
-                    <div key={a.id} className={cn("rounded-xl border border-gray-200 bg-white p-3 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900", col.key === "annule" && "opacity-60")}>
+                    <div key={a.id} className={cn("min-w-0 break-words rounded-xl border border-gray-200 bg-white p-3 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900", col.key === "annule" && "opacity-60")}>
                       <div className="flex items-start justify-between gap-2">
                         <span className="font-mono text-theme-xs font-medium text-tertiary-600 dark:text-tertiary-400">{formatTime(a.start)}</span>
                         <StatusBadge kind="appointment" value={a.status} />
@@ -79,14 +79,14 @@ export default function QueueBoard() {
                         </Link>
                       )}
                       {editable && allowedQueueTransitions(a.queueStatus).length > 0 && (
-                        <div className="mt-2 flex flex-wrap gap-1.5">
+                        <div className="mt-2 grid gap-1.5">
                           {allowedQueueTransitions(a.queueStatus).map((s) =>
                             s === "annule" ? (
-                              <Button key={s} size="xs" variant="ghost" className="text-error-600" onClick={() => act(a, s)}>
+                              <Button key={s} size="xs" variant="ghost" className="w-full justify-center text-error-600" onClick={() => act(a, s)}>
                                 Annuler
                               </Button>
                             ) : (
-                              <Button key={s} size="xs" variant={s === "regle" ? "primary" : "soft"} onClick={() => act(a, s)}>
+                              <Button key={s} size="xs" variant={s === "regle" ? "primary" : "soft"} className="w-full justify-center text-center leading-tight whitespace-normal" onClick={() => act(a, s)}>
                                 {s === "en_consultation" && a.queueStatus === "arrive" ? "Sans paiement (DG)" : ACTION_LABEL[s]}
                               </Button>
                             ),

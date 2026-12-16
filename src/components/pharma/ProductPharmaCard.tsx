@@ -17,6 +17,7 @@ import { ShelfPicker, shelvesOf, shelvesPatch } from "@/components/stock/Product
 import { updateProduct } from "@/lib/services/inventoryService";
 import type { Product } from "@/lib/types";
 import { useEffect, useMemo, useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 type Form = Pick<Product, "brandName" | "laboratory" | "activeIngredient" | "excipients" | "indications" | "posologie" | "contraIndications" | "humanUse" | "concentration" | "composition" | "withdrawalMeatDays" | "withdrawalMilkDays" | "shelf" | "shelves" | "targetSpecies" | "routes" | "vial" | "sideEffects" | "precautions" | "presentations" | "storageTemp" | "lightSensitive" | "conservation" | "labelDoses">;
 
@@ -73,7 +74,7 @@ function PharmaModal({ product, isOpen, onClose }: { product: Product; isOpen: b
             {(v.composition ?? []).map((c) => (
               <li key={c.moleculeId} className="flex items-center gap-1.5 rounded-full bg-brand-50 py-1 ps-3 pe-1 text-sm text-brand-800 dark:bg-brand-500/15 dark:text-brand-200">
                 {findMolecule(db, c.moleculeId)?.name ?? c.moleculeId}
-                <input aria-label="Quantité par unité" inputMode="decimal" value={c.amount ?? ""} onChange={(e) => setV({ ...v, composition: v.composition!.map((x) => (x.moleculeId === c.moleculeId ? { ...x, amount: n(e.target.value) } : x)) })} placeholder="qté" className="h-6 w-14 rounded-md border border-brand-200 bg-white px-1 text-theme-xs dark:border-brand-800 dark:bg-gray-900" />
+                <DecimalInput aria-label="Quantité par unité" inputMode="decimal" value={c.amount ?? ""} onChange={(e) => setV({ ...v, composition: v.composition!.map((x) => (x.moleculeId === c.moleculeId ? { ...x, amount: n(e.target.value) } : x)) })} placeholder="qté" className="h-6 w-14 rounded-md border border-brand-200 bg-white px-1 text-theme-xs dark:border-brand-800 dark:bg-gray-900" />
                 <input aria-label="Unité" value={c.unit ?? ""} onChange={(e) => setV({ ...v, composition: v.composition!.map((x) => (x.moleculeId === c.moleculeId ? { ...x, unit: e.target.value } : x)) })} placeholder="mg" className="h-6 w-14 rounded-md border border-brand-200 bg-white px-1 text-theme-xs dark:border-brand-800 dark:bg-gray-900" />
                 <button type="button" aria-label="Retirer" onClick={() => setV({ ...v, composition: v.composition!.filter((x) => x.moleculeId !== c.moleculeId) })} className="rounded-full px-1.5 text-brand-600 hover:bg-brand-100 dark:hover:bg-brand-500/20">×</button>
               </li>
@@ -114,14 +115,14 @@ function PharmaModal({ product, isOpen, onClose }: { product: Product; isOpen: b
               {v.vial.components.map((c, i) => (
                 <div key={i} className="grid grid-cols-[1fr_7rem_auto] items-center gap-2">
                   <input aria-label="Principe actif du flacon" value={c.name} onChange={(e) => setV({ ...v, vial: { ...v.vial!, components: v.vial!.components.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) } })} placeholder="Ex. Amoxicilline" className="h-10 rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90" />
-                  <input aria-label="Quantité en mg" inputMode="decimal" value={c.mg || ""} onChange={(e) => setV({ ...v, vial: { ...v.vial!, components: v.vial!.components.map((x, j) => (j === i ? { ...x, mg: n(e.target.value) ?? 0 } : x)) } })} placeholder="mg" className="h-10 rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90" />
+                  <DecimalInput aria-label="Quantité en mg" inputMode="decimal" value={c.mg || ""} onChange={(e) => setV({ ...v, vial: { ...v.vial!, components: v.vial!.components.map((x, j) => (j === i ? { ...x, mg: n(e.target.value) ?? 0 } : x)) } })} placeholder="mg" className="h-10 rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90" />
                   <button type="button" aria-label="Retirer ce composant" onClick={() => setV({ ...v, vial: { ...v.vial!, components: v.vial!.components.filter((_, j) => j !== i) } })} className="rounded-lg px-2 py-1 text-sm text-gray-500 hover:bg-gray-100 dark:hover:bg-white/5">×</button>
                 </div>
               ))}
               <button type="button" onClick={() => setV({ ...v, vial: { ...v.vial!, components: [...v.vial!.components, { name: "", mg: 0 }] } })} className="text-theme-sm font-medium text-brand-600 hover:underline dark:text-brand-400">Ajouter un principe actif</button>
               <FormGrid>
                 <div className="grid grid-cols-[1fr_6rem] gap-2">
-                  <TextField label={(v.vial.unit ?? "mL") === "mL" ? "Volume après reconstitution" : "Poids total (poudre, sac)"} value={v.vial.volumeMl?.toString() ?? ""} onChange={(x) => setV({ ...v, vial: { ...v.vial!, volumeMl: n(x) ?? 0 } })} hint="Selon la notice : 20 mL, 100 g, sac de 25 kg…" />
+                  <TextField type="number" label={(v.vial.unit ?? "mL") === "mL" ? "Volume après reconstitution" : "Poids total (poudre, sac)"} value={v.vial.volumeMl?.toString() ?? ""} onChange={(x) => setV({ ...v, vial: { ...v.vial!, volumeMl: n(x) ?? 0 } })} hint="Selon la notice : 20 mL, 100 g, sac de 25 kg…" />
                   <SelectField label="Unité" value={v.vial.unit ?? "mL"} onChange={(x) => setV({ ...v, vial: { ...v.vial!, unit: x as "mL" | "g" | "kg" } })} options={[{ value: "mL", label: "mL" }, { value: "g", label: "g" }, { value: "kg", label: "kg" }]} />
                 </div>
                 <TextField label="Conservation après reconstitution" value={v.vial.note ?? ""} onChange={(x) => setV({ ...v, vial: { ...v.vial!, note: x || undefined } })} placeholder="Ex. utiliser immédiatement" />
@@ -132,7 +133,7 @@ function PharmaModal({ product, isOpen, onClose }: { product: Product; isOpen: b
 
         <FormGrid>
           <div className="grid grid-cols-[1fr_auto] items-end gap-2">
-            <TextField label="Concentration / dosage" value={v.concentration?.value?.toString() ?? ""} onChange={(x) => setV({ ...v, concentration: x ? { value: Number(x.replace(",", ".")), unit: v.concentration?.unit ?? "mg/mL" } : undefined })} hint="Utilisée par le calculateur" />
+            <TextField type="number" label="Concentration / dosage" value={v.concentration?.value?.toString() ?? ""} onChange={(x) => setV({ ...v, concentration: x ? { value: Number(x.replace(",", ".")), unit: v.concentration?.unit ?? "mg/mL" } : undefined })} hint="Utilisée par le calculateur" />
             <select aria-label="Unité de concentration" value={v.concentration?.unit ?? "mg/mL"} onChange={(e) => v.concentration && setV({ ...v, concentration: { ...v.concentration, unit: e.target.value as ConcUnit } })} className="mb-6 h-11 rounded-lg border border-gray-300 bg-transparent px-2 text-sm dark:border-gray-700 dark:text-white/90">
               {CONC_UNITS.map((u) => <option key={u}>{u}</option>)}
             </select>
@@ -140,8 +141,8 @@ function PharmaModal({ product, isOpen, onClose }: { product: Product; isOpen: b
           <div className="pt-7">
             <CheckField label="Spécialité à usage humain (hors AMM vétérinaire)" checked={!!v.humanUse} onChange={(x) => setV({ ...v, humanUse: x })} />
           </div>
-          <TextField label="Délai d'attente viande (jours)" value={v.withdrawalMeatDays?.toString() ?? ""} onChange={(x) => setV({ ...v, withdrawalMeatDays: n(x) })} hint="Étiquette du produit — animaux de rente" />
-          <TextField label="Délai d'attente lait (jours)" value={v.withdrawalMilkDays?.toString() ?? ""} onChange={(x) => setV({ ...v, withdrawalMilkDays: n(x) })} />
+          <TextField type="number" label="Délai d'attente viande (jours)" value={v.withdrawalMeatDays?.toString() ?? ""} onChange={(x) => setV({ ...v, withdrawalMeatDays: n(x) })} hint="Étiquette du produit — animaux de rente" />
+          <TextField type="number" label="Délai d'attente lait (jours)" value={v.withdrawalMilkDays?.toString() ?? ""} onChange={(x) => setV({ ...v, withdrawalMilkDays: n(x) })} />
           <TextAreaField label="Excipients" value={v.excipients ?? ""} onChange={(x) => setV({ ...v, excipients: x || undefined })} rows={2} />
           <TextAreaField label="Indications" value={v.indications ?? ""} onChange={(x) => setV({ ...v, indications: x || undefined })} rows={2} />
           <TextAreaField label="Posologie recommandée par le fabricant (texte de la notice)" value={v.posologie ?? ""} onChange={(x) => setV({ ...v, posologie: x || undefined })} rows={2} />
@@ -162,10 +163,10 @@ function PharmaModal({ product, isOpen, onClose }: { product: Product; isOpen: b
             const set = (patch: Partial<LabelDose>) => setV({ ...v, labelDoses: v.labelDoses!.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
             return (
               <div key={i} className="mb-2 flex flex-wrap items-center gap-1.5 text-sm">
-                <input aria-label="Quantité" inputMode="decimal" value={d.qty || ""} onChange={(e) => set({ qty: n(e.target.value) ?? 0 })} className="h-9 w-16 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
+                <DecimalInput aria-label="Quantité" inputMode="decimal" value={d.qty || ""} onChange={(e) => set({ qty: n(e.target.value) ?? 0 })} className="h-9 w-16 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
                 <input aria-label="Unité" value={d.unit} onChange={(e) => set({ unit: e.target.value })} placeholder="comprimé" className="h-9 w-28 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
                 <span>pour</span>
-                <input aria-label="Kilos" inputMode="decimal" value={d.perKg || ""} onChange={(e) => set({ perKg: n(e.target.value) ?? 0 })} className="h-9 w-16 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
+                <DecimalInput aria-label="Kilos" inputMode="decimal" value={d.perKg || ""} onChange={(e) => set({ perKg: n(e.target.value) ?? 0 })} className="h-9 w-16 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
                 <span>kg</span>
                 <input aria-label="Fréquence" value={d.frequency ?? ""} onChange={(e) => set({ frequency: e.target.value || undefined })} placeholder="2 fois par jour" className="h-9 w-36 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
                 <input aria-label="Espèce" value={d.species ?? ""} onChange={(e) => set({ species: e.target.value || undefined })} placeholder="Espèce (facultatif)" className="h-9 w-32 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />

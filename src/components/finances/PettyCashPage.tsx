@@ -9,10 +9,12 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { accountBalance, userName } from "@/lib/calc";
 import { formatDate, formatXOF } from "@/lib/format";
 import { createExpense } from "@/lib/services/financesService";
+import QuickExpenseModal from "./QuickExpenseModal";
+import { expenseLabels, findExpenseLabel } from "@/lib/expenseLabels";
 import { closePettyCash, pettyAccounts, pettyState, replenishPettyCash, savePettyCash, type PettyInput, type PettyState } from "@/lib/services/treasuryService";
 import type { Account } from "@/lib/types";
 import { cn } from "@/utils";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { PhotoButtons, useProofInputs, type DraftPhoto } from "./ProofPicker";
 
 const card = "rounded-3xl border border-gray-200/70 bg-white p-4 shadow-cliva sm:p-5 dark:border-gray-800 dark:bg-white/3";
@@ -41,6 +43,7 @@ function ExpenseModal({ acc, onClose }: { acc: Account | null; onClose: () => vo
   const [f, setF] = useState({ label: "", category: "", amount: NaN, date: today });
   const [photos, setPhotos] = useState<DraftPhoto[]>([]);
   const proof = useProofInputs((p) => setPhotos((x) => [...x, p]));
+  const known = useMemo(() => expenseLabels(db, { isDG: false }), [db]);
   if (acc !== seen) {
     setSeen(acc);
     setF({ label: "", category: db.settings.expenseCategories[0] ?? "Divers", amount: NaN, date: today });
@@ -54,7 +57,7 @@ function ExpenseModal({ acc, onClose }: { acc: Account | null; onClose: () => vo
   return (
     <AppModal isOpen onClose={onClose} title={`Dépense sur « ${acc.name} »`} description={`Solde disponible : ${formatXOF(bal)}`} footer={<><Button variant="outline" onClick={onClose}>Annuler</Button><Button onClick={save} disabled={!f.label.trim() || !(f.amount > 0)}>Enregistrer la dépense</Button></>}>
       <FormGrid>
-        <TextField label="Objet" required value={f.label} onChange={(label) => setF({ ...f, label })} placeholder="Ex. carburant visite élevage" className="sm:col-span-2" />
+        <TextField label="Objet" required value={f.label} suggestions={known.map((k) => k.label)} onChange={(label) => { const k = findExpenseLabel(known, label); setF({ ...f, label, ...(k ? { category: k.category, amount: f.amount > 0 ? f.amount : k.lastAmount } : {}) }); }} placeholder="Ex. carburant visite élevage" className="sm:col-span-2" />
         <SelectField label="Catégorie" value={f.category} onChange={(category) => setF({ ...f, category })} options={db.settings.expenseCategories.map((c) => ({ value: c, label: c }))} />
         <NumberField label="Montant" required value={f.amount} onChange={(amount) => setF({ ...f, amount })} min={0} step={500} suffix="FCFA" />
         <TextField label="Date" type="date" value={f.date} onChange={(date) => setF({ ...f, date })} />
@@ -148,6 +151,7 @@ export default function PettyCashPage({ mine = false }: { mine?: boolean }) {
   const seesAll = !mine && ["dg", "comptable", "accueil"].includes(user?.roleId ?? "");
   const all = seesAll ? pettyAccounts(db, { includeClosed: true }) : pettyAccounts(db, { holderId: user?.id ?? "-" });
   const [spend, setSpend] = useState<Account | null>(null);
+  const [quickAcc, setQuickAcc] = useState<string | null>(null);
   const [topUp, setTopUp] = useState<PettyState | null>(null);
   const [edit, setEdit] = useState<{ acc?: Account } | null>(null);
   const [closing, setClosing] = useState<Account | null>(null);
@@ -195,7 +199,8 @@ export default function PettyCashPage({ mine = false }: { mine?: boolean }) {
               <p className="mb-2 text-theme-xs text-gray-500">Dépensé depuis le dernier approvisionnement{s.lastTopUp ? ` (${formatDate(s.lastTopUp)})` : ""} : {formatXOF(s.spentSinceTopUp)}</p>
               <Gauge s={s} />
               <div className="mt-3 flex flex-wrap gap-2">
-                {canSpend && <Button size="sm" onClick={() => setSpend(s.acc)}>Nouvelle dépense</Button>}
+                {canSpend && <Button size="sm" onClick={() => setQuickAcc(s.acc.id)}>Saisie rapide</Button>}
+                {canSpend && <Button size="sm" variant="outline" onClick={() => setSpend(s.acc)}>Dépense avec reçu</Button>}
                 {isDg && !s.acc.closedAt && <Button size="sm" variant="outline" disabled={s.topUp <= 0} onClick={() => setTopUp(s)}>Approvisionner{s.topUp > 0 ? ` (${formatXOF(s.topUp)})` : ""}</Button>}
                 {isDg && !s.acc.closedAt && <Button size="sm" variant="ghost" onClick={() => setEdit({ acc: s.acc })}>Modifier</Button>}
                 {isDg && !s.acc.closedAt && <Button size="sm" variant="ghost" onClick={() => setClosing(s.acc)}>Clôturer</Button>}
@@ -214,6 +219,7 @@ export default function PettyCashPage({ mine = false }: { mine?: boolean }) {
         })}
       </div>
       <ExpenseModal acc={spend} onClose={() => setSpend(null)} />
+      <QuickExpenseModal isOpen={!!quickAcc} onClose={() => setQuickAcc(null)} accountId={quickAcc ?? undefined} />
       <ReplenishModal s={topUp} onClose={() => setTopUp(null)} />
       <EditModal open={!!edit} acc={edit?.acc} onClose={() => setEdit(null)} />
       <CloseModal acc={closing} onClose={() => setClosing(null)} />

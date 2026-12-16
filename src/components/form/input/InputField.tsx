@@ -1,5 +1,6 @@
 import type React from "react";
 import type { FC } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 interface InputProps extends Omit<
   React.InputHTMLAttributes<HTMLInputElement>,
@@ -43,6 +44,9 @@ const Input: FC<InputProps> = ({
 
   return (
     <div className="relative">
+      {type === "number" || props.inputMode === "decimal" ? (
+        <DecimalInput id={id} name={name} placeholder={placeholder} value={value} onChange={onChange} min={min} max={max} step={step} disabled={disabled} className={inputClasses} {...props} />
+      ) : (
       <input
         type={type}
         id={id}
@@ -58,6 +62,7 @@ const Input: FC<InputProps> = ({
         className={inputClasses}
         {...props}
       />
+      )}
 
       {hint && (
         <p

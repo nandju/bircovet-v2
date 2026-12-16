@@ -14,6 +14,7 @@ import { decideBudget, deleteBudget, saveBudget, submitBudget, type BudgetInput 
 import type { Budget } from "@/lib/types";
 import { cn } from "@/utils";
 import { useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const inp = "h-9 w-full rounded-lg border border-gray-300 bg-transparent px-2.5 text-sm dark:border-gray-700 dark:text-white/90";
 const monthLabel = (p: string) => new Date(`${p}-01T00:00:00`).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
@@ -125,7 +126,7 @@ export default function BudgetsPage() {
                     {cats.map((c) => <option key={c}>{c}</option>)}
                   </select>
                   <input aria-label="Libellé" value={l.label} onChange={(e) => setLine(i, { label: e.target.value })} placeholder="Ex. : vaccins volaille campagne" className={inp} />
-                  <input aria-label="Montant" type="number" min={0} step={5000} value={l.amount || ""} onChange={(e) => setLine(i, { amount: Number(e.target.value) })} placeholder="FCFA" className={cn(inp, "tabular-nums")} />
+                  <DecimalInput aria-label="Montant" min={0} step={5000} value={l.amount || ""} onChange={(e) => setLine(i, { amount: Number(e.target.value) })} placeholder="FCFA" className={cn(inp, "tabular-nums")} />
                   <Button size="xs" variant="ghost" onClick={() => setEdit({ ...edit, lines: edit.lines.filter((_, k) => k !== i) })}>✕</Button>
                   <input aria-label="Précision" value={l.note ?? ""} onChange={(e) => setLine(i, { note: e.target.value })} placeholder="Précision (facultatif)" className={cn(inp, "sm:col-span-4")} />
                 </div>
@@ -157,7 +158,7 @@ export default function BudgetsPage() {
             {dec.b.lines.map((l) => (
               <div key={l.id} className="grid grid-cols-[1fr_10rem] items-center gap-2">
                 <span className="text-sm text-gray-800 dark:text-white/90">{l.label} <span className="text-theme-xs text-gray-500">· {l.category}</span></span>
-                <input aria-label={`Montant ${l.label}`} type="number" min={0} step={5000} value={dec.amounts[l.id]} onChange={(e) => setDec({ ...dec, amounts: { ...dec.amounts, [l.id]: Number(e.target.value) } })} className={cn(inp, "tabular-nums")} />
+                <DecimalInput aria-label={`Montant ${l.label}`} min={0} step={5000} value={dec.amounts[l.id]} onChange={(e) => setDec({ ...dec, amounts: { ...dec.amounts, [l.id]: Number(e.target.value) } })} className={cn(inp, "tabular-nums")} />
               </div>
             ))}
             <p className="text-end text-sm font-semibold tabular-nums">Total validé : {formatXOF(Object.values(dec.amounts).reduce((s, x) => s + (x || 0), 0))}</p>

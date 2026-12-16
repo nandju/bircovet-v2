@@ -42,6 +42,7 @@ export const ASSISTANT_ACTIONS: AssistantAction[] = [
   { key: "stock.consignments", label: "Dépôts-vente", hint: "Produits confiés en consignation", path: "/stock/depots", module: "stock" },
   { key: "stock.calculator", label: "Calculateur de conseil", hint: "Aide au calcul de dose (notices)", path: "/stock/calculateur", module: "stock" },
   { key: "stock.alerts", label: "Alertes stock", hint: "Stock faible, péremptions", path: "/stock/alertes", module: "stock" },
+  { key: "stock.expired", label: "Périmés et pertes", hint: "Coût des périmés, pertes, lots à écouler", path: "/stock/perimes", module: "stock" },
   { key: "purchases.orders", label: "Commandes fournisseurs", hint: "Achats, approvisionnement", path: "/achats", module: "achats" },
   { key: "purchases.receptions", label: "Réceptions", hint: "Réceptionner une livraison", path: "/achats/receptions", module: "achats" },
   { key: "purchases.suppliers", label: "Fournisseurs", hint: "Liste des fournisseurs", path: "/achats/fournisseurs", module: "achats" },

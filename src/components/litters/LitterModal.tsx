@@ -10,6 +10,7 @@ import type { Patient } from "@/lib/types";
 import { compressImage } from "@/utils/image";
 import { profileOf, youngNameOf } from "@/lib/young";
 import { useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 /** Couleurs de collier proposées pour distinguer les petits tant qu'ils n'ont pas de nom. */
 export const MARKS: { label: string; color: string }[] = [
@@ -73,7 +74,7 @@ export default function LitterModal({ mother, onClose }: { mother: Patient; onCl
               </label>
               <label className="text-[11px] text-gray-500">
                 Poids ({big ? "kg" : "g"})
-                <input aria-label={`Poids du petit ${i + 1}`} type="number" min={0} step={big ? 0.1 : 5} value={p.weightG == null ? "" : big ? p.weightG / 1000 : p.weightG} onChange={(e) => set(i, { weightG: e.target.value ? Number(e.target.value) * (big ? 1000 : 1) : undefined })} className="mt-0.5 block h-9 w-24 rounded-lg border border-gray-300 bg-transparent px-2 text-sm tabular-nums dark:border-gray-700" />
+                <DecimalInput aria-label={`Poids du petit ${i + 1}`} min={0} step={big ? 0.1 : 5} value={p.weightG == null ? "" : big ? p.weightG / 1000 : p.weightG} onChange={(e) => set(i, { weightG: e.target.value ? Number(e.target.value) * (big ? 1000 : 1) : undefined })} className="mt-0.5 block h-9 w-24 rounded-lg border border-gray-300 bg-transparent px-2 text-sm tabular-nums dark:border-gray-700" />
               </label>
               <label className="cursor-pointer text-[11px] text-brand-600">
                 {p.photo ? <img src={p.photo} alt="" className="size-9 rounded-lg object-cover" /> : "Photo"}

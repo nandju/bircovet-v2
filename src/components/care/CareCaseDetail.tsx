@@ -19,6 +19,7 @@ import type { CareCase, CareFollowUp } from "@/lib/types";
 import { cn } from "@/utils";
 import { useState } from "react";
 import type { CarePrefill } from "./CareCaseModal";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const inp = "h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 dark:border-gray-700 dark:text-white/90";
 
@@ -138,8 +139,8 @@ export default function CareCaseDetail({ id, onClose, onExtend }: { id: string |
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <select className={cn(inp, "dark:bg-gray-900")} value={fu.channel} onChange={(e) => setFu({ ...fu, channel: e.target.value as CareFollowUp["channel"] })} aria-label="Canal"><option value="appel">Appel</option><option value="whatsapp">WhatsApp</option><option value="visite">Passage</option></select>
                 <select className={cn(inp, "dark:bg-gray-900")} value={fu.state} onChange={(e) => setFu({ ...fu, state: e.target.value as CareFollowUp["state"] })} aria-label="État">{Object.entries(FOLLOW_STATE).map(([k, x]) => <option key={k} value={k}>{x.label}</option>)}</select>
-                {c.scope !== "animal" && <input type="number" min={0} className={inp} value={Number.isFinite(fu.sick) ? fu.sick : ""} onChange={(e) => setFu({ ...fu, sick: e.target.value ? Number(e.target.value) : NaN })} placeholder="Encore malades" aria-label="Encore malades" />}
-                {c.scope !== "animal" && <input type="number" min={0} className={inp} value={Number.isFinite(fu.dead) ? fu.dead : ""} onChange={(e) => setFu({ ...fu, dead: e.target.value ? Number(e.target.value) : NaN })} placeholder="Morts depuis" aria-label="Morts depuis" />}
+                {c.scope !== "animal" && <DecimalInput min={0} className={inp} value={Number.isFinite(fu.sick) ? fu.sick : ""} onChange={(e) => setFu({ ...fu, sick: e.target.value ? Number(e.target.value) : NaN })} placeholder="Encore malades" aria-label="Encore malades" />}
+                {c.scope !== "animal" && <DecimalInput min={0} className={inp} value={Number.isFinite(fu.dead) ? fu.dead : ""} onChange={(e) => setFu({ ...fu, dead: e.target.value ? Number(e.target.value) : NaN })} placeholder="Morts depuis" aria-label="Morts depuis" />}
               </div>
               <textarea className={cn(inp, "h-16 py-2")} value={fu.note} onChange={(e) => setFu({ ...fu, note: e.target.value })} placeholder="Ce que dit l'éleveur : appétit, fièvre, mortalité, respect du traitement…" aria-label="Nouvelles" />
               <div className="flex flex-wrap items-center gap-2">

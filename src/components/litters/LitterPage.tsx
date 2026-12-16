@@ -17,6 +17,7 @@ import LitterExam, { ParamChart } from "./LitterExam";
 import LitterRxAdvice from "./LitterRxAdvice";
 import { addBroodRecord } from "@/lib/services/litterService";
 import { broodAlive, profileOf, youngNameOf } from "@/lib/young";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const SEX: Record<string, string> = { male: "♂", femelle: "♀", inconnu: "?" };
 
@@ -132,7 +133,7 @@ export default function LitterPage({ id }: { id: string }) {
                   <label key={p.id} className="flex items-center gap-2 text-theme-xs">
                     <span aria-hidden className="size-3 shrink-0 rounded-full border border-gray-300" style={{ background: markColor(p.mark) }} />
                     <span className="min-w-0 flex-1 truncate" title={p.name}>{p.mark ? p.mark.replace(/^collier /, "") : p.name}</span>
-                    <input aria-label={`Poids de ${p.name} en ${big ? "kilos" : "grammes"}`} type="number" min={0} step={big ? 0.1 : 5} value={grams[p.id] ?? ""} onChange={(e) => setGrams({ ...grams, [p.id]: e.target.value })} placeholder={big ? "kg" : "g"} className="h-9 w-20 rounded-lg border border-gray-300 bg-transparent px-2 text-end text-sm tabular-nums dark:border-gray-700" />
+                    <DecimalInput aria-label={`Poids de ${p.name} en ${big ? "kilos" : "grammes"}`} min={0} step={big ? 0.1 : 5} value={grams[p.id] ?? ""} onChange={(e) => setGrams({ ...grams, [p.id]: e.target.value })} placeholder={big ? "kg" : "g"} className="h-9 w-20 rounded-lg border border-gray-300 bg-transparent px-2 text-end text-sm tabular-nums dark:border-gray-700" />
                   </label>
                 ))}
               </div>
@@ -153,7 +154,7 @@ export default function LitterPage({ id }: { id: string }) {
                   <option value="">Sans sortie de stock</option>
                   {products.map((x) => <option key={x.id} value={x.id}>{x.brandName ?? x.name}</option>)}
                 </select>
-                {care.productId && <input aria-label="Quantité par animal" type="number" min={0} step={0.25} value={care.qtyEach} onChange={(e) => setCare({ ...care, qtyEach: Number(e.target.value) })} className="h-9 w-20 rounded-lg border border-gray-300 bg-transparent px-2 text-sm dark:border-gray-700" title="Quantité par animal (unité de stock)" />}
+                {care.productId && <DecimalInput aria-label="Quantité par animal" min={0} step={0.25} value={care.qtyEach} onChange={(e) => setCare({ ...care, qtyEach: Number(e.target.value) })} className="h-9 w-20 rounded-lg border border-gray-300 bg-transparent px-2 text-sm dark:border-gray-700" title="Quantité par animal (unité de stock)" />}
                 <input aria-label="Prochain rappel" type="date" value={care.nextDue} onChange={(e) => setCare({ ...care, nextDue: e.target.value })} className="h-9 rounded-lg border border-gray-300 bg-transparent px-2 text-sm dark:border-gray-700" title="Prochain rappel (facultatif)" />
               </div>
               {lot ? <p className="text-theme-xs text-gray-600">Pour le lot : {brood.alive} {names.many}{care.productId ? " · la quantité saisie est le total" : ""}.</p> : <div className="flex flex-wrap gap-2 text-theme-xs">

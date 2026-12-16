@@ -30,6 +30,27 @@ export const REPORT_SECTIONS: Record<RuralType, { key: string; label: string; hi
   ],
 };
 
+/** Phrases toutes prêtes sous chaque rubrique du rapport (un clic les ajoute ; à adapter au cas). */
+export const QUICK_COMMON = ["Néant.", "Rien à signaler (RAS).", "Non évalué lors de cette visite."];
+export const QUICK_PHRASES: Record<string, string[]> = {
+  motif: ["Visite de suivi programmée.", "Visite à la demande de l'éleveur pour baisse de performances.", "Première visite de l'exploitation (diagnostic initial).", "Contrôle après traitement."],
+  effectifs: ["Effectifs conformes au registre.", "Mortalité dans les normes pour l'âge.", "Mortalité en hausse depuis quelques jours.", "Croissance homogène.", "Lot hétérogène (poids)."],
+  batiments: ["Bâtiment propre et bien ventilé.", "Densité correcte.", "Litière humide par endroits à renouveler.", "Ventilation insuffisante aux heures chaudes.", "Température ambiante adaptée à l'âge."],
+  alimentation: ["Aliment et eau disponibles à volonté.", "Abreuvoirs propres.", "Abreuvoirs sales à nettoyer quotidiennement.", "Stockage de l'aliment correct (au sec, sur palettes).", "Origine de l'eau à faire analyser."],
+  biosecurite: ["Biosécurité correcte (pédiluve, tenue, accès contrôlé).", "Pédiluve absent ou vide.", "Accès des visiteurs non contrôlé.", "Vide sanitaire respecté.", "Cadavres à éliminer plus rapidement (fosse, incinération)."],
+  clinique: ["Aucun signe clinique particulier.", "Animaux vifs, bon état général.", "Autopsie de sujets morts réalisée, lésions photographiées.", "Signes respiratoires observés sur quelques sujets."],
+  diagnostic: ["Pas de pathologie identifiée.", "Hypothèse à confirmer par le laboratoire.", "Prélèvements envoyés au laboratoire."],
+  traitements: ["Aucun traitement prescrit.", "Traitement selon l'ordonnance remise à l'éleveur.", "Respecter les délais d'attente indiqués sur l'ordonnance."],
+  recommandations: ["Poursuivre la conduite actuelle.", "Renforcer le nettoyage et la désinfection.", "Respecter le programme de prophylaxie.", "Rappeler le cabinet en cas d'aggravation.", "Tenir à jour le registre d'élevage (mortalités, traitements)."],
+  constat: ["Animal debout, état général conservé.", "Animal couché, ne se relève pas.", "Plusieurs animaux atteints.", "Mortalités constatées à l'arrivée."],
+  examen: ["Examen clinique complet réalisé.", "Hypothèse à confirmer par examens complémentaires."],
+  prise_en_charge: ["Soins de première intention réalisés.", "Traitement administré sur place selon l'ordonnance.", "Aucun acte nécessaire."],
+  evolution: ["Évolution favorable attendue.", "Surveillance par l'éleveur, nouvelles sous 24 à 48 h.", "Visite de contrôle à prévoir."],
+  deroulement: ["Mission réalisée comme prévu.", "Mission réalisée en partie (voir observations)."],
+  resultats: ["Objectifs atteints.", "Objectifs atteints en partie."],
+};
+export const quickPhrases = (key: string) => [...QUICK_COMMON, ...(QUICK_PHRASES[key] ?? [])];
+
 export const SEVERITY: Record<NonNullable<Mission["emergency"]>["severity"], { label: string; cls: string }> = {
   vitale: { label: "Pronostic vital engagé", cls: "bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-300" },
   grave: { label: "Grave", cls: "bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-300" },

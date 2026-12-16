@@ -21,7 +21,7 @@ import { PrinterIcon } from "@/icons";
 import { clientName, docTotal, invoiceBalance, invoiceCredited, invoicePaid, isActiveInvoice, maxDiscount, userName, invoiceTotal } from "@/lib/calc";
 import { formatDate, formatDateTime, formatXOF } from "@/lib/format";
 import { labelOf } from "@/lib/labels";
-import { cancelInvoice, convertProforma, setFneNumber, setFneStatus, submitInvoice, validateInvoice } from "@/lib/services/invoicesService";
+import { cancelInvoice, convertProforma, mergeInvoices, PART_LABEL, setFneNumber, setFneStatus, splitInvoice, submitInvoice, validateInvoice } from "@/lib/services/invoicesService";
 import { printPage } from "@/utils/export";
 import { useEffect, useState } from "react";
 import BillingDocument from "./BillingDocument";
@@ -68,6 +68,7 @@ export default function InvoiceDetail({ id }: { id: string }) {
 
   const SRC_HREF: Record<string, string> = { consultation: "/consultations/", hospitalisation: "/hospitalisation/", mission: "/missions/" };
   const SRC_LABEL: Record<string, string> = { consultation: "Consultation", hospitalisation: "Hospitalisation", mission: "Mission", formation: "Formation", vente: "Vente" };
+  const pair = inv.pairId ? db.invoices.find((x) => x.id === inv.pairId && x.status !== "annulee") : undefined;
   const origins = [
     ...new Map(inv.lines.filter((l) => l.source && SRC_HREF[l.source.kind]).map((l) => [`${l.source!.kind}:${l.source!.id}`, { href: `${SRC_HREF[l.source!.kind]}${l.source!.id}`, label: `${SRC_LABEL[l.source!.kind]} ${l.source!.label}` }])).values(),
     ...(inv.quoteId ? [{ href: `/facturation/devis/${inv.quoteId}`, label: `Devis ${db.quotes.find((q) => q.id === inv.quoteId)?.code ?? ""}` }] : []),
@@ -77,7 +78,7 @@ export default function InvoiceDetail({ id }: { id: string }) {
   return (
     <div className="space-y-4 md:space-y-6">
       <PageBreadcrumb
-        pageTitle={`${isAvoir ? "Avoir" : isProforma ? "Pro forma" : "Facture"} ${inv.code}`}
+        pageTitle={`${invoiceDocTitle(inv)} ${inv.code}`}
         subtitle={`${clientName(db, inv.clientId)} · ${isProforma ? "Document non engageant" : labelOf("invoice", inv.status)}`}
         trail={[{ label: isAvoir ? "Avoirs" : isProforma ? "Devis / pro forma" : "Factures", href: isAvoir ? "/facturation/avoirs" : isProforma ? "/facturation/devis" : "/facturation" }]}
         records={{ clientId: inv.clientId, patientId: db.consultations.find((c) => c.invoiceId === inv.id)?.patientId ?? db.hospitalizations.find((h) => h.invoiceId === inv.id)?.patientId }}
@@ -94,6 +95,16 @@ export default function InvoiceDetail({ id }: { id: string }) {
             {!isProforma && draft && canBill && (
               <Button size="sm" variant="outline" onClick={edit.openModal}>
                 Modifier le brouillon
+              </Button>
+            )}
+            {!isProforma && !isAvoir && draft && canBill && !inv.pairId && inv.lines.some((l) => l.kind === "produit") && inv.lines.some((l) => l.kind !== "produit") && (
+              <Button size="sm" variant="outline" onClick={() => run(splitInvoice, { id: inv.id })}>
+                Séparer : actes / pharmacie
+              </Button>
+            )}
+            {pair && draft && canBill && (pair.status === "brouillon" || pair.status === "a_valider") && (
+              <Button size="sm" variant="outline" onClick={() => { const r = run(mergeInvoices, { id: inv.id }); if (r.ok && r.data && r.data !== inv.id) router.push(`/facturation/factures/${r.data}`); }}>
+                Regrouper en un seul document
               </Button>
             )}
             {inv.status === "brouillon" && canBill && (
@@ -124,6 +135,17 @@ export default function InvoiceDetail({ id }: { id: string }) {
           </>
         }
       />
+      {pair && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand-100 bg-brand-25 px-4 py-2.5 text-sm dark:border-brand-500/20 dark:bg-brand-500/5" data-testid="invoice-pair">
+          <span>
+            Vente en deux documents : celui-ci porte <strong>{PART_LABEL[inv.part ?? "actes"].toLowerCase()}</strong>.
+          </span>
+          <Link href={`/facturation/factures/${pair.id}`} className="font-medium text-brand-600 hover:underline dark:text-brand-400">
+            Voir {invoiceDocTitle(pair).toLowerCase()} {pair.code} ({PART_LABEL[pair.part ?? "produits"].toLowerCase()}, {formatXOF(docTotal(pair.lines))})
+          </Link>
+          <span className="text-gray-500">· Total des deux : {formatXOF(docTotal(inv.lines) + docTotal(pair.lines))}</span>
+        </div>
+      )}
       {origins.length > 0 && (
         <div className="-mt-2 flex flex-wrap items-center gap-2 text-theme-sm print:hidden">
           <span className="text-gray-500">Issue de :</span>
@@ -141,7 +163,7 @@ export default function InvoiceDetail({ id }: { id: string }) {
         </div>
       )}
       {discountOver && draft && <DemoNotice tone="warning">Remise hors délégation ({maxDiscount(inv.lines)} % &gt; {db.settings.discountDelegationPct} %) : seule une validation par le profil DG est possible.</DemoNotice>}
-      {!draft && !isAvoir && !isProforma && <DemoNotice>Facture validée : elle ne peut plus être modifiée. Toute correction passe par un avoir lié, avec motif.</DemoNotice>}
+      {!draft && !isAvoir && !isProforma && <DemoNotice>{invoiceDocTitle(inv)} validé{inv.fneNumber ? "e" : ""} : plus de modification. Toute correction passe par un avoir lié, avec motif.{!inv.fneNumber ? " Il devient une facture dès que le numéro FNE est saisi." : ""}</DemoNotice>}
       {isProforma && <DemoNotice>Pro forma : document commercial non engageant, hors solde et hors recettes. La conversion crée une facture brouillon distincte.</DemoNotice>}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3 xl:gap-6">
@@ -155,7 +177,7 @@ export default function InvoiceDetail({ id }: { id: string }) {
             taxId={db.clients.find((c) => c.id === inv.clientId)?.payerTaxId}
             lines={inv.lines}
             taxes={inv.taxes}
-            meta={inv.fneNumber ? [{ label: "N° FNE", value: inv.fneNumber }] : []}
+            meta={[...(inv.fneNumber ? [{ label: "N° FNE", value: inv.fneNumber }] : []), ...(inv.part ? [{ label: "Objet", value: `${PART_LABEL[inv.part]}${pair ? ` (voir aussi ${pair.code})` : ""}` }] : [])]}
             notes={[inv.notes, isAvoir && original ? `Avoir lié à la facture ${original.code}. Motif : ${inv.correctionReason}` : ""].filter(Boolean).join(" — ")}
             footerRows={
               isAvoir || isProforma

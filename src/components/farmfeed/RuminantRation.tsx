@@ -8,6 +8,7 @@ import { perKgBrut, rationSupply, RUMINANT_LABEL, RUMINANT_STATE, ruminantNeeds,
 import { cn } from "@/utils";
 import { useMemo, useState } from "react";
 import { inputCls, n1, NeedBar, RationActions, useIngredients } from "./common";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 interface Line { id: string; kg: number }
 
@@ -77,7 +78,7 @@ export default function RuminantRation() {
                   <select aria-label="Aliment" className={inputCls} value={l.id} onChange={(e) => setLine(i, { id: e.target.value })}>
                     {all.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                   </select>
-                  <input aria-label="Kg par jour" type="number" min={0} step={0.1} className={cn(inputCls, "text-end")} value={Number.isFinite(l.kg) ? l.kg : ""} onChange={(e) => setLine(i, { kg: Number(e.target.value) })} />
+                  <DecimalInput aria-label="Kg par jour" min={0} step={0.1} className={cn(inputCls, "text-end")} value={Number.isFinite(l.kg) ? l.kg : ""} onChange={(e) => setLine(i, { kg: Number(e.target.value) })} />
                   <span className="hidden text-theme-xs text-gray-500 sm:block">{ing && v ? `${n1((l.kg * ing.dm) / 100, 2)} kg MS · ${n1(l.kg * v.uf, 2)} UF · ${n1(l.kg * v.mad, 0)} g MAD` : ""}</span>
                   <button type="button" aria-label="Retirer" className="h-9 rounded-lg px-2 text-gray-400 hover:bg-error-50 hover:text-error-600" onClick={() => setLines(lines.filter((_, k) => k !== i))}>✕</button>
                 </div>

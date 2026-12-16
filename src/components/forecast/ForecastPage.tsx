@@ -11,6 +11,7 @@ import { addDays, formatDate, formatXOF, uid } from "@/lib/format";
 import { createPurchaseOrder } from "@/lib/services/suppliersService";
 import { cn } from "@/utils";
 import { useMemo, useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 function Spark({ data }: { data: number[] }) {
   const max = Math.max(1, ...data);
@@ -104,7 +105,7 @@ export default function ForecastPage() {
                       <td className="px-3 py-2 text-end tabular-nums">{r.stock}</td>
                       <td className={cn("px-3 py-2 text-end tabular-nums", r.urgent && "font-semibold text-error-600")}>{r.coverDays === null ? "—" : `${r.coverDays} j`}{r.stockoutDate && r.coverDays !== null && r.coverDays < 120 && <span className="block text-[11px] font-normal text-gray-500">rupture ~{formatDate(r.stockoutDate)}</span>}</td>
                       <td className="px-3 py-2 text-end tabular-nums">{r.pending || "—"}</td>
-                      <td className="px-3 py-2 text-end"><input aria-label={`Quantité ${r.product.name}`} type="number" min={0} step={Math.max(1, r.product.conversion)} value={q(r)} onChange={(e) => setQty({ ...qty, [r.product.id]: Math.max(0, Number(e.target.value)) })} className="h-8 w-20 rounded-lg border border-gray-300 bg-transparent px-2 text-end tabular-nums dark:border-gray-700" /></td>
+                      <td className="px-3 py-2 text-end"><DecimalInput aria-label={`Quantité ${r.product.name}`} min={0} step={Math.max(1, r.product.conversion)} value={q(r)} onChange={(e) => setQty({ ...qty, [r.product.id]: Math.max(0, Number(e.target.value)) })} className="h-8 w-20 rounded-lg border border-gray-300 bg-transparent px-2 text-end tabular-nums dark:border-gray-700" /></td>
                       <td className="px-3 py-2 text-end tabular-nums">{formatXOF(q(r) * r.product.purchasePrice)}</td>
                     </tr>
                   ))}

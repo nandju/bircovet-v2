@@ -20,6 +20,7 @@ import { baseRole } from "@/lib/permissions";
 import { AdvicePickerModal, AdviceSuggestions, SaveAdviceModal, useAdviceWriter } from "@/components/advice/AdviceEditor";
 import { suggestAdvice } from "@/lib/advice";
 import type { AdviceNote, AdviceTemplate } from "@/lib/types";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 type Line = { product: string; dose: string; route: string; duration: string; count: number };
 const LINE: Line = { product: "", dose: "", route: "", duration: "", count: 1 };
@@ -194,7 +195,7 @@ export default function CareCaseModal({ prefill, onClose, onSaved }: { prefill: 
               <input className={inp} value={l.dose} onChange={(e) => setLines(lines.map((x, k) => (k === i ? { ...x, dose: e.target.value } : x)))} placeholder="Dose (ex. 1 mL/10 kg)" aria-label="Dose" />
               <input list="care-routes" className={inp} value={l.route} onChange={(e) => setLines(lines.map((x, k) => (k === i ? { ...x, route: e.target.value } : x)))} placeholder="Voie" aria-label="Voie" />
               <input className={inp} value={l.duration} onChange={(e) => setLines(lines.map((x, k) => (k === i ? { ...x, duration: e.target.value } : x)))} placeholder="Durée (ex. 3 j)" aria-label="Durée" />
-              <input type="number" min={1} className={inp} value={scope === "animal" ? 1 : l.count} disabled={scope === "animal"} onChange={(e) => setLines(lines.map((x, k) => (k === i ? { ...x, count: Number(e.target.value) } : x)))} aria-label="Animaux traités" title="Animaux traités" />
+              <DecimalInput min={1} className={inp} value={scope === "animal" ? 1 : l.count} disabled={scope === "animal"} onChange={(e) => setLines(lines.map((x, k) => (k === i ? { ...x, count: Number(e.target.value) } : x)))} aria-label="Animaux traités" title="Animaux traités" />
               <Button size="xs" variant="ghost" onClick={() => setLines(lines.length > 1 ? lines.filter((_, k) => k !== i) : [{ ...LINE }])} aria-label="Retirer la ligne">✕</Button>
             </div>
           ))}

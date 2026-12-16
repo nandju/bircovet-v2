@@ -8,6 +8,7 @@ import { formatXOF, uid } from "@/lib/format";
 import { invoiceCareCase } from "@/lib/services/careService";
 import type { CareCase, InvoiceLine } from "@/lib/types";
 import { useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const inp = "h-9 w-full rounded-lg border border-gray-300 bg-transparent px-2 text-sm text-gray-800 dark:border-gray-700 dark:text-white/90";
 
@@ -62,8 +63,8 @@ export default function CareInvoicePanel({ c }: { c: CareCase }) {
         {lines.map((l) => (
           <div key={l.id} className="grid grid-cols-[1fr_4.5rem_7rem_2rem] items-center gap-1.5">
             <input className={inp} value={l.label} onChange={(e) => set(l.id, { label: e.target.value })} aria-label="Libellé" />
-            <input className={inp} type="number" min={0} step={0.5} value={l.qty} onChange={(e) => set(l.id, { qty: Number(e.target.value) })} aria-label={`Quantité ${l.label}`} />
-            <input className={inp} type="number" min={0} step={500} value={l.unitPrice} onChange={(e) => set(l.id, { unitPrice: Number(e.target.value) })} aria-label={`Prix unitaire ${l.label}`} />
+            <DecimalInput className={inp} min={0} step={0.5} value={l.qty} onChange={(e) => set(l.id, { qty: Number(e.target.value) })} aria-label={`Quantité ${l.label}`} />
+            <DecimalInput className={inp} min={0} step={500} value={l.unitPrice} onChange={(e) => set(l.id, { unitPrice: Number(e.target.value) })} aria-label={`Prix unitaire ${l.label}`} />
             <button type="button" onClick={() => setLines((ls) => ls.filter((x) => x.id !== l.id))} className="text-error-600" aria-label={`Retirer ${l.label}`}>×</button>
           </div>
         ))}

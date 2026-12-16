@@ -1,3 +1,4 @@
+import { natureOfCategory } from "../fixedCharges";
 import { findLine, lineUsage } from "../budgets";
 import { accountBalance } from "../calc";
 import { uid } from "../format";
@@ -7,7 +8,7 @@ import { checkPettyCash } from "./treasuryService";
 import { audit, fail, must, nextCode, notify, positive, produce, requireOnline, requireRole, today, type Service, checkOpenPeriod } from "./core";
 
 /** Dépense : approuvée d'office si dans la délégation, sinon circuit de validation DG. */
-export const createExpense: Service<{ accountId: string; category: string; detail?: string; budgetLineId?: string; label: string; amount: number; date: string; attachmentName?: string; attachmentDataUrl?: string; projectId?: string; proofLinks?: { label: string; url: string }[]; photos?: { name: string; dataUrl: string }[]; method?: PaymentMethod; reference?: string; nature?: "fixe" | "variable"; fixedChargeId?: string; fixedPeriod?: string }> = (db, ctx, input) =>
+export const createExpense: Service<{ accountId: string; category: string; detail?: string; budgetLineId?: string; label: string; amount: number; date: string; attachmentName?: string; attachmentDataUrl?: string; projectId?: string; campaignId?: string; proofLinks?: { label: string; url: string }[]; photos?: { name: string; dataUrl: string }[]; method?: PaymentMethod; reference?: string; nature?: "fixe" | "variable"; fixedChargeId?: string; fixedPeriod?: string }> = (db, ctx, input) =>
   produce(db, (d) => {
     const acc = must(d.accounts.find((a) => a.id === input.accountId), "Compte requis.");
     // Caisse de dépenses : son titulaire y saisit ses dépenses, quel que soit son rôle.
@@ -53,6 +54,7 @@ export const createExpense: Service<{ accountId: string; category: string; detai
       attachmentName: input.attachmentName,
       attachmentDataUrl: input.attachmentDataUrl,
       projectId: input.projectId || undefined,
+      campaignId: input.campaignId || undefined,
       proofLinks: input.proofLinks?.length ? input.proofLinks.map((l) => ({ id: uid("prf"), label: l.label.trim() || "Preuve", url: l.url.trim(), addedById: ctx.user.id, addedAt: ctx.now })) : undefined,
       photos: input.photos?.length ? input.photos.map((x) => ({ id: uid("pho"), name: x.name, dataUrl: x.dataUrl, addedById: ctx.user.id, addedAt: ctx.now })) : undefined,
       method: input.method,
@@ -68,6 +70,26 @@ export const createExpense: Service<{ accountId: string; category: string; detai
     audit(d, ctx, { module: "Finances", action: "Saisie de dépense", target: code, newValue: String(input.amount), decision: auto ? "Dans la délégation" : "Hors délégation — en attente DG" });
     return { message: auto ? `Dépense ${code} enregistrée.` : `Dépense ${code} hors délégation : soumise à la validation du DG.` };
   });
+
+
+/** Plusieurs dépenses d'un coup (même compte, même date) : tout passe ou rien n'est enregistré. */
+export const createExpenses: Service<{ accountId: string; date: string; campaignId?: string; lines: { label: string; category: string; detail?: string; amount: number }[] }, number> = (db, ctx, input) => {
+  const lines = input.lines.filter((l) => l.label.trim() || l.amount > 0);
+  if (!lines.length) return { ok: false, error: "Ajoutez au moins une dépense." };
+  let cur = db;
+  const codes: string[] = [];
+  for (const [i, l] of lines.entries()) {
+    if (!l.label.trim()) return { ok: false, error: `Ligne ${i + 1} : libellé requis.` };
+    if (!(l.amount > 0)) return { ok: false, error: `Ligne ${i + 1} (${l.label}) : montant requis.` };
+    const r = createExpense(cur, ctx, { accountId: input.accountId, date: input.date, campaignId: input.campaignId, label: l.label.trim(), category: l.category || "Divers", detail: l.detail, amount: l.amount, nature: natureOfCategory(l.category) });
+    if (!r.ok) return { ok: false, error: `Ligne ${i + 1} (${l.label}) : ${r.error}` };
+    cur = r.db;
+    codes.push(cur.expenses[0].code);
+  }
+  const total = lines.reduce((t, l) => t + l.amount, 0);
+  const waiting = cur.expenses.slice(0, lines.length).filter((e) => e.status === "en_attente").length;
+  return { ok: true, db: cur, data: lines.length, message: `${lines.length} dépense${lines.length > 1 ? "s" : ""} enregistrée${lines.length > 1 ? "s" : ""} (${codes[0]}${codes.length > 1 ? ` à ${codes[codes.length - 1]}` : ""}) : ${total.toLocaleString("fr-FR")} F${waiting ? ` · ${waiting} attend${waiting > 1 ? "ent" : ""} la validation du DG` : ""}.` };
+};
 
 export const decideExpense: Service<{ id: string; approve: boolean; note: string }> = (db, ctx, { id, approve, note }) =>
   produce(db, (d) => {

@@ -37,9 +37,11 @@ interface Props {
   onClose: () => void;
   appointment?: Appointment;
   defaultStart?: string;
+  /** Nouveau rendez-vous pré-rempli (pré-inscription, fiche client…). */
+  prefill?: { clientId?: string; patientId?: string; reason?: string };
 }
 
-export default function AppointmentModal({ isOpen, onClose, appointment, defaultStart }: Props) {
+export default function AppointmentModal({ isOpen, onClose, appointment, defaultStart, prefill }: Props) {
   const { db, run, establishment, can, user } = useDemo();
   const router = useRouter();
   const opts = useOptions();
@@ -68,17 +70,17 @@ export default function AppointmentModal({ isOpen, onClose, appointment, default
         ? { establishmentId: appointment.establishmentId, clientId: appointment.clientId, patientId: appointment.patientId, practitionerId: appointment.practitionerId, start: appointment.start, durationMin: appointment.durationMin, reason: appointment.reason, resource: appointment.resource, reminder: { ...appointment.reminder }, kind: appointment.kind, visitor: appointment.visitor }
         : {
             establishmentId: est0.id,
-            clientId: "",
-            patientId: "",
+            clientId: prefill?.clientId ?? "",
+            patientId: prefill?.patientId ?? "",
             practitionerId: "",
             start: defaultStart ?? "",
             durationMin: est0.slotMinutes,
-            reason: "",
+            reason: prefill?.reason ?? "",
             resource: "",
             reminder: { enabled: true, channel: settings.reminderDefaultChannel, offsetHours: settings.reminderDefaultHours },
           },
     );
-  }, [isOpen, appointment, defaultStart]);
+  }, [isOpen, appointment, defaultStart, prefill]);
 
   const conflicts = useMemo(() => (v && v.start && v.practitionerId ? findConflicts(db, v, appointment?.id) : []), [db, v, appointment]);
   if (!v) return null;

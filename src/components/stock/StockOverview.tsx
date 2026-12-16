@@ -54,7 +54,7 @@ export default function StockOverview() {
         {fig && <StatCard label="Valeur du stock (coût)" value={formatXOF(value)} icon={<WalletIcon />} tone="tertiary" hint="Lots non périmés, établissement actif" />}
         <StatCard label="Stock faible" value={alerts.low.length} icon={<AlertTriangleIcon />} tone="warning" href="/stock/alertes" />
         <StatCard label="Péremptions proches" value={alerts.expiring.length} icon={<LayersIcon />} tone="warning" href="/stock/alertes" hint={`Horizon ${db.settings.expiryAlertDays} jours`} />
-        <StatCard label="Lots bloqués" value={alerts.expired.length + alerts.quarantine.length} icon={<LockIcon />} tone="error" href="/stock/lots" hint="Périmés ou en quarantaine" />
+        <StatCard label="Lots bloqués" value={alerts.expired.length + alerts.quarantine.length} icon={<LockIcon />} tone="error" href="/stock/perimes" hint="Périmés ou en quarantaine" />
       </div>
       <section aria-labelledby="shelves-title" className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">

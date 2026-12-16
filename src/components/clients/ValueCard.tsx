@@ -5,6 +5,7 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
 import { clientRank, clientValue, patientValue, SEGMENT_HINT, TAG_LABEL, type ValueSegment, type ValueSummary } from "@/lib/clientValue";
 import { formatDate } from "@/lib/format";
+import { legacySpend } from "@/lib/services/legacyService";
 import { cn } from "@/utils";
 import { useState } from "react";
 
@@ -55,6 +56,7 @@ export function ClientValueCard({ clientId }: { clientId: string }) {
   const [months, setMonths] = useState<number | null>(12);
   const v = clientValue(db, clientId, today, months);
   const r = clientRank(db, clientId, today, months);
+  const money = useMoney("clients");
   return (
     <section className="rounded-2xl border border-gray-200 p-4 dark:border-gray-800">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -72,6 +74,18 @@ export function ClientValueCard({ clientId }: { clientId: string }) {
         <PeriodSwitch months={months} onChange={setMonths} />
       </div>
       <Figures v={v} />
+      {(() => {
+        // Visites d'avant Cliva (dossier papier, ancien cahier) : hors chiffre d'affaires, utiles au panier moyen.
+        const old = legacySpend(db, clientId);
+        if (!old.priced) return null;
+        const all = Math.round((v.lifetime + old.total) / (v.lifetimeInvoices + old.priced));
+        return (
+          <p className="mt-2 rounded-xl bg-blue-light-50 px-3 py-2 text-theme-xs text-blue-light-800 dark:bg-blue-light-500/10 dark:text-blue-light-300" data-testid="legacy-basket">
+            Avant Cliva (hors comptabilité) : {old.priced} visite{old.priced > 1 ? "s" : ""} notée{old.priced > 1 ? "s" : ""}, {money(old.total)} au total, panier moyen {money(old.average)}.{" "}
+            <strong>Panier moyen avec l&apos;historique : {money(all)}</strong>
+          </p>
+        );
+      })()}
     </section>
   );
 }

@@ -4,6 +4,7 @@ import { DEFAULT_CLINIC_USE } from "@/lib/clinicUse";
 import type { ClinicUse } from "@/lib/types";
 import { cn } from "@/utils";
 import { useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const ctl = "h-10 w-full rounded-lg border border-gray-300 bg-transparent px-2.5 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
 const SPECIES = ["Chien", "Chat", "Volaille", "Bovin", "Ovin", "Caprin", "Porcin", "Lapin", "Équidé", "NAC"];
@@ -36,15 +37,15 @@ export default function ClinicUseEditor({ value, onChange, stockUnit }: { value?
             </label>
             <label className="text-[11px] font-medium text-gray-500">
               Contenu d&apos;un {stockUnit.toLowerCase()} ({v.unit})
-              <input className={cn(ctl, "mt-1")} type="number" min={0} step="any" value={v.perStockUnit || ""} onChange={(e) => set({ perStockUnit: num(e.target.value) })} placeholder="100" />
+              <DecimalInput className={cn(ctl, "mt-1")} min={0} step="any" value={v.perStockUnit || ""} onChange={(e) => set({ perStockUnit: num(e.target.value) })} placeholder="100" />
             </label>
             <label className="text-[11px] font-medium text-gray-500">
               Quantité habituelle ({v.unit})
-              <input className={cn(ctl, "mt-1")} type="number" min={0} step="any" value={v.defaultQty ?? ""} onChange={(e) => set({ defaultQty: num(e.target.value) || undefined })} />
+              <DecimalInput className={cn(ctl, "mt-1")} min={0} step="any" value={v.defaultQty ?? ""} onChange={(e) => set({ defaultQty: num(e.target.value) || undefined })} />
             </label>
             <label className="text-[11px] font-medium text-gray-500">
               À utiliser dans les … jours après ouverture
-              <input className={cn(ctl, "mt-1")} type="number" min={0} value={v.inUseDays ?? ""} onChange={(e) => set({ inUseDays: num(e.target.value) || undefined })} placeholder="Facultatif" />
+              <DecimalInput className={cn(ctl, "mt-1")} min={0} value={v.inUseDays ?? ""} onChange={(e) => set({ inUseDays: num(e.target.value) || undefined })} placeholder="Facultatif" />
             </label>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -57,11 +58,11 @@ export default function ClinicUseEditor({ value, onChange, stockUnit }: { value?
             </label>
             <label className="text-[11px] font-medium text-gray-500">
               Tarif par défaut ({per})
-              <input className={cn(ctl, "mt-1")} type="number" min={0} step={500} value={v.defaultPrice || ""} onChange={(e) => set({ defaultPrice: num(e.target.value) })} />
+              <DecimalInput className={cn(ctl, "mt-1")} min={0} step={500} value={v.defaultPrice || ""} onChange={(e) => set({ defaultPrice: num(e.target.value) })} />
             </label>
             <label className="text-[11px] font-medium text-gray-500">
               Prévenir à … jours de rupture
-              <input className={cn(ctl, "mt-1")} type="number" min={1} value={v.alertDays ?? 14} onChange={(e) => set({ alertDays: num(e.target.value) || 14 })} />
+              <DecimalInput className={cn(ctl, "mt-1")} min={1} value={v.alertDays ?? 14} onChange={(e) => set({ alertDays: num(e.target.value) || 14 })} />
             </label>
           </div>
           <div>
@@ -72,9 +73,8 @@ export default function ClinicUseEditor({ value, onChange, stockUnit }: { value?
                 return (
                   <label key={sp} className="text-[11px] text-gray-600 dark:text-gray-400">
                     {sp}
-                    <input
+                    <DecimalInput
                       className={cn(ctl, "mt-0.5")}
-                      type="number"
                       min={0}
                       step={500}
                       placeholder={String(v.defaultPrice || "")}

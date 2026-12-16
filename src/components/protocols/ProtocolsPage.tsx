@@ -13,6 +13,8 @@ import type { ProtocolCategory } from "@/lib/types";
 import { cn } from "@/utils";
 import { useState } from "react";
 import ProtocolEditor from "./ProtocolEditor";
+import ProtocolModelsModal from "./ProtocolModelsModal";
+import { PROTOCOL_MODELS } from "@/lib/protocolModels";
 
 export const EMPTY_PROTOCOL: ProtocolInput = { title: "", category: "prise_en_charge", subject: "", species: [], summary: "", steps: [], materials: [], warnings: "", links: [] };
 
@@ -22,12 +24,13 @@ export default function ProtocolsPage() {
   const [cat, setCat] = useState<ProtocolCategory | "">("");
   const [edit, setEdit] = useState<ProtocolInput | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [models, setModels] = useState(false);
   const t = normalize(q);
   const all = (db.protocols ?? []).filter((p) => showArchived || p.status !== "archive");
   const list = all.filter((p) => (!cat || p.category === cat) && (!t || normalize(`${p.title} ${p.subject} ${p.summary} ${p.species.join(" ")} ${p.steps.map((s) => s.text).join(" ")}`).includes(t)));
   return (
     <div className="space-y-4 md:space-y-6">
-      <PageBreadcrumb pageTitle="Protocoles et fiches" subtitle="Conduites à tenir, parcours client, accueil, préparation des visites et des chirurgies" actions={<><Link href="/partage" className="inline-flex h-9 items-center rounded-xl border border-gray-300 px-3 text-sm font-medium hover:bg-gray-50 dark:border-gray-700">Importer / exporter</Link><Button size="sm" startIcon={<PlusIcon />} onClick={() => setEdit({ ...EMPTY_PROTOCOL, category: cat || "prise_en_charge" })}>Nouvelle fiche</Button></>} />
+      <PageBreadcrumb pageTitle="Protocoles et fiches" subtitle="Conduites à tenir, parcours client, accueil, préparation des visites, soins et hygiène" actions={<><Button size="sm" variant="outline" onClick={() => setModels(true)}>Fiches modèles ({PROTOCOL_MODELS.length})</Button><Link href="/partage" className="inline-flex h-9 items-center rounded-xl border border-gray-300 px-3 text-sm font-medium hover:bg-gray-50 dark:border-gray-700">Importer / exporter</Link><Button size="sm" startIcon={<PlusIcon />} onClick={() => setEdit({ ...EMPTY_PROTOCOL, category: cat || "prise_en_charge" })}>Nouvelle fiche</Button></>} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="sm:w-96"><SearchInput value={q} onChange={setQ} placeholder="Pathologie, mot-clé, espèce…" /></div>
         <label className="flex items-center gap-2 text-theme-xs text-gray-600 dark:text-gray-400"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} className="accent-brand-500" />Afficher les archives</label>
@@ -62,6 +65,7 @@ export default function ProtocolsPage() {
       </ul>
       {list.length === 0 && <p className="rounded-2xl border border-dashed border-gray-200 px-5 py-10 text-center text-sm text-gray-500 dark:border-gray-700">Aucune fiche ne correspond.</p>}
       <ProtocolEditor value={edit} onClose={() => setEdit(null)} />
+      <ProtocolModelsModal isOpen={models} onClose={() => setModels(false)} />
     </div>
   );
 }

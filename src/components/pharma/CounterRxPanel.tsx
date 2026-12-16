@@ -31,7 +31,7 @@ export function ordersToServe(db: DemoDB, clientId?: string, days = 45) {
   const since = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
   const m = new Map<string, Prescription[]>();
   for (const r of db.prescriptions) {
-    if (!OPEN.includes(r.status) || rest(r) <= 0 || r.skipClosedAt || r.date.slice(0, 10) < since || (clientId && r.clientId !== clientId)) continue;
+    if (!OPEN.includes(r.status) || rest(r) <= 0 || r.billedInvoiceId || r.skipClosedAt || r.date.slice(0, 10) < since || (clientId && r.clientId !== clientId)) continue;
     const k = r.orderId ?? r.id;
     m.set(k, [...(m.get(k) ?? []), r]);
   }
@@ -62,7 +62,7 @@ export default function CounterRxPanel({ clientId, onServe }: { clientId?: strin
           const invDue = inv && inv.status === "validee" ? Math.max(0, invoiceBalance(db, inv)) : 0;
           const actsTotal = cons && !cons.invoiceId ? cons.acts.reduce((s, a) => s + a.qty * a.unitPrice, 0) : 0;
           const meds = ls.map((r) => ({ r, prod: db.products.find((x) => x.id === r.productId), q: rest(r) }));
-          const medsTotal = meds.reduce((s, m) => s + m.q * (m.prod?.salePrice ?? 0), 0);
+          const medsTotal = meds.reduce((s, m) => s + m.q * (m.r.unitPrice ?? m.prod?.salePrice ?? 0), 0);
           const skipped = ls.some((r) => r.counterSkippedAt);
           return (
             <li key={first.orderId ?? first.id} className="rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
@@ -95,7 +95,7 @@ export default function CounterRxPanel({ clientId, onServe }: { clientId?: strin
                 <p className="flex justify-between text-sm font-semibold text-gray-900 dark:text-white"><span>Total prévu</span><span className="tabular-nums">{formatXOF(medsTotal + invDue)}</span></p>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <Button size="sm" onClick={() => onServe({ clientId: first.clientId, orderCode: first.orderCode ?? first.code, settleInvoiceIds: inv && invDue > 0 ? [inv.id] : [], lines: meds.filter((m) => m.prod && m.q > 0).map((m) => ({ productId: m.r.productId, qty: m.q, unitPrice: m.prod!.salePrice, discountPct: 0, rxId: m.r.id })) })}>{validated ? "Servir : charger dans le panier" : "Servir quand même"}</Button>
+                <Button size="sm" onClick={() => onServe({ clientId: first.clientId, orderCode: first.orderCode ?? first.code, settleInvoiceIds: inv && invDue > 0 ? [inv.id] : [], lines: meds.filter((m) => m.prod && m.q > 0).map((m) => ({ productId: m.r.productId, qty: m.q, unitPrice: m.r.unitPrice ?? m.prod!.salePrice, discountPct: 0, rxId: m.r.id })) })}>{validated ? "Servir : charger dans le panier" : "Servir quand même"}</Button>
                 {!validated && can("prescriptions", "validate") && first.orderId && (
                   <Button size="sm" variant="soft" onClick={() => run(validatePrescriptionOrder, { orderId: first.orderId! })}>Valider l&apos;ordonnance</Button>
                 )}

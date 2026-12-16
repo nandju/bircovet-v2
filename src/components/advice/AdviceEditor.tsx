@@ -111,12 +111,18 @@ export function AdvicePickerModal({ isOpen, onClose, species, onAdd }: { isOpen:
   const { db } = useDemo();
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<AdviceCategory | "">("");
-  const [onlySpecies, setOnlySpecies] = useState(true);
+  const [sp, setSp] = useState(species ?? "");
+  const [spFor, setSpFor] = useState(species);
+  if (spFor !== species) {
+    setSpFor(species);
+    setSp(species ?? "");
+  }
+  const allSpecies = useMemo(() => [...new Set((db.adviceTemplates ?? []).flatMap((a) => a.species ?? []))].sort((a, b) => a.localeCompare(b, "fr")), [db.adviceTemplates]);
   const [picked, setPicked] = useState<string[]>([]);
   const lib = useMemo(() => {
     const t = normalize(q);
-    return adviceFor(db.adviceTemplates ?? [], onlySpecies ? species : undefined).filter((a) => (!cat || a.category === cat) && (!t || normalize(`${a.title} ${a.body} ${(a.keywords ?? []).join(" ")}`).includes(t)));
-  }, [db.adviceTemplates, q, cat, onlySpecies, species]);
+    return adviceFor(db.adviceTemplates ?? [], sp || undefined).filter((a) => (!cat || a.category === cat) && (!t || normalize(`${a.title} ${a.body} ${(a.keywords ?? []).join(" ")}`).includes(t)));
+  }, [db.adviceTemplates, q, cat, sp]);
   const add = () => {
     const all = db.adviceTemplates ?? [];
     onAdd(picked.map((id) => all.find((a) => a.id === id)!).filter(Boolean));
@@ -144,11 +150,11 @@ export function AdvicePickerModal({ isOpen, onClose, species, onAdd }: { isOpen:
           <option value="">Toutes les catégories</option>
           {(Object.keys(ADVICE_CATEGORIES) as AdviceCategory[]).map((k) => <option key={k} value={k}>{ADVICE_CATEGORIES[k]}</option>)}
         </select>
-        {species && (
-          <label className="flex items-center gap-1.5 text-theme-sm text-gray-700 dark:text-gray-300">
-            <input type="checkbox" checked={onlySpecies} onChange={(e) => setOnlySpecies(e.target.checked)} /> Seulement pour : {species}
-          </label>
-        )}
+        <select aria-label="Espèce" className={cn(field, "h-10 w-auto py-0")} value={sp} onChange={(e) => setSp(e.target.value)}>
+          <option value="">Toutes les espèces</option>
+          {[...new Set([...(species ? [species] : []), ...allSpecies])].map((x) => <option key={x} value={x}>{x}</option>)}
+        </select>
+        <span className="text-theme-xs text-gray-500">{lib.length} conseil{lib.length > 1 ? "s" : ""}</span>
       </div>
       {lib.length ? (
         <ul className="max-h-[55vh] space-y-2 overflow-y-auto">

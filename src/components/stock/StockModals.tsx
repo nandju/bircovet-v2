@@ -26,6 +26,7 @@ import { legacyDoses } from "@/lib/pharma/productPosology";
 import type { LotStatus, Product, StockCorrection, StockLot } from "@/lib/types";
 import { useEffect, useState } from "react";
 import { baseRole } from "@/lib/permissions";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const EMPTY: ProductInput = { name: "", category: "medicament", description: "", purchaseUnit: "Boîte", stockUnit: "Unité", saleUnit: "Unité", conversion: 1, alertThreshold: 5, purchasePrice: 0, salePrice: 0, supplierId: "", status: "actif", form: "" };
 
@@ -96,9 +97,9 @@ export function ProductFormModal({ isOpen, onClose, product, onCreated }: { isOp
           <p className="text-sm font-medium text-gray-700 dark:text-gray-400">Prix forfaitaires (facultatif)</p>
           {(v.packPrices ?? []).map((pk, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2 text-sm">
-              <input aria-label="Quantité du forfait" type="number" min={2} value={pk.qty} onChange={(e) => set("packPrices", (v.packPrices ?? []).map((x, j) => (j === i ? { ...x, qty: Number(e.target.value) } : x)))} className="h-9 w-20 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
+              <DecimalInput aria-label="Quantité du forfait" min={2} value={pk.qty} onChange={(e) => set("packPrices", (v.packPrices ?? []).map((x, j) => (j === i ? { ...x, qty: Number(e.target.value) } : x)))} className="h-9 w-20 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
               <span>{(v.stockUnit || "unité").toLowerCase()}(s) pour</span>
-              <input aria-label="Prix du forfait" type="number" min={0} step={50} value={pk.price} onChange={(e) => set("packPrices", (v.packPrices ?? []).map((x, j) => (j === i ? { ...x, price: Number(e.target.value) } : x)))} className="h-9 w-28 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
+              <DecimalInput aria-label="Prix du forfait" min={0} step={50} value={pk.price} onChange={(e) => set("packPrices", (v.packPrices ?? []).map((x, j) => (j === i ? { ...x, price: Number(e.target.value) } : x)))} className="h-9 w-28 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
               <span>F CFA</span>
               <span className="text-theme-xs text-gray-500">{pk.qty > 0 && v.salePrice > 0 ? `au lieu de ${formatXOF(pk.qty * v.salePrice)}` : ""}</span>
               <button type="button" className="text-theme-xs text-error-600" onClick={() => set("packPrices", (v.packPrices ?? []).filter((_, j) => j !== i))}>Retirer</button>
@@ -142,7 +143,7 @@ export function ProductFormModal({ isOpen, onClose, product, onCreated }: { isOp
   );
 }
 
-export function CorrectionModal({ lot, onClose, defaultKind = "correction" }: { lot: StockLot | null; onClose: () => void; defaultKind?: StockCorrection["kind"] }) {
+export function CorrectionModal({ lot, onClose, defaultKind = "correction", defaultQty, defaultReason }: { lot: StockLot | null; onClose: () => void; defaultKind?: StockCorrection["kind"]; defaultQty?: number; defaultReason?: string }) {
   const { run } = useDemo();
   const [kind, setKind] = useState<StockCorrection["kind"]>(defaultKind);
   const [qty, setQty] = useState(NaN);
@@ -150,9 +151,10 @@ export function CorrectionModal({ lot, onClose, defaultKind = "correction" }: { 
   useEffect(() => {
     if (lot) {
       setKind(defaultKind);
-      setQty(NaN);
-      setReason("");
+      setQty(defaultQty ?? NaN);
+      setReason(defaultReason ?? "");
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lot, defaultKind]);
   if (!lot) return null;
   const delta = kind === "correction" ? qty : -Math.abs(qty);

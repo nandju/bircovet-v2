@@ -8,6 +8,7 @@ import { uid } from "@/lib/format";
 import { saveTaxSettings } from "@/lib/services/invoicesService";
 import type { TaxSettings } from "@/lib/types";
 import { useEffect, useState } from "react";
+import DecimalInput from "@/components/form/input/DecimalInput";
 
 const EMPTY: TaxSettings = { regime: "", taxes: [], defaultIds: [] };
 
@@ -42,9 +43,9 @@ export default function TaxSettingsCard() {
                 {t.brackets.map((b, k) => (
                   <div key={k} className="flex flex-wrap items-center gap-2 text-theme-xs text-gray-600 dark:text-gray-400">
                     <span>Total HT</span>
-                    {b.upTo == null ? <span className="w-28">au-delà</span> : <>jusqu&apos;à <input type="number" min={0} step={500} aria-label={`Plafond de la tranche ${k + 1}`} value={b.upTo} disabled={!dg} onChange={(e) => set(i, { brackets: t.brackets!.map((x, j) => (j === k ? { ...x, upTo: Number(e.target.value) } : x)) })} className="h-8 w-28 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" /> F</>}
+                    {b.upTo == null ? <span className="w-28">au-delà</span> : <>jusqu&apos;à <DecimalInput min={0} step={500} aria-label={`Plafond de la tranche ${k + 1}`} value={b.upTo} disabled={!dg} onChange={(e) => set(i, { brackets: t.brackets!.map((x, j) => (j === k ? { ...x, upTo: Number(e.target.value) } : x)) })} className="h-8 w-28 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" /> F</>}
                     <span>→ droit</span>
-                    <input type="number" min={0} step={50} aria-label={`Montant de la tranche ${k + 1}`} value={b.amount} disabled={!dg} onChange={(e) => set(i, { brackets: t.brackets!.map((x, j) => (j === k ? { ...x, amount: Number(e.target.value) } : x)) })} className="h-8 w-24 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" /> F
+                    <DecimalInput min={0} step={50} aria-label={`Montant de la tranche ${k + 1}`} value={b.amount} disabled={!dg} onChange={(e) => set(i, { brackets: t.brackets!.map((x, j) => (j === k ? { ...x, amount: Number(e.target.value) } : x)) })} className="h-8 w-24 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" /> F
                     {dg && t.brackets!.length > 1 && <button type="button" className="text-error-600" onClick={() => set(i, { brackets: t.brackets!.filter((_, j) => j !== k) })}>×</button>}
                   </div>
                 ))}

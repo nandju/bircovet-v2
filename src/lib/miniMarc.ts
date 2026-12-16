@@ -211,6 +211,7 @@ export const PATH_LABELS: Record<string, string> = {
   "/stock/transferts": "Transferts",
   "/stock/corrections": "Corrections de stock",
   "/stock/alertes": "Alertes stock",
+  "/stock/perimes": "Périmés et pertes",
   "/achats": "Commandes",
   "/achats/receptions": "Réceptions",
   "/achats/fournisseurs": "Fournisseurs",
