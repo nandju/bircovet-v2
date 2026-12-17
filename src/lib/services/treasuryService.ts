@@ -262,3 +262,28 @@ export function bankView(db: DemoDB, accountId: string) {
   const pendingTotal = pending.reduce((s, r) => s - r.amount, 0);
   return { ledger, book, pending, pendingTotal, statement: book + pendingTotal };
 }
+
+/** v102 : frais prélevés par la banque (tenue de compte, commissions, agios, SMS, timbres…), lus sur le relevé. */
+export const BANK_FEE_KINDS = ["Frais de tenue de compte", "Commission sur opération", "Agios et intérêts débiteurs", "Frais de carte", "Frais SMS et banque en ligne", "Frais de chéquier", "Timbre fiscal", "Autres frais bancaires"];
+export const BANK_FEE_CATEGORY = "Frais bancaires";
+
+export const recordBankFees: Service<{ accountId: string; date: string; lines: { label: string; amount: number }[]; reference?: string; photos?: Photo[] }, number> = (db, ctx, input) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "comptable"], "frais bancaires");
+    const acc = must(d.accounts.find((a) => a.id === input.accountId && a.type === "banque"), "Compte bancaire introuvable.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || input.date > today(ctx)) fail("Date du relevé invalide.");
+    checkOpenPeriod(d, ctx, input.date, "Frais bancaires");
+    const lines = input.lines.filter((l) => l.amount > 0 && l.label.trim());
+    if (!lines.length) fail("Indiquez au moins un frais et son montant.");
+    if (!d.settings.expenseCategories.includes(BANK_FEE_CATEGORY)) d.settings.expenseCategories.push(BANK_FEE_CATEGORY);
+    for (const l of lines) {
+      d.expenses.unshift({
+        id: uid("exp"), code: nextCode(d, "expense", "DEP"), date: input.date, accountId: acc.id, category: BANK_FEE_CATEGORY, detail: l.label.trim(), label: l.label.trim(), amount: Math.round(l.amount),
+        status: "approuvee", requestedById: ctx.user.id, decidedById: ctx.user.id, decidedAt: ctx.now, withinDelegation: true, method: "virement", reference: input.reference?.trim() || undefined,
+        cleared: true, nature: "fixe", photos: input.photos?.length ? input.photos.map((p) => ({ id: uid("ph"), name: p.name, dataUrl: p.dataUrl, addedById: ctx.user.id, addedAt: ctx.now })) : undefined,
+      });
+    }
+    const total = lines.reduce((t, l) => t + Math.round(l.amount), 0);
+    audit(d, ctx, { module: "Finances", action: "Frais bancaires enregistrés", target: acc.name, newValue: `${formatXOF(total)} · relevé du ${input.date}` });
+    return { data: total, message: `${formatXOF(total)} de frais bancaires enregistrés sur ${acc.name} : le solde suit maintenant le relevé.` };
+  });

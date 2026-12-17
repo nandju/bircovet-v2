@@ -14,7 +14,7 @@ export function KpiTile({ k, print }: { k: Kpi; print?: boolean }) {
   const tone = good == null ? "text-gray-500" : good ? "text-success-700 dark:text-success-400" : "text-error-700 dark:text-error-400";
   const bg = good == null ? "border-gray-200 dark:border-gray-800" : good ? "border-success-200 bg-success-25 dark:border-success-500/30 dark:bg-success-500/5" : "border-error-200 bg-error-25 dark:border-error-500/30 dark:bg-error-500/5";
   return (
-    <div className={cn("rounded-xl border", print ? "p-1.5" : "p-3", bg)}>
+    <div className={cn("cliva-fit rounded-xl border", print ? "p-1.5" : "p-3", bg)}>
       <p className={cn("text-gray-500", print ? "text-[9px]" : "text-theme-xs")}>{k.label}</p>
       <p className={cn("font-semibold tabular-nums text-gray-900 dark:text-white", print ? "text-[12px]" : "text-lg")}>{val(k, k.value)}</p>
       <p className={cn("tabular-nums", tone, print ? "text-[9px]" : "text-theme-xs font-medium")}>

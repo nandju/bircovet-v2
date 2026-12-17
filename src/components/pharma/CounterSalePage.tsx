@@ -21,6 +21,7 @@ import { shelfLabel } from "@/lib/pharma/shelves";
 import { counterSale, HERD_SPECIES } from "@/lib/services/counterSaleService";
 import type { Client, PaymentMethod } from "@/lib/types";
 import { cn } from "@/utils";
+import { netFromPct, pctFromNet } from "@/components/billing/ItemPicker";
 import { PrescriptionModal } from "@/components/prescriptions/PrescriptionModals";
 import { useEffect, useMemo, useState } from "react";
 import CounterRxPanel, { type RxServe } from "./CounterRxPanel";
@@ -56,6 +57,8 @@ export default function CounterSalePage() {
   const [method, setMethod] = useState<PaymentMethod>("especes");
   const [operator, setOperator] = useState<MobileOperator | undefined>();
   const [received, setReceived] = useState("");
+  /** v102 : une partie payée par un autre moyen (ex. le reste en Mobile Money). */
+  const [split, setSplit] = useState<{ method: PaymentMethod; amount: string; operator?: MobileOperator } | null>(null);
   const [done, setDone] = useState<{ code: string; total: number; clientName: string; clientId?: string; invoiceId?: string; lines: Line[] } | null>(null);
   const [rxOpen, setRxOpen] = useState(false);
   /** Ordonnance chargée : lignes non prises (rappel) et factures de consultation réglées en même temps. */
@@ -104,7 +107,14 @@ export default function CounterSalePage() {
     setLines(lines.filter((_, j) => j !== i));
   };
   const recv = Number(received.replace(/\s/g, "")) || 0;
-  const account = db.accounts.find((a) => (method === "especes" ? a.type === "caisse" && a.establishmentId === establishment?.id : method === "mobile_money" ? a.type === "mobile_money" : a.type === "banque"));
+  const accountFor = (m: PaymentMethod) => db.accounts.find((a) => (m === "especes" ? a.type === "caisse" && a.establishmentId === establishment?.id : m === "mobile_money" ? a.type === "mobile_money" : a.type === "banque"));
+  const account = accountFor(method);
+  const splitAmt = split ? Math.min(Number(split.amount.replace(/\s/g, "")) || 0, total) : 0;
+  const splitAccount = split ? accountFor(split.method) : undefined;
+  /** Part du premier moyen : ce qui reste après l'autre moyen. */
+  const firstDue = Math.max(0, total - splitAmt);
+  const firstPaid = Math.min(recv || firstDue, firstDue);
+  const paidAll = firstPaid + splitAmt;
   const herdList = HERD_SPECIES.map((s) => ({ species: s, count: Number(herd[s] || 0) })).filter((h) => h.count > 0);
   const stockOf = (id: string) => (establishment ? productStock(db, id, establishment.id, today) : 0);
 
@@ -145,9 +155,10 @@ export default function CounterSalePage() {
     setSpecies("");
     setPurpose("");
     setReceived("");
+    setSplit(null);
     setServed(null);
   };
-  const canSell = lines.length > 0 && (mode === "passage" || (mode === "existant" && client) || (mode === "nouveau" && nc.name.trim() && nc.phone.trim() && !dupOfNew)) && (mode !== "passage" || recv >= total);
+  const canSell = lines.length > 0 && (mode === "passage" || (mode === "existant" && client) || (mode === "nouveau" && nc.name.trim() && nc.phone.trim() && !dupOfNew)) && (mode !== "passage" || (split ? paidAll >= total : recv >= total)) && (!split || (!!splitAccount && splitAmt > 0 && (split.method !== "mobile_money" || !!split.operator)));
   const submit = () => {
     const r = run(counterSale, {
       clientId: mode === "existant" ? client?.id : undefined,
@@ -157,7 +168,8 @@ export default function CounterSalePage() {
       lines,
       rxSkipped: served?.skipped.map((x) => x.id),
       settleInvoiceIds: settleInv.map((x) => x.inv.id),
-      payment: { method, operator: method === "mobile_money" ? operator : undefined, accountId: account?.id ?? "", amount: Math.min(recv || total, total) },
+      payment: { method, operator: method === "mobile_money" ? operator : undefined, accountId: account?.id ?? "", amount: split ? firstPaid : Math.min(recv || total, total) },
+      extraPayments: split && splitAmt > 0 ? [{ method: split.method, operator: split.method === "mobile_money" ? split.operator : undefined, accountId: splitAccount?.id ?? "", amount: splitAmt }] : undefined,
       taxIds,
       species: species || undefined,
       purpose,
@@ -401,7 +413,11 @@ export default function CounterSalePage() {
                     )}
                     <label className="flex items-center gap-1 text-theme-xs text-gray-500">
                       Remise
-                      <input aria-label="Remise %" inputMode="numeric" value={l.discountPct || ""} onChange={(e) => set({ discountPct: Math.min(100, Number(e.target.value.replace(/\D/g, "")) || 0) })} className="h-8 w-11 rounded-md border border-gray-200 bg-transparent px-1 text-end tabular-nums dark:border-gray-700 dark:text-white/90" />%
+                      <input aria-label="Remise %" inputMode="decimal" value={l.discountPct ? String(Math.round(l.discountPct * 100) / 100).replace(".", ",") : ""} onChange={(e) => set({ discountPct: Math.min(100, Number(e.target.value.replace(",", ".").replace(/[^\d.]/g, "")) || 0) })} className="h-8 w-12 rounded-md border border-gray-200 bg-transparent px-1 text-end tabular-nums dark:border-gray-700 dark:text-white/90" />%
+                    </label>
+                    <label className="flex items-center gap-1 text-theme-xs text-gray-500" title="Prix unitaire accordé : la remise en % se calcule toute seule">
+                      ou prix
+                      <input key={`${l.productId}-${l.unitPrice}-${l.discountPct}`} aria-label="Prix accordé" inputMode="numeric" defaultValue={l.discountPct ? netFromPct(l.unitPrice, l.discountPct) : ""} placeholder={String(l.unitPrice)} onBlur={(e) => { const n = Number(e.target.value.replace(/\D/g, "")); if (e.target.value.trim() && Number.isFinite(n)) set({ discountPct: pctFromNet(l.unitPrice, n) }); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} className="h-8 w-20 rounded-md border border-gray-200 bg-transparent px-1 text-end tabular-nums dark:border-gray-700 dark:text-white/90" />
                     </label>
                     <span className="w-24 text-end text-sm font-semibold tabular-nums">{formatXOF(Math.round(l.qty * l.unitPrice * (1 - l.discountPct / 100)))}</span>
                   </li>
@@ -465,11 +481,37 @@ export default function CounterSalePage() {
                   {m.label}
                 </button>
               ))}
-              <input inputMode="numeric" aria-label="Montant reçu" placeholder={`Reçu (${total.toLocaleString("fr-FR")})`} value={received} onChange={(e) => setReceived(e.target.value.replace(/[^\d\s]/g, ""))} className="h-10 w-40 rounded-lg border border-gray-300 bg-white px-3 text-sm tabular-nums dark:border-gray-700 dark:bg-gray-900 dark:text-white/90" />
-              {recv > total && <span className="text-sm text-gray-600 dark:text-gray-400">Monnaie : <strong className="tabular-nums">{formatXOF(recv - total)}</strong></span>}
-              {recv > 0 && recv < total && mode !== "passage" && <span className="text-sm text-warning-700 dark:text-warning-400">Reste dû : <strong className="tabular-nums">{formatXOF(total - recv)}</strong></span>}
+              <input inputMode="numeric" aria-label="Montant reçu" placeholder={`Reçu (${(split ? firstDue : total).toLocaleString("fr-FR")})`} value={received} onChange={(e) => setReceived(e.target.value.replace(/[^\d\s]/g, ""))} className="h-10 w-40 rounded-lg border border-gray-300 bg-white px-3 text-sm tabular-nums dark:border-gray-700 dark:bg-gray-900 dark:text-white/90" />
+              {!split && recv > total && <span className="text-sm text-gray-600 dark:text-gray-400">Monnaie : <strong className="tabular-nums">{formatXOF(recv - total)}</strong></span>}
+              {split && recv > firstDue && <span className="text-sm text-gray-600 dark:text-gray-400">Monnaie : <strong className="tabular-nums">{formatXOF(recv - firstDue)}</strong></span>}
+              {!split && recv > 0 && recv < total && mode !== "passage" && <span className="text-sm text-warning-700 dark:text-warning-400">Reste dû : <strong className="tabular-nums">{formatXOF(total - recv)}</strong></span>}
             </div>
             {method === "mobile_money" && <MobileOperatorPicker value={operator} onChange={setOperator} />}
+            {!split ? (
+              <button type="button" data-testid="split-add" className="text-sm font-medium text-brand-600 hover:underline" onClick={() => setSplit({ method: method === "especes" ? "mobile_money" : "especes", amount: "" })}>+ Payer une partie avec un autre moyen</button>
+            ) : (
+              <div data-testid="split-row" className="space-y-2 rounded-xl border border-gray-200 p-3 dark:border-gray-700">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Autre moyen de paiement</span>
+                  <button type="button" className="text-theme-xs text-gray-500 hover:text-error-600" onClick={() => setSplit(null)}>Retirer</button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {METHODS.filter((m) => m.value !== method).map((m) => (
+                    <button key={m.value} onClick={() => setSplit({ ...split, method: m.value })} aria-pressed={split.method === m.value} className={cn("rounded-full border px-3 py-1.5 text-sm font-medium transition", split.method === m.value ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 text-gray-700 dark:border-gray-700 dark:text-gray-300")}>
+                      {m.label}
+                    </button>
+                  ))}
+                  <input inputMode="numeric" aria-label="Montant de l'autre moyen" placeholder="Montant" value={split.amount} onChange={(e) => setSplit({ ...split, amount: e.target.value.replace(/[^\d\s]/g, "") })} className="h-10 w-36 rounded-lg border border-gray-300 bg-white px-3 text-sm tabular-nums dark:border-gray-700 dark:bg-gray-900 dark:text-white/90" />
+                  {splitAmt > 0 && splitAmt < total && <button type="button" className="text-theme-xs font-medium text-brand-600" onClick={() => setReceived(String(total - splitAmt))}>Le reste ({formatXOF(total - splitAmt)}) en {METHODS.find((m) => m.value === method)?.label.toLowerCase()}</button>}
+                </div>
+                {split.method === "mobile_money" && <MobileOperatorPicker value={split.operator} onChange={(o) => setSplit({ ...split, operator: o })} />}
+                {!splitAccount && <p className="text-theme-xs text-error-600">Aucun compte pour ce moyen de paiement dans l&apos;établissement.</p>}
+                <p data-testid="split-summary" className="text-sm text-gray-600 tabular-nums dark:text-gray-400">
+                  {METHODS.find((m) => m.value === method)?.label} {formatXOF(firstPaid)} + {METHODS.find((m) => m.value === split.method)?.label} {formatXOF(splitAmt)} = <strong>{formatXOF(paidAll)}</strong>
+                  {paidAll < total && mode !== "passage" ? <span className="text-warning-700 dark:text-warning-400"> · reste dû {formatXOF(total - paidAll)}</span> : null}
+                </p>
+              </div>
+            )}
             <Button className="w-full" disabled={!canSell || (method === "mobile_money" && !operator)} onClick={submit}>
               Valider la vente
             </Button>

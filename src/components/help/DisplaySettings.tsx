@@ -3,7 +3,23 @@
 import HeaderPopover, { headerIconBtn } from "@/components/header/HeaderPopover";
 import { useDisplayPrefs, type TextSize } from "@/hooks/useDisplayPrefs";
 import { cn } from "@/utils";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { getUiLang, setUiLang, type UiLang } from "@/i18n/runtime";
+
+/** Choix de la langue de l'interface, gardé sur cet appareil. */
+export function LanguageSwitch({ compact }: { compact?: boolean }) {
+  const [lang, setLang] = useState<UiLang>("fr");
+  useEffect(() => setLang(getUiLang()), []);
+  return (
+    <div role="radiogroup" aria-label="Langue" translate="no" className={cn("inline-grid grid-cols-2 gap-1.5", !compact && "w-full")}>
+      {(["fr", "en"] as const).map((l) => (
+        <button key={l} type="button" role="radio" aria-checked={lang === l} onClick={() => lang !== l && setUiLang(l)} className={cn("rounded-xl border px-3 py-2 text-sm font-semibold", lang === l ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 text-gray-700 dark:border-gray-700 dark:text-gray-300")}>
+          {l === "fr" ? "Français" : "English"}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 const SCALE: Record<TextSize, string> = { normal: "100%", grand: "112.5%", "tres-grand": "125%" };
 
@@ -18,13 +34,17 @@ export default function DisplaySettings() {
     <HeaderPopover
       className="sm:w-80"
       trigger={({ open, toggle }) => (
-        <button onClick={toggle} aria-expanded={open} className={headerIconBtn} aria-label="Affichage : taille du texte et menu" title="Affichage">
+        <button onClick={toggle} aria-expanded={open} className={headerIconBtn} aria-label="Affichage : langue, taille du texte et menu" title="Affichage / Language">
           <span className="text-sm font-bold">Aa</span>
         </button>
       )}
     >
       {() => (
         <div className="space-y-4 p-3">
+          <div>
+            <p className="mb-2 text-sm font-semibold text-gray-800 dark:text-white/90">Langue / Language</p>
+            <LanguageSwitch />
+          </div>
           <div>
             <p className="mb-2 text-sm font-semibold text-gray-800 dark:text-white/90">Taille du texte</p>
             <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Taille du texte">

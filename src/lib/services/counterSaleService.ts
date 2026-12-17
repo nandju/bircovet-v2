@@ -27,6 +27,8 @@ export interface CounterSaleInput {
   /** Factures déjà validées du client (consultation…) réglées avec le même encaissement. */
   settleInvoiceIds?: string[];
   payment: { method: PaymentMethod; accountId: string; amount: number; reference?: string; operator?: MobileOperator };
+  /** v102 : autres moyens de paiement de la même vente (une partie en espèces, une partie en Mobile Money…). */
+  extraPayments?: { method: PaymentMethod; accountId: string; amount: number; reference?: string; operator?: MobileOperator }[];
   /** Taxes appliquées à cette vente (TVA…), parmi celles du régime de la clinique. */
   taxIds?: string[];
   species?: string;
@@ -159,23 +161,29 @@ export const counterSale: Service<CounterSaleInput, { invoiceId: string; clientI
     // 4. Encaissement (total ou partiel : le reste devient une créance du client). Il peut régler aussi la facture de la consultation.
     const settle = (input.settleInvoiceIds ?? []).map((id) => must(d.invoices.find((x) => x.id === id), "Facture introuvable.")).filter((i) => i.clientId === client.id && i.status === "validee" && i.kind === "facture");
     const owed = settle.map((i) => ({ i, rest: Math.max(0, invoiceBalance(d, i)) })).filter((x) => x.rest > 0);
-    const paid = Math.min(input.payment.amount, total + owed.reduce((t, x) => t + x.rest, 0));
-    if (paid > 0) {
-      const acc = must(d.accounts.find((a) => a.id === input.payment.accountId), `Aucun compte d'encaissement pour ${input.payment.method === "especes" ? "les espèces" : input.payment.method === "mobile_money" ? "Mobile Money" : "la carte / la banque"} à ${d.establishments.find((e) => e.id === ctx.establishmentId)?.name ?? "cet établissement"}. Le directeur peut le créer dans Finances → Comptes.`);
-      if (input.payment.method === "especes" && acc.type !== "caisse") fail("Un paiement en espèces doit être affecté à une caisse.");
-      if (input.payment.method === "mobile_money" && acc.type !== "mobile_money") fail("Un paiement Mobile Money doit être affecté à un compte Mobile Money.");
-      if (client.isWalkIn && paid < total) fail("Un client de passage règle la totalité : enregistrez son nom et son téléphone pour un crédit.");
-      d.payments.unshift({ id: uid("pay"), code: nextCode(d, "payment", "DEMO-ENC"), date: today(ctx), clientId: client.id, amount: paid, method: input.payment.method, operator: input.payment.method === "mobile_money" ? input.payment.operator : undefined, accountId: acc.id, kind: "reglement", allocations: (() => {
-        const out = [{ invoiceId: invId, amount: Math.min(paid, total) }].filter((a) => a.amount > 0);
-        let left = paid - Math.min(paid, total);
-        for (const o of owed) {
-          const a = Math.min(left, o.rest);
-          if (a > 0) out.push({ invoiceId: o.i.id, amount: a });
-          left -= a;
-        }
-        return out;
-      })(), reference: input.payment.reference ?? "", userId: ctx.user.id, opKey: `${input.opKey}-pay`, note: `Vente comptoir ${code}` });
-    } else if (client.isWalkIn) fail("Un client de passage règle la totalité au comptoir.");
+    const parts = [input.payment, ...(input.extraPayments ?? [])].filter((p, i) => i === 0 || p.amount > 0);
+    const cap = total + owed.reduce((t, x) => t + x.rest, 0);
+    const paid = Math.min(parts.reduce((t, p) => t + Math.max(0, p.amount), 0), cap);
+    if (client.isWalkIn && paid < total) fail("Un client de passage règle la totalité : enregistrez son nom et son téléphone pour un crédit.");
+    // Ce qui reste à régler, dans l'ordre : la vente, puis les factures de consultation réglées en même temps.
+    const targets = [{ invoiceId: invId, rest: total }, ...owed.map((o) => ({ invoiceId: o.i.id, rest: o.rest }))];
+    let left = paid;
+    for (const [k, part] of parts.entries()) {
+      const amt = Math.min(Math.max(0, part.amount), left);
+      if (amt <= 0) continue;
+      left -= amt;
+      const acc = must(d.accounts.find((a) => a.id === part.accountId), `Aucun compte d'encaissement pour ${part.method === "especes" ? "les espèces" : part.method === "mobile_money" ? "Mobile Money" : "la carte / la banque"} à ${d.establishments.find((e) => e.id === ctx.establishmentId)?.name ?? "cet établissement"}. Le directeur peut le créer dans Finances → Comptes.`);
+      if (part.method === "especes" && acc.type !== "caisse") fail("Un paiement en espèces doit être affecté à une caisse.");
+      if (part.method === "mobile_money" && acc.type !== "mobile_money") fail("Un paiement Mobile Money doit être affecté à un compte Mobile Money.");
+      const allocations: { invoiceId: string; amount: number }[] = [];
+      let toPlace = amt;
+      for (const t of targets) {
+        const a = Math.min(toPlace, t.rest);
+        if (a > 0) { allocations.push({ invoiceId: t.invoiceId, amount: a }); t.rest -= a; toPlace -= a; }
+      }
+      d.payments.unshift({ id: uid("pay"), code: nextCode(d, "payment", "DEMO-ENC"), date: today(ctx), clientId: client.id, amount: amt, method: part.method, operator: part.method === "mobile_money" ? part.operator : undefined, accountId: acc.id, kind: "reglement", allocations, reference: part.reference ?? "", userId: ctx.user.id, opKey: k === 0 ? `${input.opKey}-pay` : `${input.opKey}-pay${k}`, note: `Vente comptoir ${code}${parts.length > 1 ? ` (part ${k + 1} sur ${parts.length})` : ""}` });
+    }
+    if (paid <= 0 && client.isWalkIn) fail("Un client de passage règle la totalité au comptoir.");
     client.lastActivityAt = today(ctx);
     audit(d, ctx, { module: "Pharmacie", action: "Vente comptoir", target: `${code} — ${client.name}`, newValue: `${total} F (${paid} encaissés)` });
     const other = paid - Math.min(paid, total);

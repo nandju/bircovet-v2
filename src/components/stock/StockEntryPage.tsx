@@ -13,7 +13,8 @@ import { PillIcon } from "@/icons";
 import { productName, userName } from "@/lib/calc";
 import { formatDateTime, uid, formatExpiry } from "@/lib/format";
 import { directStockEntry, ENTRY_REASON_LABEL, ENTRY_ROLES, importStockSheet, parseStockSheet, SHEET_HEADERS, type EntryReason, type SheetRow } from "@/lib/services/stockEntryService";
-import { exportCsv } from "@/utils/export";
+import { downloadBlob, exportCsv } from "@/utils/export";
+import { readXlsxRows, rowsToSemicolon, xlsxBlob } from "@/utils/xlsx";
 import { cn } from "@/utils";
 import { useMemo, useState } from "react";
 import LotLinesEditor, { newLine, toEntry, type DraftLine } from "./LotLinesEditor";
@@ -47,12 +48,44 @@ export default function StockEntryPage() {
       setRound((x) => x + 1);
     }
   };
+  const sampleRows = (): (string | number)[][] => [
+    ["", "Amoxicilline 500 mg (boîte de 10) — EXEMPLE", "medicament", "AMX2391", "31/08/2027", 12, 2500, 3500, "Boîte", "Pharmacie"],
+    [db.products[0]?.code ?? "MED-001", "", "", "L45-889", "03/2027", 4, "", "", "", "Réserve"],
+    ["", "Seringues 5 ml — EXEMPLE", "consommable", "", "", 200, 50, 100, "Unité", ""],
+  ];
+  const templateXlsx = () =>
+    downloadBlob(
+      xlsxBlob([
+        { name: "Produits et stock", rows: [[...SHEET_HEADERS], ...sampleRows()], widths: [12, 42, 16, 14, 14, 10, 12, 12, 10, 16] },
+        {
+          name: "Aide",
+          widths: [18, 90],
+          rows: [
+            ["Colonne", "Comment la remplir"],
+            ["code", "Code de l'article s'il existe déjà dans Cliva. Sinon laissez vide et donnez le nom."],
+            ["nom", "Nom complet de l'article (avec dosage et conditionnement). Obligatoire pour un nouvel article."],
+            ["categorie", `Une de : ${[...new Set(db.products.map((p) => p.category))].slice(0, 14).join(", ") || "medicament, vaccin, antiparasitaire, consommable, aliment, complement, cmv, materiel"}`],
+            ["lot", "Numéro de lot tel qu'écrit sur la boîte. Une ligne par lot."],
+            ["peremption", "31/12/2027, ou 12/2027 (fin du mois). Vide pour le matériel et les consommables sans date."],
+            ["quantite", "Quantité présente en stock, dans l'unité de vente."],
+            ["prix_achat", "Prix d'achat unitaire en FCFA (facultatif pour un article existant)."],
+            ["prix_vente", "Prix de vente unitaire en FCFA (obligatoire pour un nouvel article)."],
+            ["unite", "Boîte, Flacon, Comprimé, Unité, Sac…"],
+            ["emplacement", "Pharmacie, Réserve, Véhicule… (facultatif)."],
+            ["", "Les lignes marquées EXEMPLE sont des exemples inventés : effacez-les avant l'import."],
+          ],
+        },
+      ]),
+      "modele-produits-stock-cliva.xlsx",
+    );
   const template = () =>
     exportCsv("modele-reprise-stock", [...SHEET_HEADERS], [
       ["", "Amoxicilline 500 mg (boîte de 10)", "medicament", "AMX2391", "31/08/2027", 12, 2500, 3500, "Boîte", "Pharmacie"],
       [db.products[0]?.code ?? "MED-001", "", "", "L45-889", "03/2027", 4, "", "", "", "Réserve"],
       ["", "Seringues 5 ml", "consommable", "", "", 200, 50, 100, "Unité", ""],
     ]);
+  const [xlsxError, setXlsxError] = useState("");
+  const alertXlsx = (m: string) => setXlsxError(m);
   const importNow = () => {
     if (run(importStockSheet, { rows, supplierId, reason, opKey: uid("imp") }).ok) setText("");
   };
@@ -84,14 +117,15 @@ export default function StockEntryPage() {
         <Panel title="Importer depuis un tableur (Excel, Google Sheets, CSV)">
           <div className="space-y-4 px-4">
             <ol className="list-decimal space-y-1 ps-5 text-theme-sm text-gray-700 dark:text-gray-300">
-              <li><button type="button" onClick={template} className="font-medium text-brand-600 underline">Téléchargez le modèle</button> et remplissez une ligne par lot (code <em>ou</em> nom de l&apos;article, lot, péremption, quantité, prix).</li>
+              <li><button type="button" onClick={templateXlsx} data-testid="xlsx-template" className="font-medium text-brand-600 underline">Téléchargez le modèle Excel</button> (ou <button type="button" onClick={template} className="text-brand-600 underline">en CSV</button>) et remplissez une ligne par lot : code <em>ou</em> nom de l&apos;article, lot, péremption, quantité, prix. L&apos;onglet « Aide » explique chaque colonne.</li>
               <li>Péremption au format 31/12/2027, ou 12/2027 (fin du mois). Pas de péremption pour le matériel et les consommables.</li>
               <li>Un article introuvable est créé s&apos;il a un nom et un prix de vente.</li>
-              <li>Enregistrez en CSV, puis choisissez le fichier ou collez le contenu ci-dessous.</li>
+              <li>Choisissez le fichier rempli (.xlsx ou .csv) : les produits manquants sont créés et les lots entrent en stock. Vous pouvez aussi coller le contenu ci-dessous.</li>
             </ol>
             <div className="flex flex-wrap items-center gap-3">
-              <input type="file" accept=".csv,text/csv,text/plain" aria-label="Fichier CSV" className="text-theme-xs file:me-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-brand-700" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setText(await f.text()); e.target.value = ""; }} />
+              <input type="file" accept=".xlsx,.csv,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Fichier Excel ou CSV" className="text-theme-xs file:me-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-brand-700" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; setXlsxError(""); if (!f) return; if (/\.xlsx$/i.test(f.name)) { try { setText(rowsToSemicolon(await readXlsxRows(await f.arrayBuffer()))); } catch (err) { setText(""); alertXlsx(err instanceof Error ? err.message : "Lecture impossible."); } } else setText(await f.text()); }} />
               {text && <Button size="xs" variant="ghost" onClick={() => setText("")}>Effacer</Button>}
+              {xlsxError && <span className="text-theme-xs text-error-600">{xlsxError} Enregistrez le fichier en .xlsx ou en CSV.</span>}
             </div>
             <textarea aria-label="Contenu du tableau" value={text} onChange={(e) => setText(e.target.value)} placeholder={`${SHEET_HEADERS.join(";")}\n;Amoxicilline 500 mg;medicament;AMX2391;31/08/2027;12;2500;3500;Boîte;Pharmacie`} className="h-32 w-full rounded-lg border border-gray-300 bg-transparent p-2 font-mono text-[11px] dark:border-gray-700" />
             {rows.length > 0 && (

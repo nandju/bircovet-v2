@@ -136,3 +136,44 @@ export const allocateTrainingPayments: Service<{ sessionId: string }, number> = 
     audit(d, ctx, { module: "Finances", action: "Affectation des avances de formation", target: s.code, newValue: `${n} affectation(s)` });
     return { message: `${n} avance(s) affectée(s) aux factures.`, data: n };
   });
+
+/**
+ * v102 : un règlement en plusieurs moyens (une partie en espèces, une partie en Mobile Money…). Chaque part devient un
+ * encaissement sur son propre compte ; elles se partagent la facture (ou la créance) dans l'ordre. Tout ou rien.
+ */
+export interface SplitPart { amount: number; method: PaymentMethod; accountId: string; operator?: MobileOperator; reference?: string }
+export const recordSplitPayment: Service<{ clientId: string; parts: SplitPart[]; invoiceId?: string; receivableId?: string; kind?: Payment["kind"]; note?: string; opKey: string }, string[]> = (db, ctx, input) => {
+  const parts = input.parts.filter((p) => p.amount > 0);
+  if (parts.length < 1) return { ok: false, error: "Indiquez au moins un montant." };
+  let cur = db;
+  let rest = Number.POSITIVE_INFINITY;
+  if (input.invoiceId) {
+    const inv = db.invoices.find((i) => i.id === input.invoiceId);
+    if (inv) rest = invoiceBalance(db, inv);
+  } else if (input.receivableId) {
+    const r = db.openingReceivables.find((x) => x.id === input.receivableId);
+    if (r) rest = r.amount - receivablePaid(db, r.id);
+  }
+  const ids: string[] = [];
+  for (const [i, p] of parts.entries()) {
+    const alloc = Math.min(p.amount, Math.max(0, rest));
+    rest -= alloc;
+    const r = recordPayment(cur, ctx, {
+      clientId: input.clientId,
+      amount: p.amount,
+      method: p.method,
+      operator: p.operator,
+      accountId: p.accountId,
+      kind: input.receivableId ? "ancienne_creance" : input.invoiceId ? (input.kind ?? "reglement") : "acompte",
+      allocations: alloc > 0 ? [input.invoiceId ? { invoiceId: input.invoiceId, amount: alloc } : { receivableId: input.receivableId, amount: alloc }] : [],
+      reference: p.reference ?? "",
+      note: input.note ?? (parts.length > 1 ? `Règlement en ${parts.length} moyens` : ""),
+      opKey: `${input.opKey}-${i}`,
+    });
+    if (!r.ok) return { ok: false, error: parts.length > 1 ? `Part ${i + 1} : ${r.error}` : r.error };
+    cur = r.db;
+    if (r.data) ids.push(r.data);
+  }
+  const total = parts.reduce((t, p) => t + p.amount, 0);
+  return { ok: true, db: cur, data: ids, message: `Règlement de ${total.toLocaleString("fr-FR")} F enregistré en ${parts.length} moyen(s) de paiement.` };
+};

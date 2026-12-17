@@ -1,0 +1,862 @@
+22	Credit notes
+23	Monthly goal
+24	New family
+26	From the role
+27	Sub-role name
+28	Reason / decision
+29	Clear the log
+30	Go back online
+31	E.g. incineration
+32	Batch reference
+33	Breed of parent 2
+34	Breed of parent 1
+35	E.g.: Mr Kouassi
+36	Operation type
+37	Batch / expiry
+38	Reject the line
+39	Linked receptions
+40	Mark as confirmed
+41	Slot duration
+42	Current offer
+43	New prospect
+44	Stop the follow-up
+45	Copy the number
+46	Stop this follow-up
+47	Field / market
+48	What was said
+49	New action…
+50	Nothing to check.
+51	Animal without record
+52	Animals necropsied
+53	Remove the section
+54	Financial status
+55	Unreadable photo.
+56	live dictation
+57	Add to the field
+58	Listening…
+59	Minimize CLIVA AI
+60	Product record
+61	See the formats
+62	Approve the record
+63	Remove the record
+64	E.g. Amoxicillin
+65	Google Maps link
+66	Animals vaccinated
+67	Cases handled
+68	Initial headcount
+69	Problem observed
+70	Nothing to show.
+71	Mark as read
+72	Technical details
+73	Estimated cost for
+74	Programme name
+75	Remove the action
+76	Products and cost
+77	Archived templates
+78	Vacant position
+79	Previous year
+80	Position mission
+81	New request
+82	Target protein
+83	Energy source
+84	Raw material
+85	Due, to confirm
+86	Dose at home
+87	Remove from follow-up
+88	Stock product
+89	Upcoming absences
+90	A single goal
+91	Total excluding tax
+92	Mark as checked
+93	Below the floor
+94	Advice title
+95	Nothing to bill.
+96	Default price
+97	Current stay.
+98	Provisional line
+99	Usual amount
+100	New expense
+101	Budget and project
+102	Take a photo
+103	Partner's name
+104	Expected / counted
+105	Visit planned on
+106	No linked client
+107	Mission sheet
+108	Nothing pending.
+109	Call time
+110	Reason for the call
+111	Open the emergency
+112	Client value
+113	Client profile
+114	MD's decision
+115	Video link
+116	Follow a project
+117	Follow-up: instruction
+118	Names, organizations
+119	Regions visited
+120	Nothing to report.
+121	Today's reports
+122	Approvals pending
+123	Today's revenue
+124	Adjust the stock
+125	to set aside
+126	From the cash desk
+127	Close the vial
+128	Via stock count
+129	Product photo
+130	ml, g, kg, dose…
+131	No movement.
+132	Differences only
+133	Live calculation
+134	Feed name
+135	: repurchase around
+136	Number of puppies
+137	Record weaning
+138	Stock item
+139	Birth date
+140	Fat
+141	Feet and shoeing
+142	Abdomen and laying
+143	Check / follow-up
+144	Lactating sow
+146	No maintenance
+147	Request dismissed.
+148	Partner contribution
+149	Client restored.
+150	Appointment created
+151	Template deleted.
+152	Need identified
+153	Loss in kit
+154	Expense rejected.
+155	Order approved
+156	Order refused
+157	Removed from follow-up.
+158	Teleconsultation
+159	Building added.
+160	Category set.
+161	Document added.
+162	Feed restored.
+163	Feed archived.
+164	Request cancelled.
+165	Announcement published.
+166	Role updated.
+167	Costs deleted.
+168	Bonuses prepared
+169	Session full
+170	Litter reopened.
+171	Care recorded.
+172	Line deleted.
+173	Tutorial added.
+174	Marked as seen.
+175	Message pinned.
+176	of drinking water
+177	Fluoroquinolones
+178	Family name
+179	Ready-made palettes
+180	No news.
+181	Backup copies
+182	Animal photo
+183	Photos and tests
+184	Dated vital signs
+185	Add a photo
+186	Patient photos
+187	boxes or vials
+188	No reception.
+189	Nature of the difference
+190	Other supplier
+191	Supplier quote
+192	Export the calendar
+193	Suspected disease
+194	Simulate the reminder
+195	Unpaid follow-up
+196	Postpone the task
+197	Finish the task
+198	Edit the task
+199	Enter the prices
+200	District, neighbourhood
+201	Latest contacts
+202	Follow-up and contacts
+203	firstname@cliva.demo
+204	Google Drive link
+205	Save the report
+206	Follow-up and check
+207	Test reports
+208	Case team
+209	Remove the vaccine
+210	Stop dictation
+211	Choose the client
+212	Edit the term
+213	g/kg of live weight
+214	Stock products
+215	Batches and herds
+216	Suspicion / reason
+217	Ranges by species
+218	Choose an image
+219	Night display
+220	Day display
+221	Main product
+222	Left to provide
+223	Add a task
+224	Position title
+225	Edit the position
+226	Maximum poultry
+227	Feed formula
+228	Starting formula
+229	Forgotten / not done
+230	End of treatment
+231	Treatment stopped
+232	Dose in clinic
+233	Forgotten / missed
+234	Hide details
+235	Absence request
+236	Indicator measured
+237	What is counted
+238	Quote validity
+239	Printable preview
+240	No resources.
+241	Date reminder
+242	Capacity reached
+243	Maximum capacity
+244	Reason for admission
+245	Name of this table
+246	All tables
+247	Imported tables
+248	Go to letter
+249	+ Create a project
+250	No transactions.
+251	Deposit date
+252	Credit request
+253	Refuse the credit
+254	Theoretical balance
+255	Title in Google
+256	Products taken
+257	Please prepare
+258	Products used
+259	Copy the report
+260	supervised merge
+261	Last activity
+262	Linked patients
+263	Potential duplicate
+264	Name, species, code
+265	Approve the budget
+266	Open the video ↗
+267	Emergency or visit
+268	Sell a product
+269	Expenses and stock
+270	Reason for the test
+271	No prescription
+274	Warranty until
+275	Pharmacy alerts
+276	Farmer reminders
+277	+ New patient
+278	Open the file
+279	Shared files
+281	E.g. wound care
+282	Weight of an animal
+283	Quantity used
+284	Kit or box
+285	Original product
+286	Retail item
+287	Duration or remark
+288	hide details
+289	Specify the reason
+290	Create a kit
+291	By item name
+292	Received / available
+293	E.g.: Royal Canin
+294	Bag content
+295	Copy the advice
+296	Number of kittens
+297	usual, to be validated
+298	Water drunk in litres
+299	+ Add a link
+300	Counter sale
+301	Dung or droppings
+303	What was done
+304	Visit report
+305	Sign-in page
+306	Invoices issued
+307	the previous month
+308	Lesions observed
+309	Ear canal appearance
+310	Avian influenza
+311	NSAIDs in cats
+312	Infusion set-up
+313	Episode deleted.
+314	Appointment created.
+315	Client merge
+316	Draft rejected.
+317	Reminder postponed.
+318	Exchange recorded.
+319	Price saved.
+320	Difference recorded.
+321	Order approved.
+322	Order refused.
+323	Quote saved.
+324	Report deleted.
+325	Document archived.
+326	Absence approved
+327	Term saved.
+328	File completed.
+329	Capital contribution
+330	Necropsy approved.
+331	Alpha-2 agonists
+332	Client list
+333	Articles, leaflets
+334	Animal record
+335	to implement
+336	Remove the licence
+337	Choose a file
+339	Simulate a conflict
+340	Expected adult weight
+341	Calendar reminders
+342	Confirm the death
+343	Consent not requested
+344	Print the booklet
+345	No prescription.
+347	Difference on the line
+348	Day of the week
+349	Stop participating
+350	Person's name
+351	Time before the appointment
+352	Cancel the visit
+353	Project expenses
+354	Edit the project
+355	Preview before sending
+356	consent not requested
+357	Done, all is well
+358	Edit the template
+359	Visit / on site
+360	Animals or farm
+361	Post a message
+362	4. Clinical examination
+363	New diagnosis
+364	✓ quantity retained
+365	Ask a question
+366	Enter the result
+367	Vaccine quantity
+368	Consultation done
+369	Instructions and follow-up
+370	Number of refills
+371	Replace the field
+372	Start dictation
+373	CLIVA AI is thinking
+374	mg/kg of live weight
+375	µg/kg of live weight
+376	mL/kg of live weight
+377	IU/kg of live weight
+378	E.g.: Baytril® 5%
+379	Quantity per unit
+380	Sell to this client
+381	Ranking basis
+382	Herd by species
+383	When: within 48 h…
+384	Programme timeline
+385	Remove the product
+386	A batch / a flock
+387	Delete the position
+388	Decision to approve
+389	Daily ration
+390	Finish / stop
+391	Medicine or care
+392	In hospitalization
+393	Requests to approve
+394	Not yet assessed.
+395	Add a package
+396	Correct with a credit note
+397	Linked payments
+398	Download as PDF
+399	product, fixed price
+400	Remove this advice
+401	Payment reminder
+402	All payments
+403	Exchange follow-up
+404	Subject of the exchange
+405	Collected / expected
+406	Unreadable file.
+407	Reject the expense
+408	Deposit slip photo
+409	Cash withdrawal
+410	Choose images
+411	Edit the cash box
+412	Destination account
+413	Operator / bank
+414	What we will do
+415	Image not added.
+416	Add photos
+417	Cancel the mission
+418	Service type
+419	Add a patient
+420	Record to complete.
+421	Complete the record
+422	Invoices and credit notes
+423	Linked documents
+424	Archive the client
+425	See the form
+426	Edit the budget
+427	See the tutorials
+428	The “Help” button
+429	Receive a client
+430	Revenue and cash
+431	All tutorials
+432	Litters and broods
+433	Veterinarian's note
+434	No report
+435	Decisions made
+436	Next interview
+437	Recent activities
+438	report(s) today
+439	Shared documents
+440	Remove this product
+441	What is observed
+442	1 litre of product
+443	Send the surplus
+444	Clinic: out of stock
+445	Put in clinic use
+446	Adjust now
+447	Table content
+448	E.g.: Medium Adult
+449	Source of values
+450	Calculate its ration
+451	Record heat
+452	Litter weighing
+453	Restore the module
+454	Farm record
+455	Edit a client
+456	Clients — farmers
+458	Abdomen and transit
+459	Beak, mouth, crop
+460	Quality of work
+461	Suckling reflex
+462	suggested diagnosis
+463	Maintenance up to date
+464	Clavulanic acid
+465	Whit Monday
+466	Open clients
+467	House visits
+468	External parasites
+469	form link
+470	clinic name
+471	Bovine tuberculosis
+475	Project updated.
+476	Photo updated.
+477	Exception refused.
+478	Task updated.
+479	Draft edited.
+480	Template saved.
+481	Loss recorded.
+482	Expense approved.
+483	Reception proposed
+484	Caption unchanged.
+485	Dose recorded.
+486	Treatment stopped.
+487	phone call
+488	Document restored.
+489	Campaign reopened.
+490	Campaign closed.
+491	New goals
+492	Announcement deleted.
+493	Handed over, to collect.
+494	Budget saved.
+495	Status updated.
+496	Links saved.
+497	Message unpinned
+498	Injectable calcium
+499	Inflows and outflows
+500	Stock of a product
+501	Vaccine reminders
+502	Active site
+503	Data version
+504	Current password
+505	Redirect link
+506	Weight over time
+507	File creation
+508	Edit the caption
+509	Quantity to dispense
+510	Referenced items
+511	Product or molecule
+512	Quote no. or date
+513	Approve the order
+514	Refuse the order
+515	Cancel the order
+516	Low stock only
+517	Missions and visits
+518	What each person will see
+519	Post idea
+520	Calendars concerned
+521	Search for a follow-up
+522	+ Add a step
+523	Message templates
+524	Convert to client
+525	Search for a product
+526	Postpone the reminder
+527	Summary of the exchange
+528	Cliva licence expired
+529	I don't have a code
+530	Overdue or urgent
+531	Edit the file
+532	Prescribed treatment
+533	Recommended measures
+534	Recommended check-up
+535	System-by-system examination
+536	Observation
+537	Remove the injection
+538	Bath frequency
+539	Schedule the visit
+540	Phone on site
+541	puppy, vaccine, rabies
+542	linked to its molecule
+543	Copied and saved
+544	Dosage and calculation
+545	Side effects
+546	Build a ration
+547	Farmer category
+548	Recommended rations
+549	Problem / result
+550	Sent / pending
+551	Age / age range
+552	Visits and missions
+553	No notification
+554	Sampling date
+555	Enter analyses
+556	What to do
+557	Edit / postpone
+558	An identified animal
+559	Finished or stopped
+560	Cost of products
+561	Leave taken / balance
+562	Add to the ration
+563	Feed to make
+564	Quantity to prepare
+565	Protein source
+566	Comment / reason
+567	Achieved to date
+568	Edit the goal
+569	Set goals
+570	Internal description
+571	Reason for correction
+572	Tax integration
+573	Edit the texts
+574	Edit the advice
+575	Open the answers
+576	Add an expense
+577	Attendance sheet
+578	No exchange recorded.
+579	Save the care
+580	Discharge the patient
+581	Stay documents
+582	Workbook sheet
+583	Reading the file…
+584	Next check-in in
+585	Attach a file…
+586	Opening receivable
+587	Approve the credit
+588	Revenue family
+589	Every week
+590	Cliva test — reminder
+591	Print the report
+592	My approval requests
+593	Departure and instructions
+594	Restore the client
+595	Confirm the merge
+596	Review and approve
+597	Save the link
+598	Sell and collect payment
+600	Summary on WhatsApp
+601	Decisions and next steps
+602	Upcoming missions
+603	scheduled outings
+604	· last 30 days
+605	Complete the client
+606	E.g. Market square
+607	Used in the clinic
+608	New consignment
+609	Package quantity
+610	Propose the differences
+611	No difference counted.
+612	New item created
+613	New prescription
+614	Litter examination
+615	Record a litter
+616	Quantity per animal
+617	Advice / training
+618	Pharmacy assistant
+619	Mucous membranes and anaemia
+620	Head, eyes, nostrils
+621	Marked hypothermia
+622	Findings on arrival
+623	Holidays and calendar
+624	Open missions
+625	Appointments kept
+626	— do not import —
+627	session title
+628	Anthrax
+630	Vaccination procedure
+631	Insemination recorded.
+632	Appointment cancelled.
+633	Arrival at the home
+634	Maintenance enabled
+635	Kit count
+636	Package saved.
+637	Reception to approve
+638	Treatment finished.
+639	Visit saved.
+640	Report saved.
+641	Feed saved.
+642	New evaluation
+643	Site created.
+644	Event deleted.
+645	Stock adjustment
+646	Campaign deleted.
+647	File updated.
+648	Participant removed.
+649	Item updated.
+650	Correction rejected.
+651	Draft deleted.
+652	Cash box updated.
+653	Advice saved.
+654	Comment added.
+655	Message unpinned.
+656	Open the pharmacy
+657	Stock, overview
+658	Procedures and services
+659	Revenue families
+660	My backup codes
+661	Your backup codes
+662	Edit the news item
+663	Scheduled / expired
+665	Data size
+666	Planned procedure or care
+667	Transfer of ownership
+668	Preview and print
+669	Or date of birth
+670	No advice attached.
+671	Add advice
+672	: address, contacts…
+673	Clinic manager
+674	Product / medicine
+675	Dispensing to the client
+676	Orders not received
+677	Reject the reception
+678	Save the quote
+679	Close the order
+680	Reason for travel
+681	Create an appointment
+682	Save the photo
+683	Reminder pace
+684	The client in general
+685	Skip this reminder
+686	Notes / observations
+687	see in the file
+688	Tests and documents
+689	Where and how it lives
+690	At home, it is…
+691	Correct the result
+692	The rest without lesions
+693	Visit address
+694	Attach image or PDF
+695	CLIVA AI — assistant
+696	Edit the document
+697	No product chosen
+698	g/L of drinking water
+699	Remove this component
+700	Precautions for use
+701	do not collect here
+702	E.g.: marbofloxacin
+703	+ Add a species
+704	Person in charge on site
+705	Access information
+706	Follow-up indicators
+707	Process binder
+708	Add a question
+709	Stop the programme
+710	Complete the request
+711	E.g. soybean meal
+712	Clinical observation
+713	prescription to approve
+714	Refused by the animal
+715	Suggest a goal
+716	Approve the request
+717	Add a variant
+718	Billing unit
+719	Taxes on this sale
+720	From the pro forma
+721	Copy for WhatsApp
+722	Choose advice
+723	Open the form
+724	Answer table
+725	allocated to the invoice
+726	Post-discharge follow-up on
+727	Excel (.xlsx) or CSV
+728	Confirm the removal
+729	+ Add a product
+730	E.g. Practice rent
+731	Expense category
+732	Approve the expense
+733	Nothing over the period.
+734	Suggested payments
+735	Link Google Calendar
+736	Cost estimate
+737	Estimate note
+738	Preparation and stock
+739	Mission documents
+740	Mission category
+741	Meeting point
+742	Instructions for the team
+743	Record creation
+744	No farm.
+745	The red dots
+746	Search for a task
+748	+ Add images
+749	Logged actions
+750	Pharmacy · counter
+751	Line value
+752	Edit the equipment
+753	No urgent task
+754	Consultations · 30 d
+755	Scheduled missions
+756	Supplier order
+757	Watch and news
+758	Edit the campaign
+759	Form / presentation
+760	Values given for
+761	Approve the reception
+762	PO · once a day
+763	Remove this species
+764	No product found
+765	Add another batch
+766	Dog, cat, cattle…
+767	Open a stock count
+768	Expected adult weight
+769	Week of gestation
+770	Week of lactation
+771	Recalculate the ration
+772	Born in the litter
+773	Save the weighing
+774	No stock outflow
+775	Archive the document
+776	Maintenance in progress
+777	Roles and permissions
+778	Training session
+779	Dicalcium phosphate
+780	Examination and diagnosis
+781	First suckling after
+782	Vaccination procedures
+783	Zero cash difference
+784	Attend a training
+785	Accepts messages
+786	Vaccine and corticosteroid
+787	Consents saved.
+788	Report removed.
+789	Guide values saved.
+790	Appointment moved.
+791	First exchange done
+792	Prospect updated.
+793	Cliva in maintenance
+794	Kit saved.
+795	Dispensing confirmed
+796	Document updated.
+797	Mission updated.
+798	Field intervention
+799	Headcount updated.
+800	Goal updated.
+801	Goal saved.
+802	Announcement saved.
+803	Photos saved.
+804	Results deleted.
+805	Session updated.
+806	Participant registered.
+807	Details requested
+808	Equipment updated.
+809	Test notification
+810	Removed from the cash box.
+811	Tutorial updated.
+812	Report approved.
+813	Animal records
+814	Between sites
+815	Staff accounts
+816	+ Add a family
+817	not yet allowed
+818	Simulate offline
+819	Administration date
+820	Microchip / identification
+821	Birthday wished
+822	Edit the advice
+823	Served then confirmed
+824	Added to the prescription
+825	Add a medicine
+826	Feed or supplement
+827	Purchase history
+828	All receptions
+829	Presented, pending
+830	Diagnosed disease
+831	Add to calendar
+832	Invite colleagues
+833	Approve and start
+834	Review the post
+835	Another reminder day
+836	Clinic template
+837	No recent action
+838	All reminders →
+839	Shared password
+840	Follow-up consultation
+841	Bradypnoea / tachypnoea
+842	Schedule a check-up
+843	Training or obedience
+844	E.g. 2 cups, 300 g
+845	Field visit
+846	No past visit.
+847	Link to the result
+848	dosage to complete
+849	Medicines concerned
+850	mL/L of drinking water
+851	Vial to reconstitute
+852	Cancel loading
+853	Farm name
+854	Save the session
+855	Vaccination session
+856	Current total headcount
+857	Placement date
+858	Mark all as read
+859	The person concerned
+860	Where in Cliva / tool
+861	Last edit
+862	Reducing images…
+863	Save the template
+864	Quantity calculation
+865	New template name
+866	Prophylaxis template
+868	Expected skills
+869	Exchanges between positions
+870	Ask for MD approval
+871	Save the ration
+872	+ Add a feed…
+873	Edit the draft
+874	Below the floor: MD
+875	Search for advice
+876	Save the links
+877	Import the answers
+878	Add a resource
+879	Resources to share
+880	Messages already sent
+881	Online registrations
+882	Payments and invoices
+883	Price per participant
+884	Consultation sheet
+885	New observation…
+886	Veterinary, human…
+887	To choose at payment
+888	Drive proof links
+889	Transfer reference
+890	Reopen to correct
+891	No bank account
+892	Link to a project
+893	Annual interest rate
+894	Invoices and payments
+895	Registration poster
+896	Give an appointment
+897	Take a payment
+898	See today's money
+899	Weekly report
+900	The veterinarian's note

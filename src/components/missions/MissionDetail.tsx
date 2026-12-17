@@ -7,6 +7,7 @@ import ConfirmDialog from "@/components/common/ConfirmDialog";
 import DemoNotice from "@/components/common/DemoNotice";
 import InfoGrid from "@/components/common/InfoGrid";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
+import TravelFeeCard from "@/components/common/TravelFeeCard";
 import ApprovalButton from "@/components/approvals/ApprovalButton";
 import StatusBadge from "@/components/common/StatusBadge";
 import LinkedDocuments from "@/components/documents/LinkedDocuments";
@@ -386,6 +387,7 @@ export default function MissionDetail({ id }: { id: string }) {
         </ComponentCard>
       )}
 
+      <TravelFeeCard refs={{ missionId: m.id }} clientId={m.clientIds.length === 1 ? m.clientIds[0] : undefined} clientOptions={m.clientIds.map((id) => ({ value: id, label: clientName(db, id) }))} date={m.date} address={m.location} title="Transport de la mission" />
       <MissionFormModal isOpen={edit.isOpen} onClose={edit.closeModal} mission={m} />
       <ConfirmDialog isOpen={cancel} onClose={() => setCancel(false)} title="Annuler la mission" tone="danger" message="Le stock transféré doit avoir été rapproché (retours) avant annulation." reasonLabel="Motif" onConfirm={(reason) => run(setMissionStatus, { id: m.id, status: "annulee", reason }).ok} />
     </div>

@@ -47,6 +47,10 @@ function NewFundingModal({ open, onClose }: { open: boolean; onClose: () => void
           </button>
         ))}
       </div>
+      <label className="mb-3 flex items-start gap-2 rounded-xl border border-blue-light-200 bg-blue-light-50 p-3 text-sm dark:border-blue-light-500/30 dark:bg-blue-light-500/10">
+        <input type="checkbox" className="mt-1" checked={!!f.historical} onChange={(e) => setF({ ...f, historical: e.target.checked, date: e.target.checked ? "" : today, repaidBefore: 0 })} />
+        <span><strong>Apport fait avant Cliva, déjà consommé</strong><br /><span className="text-theme-xs text-gray-600 dark:text-gray-400">Il est seulement noté : il n&apos;ajoute rien aux caisses d&apos;aujourd&apos;hui. S&apos;il est remboursable, ce qui reste dû est suivi et se rembourse ensuite depuis Cliva.</span></span>
+      </label>
       <datalist id="lenders">{lenders.map((l) => <option key={l} value={l} />)}</datalist>
       <FormGrid>
         <label className="block">
@@ -54,8 +58,9 @@ function NewFundingModal({ open, onClose }: { open: boolean; onClose: () => void
           <input list="lenders" className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm dark:border-gray-700 dark:text-white/90" value={f.lender} onChange={(e) => setF({ ...f, lender: e.target.value })} placeholder={f.kind === "pret" ? "Ex. Banque X" : "Nom de l'associé"} />
         </label>
         <NumberField label="Montant" required value={f.amount} onChange={(amount) => setF({ ...f, amount })} min={0} step={10000} suffix="FCFA" />
-        <SelectField label="Versé sur" value={f.accountId} onChange={(accountId) => setF({ ...f, accountId })} options={accounts.map((a) => ({ value: a.id, label: `${a.name} (${formatXOF(accountBalance(db, a.id))})` }))} />
-        <TextField label="Date" type="date" value={f.date ?? today} onChange={(date) => setF({ ...f, date })} />
+        {f.historical && k.repayable && <NumberField label="Déjà remboursé avant Cliva" value={f.repaidBefore ?? 0} onChange={(repaidBefore) => setF({ ...f, repaidBefore })} min={0} step={10000} suffix="FCFA" hint="0 si rien n'a encore été remboursé" />}
+        {!f.historical && <SelectField label="Versé sur" value={f.accountId} onChange={(accountId) => setF({ ...f, accountId })} options={accounts.map((a) => ({ value: a.id, label: `${a.name} (${formatXOF(accountBalance(db, a.id))})` }))} />}
+        <TextField label={f.historical ? "Date de l'apport (avant Cliva)" : "Date"} type="date" value={f.date ?? today} onChange={(date) => setF({ ...f, date })} />
         <TextField label="Référence" value={f.reference ?? ""} onChange={(reference) => setF({ ...f, reference })} placeholder="N° de bordereau, de virement ou de reçu" />
         {k.repayable && <TextField label="Remboursement prévu le" type="date" value={f.dueDate ?? ""} onChange={(dueDate) => setF({ ...f, dueDate })} />}
         {k.repayable && <NumberField label="Taux d'intérêt annuel" value={f.interestRate ?? 0} onChange={(interestRate) => setF({ ...f, interestRate })} min={0} max={50} step={0.5} suffix="%" hint="0 si aucun intérêt n'est prévu" />}
@@ -111,7 +116,7 @@ export default function FundingPage() {
       <PageBreadcrumb pageTitle="Apports et financements" subtitle="Argent apporté par les associés ou prêté : il renforce la trésorerie sans compter comme une recette" trail={[{ label: "Finances", href: "/finances" }]} actions={isDg ? <Button size="sm" onClick={() => setCreating(true)}>Nouvel apport</Button> : undefined} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
-          ["Apporté au total", formatXOF(t.contributed), ""],
+          ["Apporté au total", formatXOF(t.contributed), t.historical ? `dont ${formatXOF(t.historical)} avant Cliva (déjà consommés)` : ""],
           ["Encore dû (associés, prêts)", formatXOF(t.owed), t.overdue.length ? `${t.overdue.length} échéance(s) dépassée(s)` : ""],
           ["Déjà remboursé", formatXOF(t.repaid), ""],
           ["Trésorerie hors apports", formatXOF(treasury - t.inTreasury), `sur ${formatXOF(treasury)} au total`],
@@ -138,7 +143,7 @@ export default function FundingPage() {
             <section key={f.id} className={cn(card, f.status === "annule" && "opacity-60")}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-theme-xs text-gray-500">{f.code} · {formatDate(f.date)} · sur {accName(f.accountId)}{f.reference ? ` · réf. ${f.reference}` : ""}</p>
+                  <p className="text-theme-xs text-gray-500">{f.code} · {formatDate(f.date)} · {f.historical ? "avant Cliva, déjà consommé" : `sur ${accName(f.accountId)}`}{f.reference ? ` · réf. ${f.reference}` : ""}</p>
                   <h2 className="text-base font-semibold text-gray-900 dark:text-white">{f.lender}</h2>
                   <p className="text-theme-xs text-gray-500">{k.label} · {k.account}{f.interestRate ? ` · ${f.interestRate} % par an` : ""}</p>
                 </div>

@@ -1,4 +1,7 @@
 "use client";
+import { classifyExpenseLegacy, unclassifyExpenseLegacy } from "@/lib/services/legacyService";
+import type { Expense } from "@/lib/types";
+import { useState } from "react";
 
 import AppModal from "@/components/common/AppModal";
 import StatusBadge from "@/components/common/StatusBadge";
@@ -29,6 +32,8 @@ export default function ExpenseDetailModal({ id, onClose, onNewProject }: { id: 
           <p className="text-2xl font-semibold tabular-nums text-gray-900 dark:text-white">{formatXOF(e.amount)}</p>
           <StatusBadge kind="expense" value={e.status} />
         </div>
+
+        <LegacyExpense e={e} />
 
         <section>
           <h4 className="mb-2 text-sm font-semibold text-gray-800 dark:text-white/90">Budget et projet</h4>
@@ -63,5 +68,34 @@ export default function ExpenseDetailModal({ id, onClose, onNewProject }: { id: 
         </section>
       </div>
     </AppModal>
+  );
+}
+
+/** v102 : dépense déjà notée dans le cahier avant Cliva : elle sort de la caisse et du résultat, sans être effacée. */
+function LegacyExpense({ e }: { e: Expense }) {
+  const { run, user } = useDemo();
+  const [open, setOpen] = useState(false);
+  const [date, setDate] = useState(e.date.slice(0, 10));
+  const [note, setNote] = useState("");
+  if (!["dg", "gerant", "associe", "comptable"].includes(user?.roleId ?? "")) return null;
+  if (e.status === "ancien")
+    return (
+      <div data-testid="expense-legacy" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-blue-light-200 bg-blue-light-50 px-4 py-2.5 text-theme-sm text-blue-light-800 dark:border-blue-light-500/30 dark:bg-blue-light-500/10 dark:text-blue-light-300">
+        <span><strong>Notée dans le cahier avant Cliva</strong>, le {formatDate(e.date)} : hors caisse et hors résultat.{e.legacy?.note ? ` ${e.legacy.note}` : ""}</span>
+        <Button size="xs" variant="ghost" onClick={() => run(unclassifyExpenseLegacy, { id: e.id })}>Annuler le classement</Button>
+      </div>
+    );
+  if (e.status !== "approuvee" && e.status !== "en_attente") return null;
+  if (!open) return <button type="button" className="text-sm font-medium text-brand-600 hover:underline" onClick={() => setOpen(true)}>Cette dépense est déjà notée dans le cahier, avant Cliva</button>;
+  return (
+    <div className="space-y-2 rounded-2xl border border-gray-200 p-3 dark:border-gray-700">
+      <p className="text-theme-sm text-gray-700 dark:text-gray-300">Elle sort de la caisse de Cliva et du résultat (l&apos;argent est déjà compté dans le cahier), et reste visible dans l&apos;historique.</p>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="text-theme-xs text-gray-600 dark:text-gray-400">Date réelle<input type="date" aria-label="Date réelle de la dépense" value={date} max={new Date().toISOString().slice(0, 10)} onChange={(x) => setDate(x.target.value)} className="mt-1 block h-10 rounded-lg border border-gray-300 bg-transparent px-2 text-sm dark:border-gray-700" /></label>
+        <input aria-label="Note" value={note} onChange={(x) => setNote(x.target.value)} placeholder="Note (facultatif)" className="h-10 min-w-48 flex-1 rounded-lg border border-gray-300 bg-transparent px-2 text-sm dark:border-gray-700" />
+        <Button size="sm" onClick={() => run(classifyExpenseLegacy, { id: e.id, date, note }).ok && setOpen(false)}>Classer avant Cliva</Button>
+        <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Annuler</Button>
+      </div>
+    </div>
   );
 }

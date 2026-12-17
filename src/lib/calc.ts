@@ -141,8 +141,8 @@ export function accountBalance(db: DemoDB, accountId: string, until?: string): n
   // Apports et prêts : de l'argent qui entre (et ses remboursements qui sortent), sans être une recette.
   for (const f of db.fundings ?? []) {
     if (f.status === "annule") continue;
-    if (f.accountId === accountId && ok(f.date)) s += f.amount;
-    for (const r of f.repayments) if (r.accountId === accountId && ok(r.date)) s -= r.amount;
+    if (!f.historical && f.accountId === accountId && ok(f.date)) s += f.amount;
+    for (const r of f.repayments) if (!r.historical && r.accountId === accountId && ok(r.date)) s -= r.amount;
   }
   return s;
 }

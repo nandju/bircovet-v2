@@ -29,8 +29,11 @@ export function fundingTotals(db: DemoDB, todayIso: string) {
     repaid: live.reduce((s, f) => s + fundingRepaid(f), 0),
     capital: live.filter((f) => f.kind === "capital").reduce((s, f) => s + f.amount, 0),
     overdue: live.filter((f) => fundingRemaining(f) > 0 && f.dueDate && f.dueDate < todayIso),
-    /** Part de la trésorerie qui vient d'apports encore dus (ou du capital apporté). */
-    inTreasury: live.reduce((s, f) => s + (FUNDING_KIND[f.kind].repayable ? fundingRemaining(f) : f.amount), 0),
+    /** Part de la trésorerie qui vient d'apports encore dus (ou du capital apporté), hors apports d'avant Cliva déjà consommés. */
+    inTreasury: live.filter((f) => !f.historical).reduce((s, f) => s + (FUNDING_KIND[f.kind].repayable ? fundingRemaining(f) : f.amount), 0),
+    /** Apports d'avant Cliva (déjà consommés) : montant apporté et ce qui reste dû. */
+    historical: live.filter((f) => f.historical).reduce((s, f) => s + f.amount, 0),
+    historicalOwed: live.filter((f) => f.historical).reduce((s, f) => s + fundingRemaining(f), 0),
   };
 }
 
@@ -45,6 +48,9 @@ export interface FundingInput {
   dueDate?: string;
   interestRate?: number;
   photos?: { name: string; dataUrl: string }[];
+  /** Apport fait avant Cliva, déjà consommé (aucun effet sur les caisses), et ce qui a déjà été remboursé à l'époque. */
+  historical?: boolean;
+  repaidBefore?: number;
 }
 
 export const recordFunding: Service<FundingInput, string> = (db, ctx, input) =>
@@ -54,11 +60,17 @@ export const recordFunding: Service<FundingInput, string> = (db, ctx, input) =>
     if (!FUNDING_KIND[input.kind]) fail("Type d'apport inconnu.");
     if (!input.lender.trim()) fail("Indiquez l'associé ou le prêteur.");
     positive(input.amount, "Le montant");
-    const acc = must(d.accounts.find((a) => a.id === input.accountId && !a.closedAt), "Compte qui reçoit l'argent introuvable.");
-    if (acc.type === "avance") fail("Versez l'apport sur la caisse principale, la banque ou le Mobile Money.");
+    const hist = !!input.historical;
+    const acc = hist ? must(d.accounts.find((a) => a.id === input.accountId) ?? d.accounts.find((a) => a.type !== "avance"), "Aucun compte.") : must(d.accounts.find((a) => a.id === input.accountId && !a.closedAt), "Compte qui reçoit l'argent introuvable.");
+    if (!hist && acc.type === "avance") fail("Versez l'apport sur la caisse principale, la banque ou le Mobile Money.");
     const date = input.date || today(ctx);
     if (date > today(ctx)) fail("La date de l'apport ne peut pas être dans le futur.");
-    checkOpenPeriod(d, ctx, date, "Apport");
+    if (hist && !input.date) fail("Indiquez la date de l'apport d'avant Cliva.");
+    if (!hist) checkOpenPeriod(d, ctx, date, "Apport");
+    const before = Math.max(0, Math.round(input.repaidBefore ?? 0));
+    if (before && !hist) fail("Un remboursement « avant Cliva » ne concerne qu'un apport d'avant Cliva.");
+    if (before && !FUNDING_KIND[input.kind].repayable) fail("Un apport au capital ne se rembourse pas.");
+    if (before > input.amount) fail("Le montant déjà remboursé dépasse l'apport.");
     if (input.dueDate && input.dueDate <= date) fail("L'échéance de remboursement doit être après la date de l'apport.");
     if (input.kind === "capital" && input.dueDate) fail("Un apport au capital ne se rembourse pas : pas d'échéance.");
     if (input.interestRate !== undefined && (input.interestRate < 0 || input.interestRate > 50)) fail("Taux d'intérêt invalide.");
@@ -78,12 +90,17 @@ export const recordFunding: Service<FundingInput, string> = (db, ctx, input) =>
       dueDate: input.kind === "capital" ? undefined : input.dueDate || undefined,
       interestRate: input.kind === "capital" ? undefined : input.interestRate || undefined,
       photos: input.photos?.length ? input.photos.map((p) => ({ id: uid("pho"), name: p.name, dataUrl: p.dataUrl, addedById: ctx.user.id, addedAt: ctx.now })) : undefined,
-      repayments: [],
-      status: "en_cours",
+      repayments: before ? [{ id: uid("rmb"), date, amount: before, accountId: acc.id, reference: "Avant Cliva", byId: ctx.user.id, historical: true }] : [],
+      historical: hist || undefined,
+      status: before && before >= input.amount ? "rembourse" : "en_cours",
       createdById: ctx.user.id,
       createdAt: ctx.now,
     });
-    audit(d, ctx, { module: "Finances", action: FUNDING_KIND[input.kind].label, target: `${code} — ${input.lender.trim()}`, newValue: `${formatXOF(input.amount)} sur ${acc.name}` });
+    audit(d, ctx, { module: "Finances", action: `${FUNDING_KIND[input.kind].label}${hist ? " (avant Cliva)" : ""}`, target: `${code} — ${input.lender.trim()}`, newValue: hist ? `${formatXOF(input.amount)} déjà consommé${before ? `, ${formatXOF(before)} déjà remboursé` : ""}` : `${formatXOF(input.amount)} sur ${acc.name}` });
+    if (hist) {
+      const f = d.fundings!.find((x) => x.id === id)!;
+      return { message: `${code} : apport d'avant Cliva noté (${formatXOF(input.amount)}, déjà consommé, sans effet sur les caisses)${FUNDING_KIND[input.kind].repayable ? ` · reste dû : ${formatXOF(fundingRemaining(f))}` : ""}.`, data: id };
+    }
     return { message: `${code} : ${formatXOF(input.amount)} de ${input.lender.trim()} sur ${acc.name}. Trésorerie renforcée, sans effet sur le chiffre d'affaires.`, data: id };
   });
 

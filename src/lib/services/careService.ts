@@ -1,6 +1,6 @@
 import { careSummary, CARE_REASON, defaultNextCheck } from "../care";
 import { addDays, uid } from "../format";
-import type { AttachedPhoto, CareCase, CareFollowUp, CareTreatment, FarmAnimal, FarmIntervention, InvoiceLine } from "../types";
+import type { AttachedPhoto, CareCase, CareFollowUp, CareTreatment, FarmAnimal, FarmAnimalMeasure, FarmIntervention, InvoiceLine } from "../types";
 import { cleanPhotos } from "../photos";
 import { buildInvoice } from "./invoicesService";
 import { startPlanInDraft } from "./followUpService";
@@ -19,6 +19,65 @@ export const registerFarmAnimal: Service<{ farmId: string; animal: Omit<FarmAnim
     const id = uid("fan");
     f.animals.push({ ...animal, tag: animal.tag.trim(), name: animal.name?.trim() || undefined, id, status: "present", addedAt: ctx.now.slice(0, 10) });
     return { message: `Animal n° ${animal.tag.trim()} identifié.`, data: id };
+  });
+
+/** v104 : plusieurs animaux d'un coup (une ligne par animal). Tout ou rien : une erreur et rien n'est enregistré. */
+export const registerFarmAnimals: Service<{ farmId: string; animals: (Omit<FarmAnimal, "id" | "status" | "addedAt"> & { motherTag?: string; line?: number })[] }, number> = (db, ctx, { farmId, animals }) =>
+  produce(db, (d) => {
+    requireRole(ctx, [...ROLES], "identification d'animaux");
+    const f = must(d.farms.find((x) => x.id === farmId), "Exploitation introuvable.");
+    if (!animals.length) fail("Aucun animal à enregistrer.");
+    if (animals.length > 500) fail("500 animaux au plus par envoi.");
+    f.animals = f.animals ?? [];
+    const seen = new Set(f.animals.filter((a) => a.status === "present").map((a) => a.tag.trim().toLowerCase()));
+    const today = ctx.now.slice(0, 10);
+    animals.forEach((a, i) => {
+      const tag = a.tag.trim();
+      if (!tag) fail(`Ligne ${i + 1} : numéro manquant.`);
+      if (seen.has(tag.toLowerCase())) fail(`Ligne ${i + 1} : le n° ${tag} existe déjà.`);
+      if (a.birthDate && a.birthDate > today) fail(`Ligne ${i + 1} : naissance dans le futur.`);
+      seen.add(tag.toLowerCase());
+      const { motherTag: _m, line: _l, ...rest } = a;
+      void _m; void _l;
+      f.animals!.push({ ...rest, tag, name: a.name?.trim() || undefined, id: uid("fan"), status: "present", addedAt: today });
+    });
+    // Mères citées par leur n°, y compris dans la même liste.
+    const byTag = new Map(f.animals.filter((x) => x.status === "present").map((x) => [x.tag.toLowerCase(), x]));
+    animals.forEach((a, i) => {
+      if (!a.motherTag || a.motherId) return;
+      const m = byTag.get(a.motherTag.trim().toLowerCase());
+      if (!m) fail(`Ligne ${a.line ?? i + 1} : mère n° ${a.motherTag} introuvable.`);
+      byTag.get(a.tag.trim().toLowerCase())!.motherId = m!.id;
+    });
+    audit(d, ctx, { module: "Exploitations", action: "Animaux identifiés", target: f.name, newValue: String(animals.length) });
+    return { message: `${animals.length} animal(aux) identifié(s).`, data: animals.length };
+  });
+
+/** Fiche d'un animal identifié : photo, tatouage, naissance (les autres champs restent inchangés). */
+export const updateFarmAnimal: Service<{ farmId: string; animalId: string; patch: Partial<Pick<FarmAnimal, "name" | "sex" | "ageText" | "photo" | "tattoo" | "tattooPhoto" | "birthDate" | "lotId" | "category" | "motherId" | "notes" | "status">> }> = (db, ctx, { farmId, animalId, patch }) =>
+  produce(db, (d) => {
+    requireRole(ctx, [...ROLES], "fiche d'un animal identifié");
+    const f = must(d.farms.find((x) => x.id === farmId), "Exploitation introuvable.");
+    const a = must((f.animals ?? []).find((x) => x.id === animalId), "Animal introuvable.");
+    if (patch.birthDate && patch.birthDate > ctx.now.slice(0, 10)) fail("Date de naissance dans le futur.");
+    Object.assign(a, patch);
+    audit(d, ctx, { module: "Exploitations", action: "Fiche d'animal identifié", target: `${f.name} · n° ${a.tag}` });
+    return { message: `Fiche du n° ${a.tag} enregistrée.` };
+  });
+
+/** Mensurations datées d'un animal identifié, avec le poids pesé et/ou estimé. */
+export const addFarmAnimalMeasure: Service<{ farmId: string; animalId: string; measure: Omit<FarmAnimalMeasure, "id" | "byId"> }> = (db, ctx, { farmId, animalId, measure }) =>
+  produce(db, (d) => {
+    requireRole(ctx, [...ROLES], "mensurations");
+    const f = must(d.farms.find((x) => x.id === farmId), "Exploitation introuvable.");
+    const a = must((f.animals ?? []).find((x) => x.id === animalId), "Animal introuvable.");
+    const nums = [measure.weightKg, measure.chestCm, measure.lengthCm, measure.heightCm];
+    if (!nums.some((n) => n && n > 0)) fail("Saisissez au moins un poids ou une mensuration.");
+    if (nums.some((n) => n != null && !(n > 0))) fail("Les valeurs doivent être positives.");
+    if (measure.date > ctx.now.slice(0, 10)) fail("Date dans le futur.");
+    a.measures = [{ ...measure, id: uid("fme"), byId: ctx.user.id }, ...(a.measures ?? [])].sort((x, y) => y.date.localeCompare(x.date));
+    audit(d, ctx, { module: "Exploitations", action: "Mensurations", target: `${f.name} · n° ${a.tag}`, newValue: [measure.weightKg && `${measure.weightKg} kg pesé`, measure.estimatedKg && `${measure.estimatedKg} kg estimé`].filter(Boolean).join(" · ") || undefined });
+    return { message: "Mensurations enregistrées." };
   });
 
 export interface CareInput {

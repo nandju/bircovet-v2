@@ -4,7 +4,8 @@ import ComponentCard from "@/components/common/ComponentCard";
 import { FormGrid, NumberField, SelectField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
 import { formatXOF } from "@/lib/format";
-import { inRange, MIX_TARGETS, mixAnalysis, pearson } from "@/lib/farmFeed";
+import { energyFor, inRange, maxFor, MIX_SPECIES_LABEL, MIX_TARGETS, mixAnalysis, pearson } from "@/lib/farmFeed";
+import FormulaAdvice from "./FormulaAdvice";
 import type { FeedIngredient } from "@/lib/types";
 import { cn } from "@/utils";
 import { useState } from "react";
@@ -17,8 +18,10 @@ const byName = (list: FeedIngredient[], re: RegExp) => list.find((i) => re.test(
 
 /** Formuler un aliment complet pour volailles ou porcs (en % du mélange), avec le carré de Pearson. */
 export default function FeedMixer() {
-  const all = useIngredients((i) => !i.ruminantOnly);
   const [key, setKey] = useState(MIX_TARGETS[0].key);
+  const tk = MIX_TARGETS.find((x) => x.key === key)!;
+  // Le lapin mange aussi les fourrages secs (foin, fanes) ; jamais la paille traitée à l'urée.
+  const all = useIngredients((i) => (tk.species === "lapin" ? (!i.ruminantOnly || i.group === "fourrage") && !/ur[ée]e/i.test(i.name) : !i.ruminantOnly));
   const [lines, setLines] = useState<Line[]>([]);
   const [batch, setBatch] = useState(100);
   const [eId, setEId] = useState("");
@@ -53,6 +56,21 @@ export default function FeedMixer() {
     const huile = byName(all, /huile/i);
     const chair = t.key.startsWith("chair");
     if (!mais || !soja) return setErr("Il faut « Maïs grain » et « Tourteau de soja » dans les matières premières (onglet Matières premières).");
+    if (t.species === "lapin") {
+      const fib = byName(all, /fanes d'arachide|fanes de ni|foin/i);
+      if (!fib) return setErr("Pour le lapin, il faut un fourrage sec (fanes d'arachide, foin) dans les matières premières.");
+      const fixedL: Line[] = [
+        { id: fib.id, pct: t.cbMin && t.cbMin >= 14 ? 35 : 30 },
+        son && { id: son.id, pct: 20 },
+        coq && t.ca[0] >= 0.8 && { id: coq.id, pct: t.ca[0] >= 1 ? 1 : 0.5 },
+        dcp && { id: dcp.id, pct: t.pMin >= 0.8 ? 1.5 : t.pMin >= 0.5 ? 0.8 : 0.3 },
+        sel && { id: sel.id, pct: 0.4 },
+        cmv && { id: cmv.id, pct: 1 },
+      ].filter(Boolean) as Line[];
+      setEId(mais.id);
+      setPId(soja.id);
+      return balance(fixedL, mais.id, soja.id, (t.pb[0] + t.pb[1]) / 2);
+    }
     const fixed: Line[] = [
       son && !chair && { id: son.id, pct: t.species === "porc" ? (t.key === "truie_gestante" ? 20 : 10) : t.key === "poulette" ? 10 : 5 },
       huile && chair && { id: huile.id, pct: t.key === "chair_demarrage" ? 4 : t.key === "chair_croissance" ? 4.5 : 5 },
@@ -83,7 +101,7 @@ export default function FeedMixer() {
         `Pour ${n1(batch, 0)} kg d'aliment :`,
         ...used.filter((u) => u.pct > 0).map((u) => `• ${u.ing.name} : ${n1((u.pct * batch) / 100, 1)} kg (${n1(u.pct, 1)} %)`),
         "",
-        `Valeurs calculées par kg : énergie ${n1(an.em, 0)} kcal, protéines ${n1(an.pb, 1)} %, calcium ${n1(an.ca, 2)} %, phosphore ${n1(an.p, 2)} %, cellulose ${n1(an.cb, 1)} %.`,
+        `Valeurs calculées par kg : énergie ${n1(an.em, 0)} kcal${an.lys > 0 ? `, lysine ${n1(an.lys, 2)} %` : ""}, protéines ${n1(an.pb, 1)} %, calcium ${n1(an.ca, 2)} %, phosphore ${n1(an.p, 2)} %, cellulose ${n1(an.cb, 1)} %.`,
         "Mélangez d'abord les petites quantités (CMV, sel, minéraux) avec un peu de son ou de maïs, puis le tout.",
         "Stockez au sec, sur palettes, et utilisez le mélange dans les 3 à 4 semaines.",
         "Nouvelle formule : transition sur 5 à 7 jours.",
@@ -94,7 +112,7 @@ export default function FeedMixer() {
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
       <ComponentCard collapsible="open" foldKey="feedmixer-aliment-a-fabriquer" title="Aliment à fabriquer" desc="Repères courants en élevage tropical, à adapter à la souche et au complément minéral (CMV) utilisé." className="xl:col-span-2">
         <FormGrid>
-          <SelectField label="Pour" value={key} onChange={(x) => { setKey(x); setPb(NaN); }} options={MIX_TARGETS.map((x) => ({ value: x.key, label: x.label }))} className="sm:col-span-2" />
+          <SelectField label="Pour" value={key} onChange={(x) => { setKey(x); setPb(NaN); }} options={MIX_TARGETS.map((x) => ({ value: x.key, label: `${MIX_SPECIES_LABEL[x.species][0].toUpperCase()}${MIX_SPECIES_LABEL[x.species].slice(1)} · ${x.label}` }))} className="sm:col-span-2" />
           <NumberField label="Quantité à préparer" suffix="kg" value={batch} onChange={setBatch} min={1} step={10} />
           <NumberField label="Protéines visées" suffix="%" value={pbTarget} onChange={setPb} min={5} max={30} step={0.5} hint={`Repère : ${n1(t.pb[0])} à ${n1(t.pb[1])} %`} />
         </FormGrid>
@@ -104,7 +122,7 @@ export default function FeedMixer() {
         <div className="mt-4 space-y-2 rounded-2xl bg-gray-50 p-3 dark:bg-white/3">
           <p className="text-sm font-semibold text-gray-800 dark:text-white/90">Équilibrer les protéines (carré de Pearson)</p>
           <p className="text-theme-xs text-gray-500">Les autres lignes restent fixes ; Cliva partage le reste entre une source d&apos;énergie et une source de protéines pour atteindre {n1(pbTarget, 1)} % de protéines.</p>
-          <SelectField label="Source d'énergie" value={eId} onChange={setEId} options={all.filter((i) => (i.pb ?? 0) < 16 && (i.emVol ?? i.emPorc ?? 0) > 2000).map((i) => ({ value: i.id, label: `${i.name} (${n1(i.pb)} % prot.)` }))} allowEmpty placeholder="Ex. maïs" />
+          <SelectField label="Source d'énergie" value={eId} onChange={setEId} options={all.filter((i) => (i.pb ?? 0) < 18 && (energyFor(i, t.species) ?? i.emVol ?? i.emPorc ?? 0) > 2000).map((i) => ({ value: i.id, label: `${i.name} (${n1(i.pb)} % prot.)` }))} allowEmpty placeholder="Ex. maïs" />
           <SelectField label="Source de protéines" value={pId} onChange={setPId} options={all.filter((i) => (i.pb ?? 0) >= 30).map((i) => ({ value: i.id, label: `${i.name} (${n1(i.pb)} % prot.)` }))} allowEmpty placeholder="Ex. tourteau de soja" />
           <Button size="sm" onClick={() => balance(lines)}>Équilibrer</Button>
           {err && <p className="text-theme-xs text-error-600 dark:text-error-400">{err}</p>}
@@ -116,7 +134,7 @@ export default function FeedMixer() {
           <div className="space-y-2">
             {lines.map((l, i) => {
               const ing = all.find((x) => x.id === l.id);
-              const max = ing ? (t.species === "volaille" ? ing.maxVol : ing.maxPorc) : undefined;
+              const max = ing ? maxFor(ing, t.species) : undefined;
               return (
                 <div key={i} className="grid grid-cols-[1fr_5.5rem_auto] items-center gap-2 sm:grid-cols-[1fr_5.5rem_7rem_auto]">
                   <select aria-label="Matière première" className={inputCls} value={l.id} onChange={(e) => setLine(i, { id: e.target.value })}>
@@ -146,20 +164,23 @@ export default function FeedMixer() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {row({ l: `Énergie métabolisable (${t.species === "volaille" ? "volailles" : "porcs"})`, v: an.em, unit: "kcal", r: t.em, d: 0 })}
+                  {row({ l: `Énergie ${t.species === "lapin" ? "digestible" : "métabolisable"} (${MIX_SPECIES_LABEL[t.species]})`, v: an.em, unit: "kcal", r: t.em, d: 0 })}
                   {row({ l: "Protéines brutes", v: an.pb, unit: "%", r: t.pb, d: 1 })}
                   {row({ l: "Calcium", v: an.ca, unit: "%", r: t.ca })}
                   {row({ l: "Phosphore total", v: an.p, unit: "%", min: t.pMin })}
-                  {row({ l: "Cellulose brute", v: an.cb, unit: "%", max: t.cbMax, d: 1 })}
+                  {t.cbMin !== undefined ? row({ l: "Cellulose brute", v: an.cb, unit: "%", r: [t.cbMin, t.cbMax], d: 1 }) : row({ l: "Cellulose brute", v: an.cb, unit: "%", max: t.cbMax, d: 1 })}
+                  {an.lys > 0 && (t.lysMin !== undefined ? row({ l: "Lysine", v: an.lys, unit: "%", min: t.lysMin }) : <tr><td className="py-1.5 pe-3">Lysine</td><td className="py-1.5 pe-3 text-end tabular-nums font-medium">{n1(an.lys, 2)} %</td><td /><td /></tr>)}
+                  {an.met > 0 && <tr><td className="py-1.5 pe-3">Méthionine (sans la cystine)</td><td className="py-1.5 pe-3 text-end tabular-nums font-medium">{n1(an.met, 2)} %</td><td className="py-1.5 pe-3 text-end text-theme-xs text-gray-500">{t.metMin ? `mét. + cyst. ${n1(t.metMin, 2)} %` : ""}</td><td /></tr>}
                 </tbody>
               </table>
               <p className="mt-2 text-theme-xs text-gray-500">
-                Rapport énergie/protéines : {n1(an.pb > 0 ? an.em / an.pb : 0, 0)} kcal par point de protéine{an.cost ? ` · coût ${formatXOF(Math.round(an.cost))} par kg, ${formatXOF(Math.round(an.cost * batch))} les ${n1(batch, 0)} kg` : " · prix non renseignés pour toutes les matières premières"}. Les acides aminés (lysine, méthionine) ne sont pas calculés : ils viennent du CMV ou d&apos;un concentré du commerce.
+                Rapport énergie/protéines : {n1(an.pb > 0 ? an.em / an.pb : 0, 0)} kcal par point de protéine{an.cost ? ` · coût ${formatXOF(Math.round(an.cost))} par kg, ${formatXOF(Math.round(an.cost * batch))} les ${n1(batch, 0)} kg` : " · prix non renseignés pour toutes les matières premières"}. Lysine et méthionine : calculées pour les matières premières qui ont leur valeur (tables publiées) ; le CMV et les acides aminés de synthèse s&apos;ajoutent.
               </p>
               {an.warnings.length > 0 && <ul className="mt-2 space-y-1 text-theme-xs text-warning-700 dark:text-warning-300">{an.warnings.map((w) => <li key={w}>! {w}</li>)}</ul>}
             </div>
           )}
         </ComponentCard>
+        {used.length > 0 && <FormulaAdvice used={used} t={t} library={all} />}
         {used.length > 0 && <RationActions text={text} disabled={Math.abs(an.total - 100) > 0.5} build={() => ({ kind: "melange", target: t.label, unit: "%", items: used.map((u) => ({ ingredientId: u.ing.id, name: u.ing.name, qty: u.pct })), summary: text })} />}
       </div>
     </div>

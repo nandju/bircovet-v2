@@ -48,7 +48,7 @@ export function useDisplayPrefs(): [DisplayPrefs, (p: DisplayPrefs) => void] {
 /** Entrées du menu simplifié (les autres restent accessibles par la recherche et « Que voulez-vous faire ? »). */
 export const SIMPLE_MENU = new Set([
   "overview", "approvals", "help",
-  "agenda", "agendaCalendar", "agendaQueue", "agendaRequests",
+  "agenda", "agendaCalendar", "agendaQueue", "agendaRequests", "clientRequests",
   "clients", "clientsList", "clientsNew",
   "patients", "consultations", "consultationsList", "consultationsNew", "consultationsHome", "hospitalization",
   "farms", "careFollowUp", "preventionAdvice", "prophylaxis", "advice", "teamTasks", "organisation", "processes",

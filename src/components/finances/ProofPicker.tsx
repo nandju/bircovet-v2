@@ -1,4 +1,5 @@
 "use client";
+import { DriveFolderLink } from "@/components/common/DriveLink";
 
 import Button from "@/components/ui/button/Button";
 import { compressImage } from "@/utils/image";
@@ -65,6 +66,7 @@ export function LinkAdder({ onAdd }: { onAdd: (l: DraftLink) => void }) {
         <Button size="sm" variant="soft" onClick={add} disabled={!isUrl(url)}>Ajouter le lien</Button>
       </div>
       {bad && <p className="mt-1 text-theme-xs text-error-500">Collez le lien de partage complet (il commence par https://).</p>}
+      <DriveFolderLink folder="justificatifs" className="mt-1" />
     </div>
   );
 }

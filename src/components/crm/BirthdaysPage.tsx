@@ -10,7 +10,7 @@ import ComponentCard from "@/components/common/ComponentCard";
 import EmptyState from "@/components/common/EmptyState";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import Thumb from "@/components/common/Thumb";
-import { speciesEmoji } from "@/components/common/SpeciesIcon";
+import { patientEmoji } from "@/components/common/SpeciesIcon";
 import { CheckField, FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
@@ -91,7 +91,7 @@ export default function BirthdaysPage() {
               const step = (kind: "appel") => run(logBirthdayAction, { patientId: b.patient.id, kind });
               return (
                 <li key={b.patient.id} className="flex flex-wrap items-center gap-3 py-3">
-                  <Thumb src={b.patient.avatar} alt={b.patient.name} size="md" fallback={<span className="text-xl">{speciesEmoji(b.patient.species)}</span>} />
+                  <Thumb src={b.patient.avatar} alt={b.patient.name} size="md" fallback={<span className="text-xl">{patientEmoji(b.patient)}</span>} />
                   <div className="min-w-0 flex-1 basis-56">
                     <p className="font-medium text-gray-900 dark:text-white">
                       <Link href={`/patients/${b.patient.id}`} className="hover:underline">{b.patient.name}</Link>

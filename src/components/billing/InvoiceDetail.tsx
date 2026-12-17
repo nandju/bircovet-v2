@@ -21,6 +21,7 @@ import { PrinterIcon } from "@/icons";
 import { clientName, docTotal, invoiceBalance, invoiceCredited, invoicePaid, isActiveInvoice, maxDiscount, userName, invoiceTotal } from "@/lib/calc";
 import { formatDate, formatDateTime, formatXOF } from "@/lib/format";
 import { labelOf } from "@/lib/labels";
+import { classifyInvoiceLegacy, unclassifyInvoiceLegacy } from "@/lib/services/legacyService";
 import { cancelInvoice, convertProforma, mergeInvoices, PART_LABEL, setFneNumber, setFneStatus, splitInvoice, submitInvoice, validateInvoice } from "@/lib/services/invoicesService";
 import { printPage } from "@/utils/export";
 import { useEffect, useState } from "react";
@@ -50,6 +51,9 @@ export default function InvoiceDetail({ id }: { id: string }) {
   const edit = useModal();
   const pay = useModal();
   const cancel = useModal();
+  const old = useModal();
+  const [oldDate, setOldDate] = useState("");
+  const [restock, setRestock] = useState(false);
   const [credit, setCredit] = useState(false);
   const inv = db.invoices.find((i) => i.id === id);
   if (!inv) return <RecordNotFound what="Document" href="/facturation" list="facturation" />;
@@ -58,6 +62,9 @@ export default function InvoiceDetail({ id }: { id: string }) {
   const isProforma = inv.kind === "proforma";
   const converted = isProforma ? db.invoices.find((i) => i.id === inv.convertedToInvoiceId) : undefined;
   const draft = inv.status === "brouillon" || inv.status === "a_valider";
+  /** Vente validée : unités sorties du stock par Cliva, et montant encaissé dans Cliva sur cette facture. */
+  const soldMoves = db.movements.filter((m) => m.ref?.kind === "facture" && m.ref.id === inv.id && m.qty < 0).reduce((t, m) => t - m.qty, 0);
+  const paidHere = db.payments.reduce((t, p) => t + p.allocations.filter((a) => a.invoiceId === inv.id).reduce((u, a) => u + a.amount, 0), 0);
   const payments = db.payments.filter((p) => p.allocations.some((a) => a.invoiceId === inv.id));
   const credits = db.invoices.filter((i) => i.originalInvoiceId === inv.id);
   const original = db.invoices.find((i) => i.id === inv.originalInvoiceId);
@@ -117,6 +124,16 @@ export default function InvoiceDetail({ id }: { id: string }) {
                 Valider
               </Button>
             )}
+            {canBill && !isProforma && !isAvoir && inv.kind === "facture" && (draft || (isActiveInvoice(inv) && !inv.fneNumber && inv.fneStatus !== "fne" && !inv.creditNoteIds.length)) && (
+              <Button size="sm" variant="outline" onClick={() => { setOldDate(inv.date.slice(0, 10)); setRestock(soldMoves > 0); old.openModal(); }}>
+                {draft ? "Facturée avant Cliva (ancien dossier)" : "Vente faite avant Cliva (cahier)"}
+              </Button>
+            )}
+            {inv.status === "ancien" && canBill && (
+              <Button size="sm" variant="ghost" onClick={() => run(unclassifyInvoiceLegacy, { id: inv.id })}>
+                Annuler le classement
+              </Button>
+            )}
             {draft && canBill && (
               <Button size="sm" variant="ghost" className="text-error-600" onClick={cancel.openModal}>
                 Annuler le brouillon
@@ -162,8 +179,13 @@ export default function InvoiceDetail({ id }: { id: string }) {
           {!inv.review.doneAt && user?.roleId === "dg" && <Button size="sm" variant="outline" onClick={() => run(markInvoiceReviewed, { id: inv.id })}>Marquer vérifiée</Button>}
         </div>
       )}
+      {inv.status === "ancien" && (
+        <p className="rounded-2xl border border-blue-light-200 bg-blue-light-50 px-4 py-2.5 text-theme-sm text-blue-light-800 dark:border-blue-light-500/30 dark:bg-blue-light-500/10 dark:text-blue-light-300" data-testid="invoice-legacy">
+          <strong>Ancien dossier — facturée et encaissée avant Cliva</strong>, le {formatDate(inv.date)}. Hors comptabilité : ni chiffre d&apos;affaires, ni caisse, ni impayé. Ses actes et produits comptent dans l&apos;historique et le panier moyen du client.{inv.legacy?.note ? ` Note : ${inv.legacy.note}` : ""}
+        </p>
+      )}
       {discountOver && draft && <DemoNotice tone="warning">Remise hors délégation ({maxDiscount(inv.lines)} % &gt; {db.settings.discountDelegationPct} %) : seule une validation par le profil DG est possible.</DemoNotice>}
-      {!draft && !isAvoir && !isProforma && <DemoNotice>{invoiceDocTitle(inv)} validé{inv.fneNumber ? "e" : ""} : plus de modification. Toute correction passe par un avoir lié, avec motif.{!inv.fneNumber ? " Il devient une facture dès que le numéro FNE est saisi." : ""}</DemoNotice>}
+      {!draft && !isAvoir && !isProforma && inv.status !== "ancien" && <DemoNotice>{invoiceDocTitle(inv)} validé{inv.fneNumber ? "e" : ""} : plus de modification. Toute correction passe par un avoir lié, avec motif.{!inv.fneNumber ? " Il devient une facture dès que le numéro FNE est saisi." : ""}</DemoNotice>}
       {isProforma && <DemoNotice>Pro forma : document commercial non engageant, hors solde et hors recettes. La conversion crée une facture brouillon distincte.</DemoNotice>}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3 xl:gap-6">
@@ -212,7 +234,7 @@ export default function InvoiceDetail({ id }: { id: string }) {
                 </Link>
               </p>
             )}
-            {inv.kind === "facture" && canBill && (
+            {inv.kind === "facture" && inv.status !== "ancien" && canBill && (
               <div className="mt-3">
                 <label htmlFor="fne-select" className="mb-1 block text-theme-xs text-gray-500">Marquage FNE{apiMode ? " (informatif)" : " (informatif — conformité non simulée)"}</label>
                 <select id="fne-select" value={inv.fneStatus ?? "non_renseigne"} onChange={(e) => run(setFneStatus, { id: inv.id, fne: e.target.value as NonNullable<typeof inv.fneStatus> })} className="h-9 w-full rounded-lg border border-gray-300 bg-transparent px-2 text-sm dark:border-gray-700 dark:bg-gray-900">
@@ -255,6 +277,27 @@ export default function InvoiceDetail({ id }: { id: string }) {
       <DocumentEditorModal isOpen={edit.isOpen} onClose={edit.closeModal} kind="facture" invoice={inv} />
       {!isAvoir && <PaymentModal isOpen={pay.isOpen} onClose={pay.closeModal} invoiceId={inv.id} />}
       <CreditNoteModal invoice={credit ? inv : null} onClose={() => setCredit(false)} onCreated={(cid) => router.push(`/facturation/factures/${cid}`)} />
+      <ConfirmDialog
+        isOpen={old.isOpen}
+        onClose={old.closeModal}
+        title="Facturée avant Cliva"
+        confirmLabel="Classer dans l'ancien dossier"
+        message={draft
+          ? "L'argent de cette facture a déjà été encaissé avant Cliva (compris dans le solde d'ouverture). Elle passe dans l'ancien dossier : elle garde ses actes et produits pour l'historique et le panier moyen, mais ne compte ni dans le chiffre d'affaires, ni dans la caisse, ni dans les impayés. Aucun mouvement de stock."
+          : `Cette vente est déjà notée dans le cahier, avant Cliva. Elle passe dans l'ancien dossier : elle garde ses lignes pour l'historique et le panier moyen, et sort du chiffre d'affaires.${paidHere ? ` Les ${formatXOF(paidHere)} encaissés dans Cliva sortent des caisses (l'argent est déjà compté dans le cahier).` : ""} Vous pourrez annuler ce classement.`}
+        onConfirm={(note) => run(classifyInvoiceLegacy, { id: inv.id, date: oldDate, note, restock: !draft && restock }).ok}
+      >
+        <label className="mt-3 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          Date réelle de la facture (pour les analyses de l&apos;année)
+          <input type="date" value={oldDate} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setOldDate(e.target.value)} aria-label="Date réelle de la facture" className="mt-1 h-11 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700" />
+        </label>
+        {!draft && soldMoves > 0 && (
+          <label className="mt-3 flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
+            <input type="checkbox" className="mt-1" checked={restock} onChange={(e) => setRestock(e.target.checked)} />
+            <span>Remettre en stock les {soldMoves} unité(s) sorties par Cliva<span className="block text-theme-xs text-gray-500">À cocher si le stock compté au démarrage tenait déjà compte de cette vente (sinon elle serait déduite deux fois).</span></span>
+          </label>
+        )}
+      </ConfirmDialog>
       <ConfirmDialog isOpen={cancel.isOpen} onClose={cancel.closeModal} title="Annuler le brouillon" tone="danger" message="Le brouillon sera annulé et les visites associées redeviendront facturables." reasonLabel="Motif" onConfirm={(reason) => run(cancelInvoice, { id: inv.id, reason }).ok} />
     </div>
   );

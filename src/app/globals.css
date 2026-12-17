@@ -1359,3 +1359,24 @@ pre[class*="language-"].line-numbers {
   --color-brand-500: #3d6286;
   --color-brand-600: #335473;
 }
+
+/* v104 : les chiffres tiennent dans leur cadre (tuiles de montants). Le cadre devient un conteneur et le chiffre
+   se réduit avec sa largeur, sans couper le nombre ni laisser « F CFA » déborder. */
+.grid > :has(> :is(.text-base, .text-lg, .text-xl, .text-2xl, .text-3xl).tabular-nums),
+.cliva-fit {
+  container-type: inline-size;
+  min-width: 0;
+}
+.grid > * > :is(.text-base, .text-lg, .text-xl, .text-2xl, .text-3xl).tabular-nums,
+.cliva-fit :is(.text-base, .text-lg, .text-xl, .text-2xl, .text-3xl).tabular-nums {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.25;
+}
+.grid > * > .text-base.tabular-nums, .cliva-fit .text-base.tabular-nums { font-size: clamp(0.72rem, 10.5cqi, 1rem); }
+.grid > * > .text-lg.tabular-nums, .cliva-fit .text-lg.tabular-nums { font-size: clamp(0.72rem, 10.5cqi, 1.125rem); }
+.grid > * > .text-xl.tabular-nums, .cliva-fit .text-xl.tabular-nums { font-size: clamp(0.78rem, 10.5cqi, 1.25rem); }
+.grid > * > .text-2xl.tabular-nums, .cliva-fit .text-2xl.tabular-nums { font-size: clamp(0.85rem, 10.5cqi, 1.5rem); }
+.grid > * > .text-3xl.tabular-nums, .cliva-fit .text-3xl.tabular-nums { font-size: clamp(0.9rem, 10.5cqi, 1.875rem); }
+.cliva-fit .cliva-fit-big { font-size: clamp(0.95rem, 10.5cqi, 1.875rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }

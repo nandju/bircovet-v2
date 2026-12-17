@@ -7,7 +7,7 @@ import { queueIfOffline } from "./syncService";
 export type PatientInput = Pick<
   Patient,
   "name" | "species" | "breed" | "sex" | "birthDate" | "birthDateEstimated" | "chip" | "passport" | "insurance" | "color" | "ownerId" | "allergies" | "alerts" | "avatar"
-> & Partial<Pick<Patient, "birthdayWish" | "socialConsent" | "birthPrecision" | "mapsUrl">> & { initialWeight?: number };
+> & Partial<Pick<Patient, "birthdayWish" | "socialConsent" | "birthPrecision" | "mapsUrl" | "nacKind" | "icon">> & { initialWeight?: number };
 
 function validate(p: Pick<Patient, "name" | "species" | "ownerId" | "birthDate" | "mapsUrl">) {
   if (!p.name.trim()) fail("Le nom de l'animal est obligatoire.");

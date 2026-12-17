@@ -145,6 +145,7 @@ export const STATUS = {
     payee: ["Payée", "success"],
     en_retard: ["En retard", "error"],
     annulee: ["Annulée", "dark"],
+    ancien: ["Ancien dossier · hors comptabilité", "light"],
   }),
   paymentMethod: m({
     especes: ["Espèces", "success"],
@@ -159,7 +160,7 @@ export const STATUS = {
     ancienne_creance: ["Ancienne créance", "warning"],
   }),
   account: m({ caisse: ["Caisse", "success"], banque: ["Banque", "primary"], mobile_money: ["Mobile Money", "warning"], avance: ["Caisse de dépenses", "info"] }),
-  expense: m({ en_attente: ["En attente de validation", "warning"], approuvee: ["Approuvée", "success"], rejetee: ["Rejetée", "error"] }),
+  expense: m({ en_attente: ["En attente de validation", "warning"], approuvee: ["Approuvée", "success"], rejetee: ["Rejetée", "error"], ancien: ["Avant Cliva · hors caisse", "light"] }),
   credit: m({ en_attente: ["En attente DG", "warning"], approuve: ["Approuvé", "success"], refuse: ["Refusé", "error"] }),
   task: m({ a_faire: ["À faire", "light"], en_cours: ["En cours", "info"], en_attente: ["En attente", "warning"], termine: ["Terminé", "success"] }),
   priority: m({ basse: ["Basse", "light"], normale: ["Normale", "info"], haute: ["Haute", "warning"], urgente: ["Urgente", "error"] }),

@@ -1,12 +1,13 @@
 /** Alimentation du bétail : matières premières de la clinique, rations et formules conseillées aux éleveurs. */
 import { FEED_DEFAULTS } from "../farmFeed";
+import { REFERENCE_FEEDS } from "../feedTables";
 import { uid } from "../format";
 import type { FarmRation, FeedIngredient } from "../types";
 import { audit, fail, must, produce, type Service } from "./core";
 
 export type FeedIngredientInput = Omit<FeedIngredient, "id" | "active" | "updatedAt" | "example"> & { id?: string };
 
-const NUM_FIELDS = ["uf", "mad", "pb", "cb", "ca", "p", "emVol", "emPorc", "price", "maxVol", "maxPorc"] as const;
+const NUM_FIELDS = ["uf", "mad", "pb", "cb", "ca", "p", "emVol", "emPorc", "edLapin", "fat", "lys", "met", "price", "maxVol", "maxPorc"] as const;
 
 function cleanIngredient(input: FeedIngredientInput): FeedIngredientInput {
   const name = input.name.trim();
@@ -63,6 +64,28 @@ export const loadFeedDefaults: Service<void, number> = (db, ctx) =>
     if (!add.length) fail("Les matières premières de référence sont déjà dans la liste.");
     d.feedIngredients.push(...add.map((e) => ({ ...e, id: uid("fi"), active: true, updatedAt: ctx.now, example: true })));
     return { data: add.length, message: `${add.length} matière(s) première(s) ajoutée(s) : ajustez les valeurs et les prix à ceux de votre région.` };
+  });
+
+/**
+ * Remplace les valeurs des matières premières par les valeurs publiées (Feedipedia), avec la source,
+ * en gardant le prix, les taux maximum et les notes de la clinique. Ajoute celles qui manquent.
+ */
+export const applyReferenceFeeds: Service<void, number> = (db, ctx) =>
+  produce(db, (d) => {
+    d.feedIngredients ??= [];
+    let n = 0;
+    for (const ref of REFERENCE_FEEDS) {
+      const cur = d.feedIngredients.find((i) => i.name.toLowerCase() === ref.name.toLowerCase());
+      if (cur) {
+        Object.assign(cur, { ...ref, name: cur.name, uf: cur.uf, mad: cur.mad, price: cur.price, maxVol: cur.maxVol, maxPorc: cur.maxPorc, note: cur.note, ruminantOnly: cur.ruminantOnly, updatedAt: ctx.now });
+      } else {
+        const seed = FEED_DEFAULTS.find((e) => e.name.toLowerCase() === ref.name.toLowerCase());
+        d.feedIngredients.push({ ...(seed ?? {}), ...ref, id: uid("fi"), active: true, updatedAt: ctx.now } as FeedIngredient);
+      }
+      n++;
+    }
+    audit(d, ctx, { module: "Exploitations", action: "Matières premières : valeurs publiées appliquées", target: "Feedipedia", newValue: `${n} matière(s)` });
+    return { data: n, message: `${n} matière(s) première(s) mises aux valeurs publiées (Feedipedia), source indiquée sur chacune. Vos prix et vos notes sont gardés.` };
   });
 
 export type FarmRationInput = Omit<FarmRation, "id" | "date" | "byId">;

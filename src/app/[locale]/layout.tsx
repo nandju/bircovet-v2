@@ -1,4 +1,5 @@
 import BrandingApplier from "@/components/common/BrandingApplier";
+import LanguageRuntime from "@/components/common/LanguageRuntime";
 import { DemoStoreProvider } from "@/context/DemoStoreContext";
 import { SidebarProvider } from "@/context/SidebarContext";
 import { ThemeProvider } from "@/context/ThemeContext";
@@ -70,6 +71,7 @@ export default async function RootLayout({
               <DemoStoreProvider>
                 <BrandingApplier />
                 <PwaRegister />
+                <LanguageRuntime />
                 <SidebarProvider>{children}</SidebarProvider>
               </DemoStoreProvider>
             </ToastProvider>

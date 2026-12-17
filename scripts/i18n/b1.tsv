@@ -1,0 +1,889 @@
+1	Cancel
+2	Save
+3	Remove
+4	Date
+5	Status
+6	Edit
+7	Category
+8	Species
+9	Reason
+10	Client
+11	Amount
+12	Type
+13	Close
+14	Phone
+15	Name
+16	Product
+17	Email
+18	Delete
+19	Consultations
+20	Item
+21	Note
+22	Supplier
+23	Add
+24	Finance
+25	Stock
+26	Quantity
+27	Batch
+28	Title
+29	Patient
+30	WhatsApp
+31	Sex
+32	Label
+33	Administration
+34	Qty
+35	Cat
+36	Dog
+37	Due date
+38	Invoices
+39	CSV export
+40	Month
+41	Clients
+42	Print
+43	History
+44	Person in charge
+45	Consultation
+46	Animal
+47	All statuses
+48	Calendar
+49	None
+50	Approve
+51	Decline
+52	Message
+53	Promised
+54	Result
+55	Training
+56	Print / PDF
+57	Hospitalization
+58	Other findings
+59	SMS
+60	Route
+61	Call
+62	Start
+63	Unit
+64	Subject
+65	Quote
+66	All
+67	Declined
+68	Copy
+69	Caption
+70	Period
+71	Animals
+72	Activity
+73	Archive
+74	Search
+75	Description
+76	Appointment
+77	Site
+78	Client relations
+79	Livestock
+80	All categories
+81	Companion animals
+82	Age
+83	Ref.
+84	Difference
+85	Total
+86	Channel
+87	None
+88	Open
+89	Account
+90	Nature
+91	Actions
+92	Emergency
+93	Mission
+94	Reports
+95	In progress
+96	Expenses
+97	Admission
+98	Frequency
+99	Overdue
+100	Owner
+101	Location
+102	Farms
+103	Payments received
+104	Pharmacy and stock
+105	Role
+106	Condition
+107	Price
+108	Balance
+109	Margin
+110	Address
+111	Send
+112	Choose
+113	30 days
+114	Restore
+115	Patients
+116	Goal
+117	Pharmacy
+118	Pending
+119	Download
+120	Today
+121	Billing
+122	Google Calendar
+123	All statuses
+124	Revenue by family
+125	Send via WhatsApp
+126	From
+127	To
+128	By
+129	End
+130	Day
+131	Place
+132	Procedure
+133	Weight
+134	Remaining
+135	Vaccine
+136	Author
+137	Member
+138	Signs
+139	Approved
+140	Feed
+141	Invoice
+142	12 months
+143	Collect payment
+145	Veterinarian
+146	Prophylaxis
+147	Storage location
+148	Vaccination
+149	Farm
+150	Date and time
+151	New client
+152	Actions to take
+153	Stock alerts
+154	Note (optional)
+155	Quote / pro forma
+156	New consultation
+157	Treatment follow-up
+158	Veterinarian in charge
+159	House call
+160	Male
+161	Breed
+162	All
+163	Dose
+164	Paid
+165	Threshold
+166	City
+167	Create
+168	Year
+169	Duration
+170	Notes
+171	Sale
+172	Purchases
+173	Team
+174	Home
+175	7 days
+176	Female
+177	Hide
+178	Contact
+179	Billed
+180	Postpone
+181	Close
+182	Clinic
+183	90 days
+184	Counter
+185	Confirm
+186	See all
+187	Details
+188	Training
+189	To handle
+191	Expiry
+192	Practitioner
+193	Select
+194	Users
+195	Suppliers
+196	Observations
+197	Feeding
+198	Low stock
+199	Item / batch
+201	All species
+202	Waiting list
+203	Farm visit
+204	All species
+205	Documents and links
+206	Counter sales
+207	Add a document
+208	Import / export
+209	Therapeutic index
+210	Remark (optional)
+211	All categories
+212	Details (optional)
+213	How did they hear about us?
+214	View
+215	Receipt
+216	All
+217	Link
+218	For
+219	Yesterday
+220	When
+221	Active
+222	Method
+223	Settled
+224	Action
+225	Stay
+226	Back
+227	Visit
+228	Photos
+229	Value
+230	FNE no.
+231	Credit notes
+232	Margins
+233	Bank
+234	Scope
+235	Clear
+236	Ceiling
+237	Farmer
+238	Origin
+239	Choose…
+240	Title
+241	Advice
+242	Order
+243	Instruction
+244	Assign
+245	Collected
+246	Missions
+247	Returned
+248	Try again
+249	Documents
+250	Draft
+251	Phosphorus
+252	Approve
+253	Display
+254	Neutered
+255	Prescription
+256	Drive link
+257	Assumptions
+258	Settings
+259	Receptions
+260	User
+261	Prescriptions
+262	Instructions
+263	To redo
+264	Start over
+265	Registration
+266	Veterinarians
+267	Deworming
+268	Overview
+269	Information
+270	Participants
+271	Payment
+272	Average basket
+273	Consignment
+274	Link removed.
+275	Any period
+276	Prescriptions
+277	Team space
+278	Unit price
+279	Fixed costs
+280	Quick entry
+281	New record
+282	Full name
+283	Animal's name
+284	Next reminder
+285	Pharmacy sale
+286	Dashboard
+287	Budget line
+288	City / district
+289	Field missions
+290	Opening stock
+291	Clinic use
+292	Process sheets
+293	Animals concerned
+294	Add a line
+295	Opening balance
+296	House visit
+297	Add a feed
+298	Follow-up call
+299	Team tasks
+300	Revenue
+301	Product catalog
+302	New appointment
+303	Reminders and messages
+304	Molecule index
+305	View consultation
+306	Expenses by category
+307	Approval request sent
+308	Additional tests
+309	Rural · livestock
+310	House calls
+311	Prescriptions and dispensing
+312	Open WhatsApp with this message
+313	Veterinarian's signature and stamp
+314	OK
+315	RCCM
+316	Coat
+317	Rank
+318	Batches
+319	Pig
+320	Rate
+321	List
+322	Task
+323	Lost
+324	Other
+325	Small
+326	Cliva
+327	Workstation
+328	Follow-up
+329	Pay
+330	Purchase
+331	Recovered
+332	Preview
+333	Move up
+334	Cancelled
+335	Detail
+336	Discount
+337	Pace
+338	Steps
+339	Cash desk
+340	Approved
+341	6 months
+342	Serve
+343	Counted
+344	Sodium
+345	Senior
+346	Change
+347	Reject
+348	Reminders
+349	Projects
+350	Upcoming
+351	Internal
+352	Calcium
+353	Visit
+354	Reopen
+355	Unpaid
+356	Declined
+357	Opening hours
+358	Necropsy
+359	Check-up
+360	Person
+361	For whom
+362	Finish
+363	Priority
+364	Start
+365	Received by
+366	History
+367	Question
+368	Headcount
+369	Remark
+370	Terms
+371	Decision
+372	Receivables
+373	Balance due
+374	Equipment
+375	Licences
+376	Digestive
+377	Move down
+378	Birth
+379	Reception
+380	Prospects
+381	Necropsies
+382	Molecules
+383	Situation
+384	Goals
+385	Staff
+386	Reference
+387	From → to
+388	Restore
+389	Potassium
+390	Magnesium
+391	Surgery
+392	Approved
+393	Assistants
+394	Resources
+395	My profile
+396	Vital signs
+397	Diagnosis
+398	Calendar
+399	Conclusion
+400	At home
+401	Treatment
+402	Shortcuts
+403	Charts
+404	Laboratory
+405	Indications
+406	Comment
+408	Participant
+409	Paid from
+410	Stock counts
+411	Storage
+412	Mobile Money
+413	Per animal
+414	Interactions
+415	Respiratory
+416	Left to pay
+417	Vaccines done
+418	Not provided
+419	Care plan
+420	Interventions
+421	Notifications
+422	Paying client
+423	Help center
+424	Key figures
+425	Metronidazole
+426	Stock alerts
+427	Sites
+428	Reason for refusal
+429	Company name
+430	New project
+431	New task
+432	New template
+433	Whole team
+434	Meals per day
+435	New sale
+436	Alert threshold
+437	Last 6 months
+438	New patient
+439	Health record
+440	Target species
+441	Current headcount
+442	Internal process
+443	External process
+444	Crude fibre
+445	Month-end closing
+446	Since the start
+447	Identification
+448	Hospitalizations
+449	Create the invoice
+450	Advice text
+451	Tracking cash desks
+452	Last 12 months
+453	Last invoice
+454	Server and workstations
+455	Last 30 days
+456	Quick prescription
+457	All suppliers
+458	Start a follow-up
+459	Quantity per day
+460	Repackaging
+461	Expired and losses
+462	Accounts and cash
+463	Activity log
+464	Expected delivery
+465	Decline the request
+466	Home emergency
+467	Contraindications
+468	Species concerned
+469	vs previous 30 days
+470	Patient list
+471	· insufficient stock
+472	Import a spreadsheet
+473	Expense cash boxes
+474	Bank deposit
+475	Today's appointments
+476	All sites
+477	Stock movements
+478	Message (editable)
+479	Load the examples
+480	Phone / WhatsApp
+481	Protocols and sheets
+482	Internal deworming
+483	Licence and subscription
+484	Check in on the patient
+485	New farm
+486	My expense cash box
+487	Occupation / position
+488	Concentration unit
+489	Apply a programme
+490	Covered by sales
+491	Revenue trend
+492	Item catalog
+493	Sync now
+494	All sites
+495	Appointment requests
+496	Record a payment
+497	Contributions and financing
+498	Equipment and furniture
+499	Product comparison
+500	Change my password
+501	Advice for the owner
+502	Save draft
+503	Prophylaxis programme
+504	Reports and statistics
+505	Expense breakdown
+507	Farms and livestock units
+508	Participant directory
+509	New clients per month
+510	Consultations by period
+511	Search by composition
+512	Case follow-up
+513	Actions to take on farms
+514	Visits, emergencies and missions
+515	Batches close to expiry
+516	Sales of products and services
+517	Submitted to the MD for approval
+518	Breakdown of species followed
+519	Keywords (comma-separated)
+520	Hospitalization (daily rate)
+521	Fictitious complete feed (demo).
+522	No
+523	VAT
+524	Who
+525	Push
+526	Code
+527	Done
+528	Opinion
+529	FCFA
+530	Cost
+531	Due
+532	Ca/P
+533	Eyes
+534	Sheep
+535	Text
+536	Photo
+537	Form
+538	Line
+539	Livestock
+540	Procedures
+541	Frame
+542	Standard
+543	Planned
+544	Target
+545	Severe
+546	Sending
+547	Coef.
+548	Range
+549	Deaths
+550	Cattle
+551	Rabbit
+552	ECDSA
+553	Death
+554	Module
+555	Template
+556	Examination
+557	Reminder
+558	Busy
+559	Summary
+560	Skip
+561	Need
+562	Departure
+563	Maps ↗
+564	Tasks
+565	stay
+566	Missed
+567	Measurement
+568	Payer
+569	Horse
+570	3 months
+571	Brood
+572	Shelves
+573	Sent
+574	Chosen
+575	Adult
+576	Stool
+577	Goat
+578	Stable
+579	Area
+580	Company
+581	Next
+582	Week
+583	Field
+584	Stop
+585	For
+586	Practice
+587	Collapse
+588	Sources
+589	Cancelled
+590	Family
+591	Species
+592	Herd
+593	Report
+594	Closed
+595	External
+596	Answer
+597	Table
+598	To do
+599	Service
+600	Plan
+601	To pay
+602	Evidence
+603	Moderate
+604	Budgets
+605	Index
+606	Mating
+607	Version
+608	Nervous
+610	Completed
+611	Rejected
+612	Until
+613	Position
+614	Compliant
+615	Ordered
+616	Notify
+617	To review
+618	Completed
+619	Document
+620	Poultry
+621	Blood glucose
+622	Reading…
+623	CLIVA AI
+624	Discount %
+625	Contacts
+626	Archived
+627	Day 0
+628	Why
+629	Molecule
+630	Floor
+631	Validity
+632	Caller
+633	+ Animal
+634	Title
+635	BIRCOVET
+636	Humidity
+637	Ears
+638	Findings
+639	Approved
+640	Import…
+641	Reactivate
+642	Operation
+643	Passport
+644	Insurance
+645	Record
+646	Submit
+647	Orders
+648	Companion
+649	Previous
+650	Your name
+651	Mucous membranes
+652	Prescribe
+653	1. Client
+654	Setting
+655	Apply
+656	Payments
+657	Organization
+658	News
+659	Later
+660	Indicative
+661	Campaigns
+662	Not sold
+663	Theoretical
+664	Proteins
+665	View
+666	Meloxicam
+668	Disabled
+669	Poultry
+670	Unclassified
+671	Payment
+672	Categories
+673	Unit price
+674	Call received
+675	Details
+676	By species
+677	Directions
+678	Excluding tax
+681	Linked to
+682	Partner
+683	Importance
+684	Approval
+685	Conversion
+686	Who pays?
+687	Signatory
+688	Repetition
+689	Service
+690	In transit
+691	→ On credit
+692	Optional
+693	kcal/100 g
+694	Musculoskeletal
+695	Destination
+696	Username
+697	Service provider
+698	Requested by
+699	Unpin
+700	Hypothermia
+701	to complete
+702	Trigger
+703	Search…
+704	Temperature
+705	Remarks
+706	In clinic
+707	Description
+708	Assignment
+709	Tick all
+710	Preferences
+711	As prospect
+712	Unclassified
+713	Bag price
+714	Average weight
+715	Worsening
+716	Consent
+717	Vaccinations
+718	Required.
+719	Unavailable
+720	Receive
+721	Client follow-up
+722	Password
+723	Sign in
+724	Person in charge…
+725	Requested by
+726	Hyperthermia
+727	Billed price
+728	this species
+729	Amount received
+730	Flock or batch
+731	Batch concerned
+732	Displayed price
+733	Quick quote
+734	Deaths since
+735	No project
+736	Expected return
+737	Of which expired
+738	Human use
+739	in the pharmacy
+740	Restore
+741	Recipients
+742	@yourpractice
+743	No tasks.
+744	Species / breed
+745	Last weight
+746	Month and year
+747	Full name
+748	Duration (days)
+749	Clinical cases
+750	Vaccine batch
+751	untick all
+752	Concentration
+753	Update
+754	Dry matter
+755	Progress review
+756	Care given
+757	New contribution
+758	This week
+759	Item record
+760	Purchase unit
+761	Unit cost
+762	View record
+764	Task approved
+765	All types
+766	Sign out
+767	New debt
+768	Linked client
+769	Email address
+770	Dehydration
+771	Enlarged photo
+772	Copy link
+773	Referred by
+774	Type of farming
+775	Recorded by
+776	Product name
+777	Job description
+778	Whole duration
+779	Pre-billing
+780	Still sick
+781	Financial view
+782	No outflow.
+783	Reports
+784	Not provided.
+785	Rural emergency
+786	Learn more
+787	Repackage
+788	New item
+789	Molecule record
+790	Overview
+791	Crude ash
+792	Wound care
+793	Photo removed.
+794	Last exchange
+795	Travel sheet
+796	Profile photo
+797	Manual entry
+798	Submit to the MD
+799	GPS coordinates
+800	Open record
+801	Copy text
+802	New file
+803	Clinical examination
+804	Add the link
+805	Product in hand
+806	Doses per day
+808	Last visit
+809	With FNE number
+810	Without FNE number
+811	New advice
+812	Payments received
+813	Medical exit
+814	Care given
+815	Animals treated
+816	New cash box
+817	Team bonuses
+818	Notes and follow-ups
+819	Text size
+820	Field mission
+821	Linked file
+822	Case management
+823	Open stock
+824	Record archived.
+825	Ration removed.
+826	Open calendar
+827	Unreadable image.
+828	Last weighing
+829	Body disposal
+830	Remove photo
+831	Blood tests
+832	Approximate age
+833	Tasks and follow-ups
+834	Next action
+835	Opening date
+836	Choose the animal
+837	Name (optional)
+838	Purchase order
+839	Choose a workstation
+840	Number of animals
+841	Crude protein
+842	With and without FNE
+843	Valid until
+844	New session
+845	Ear tag number
+846	Remove line
+847	New clients
+848	Pre-registrations
+849	Clients and follow-up
+850	Usable stock
+851	Visit or action
+852	Daily care
+853	Request sent.
+854	Request declined.
+855	Action reopened.
+856	Record the death
+857	Record to complete
+858	Microchip
+859	Date of birth
+860	Choose a client
+861	Supplier record
+862	Create the order
+863	Purchase orders
+864	Client saved
+865	Next 7 days
+866	Copy message
+867	Assign a task
+868	Final diagnosis
+869	Add a step
+870	Arrival on site
+871	Take a photo
+872	Edit record
+873	Calculate a dose
+874	Linked consultation
+875	No history.
+876	Undo entry
+877	Print record
+878	Walk-in client
+879	New pro forma
+880	Original invoice
+881	Payment method
+882	Past due
+883	Cash closing
+884	Payment plan
+885	Unpaid invoices
+886	Invoices to follow up
+887	New campaign
+888	Feed database
+889	Task to redo
+890	Person concerned
+891	Create a sub-role
+892	New announcement
+893	Reason (optional)
+894	Weight trend
+895	Use this client
+896	Send the request
+897	Finished / stopped
+898	Add a species
+899	Human medicine
+900	Town or village

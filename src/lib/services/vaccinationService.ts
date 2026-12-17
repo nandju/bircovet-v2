@@ -237,3 +237,91 @@ export const farmVaccination: Service<FarmVaccinationInput, string> = (db, ctx, 
     return { message: `Séance enregistrée : ${input.count} animaux vaccinés, ${input.units} unité(s) sortie(s) du stock${wasted > 0 ? ` (${wasted} doses non utilisées)` : ""}${invoiceId ? ", facture en brouillon" : ""}.`, data: invoiceId };
   });
 };
+
+/** v104 : contenu d'une unité de stock lu dans le nom (« 100 ml », « 250 mL », « boîte de 10 »). */
+export function contentPerUnit(p: { name: string } | undefined): { qty: number; unit: string } | undefined {
+  if (!p) return undefined;
+  const ml = p.name.match(/(\d+(?:[.,]\d+)?)\s*ml\b/i);
+  if (ml) return { qty: Number(ml[1].replace(",", ".")), unit: "ml" };
+  const l = p.name.match(/(\d+(?:[.,]\d+)?)\s*l\b/i);
+  if (l) return { qty: Number(l[1].replace(",", ".")) * 1000, unit: "ml" };
+  const box = p.name.match(/(?:bo[iî]te|plaquette|sachet)\s+de\s+(\d+)/i);
+  if (box) return { qty: Number(box[1]), unit: "comprimé" };
+  return undefined;
+}
+
+export interface GroupTreatmentInput {
+  farmId: string;
+  kind: "vaccination" | "deparasitage" | "traitement";
+  species: string;
+  /** Produit du stock ; sinon nom libre (produit apporté par l'éleveur : pas de sortie de stock). */
+  productId?: string;
+  productLabel?: string;
+  /** Groupes : libellé (adultes, jeunes…), nombre d'animaux, quantité par animal. Doses saisies par l'équipe. */
+  groups: { label: string; count: number; dose: number; lotId?: string }[];
+  doseUnit: string;
+  /** Contenu d'une unité de stock (ex. 100 ml par flacon) et unités ouvertes. */
+  perUnit?: number;
+  units?: number;
+  stockLotId?: string;
+  date: string;
+  route?: string;
+  note?: string;
+  pricePerHead?: number;
+  invoice?: boolean;
+  /** Retenir ces doses pour ce produit (reprises la prochaine fois). */
+  remember?: boolean;
+  opKey: string;
+}
+
+export function groupTotals(groups: GroupTreatmentInput["groups"], perUnit?: number) {
+  const heads = groups.reduce((s, g) => s + (g.count > 0 ? g.count : 0), 0);
+  const qty = Math.round(groups.reduce((s, g) => s + (g.count > 0 && g.dose > 0 ? g.count * g.dose : 0), 0) * 100) / 100;
+  const units = perUnit && perUnit > 0 ? Math.ceil(qty / perUnit - 1e-9) : undefined;
+  return { heads, qty, units, left: units !== undefined ? Math.round((units * perUnit! - qty) * 100) / 100 : undefined };
+}
+
+/** Vaccination, déparasitage ou traitement d'un troupeau par groupes, avec une quantité par animal propre à chaque groupe. */
+export const farmGroupTreatment: Service<GroupTreatmentInput, string> = (db, ctx, input) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "vet", "vet_consultant", "assistant"], "traitement de groupe");
+    const f = must(d.farms.find((x) => x.id === input.farmId), "Exploitation introuvable.");
+    const groups = input.groups.filter((g) => g.count > 0 || g.dose > 0);
+    if (!groups.length) fail("Ajoutez au moins un groupe.");
+    for (const g of groups) {
+      if (!g.label.trim()) fail("Nommez chaque groupe (ex. adultes, jeunes).");
+      if (!(g.count > 0)) fail(`Groupe « ${g.label} » : nombre d'animaux manquant.`);
+      if (!(g.dose > 0)) fail(`Groupe « ${g.label} » : quantité par animal manquante.`);
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || input.date > ctx.now.slice(0, 10)) fail("Date invalide.");
+    const label = input.productId ? nameOf(d, input.productId) : input.productLabel?.trim();
+    if (!label) fail("Choisissez le produit ou écrivez son nom.");
+    const t = groupTotals(groups, input.perUnit);
+    const out: { lotId: string; lotRef: string; qty: number }[] = [];
+    if (input.productId) {
+      const units = Math.round(input.units ?? t.units ?? 0);
+      if (!(units > 0)) fail("Indiquez le nombre de flacons ou de boîtes ouverts.");
+      if (input.perUnit && units * input.perUnit < t.qty - 1e-9) fail(`${units} × ${input.perUnit} ${input.doseUnit} = ${units * input.perUnit} ${input.doseUnit} : pas assez pour ${t.qty} ${input.doseUnit}.`);
+      for (const a of allocate(d, ctx, input.productId, units, input.stockLotId, ctx.establishmentId)) {
+        const lot = d.lots.find((l) => l.id === a.lotId)!;
+        applyMovement(d, ctx, { lotId: a.lotId, type: "administration", qty: -a.qty, ref: { kind: "exploitation", id: f.id }, note: `${label} — ${f.name}, ${t.heads} animaux`, opKey: `${input.opKey}-${a.lotId}` });
+        out.push({ lotId: lot.id, lotRef: lot.ref, qty: a.qty });
+      }
+    }
+    const detail = groups.map((g) => `${g.label} : ${g.count} × ${String(g.dose).replace(".", ",")} ${input.doseUnit}`).join(" ; ");
+    const id = uid("fint");
+    (f.interventions = f.interventions ?? []).unshift({
+      id, date: input.date, kind: input.kind, species: input.species, lotId: groups.length === 1 ? groups[0].lotId : undefined, count: t.heads, product: label, productId: input.productId,
+      note: [detail, `total ${String(t.qty).replace(".", ",")} ${input.doseUnit}`, input.route?.trim(), input.note?.trim(), out.length ? `lot ${out.map((x) => x.lotRef).join(", ")}` : undefined].filter(Boolean).join(" · "),
+      byId: ctx.user.id, stockOut: out.length ? out : undefined, groups: groups.map((g) => ({ label: g.label.trim(), count: g.count, dose: g.dose, lotId: g.lotId || undefined })), doseUnit: input.doseUnit,
+    });
+    if (input.remember && input.productId) (d.settings.groupDoses = d.settings.groupDoses ?? {})[input.productId] = groups.map((g) => ({ label: g.label.trim(), dose: g.dose }));
+    let invoiceId: string | undefined;
+    if (input.invoice && (input.pricePerHead ?? 0) > 0) {
+      const what = input.kind === "vaccination" ? "Vaccination" : input.kind === "deparasitage" ? "Déparasitage" : "Traitement";
+      const line: InvoiceLine = { id: uid("il"), label: `${what} ${label} — ${input.species} (${input.date})`, kind: "service", qty: t.heads, unitPrice: Math.round(input.pricePerHead!), discountPct: 0 };
+      invoiceId = buildInvoice(d, ctx, { clientId: f.clientId, lines: [line], notes: `${what} par groupe — ${f.name}`, floorsApproved: true });
+    }
+    audit(d, ctx, { module: "Exploitations", action: "Traitement de groupe", target: `${f.name} — ${label}`, newValue: `${t.heads} animaux, ${t.qty} ${input.doseUnit}` });
+    return { message: `${t.heads} animaux traités (${String(t.qty).replace(".", ",")} ${input.doseUnit})${out.length ? `, ${out.reduce((s, x) => s + x.qty, 0)} unité(s) sortie(s) du stock` : ""}${invoiceId ? ", facture en brouillon" : ""}.`, data: invoiceId };
+  });

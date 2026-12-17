@@ -9,7 +9,13 @@ export const saveBonusRules: Service<BonusRules> = (db, ctx, r) =>
     requireRole(ctx, ["dg"], "primes");
     for (const k of ["weekendPct", "outingPct", "overallPct"] as const) if (!(r[k] >= 0 && r[k] <= 50)) fail("Chaque taux est entre 0 et 50 %.");
     if (!(r.threshold >= 0)) fail("Seuil invalide.");
-    d.bonusRules = { ...r };
+    const extras = (r.extras ?? []).filter((x) => x.label.trim() || x.pct);
+    for (const x of extras) {
+      if (!x.label.trim()) fail("Donnez un nom à chaque rubrique.");
+      if (!(x.pct >= 0 && x.pct <= 50)) fail(`Rubrique « ${x.label} » : taux entre 0 et 50 %.`);
+      if (x.basis === "categorie" && !x.category) fail(`Rubrique « ${x.label} » : choisissez la catégorie.`);
+    }
+    d.bonusRules = { ...r, extras: extras.length ? extras.map((x) => ({ ...x, id: x.id || uid("bx"), label: x.label.trim() })) : undefined };
     return { message: "Taux des primes enregistrés." };
   });
 
@@ -25,7 +31,7 @@ export const saveBonusProposal: Service<{ month: string; lines: { userId: string
     const lines = figs.map((f) => {
       const adj = input.lines.find((l) => l.userId === f.userId);
       const final = adj ? Math.max(0, Math.round(adj.final)) : f.proposed;
-      return { userId: f.userId, revenue: f.revenue, weekend: f.weekend, outings: f.outings, proposed: f.proposed, final, note: adj?.note?.trim() || undefined };
+      return { userId: f.userId, revenue: f.revenue, weekend: f.weekend, outings: f.outings, extras: Object.keys(f.extras).length ? f.extras : undefined, proposed: f.proposed, final, note: adj?.note?.trim() || undefined };
     });
     const p: BonusProposal = { id: existing?.id ?? uid("bon"), month: input.month, rules, lines, status: input.validate ? "validee" : "brouillon", createdAt: existing?.createdAt ?? ctx.now, createdById: existing?.createdById ?? ctx.user.id, validatedAt: input.validate ? ctx.now : undefined };
     d.bonusProposals = [p, ...list.filter((x) => x.month !== input.month)];

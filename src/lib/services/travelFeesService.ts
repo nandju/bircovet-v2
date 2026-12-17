@@ -14,7 +14,7 @@ export const addTravelFee: Service<Omit<TravelFee, "id" | "createdById" | "statu
     must(d.clients.find((c) => c.id === input.clientId), "Choisissez le client.");
     if (input.appointmentId && (d.travelFees ?? []).some((f) => f.appointmentId === input.appointmentId)) fail("Ces frais sont déjà notés pour cette visite.");
     const id = uid("tfee");
-    (d.travelFees = d.travelFees ?? []).unshift({ id, date: input.date.slice(0, 10), userId: input.userId, clientId: input.clientId, patientId: input.patientId, appointmentId: input.appointmentId, amount: Math.round(input.amount), address: input.address?.trim() || undefined, note: input.note?.trim() || undefined, status: input.collected ? "percu" : "a_percevoir", collectedAt: input.collected ? ctx.now : undefined, createdById: ctx.user.id });
+    (d.travelFees = d.travelFees ?? []).unshift({ id, date: input.date.slice(0, 10), userId: input.userId, clientId: input.clientId, patientId: input.patientId, appointmentId: input.appointmentId, consultationId: input.consultationId, farmId: input.farmId, interventionId: input.interventionId, missionId: input.missionId, paidBy: input.paidBy, amount: Math.round(input.amount), address: input.address?.trim() || undefined, note: input.note?.trim() || undefined, status: input.collected ? "percu" : "a_percevoir", collectedAt: input.collected ? ctx.now : undefined, createdById: ctx.user.id });
     audit(d, ctx, { module: "Agenda", action: "Frais de déplacement notés (hors caisse)", target: id, newValue: String(input.amount) });
     return { message: "Frais de déplacement notés pour l'intervenant (hors caisse).", data: id };
   });
@@ -49,4 +49,16 @@ export function travelFeesByUser(list: TravelFee[] | undefined, month: string) {
     out.set(f.userId, r);
   }
   return out;
+}
+
+/** v103 : transport d'un client (hors comptabilité), au total et sur une période. */
+export function travelFeesForClient(list: TravelFee[] | undefined, clientId: string, since?: string) {
+  const rows = (list ?? []).filter((f) => f.clientId === clientId && (!since || f.date >= since));
+  const byClient = rows.filter((f) => f.paidBy !== "interne");
+  return { count: rows.length, total: rows.reduce((s, f) => s + f.amount, 0), paidByClient: byClient.reduce((s, f) => s + f.amount, 0), internal: rows.reduce((s, f) => s + (f.paidBy === "interne" ? f.amount : 0), 0) };
+}
+
+/** Frais rattachés à une consultation, une exploitation, une intervention ou une mission. */
+export function travelFeesFor(list: TravelFee[] | undefined, ref: { consultationId?: string; farmId?: string; interventionId?: string; missionId?: string; appointmentId?: string }) {
+  return (list ?? []).filter((f) => (ref.consultationId && f.consultationId === ref.consultationId) || (ref.farmId && f.farmId === ref.farmId) || (ref.interventionId && f.interventionId === ref.interventionId) || (ref.missionId && f.missionId === ref.missionId) || (ref.appointmentId && f.appointmentId === ref.appointmentId));
 }

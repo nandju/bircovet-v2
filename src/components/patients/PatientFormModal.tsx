@@ -1,7 +1,8 @@
 "use client";
+import { nacKindsFor } from "@/lib/nacGuide";
 
 import PhotoInput from "@/components/common/PhotoInput";
-import { speciesEmoji } from "@/components/common/SpeciesIcon";
+import { PET_ICONS, patientEmoji } from "@/components/common/SpeciesIcon";
 import AppModal from "@/components/common/AppModal";
 import { apiMode } from "@/lib/api";
 import { CheckField, FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
@@ -88,10 +89,20 @@ export default function PatientFormModal({ isOpen, onClose, patient, defaultOwne
       }
     >
       <div className="space-y-4">
-        <PhotoInput label="Photo de l'animal" value={v.avatar} onChange={(x) => setV((s) => ({ ...s, avatar: x }))} alt={v.name || "Animal"} fallback={<span className="text-3xl">{speciesEmoji(v.species)}</span>} />
+        <PhotoInput label="Photo de l'animal" value={v.avatar} onChange={(x) => setV((s) => ({ ...s, avatar: x }))} alt={v.name || "Animal"} fallback={<span className="text-3xl">{patientEmoji(v)}</span>} />
+        <div data-testid="icon-picker">
+          <p className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-400">Icône de l&apos;animal <span className="font-normal text-gray-500">· proposée selon l&apos;espèce, à changer si besoin</span></p>
+          <div className="flex flex-wrap gap-1.5">
+            {PET_ICONS.map((e) => {
+              const on = patientEmoji(v) === e;
+              return <button key={e} type="button" aria-label={`Icône ${e}`} aria-pressed={on} onClick={() => set("icon", e === patientEmoji({ ...v, icon: undefined }) ? undefined : e)} className={`flex size-10 items-center justify-center rounded-xl border text-xl transition ${on ? "border-brand-500 bg-brand-50 dark:bg-brand-500/15" : "border-gray-200 hover:border-brand-300 dark:border-gray-700"}`}>{e}</button>;
+            })}
+          </div>
+        </div>
         <FormGrid cols={3}>
           <TextField label="Nom de l'animal" required value={v.name} onChange={(x) => set("name", x)} error={errors.name} />
           <SelectField label="Espèce" required value={v.species} onChange={(x) => set("species", x)} options={SPECIES.map((s) => ({ value: s, label: s }))} />
+          {nacKindsFor(v.species).length > 0 && <SelectField label="Espèce précise" value={v.nacKind ?? ""} onChange={(x) => set("nacKind", x || undefined)} options={nacKindsFor(v.species).map((k) => ({ value: k.key, label: k.label }))} allowEmpty placeholder="À préciser" hint="Affiche les points à suivre en consultation" />}
           <BreedField species={v.species} value={v.breed} onChange={(x) => set("breed", x)} />
           <SelectField label="Sexe" value={v.sex} onChange={(x) => set("sex", x as PatientInput["sex"])} options={optionsOf("sex")} />
           <TextField label="Robe / couleur" value={v.color} onChange={(x) => set("color", x)} />

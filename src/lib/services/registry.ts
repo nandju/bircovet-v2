@@ -138,6 +138,8 @@ import {
 import * as adminFilesService from "./adminFilesService";
 import * as adminService from "./adminService";
 import * as adviceService from "./adviceService";
+import * as driveService from "./driveService";
+import * as herdTrackingService from "./herdTrackingService";
 import * as trashService from "./trashService";
 import * as quickRxService from "./quickRxService";
 import * as campaignsService from "./campaignsService";
@@ -189,6 +191,7 @@ import * as protocolsService from "./protocolsService";
 import * as quickRegisterService from "./quickRegisterService";
 import * as preRegistrationService from "./preRegistrationService";
 import * as legacyService from "./legacyService";
+import * as consentService from "./consentService";
 import * as closingService from "./closingService";
 import * as necropsyService from "./necropsyService";
 import * as vaccinationService from "./vaccinationService";
@@ -211,6 +214,7 @@ import * as tariffService from "./tariffService";
 import * as tasksService from "./tasksService";
 import * as teamService from "./teamService";
 import * as teamTasksService from "./teamTasksService";
+import * as requestsService from "./requestsService";
 import * as trainingsService from "./trainingsService";
 import * as treasuryService from "./treasuryService";
 import * as treatmentsService from "./treatmentsService";
@@ -258,7 +262,21 @@ import { decidePO, recordSupplierQuote, reorderElsewhere, submitPOToDG } from ".
 import { adjustProductStock, deleteConsultation, deleteProduct, restoreTrashItem } from "./trashService";
 import { dropPlannedTreatments, startPlannedTreatments } from "./treatmentsService";
 
-const MODULES: Record<string, Record<string, unknown>> = { adminFilesService, adminService, adviceService, agendaEventService, aiService, alertsService, appointmentsService, approvalsService, budgetsService, campaignsService, crmService, dashboardService, fixedChargesService, libraryService, normsService, quickRxService, trashService, careService, cashBoxService, clientsService, clinicUseService, consignmentsService, consultationsService, counterSaleService, documentsService, drugIndexService, equipmentService, farmFeedService, farmsService, financesService, followUpService, fundingService, gcalService, healthService, hospitalizationsService, inventoryService, invoicesService, kitService, missionsService, notificationsService, nutritionService, organisationService, patientsService, payablesService, paymentsService, pharmaService, platformService, prescriptionsService, projectsService, prophylaxisService, protocolsService, quickRegisterService, preRegistrationService, legacyService, necropsyService, vaccinationService, travelFeesService, bonusService, litterService, heatService, examReportService, labResultService, clinicDaysService, lexiconService, shareService, closingService, repackService, reportsService, staffService, stockEntryService, suppliersService, syncService, tariffService, tasksService, teamService, teamTasksService, trainingsService, treasuryService, treatmentsService, tutorialsService };
+/* Services v98-v105 du client : opérations ajoutées. */
+import { addFarmAnimalMeasure, registerFarmAnimals, updateFarmAnimal } from "./careService";
+import { addSignedConsent, removeSignedConsent } from "./consentService";
+import { setDriveFolders, setDriveLink } from "./driveService";
+import { applyReferenceFeeds } from "./farmFeedService";
+import { addFarmNote, deleteBuilding, removeFarmNote, saveBuilding, saveFarmLand, setLotBuilding } from "./farmsService";
+import { addFeedLog, closeReproBatch, createReproBatch, removeFeedLog, removeHerdWeighing, saveHerdWeighing, updateReproFemale } from "./herdTrackingService";
+import { classifyExpenseLegacy, classifyInvoiceLegacy, unclassifyExpenseLegacy, unclassifyInvoiceLegacy } from "./legacyService";
+import { recordSplitPayment } from "./paymentsService";
+import { closeRequest, createRequest, forwardRequest, linkRequest, markRequestSeen, reopenRequest, replyRequest, takeRequest } from "./requestsService";
+import { deleteTravelFee } from "./travelFeesService";
+import { recordBankFees } from "./treasuryService";
+import { farmGroupTreatment } from "./vaccinationService";
+
+const MODULES: Record<string, Record<string, unknown>> = { adminFilesService, adminService, adviceService, agendaEventService, aiService, alertsService, appointmentsService, approvalsService, budgetsService, campaignsService, crmService, dashboardService, fixedChargesService, libraryService, normsService, quickRxService, trashService, careService, cashBoxService, clientsService, clinicUseService, consignmentsService, consultationsService, counterSaleService, documentsService, drugIndexService, equipmentService, farmFeedService, driveService, herdTrackingService, consentService, requestsService, farmsService, financesService, followUpService, fundingService, gcalService, healthService, hospitalizationsService, inventoryService, invoicesService, kitService, missionsService, notificationsService, nutritionService, organisationService, patientsService, payablesService, paymentsService, pharmaService, platformService, prescriptionsService, projectsService, prophylaxisService, protocolsService, quickRegisterService, preRegistrationService, legacyService, necropsyService, vaccinationService, travelFeesService, bonusService, litterService, heatService, examReportService, labResultService, clinicDaysService, lexiconService, shareService, closingService, repackService, reportsService, staffService, stockEntryService, suppliersService, syncService, tariffService, tasksService, teamService, teamTasksService, trainingsService, treasuryService, treatmentsService, tutorialsService };
 
 
 /** N'importe quel service (contravariance : accepte tout Service<I, T>). */
@@ -830,6 +848,54 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "missions.facturationTerrain": op(invoiceField, "facturation", "create"),
   /* Fiches modèles de protocoles : écriture sur consultations ou hospitalisation. */
   "protocoles.modeles.importer": opW(importProtocolModels, ["consultations", "hospitalisation"]),
+
+  /* ---- Nouveautés v105 : élevages, suivi de troupeau, consentements, Drive,
+     demandes (appels), paiement scindé, classement avant Cliva ---- */
+
+  /* Élevages : animaux, notes, bâtiments, superficies (garde « exploitations »). */
+  "exploitations.animal.mesure": op(addFarmAnimalMeasure, "exploitations", "update"),
+  "exploitations.animaux.liste": op(registerFarmAnimals, "exploitations", "update"),
+  "exploitations.animal.modifier": op(updateFarmAnimal, "exploitations", "update"),
+  "exploitations.note.ajouter": op(addFarmNote, "exploitations", "update"),
+  "exploitations.note.retirer": op(removeFarmNote, "exploitations", "update"),
+  "exploitations.batiment.enregistrer": op(saveBuilding, "exploitations", "update"),
+  "exploitations.batiment.supprimer": op(deleteBuilding, "exploitations", "update"),
+  "exploitations.superficie": op(saveFarmLand, "exploitations", "update"),
+  "exploitations.lot.batiment": op(setLotBuilding, "exploitations", "update"),
+  "exploitations.alimentation.reference": opW(applyReferenceFeeds, ["exploitations"]),
+  "vaccination.groupe": op(farmGroupTreatment, "exploitations", "update"),
+  /* Suivi de troupeau : rations distribuées, pesées, lots de reproduction. */
+  "suiviElevage.alimentation.ajouter": op(addFeedLog, "exploitations", "update"),
+  "suiviElevage.alimentation.supprimer": op(removeFeedLog, "exploitations", "update"),
+  "suiviElevage.pesee.enregistrer": op(saveHerdWeighing, "exploitations", "update"),
+  "suiviElevage.pesee.supprimer": op(removeHerdWeighing, "exploitations", "update"),
+  "suiviElevage.reproduction.lotCreer": op(createReproBatch, "exploitations", "update"),
+  "suiviElevage.reproduction.lotCloturer": op(closeReproBatch, "exploitations", "update"),
+  "suiviElevage.reproduction.femelle": op(updateReproFemale, "exploitations", "update"),
+  /* Consentements signés (garde « patients » ; rôles précisés dans le service). */
+  "consentements.ajouter": op(addSignedConsent, "patients", "update"),
+  "consentements.retirer": op(removeSignedConsent, "patients", "update"),
+  /* Google Drive : dossiers du cabinet (DG seul) ; lien d'un dossier (consultation, hospitalisation, élevage, administration). */
+  "drive.dossiers": op(setDriveFolders, "admin", "admin"),
+  "drive.lien": opW(setDriveLink, ["consultations", "hospitalisation", "exploitations", "admin"]),
+  /* Appels et demandes : ouverts à tous les rôles (adressage contrôlé dans le service). */
+  "demandes.creer": opT(createRequest),
+  "demandes.transmettre": opT(forwardRequest),
+  "demandes.repondre": opT(replyRequest),
+  "demandes.prendre": opT(takeRequest),
+  "demandes.traiter": opT(closeRequest),
+  "demandes.rouvrir": opT(reopenRequest),
+  "demandes.lier": opT(linkRequest),
+  "demandes.vue": opT(markRequestSeen),
+  /* Paiement scindé, frais bancaires, frais de déplacement supprimés. */
+  "paiements.scinde": opW(recordSplitPayment, ["facturation", "finances"]),
+  "finances.banque.frais": op(recordBankFees, "finances", "create"),
+  "domicile.frais.supprimer": op(deleteTravelFee, "consultations", "update"),
+  /* Reprise : factures et dépenses classées dans l'ancien dossier. */
+  "reprise.facture.classer": op(classifyInvoiceLegacy, "facturation", "create"),
+  "reprise.facture.declasser": op(unclassifyInvoiceLegacy, "facturation", "create"),
+  "reprise.depense.classer": op(classifyExpenseLegacy, "finances", "create"),
+  "reprise.depense.declasser": op(unclassifyExpenseLegacy, "finances", "create"),
 };
 
 /* ---- Compatibilité avec le serveur d'opérations du client (serverEntry.ts,

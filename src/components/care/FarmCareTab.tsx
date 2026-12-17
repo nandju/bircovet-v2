@@ -2,28 +2,24 @@
 
 import ComponentCard from "@/components/common/ComponentCard";
 import SpeciesIcon from "@/components/common/SpeciesIcon";
-import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { careTarget } from "@/lib/care";
-import { HERD, speciesOf } from "@/lib/farmProfile";
-import { registerFarmAnimal } from "@/lib/services/careService";
 import type { Farm } from "@/lib/types";
 import { cn } from "@/utils";
 import { useState } from "react";
 import type { CarePrefill } from "./CareCaseModal";
 import CareList from "./CareList";
+import FarmAnimalModal from "./FarmAnimalModal";
 
-const inp = "h-9 rounded-lg border border-gray-300 bg-transparent px-2.5 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
 
 export default function FarmCareTab({ farm: f, onNew, onOpen }: { farm: Farm; onNew: (p: CarePrefill) => void; onOpen: (id: string) => void }) {
-  const { db, run, can } = useDemo();
+  const { db, can } = useDemo();
   const cases = (db.careCases ?? []).filter((c) => c.farmId === f.id);
   const open = cases.filter((c) => c.status === "en_cours");
   const closed = cases.filter((c) => c.status !== "en_cours");
-  const species = [...new Set(f.lots.map((l) => speciesOf(l.species)))];
-  const [a, setA] = useState({ tag: "", name: "", species: species[0] ?? "Bovin", sex: "", ageText: "", lotId: "" });
   const animals = (f.animals ?? []).filter((x) => x.status === "present");
   const edit = can("exploitations", "update");
+  const [sheet, setSheet] = useState<string | null>(null);
   return (
     <div className="space-y-4">
       {edit && (
@@ -44,13 +40,17 @@ export default function FarmCareTab({ farm: f, onNew, onOpen }: { farm: Farm; on
       <ComponentCard title={`Sous prise en charge (${open.length})`}>
         <CareList cases={open} onOpen={onOpen} />
       </ComponentCard>
-      <ComponentCard title={`Animaux identifiés (${animals.length})`} desc="Les animaux suivis individuellement (n° de boucle, nom).">
+      <ComponentCard title={`Animaux identifiés (${animals.length})`} desc="Les animaux suivis individuellement (n° de boucle, nom). Touchez « Fiche » pour la photo, le tatouage et les mensurations.">
         {animals.length > 0 && (
           <ul className="mb-3 flex flex-wrap gap-2">
             {animals.map((x) => {
               const active = cases.find((c) => c.animalId === x.id && c.status === "en_cours");
               return (
-                <li key={x.id}>
+                <li key={x.id} className="inline-flex items-center gap-1">
+                  <button type="button" onClick={() => setSheet(x.id)} className="h-8 w-8 overflow-hidden rounded-full border border-gray-200 text-theme-xs text-gray-500 dark:border-gray-700" title="Fiche : photo, tatouage, mensurations" aria-label={`Fiche du n° ${x.tag}`}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {x.photo ? <img src={x.photo} alt="" className="h-full w-full object-cover" /> : "Fiche"}
+                  </button>
                   <button type="button" onClick={() => (active ? onOpen(active.id) : onNew({ farmId: f.id, scope: "animal", reason: "appel", species: x.species, animalId: x.id }))} className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm", active ? "border-orange-400 bg-orange-50 text-orange-800 dark:bg-orange-500/10 dark:text-orange-300" : "border-gray-200 text-gray-700 dark:border-gray-700 dark:text-gray-300")} title={active ? `En cours : ${careTarget(db, active)}` : "Ouvrir une consultation"}>
                     <SpeciesIcon species={x.species} />n° {x.tag}{x.name ? ` · ${x.name}` : ""}{active && " · suivi"}
                   </button>
@@ -59,17 +59,9 @@ export default function FarmCareTab({ farm: f, onNew, onOpen }: { farm: Farm; on
             })}
           </ul>
         )}
-        {edit && (
-          <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (run(registerFarmAnimal, { farmId: f.id, animal: { tag: a.tag, name: a.name || undefined, species: a.species, sex: (a.sex || undefined) as "male" | "femelle" | undefined, ageText: a.ageText || undefined, lotId: a.lotId || undefined } }).ok) setA({ ...a, tag: "", name: "", ageText: "" }); }}>
-            <input className={cn(inp, "w-28")} value={a.tag} onChange={(e) => setA({ ...a, tag: e.target.value })} placeholder="N° boucle" aria-label="Numéro de boucle" />
-            <input className={cn(inp, "w-32")} value={a.name} onChange={(e) => setA({ ...a, name: e.target.value })} placeholder="Nom" aria-label="Nom" />
-            <select className={inp} value={a.species} onChange={(e) => setA({ ...a, species: e.target.value })} aria-label="Espèce">{(species.length ? species : [...HERD]).map((s) => <option key={s}>{s}</option>)}</select>
-            <select className={inp} value={a.sex} onChange={(e) => setA({ ...a, sex: e.target.value })} aria-label="Sexe"><option value="">Sexe</option><option value="femelle">Femelle</option><option value="male">Mâle</option></select>
-            <input className={cn(inp, "w-28")} value={a.ageText} onChange={(e) => setA({ ...a, ageText: e.target.value })} placeholder="Âge" aria-label="Âge" />
-            <Button size="sm" variant="soft" type="submit" disabled={!a.tag.trim()}>Identifier</Button>
-          </form>
-        )}
+        <p className="text-theme-xs text-gray-500">Pour identifier, peser ou mesurer des animaux : onglet « Cheptel : lots et animaux ».</p>
       </ComponentCard>
+      {sheet && <FarmAnimalModal farm={f} animalId={sheet} onClose={() => setSheet(null)} />}
       {closed.length > 0 && (
         <ComponentCard title={`Historique (${closed.length})`}>
           <CareList cases={closed} onOpen={onOpen} />

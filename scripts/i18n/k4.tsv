@@ -1,0 +1,169 @@
+2	Open a stock count —
+3	The count generates proposed differences. They only change stock after approval by the MD profile (and never in offline mode).
+4	Stock count history
+5	No stock count
+6	Open a stock count to count the active site's batches.
+8	Batch management
+9	Statuses: available, reserved, quarantined, expired. Dispensing is blocked on expired or quarantined batches; automatic selection favours the usable batch with the nearest expiry (FEFO).
+10	Item, batch reference…
+11	Dosages by species, contraindications, alerts — BIRCOVET Formulary database
+12	Interactions and references
+13	Calculation log
+14	calculable dosages ·
+15	Molecule, brand name, stock product, indication, effect…
+16	Anti-inflammatories and painkillers
+17	Present in stock
+18	result(s)
+19	Folic acid
+20	product(s) in stock
+21	Potassium bromide
+22	First 120 results shown: refine the search.
+23	Traceable history: each movement is linked to its original operation
+24	Outgoing transfer
+25	Incoming transfer
+26	Mission outflow
+27	Mission return
+28	Stock-count difference
+29	Opened for retail
+30	Split for retail
+31	Direct entry
+32	To kit
+33	Return from kit
+34	Initial demo stock (comparison)
+36	What expired items and losses cost you, at the
+37	purchase price
+38	of each batch, for
+39	. An expired batch stays blocked (no dispensing) until it is removed from stock: destruction (loss) or return to the supplier, approved by the MD.
+40	Losses over
+41	Loss period
+42	Expiring within
+43	Expiry horizon
+44	Reason “expired” or date passed
+45	Blocked for any dispensing. Remove them from stock: destruction (loss) or return to the supplier.
+46	Approved “loss / breakage” outflows. The “Expired” badge comes from the reason or the batch date.
+47	No loss over the period
+48	Change your filters or create a new item.
+49	What costs the most
+50	Offer them first (dispensing already takes the batch that expires soonest), run a promotion or ask the supplier for an exchange.
+51	To record a loss on any batch:
+52	› Correction. Proposals await the MD's approval in
+53	Expired in stock
+54	Open a pack, sell it at retail and track when it exceeds the full selling price
+55	Retail units are items like any other: they are sold at the counter and each sale is billed normally (FNE included). This page is an
+56	internal margin tracking
+57	; it changes nothing in billing.
+58	Current openings
+59	Cost of opened packs
+60	Retail revenue
+61	Repackaging gain
+62	Revenue above the full price
+63	Bridge: from retail to full price
+64	Ivermectin demo 1% injectable 100 ml
+65	· unit expiry
+66	Retail revenue compared with the full pack price
+67	If everything is sold
+68	unit(s)
+69	to sell to recover the full pack price (
+70	). Expected gain if everything sells:
+71	Send the surplus to a kit or box
+72	Full price reached
+73	The full pack price was reached on
+74	. Repackaging gain to date:
+75	The full pack price is reached: to record (like the sale of a full vial).
+76	Retail items
+77	Gain if everything is sold
+78	One line per batch: number and expiry date as written on the box. An item not in the catalog? “New item” (with its photo and stock), or let the spreadsheet import create it. Each entry is recorded as “Direct entry” and flagged to management.
+79	Direct entries
+80	Batches to add
+81	Item code or name
+82	(recommended)
+83	unit(s) · value
+84	Recovery of existing stock
+85	Donation or sample
+86	E.g. opening stock count, shelf A
+88	Transfers between sites
+89	Sending, transit and reception by the branch
+90	Note for the branch
+91	E.g.: cold chain, store in the fridge
+92	Stock leaves when sent and only enters the branch after it approves the reception (with any difference).
+93	Send the transfer
+94	Item, batch, ref.
+95	Item, batch, reference
+96	No transfer
+98	Products entrusted to assistants and stored in boxes: what is used, for whom, and how often to restock
+99	New kit
+100	restock request(s) pending
+101	unit(s) ·
+102	pending request
+103	batch(es) to watch
+104	Request a restock
+105	Supply from stock
+106	Pace and interventions
+107	full
+108	Used over 30 d
+109	Stock-out expected in
+110	more than a year
+111	· Clinic reserve:
+112	full
+113	Take from the pharmacy
+114	injection(s) of
+115	· expected revenue
+116	· purchase
+117	real margin per vial
+118	opened on
+119	· batch
+120	injection(s) in consultation over 30 days ·
+121	· alert at
+122	Iverm-demo 1%
+123	opened: the next one will be opened at the first injection.
+124	no consumption yet
+125	Latest injections in consultation
+127	Prescriptions to serve
+128	Prescriptions to serve (
+129	· already partly not collected
+130	(draft, to approve at reception)
+131	Serve: load into the basket
+132	Unbilled consultation procedures (
+133	Bill the procedures
+134	Serve anyway
+135	Not yet approved: serve it,
+136	and the MD will be notified to check.
+137	Phone, name or farm name
+138	Search for a client
+139	Which herd, what headcount, where the farm is
+140	Farm location (village, district)
+141	Saved in the client's farm (created if needed): visible in the Rural module.
+142	Product, molecule, shelf (e.g.: ivermectin, poultry vaccine)
+143	Search for a product
+144	Search for a product to add it to the basket.
+145	For which animal
+146	For which animal? (optional)
+147	Problem encountered (e.g.: cough, diarrhoea, deworming)
+148	Confirm the sale
+149	sale(s) ·
+150	FNE to enter
+151	at selling price · purchase
+152	· margin
+153	Sales and dispensing
+154	Mission outflows
+155	Main products:
+157	Doses given in the clinic by the team, doses confirmed at home by owners, and progress
+158	To implement
+159	Period shown
+160	Choose a date
+161	Current treatments, over their whole duration
+162	molecule(s)
+163	compliance ·
+164	due dose(s) without confirmation.
+165	Amoxicillin-clavulanic acid
+166	Doses given / planned per day · green: complete · orange: incomplete · red: none given · dotted: upcoming. Click a day to see its times.
+167	Details by molecule
+168	✓ green: given by the team · ✓ blue: confirmed by the owner · ✕: missed or refused · !: to tick · —: no dose at this time.
+169	15 mg/kg slow IV
+171	1 tablet 250 mg
+172	½ tablet 5 mg
+173	Ear drops
+174	5 drops / ear
+175	Prescribed at home: follow-up starts automatically when the products are handed over at the counter or dispensed. If the owner already has them, start it here.
+176	Start date for “Start”
+177	No treatment in this list.

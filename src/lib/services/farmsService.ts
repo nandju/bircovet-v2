@@ -2,9 +2,9 @@ import { uid } from "../format";
 import { farmTypeFromHerd, isMapsUrl } from "../farmProfile";
 import { cleanPhotos } from "../photos";
 import type { AttachedPhoto, AnimalMovement, Farm, FarmBuilding, FarmIntervention, FarmLot, FarmScaleSettings, FarmVisit } from "../types";
-import { audit, fail, must, nextCode, produce, type Service } from "./core";
+import { audit, fail, must, nextCode, produce, requireRole, type Service } from "./core";
 
-export type FarmInput = Pick<Farm, "name" | "clientId" | "type" | "location" | "region" | "gps" | "access" | "managerName" | "managerPhone" | "status" | "mapsUrl"> & {
+export type FarmInput = Pick<Farm, "name" | "clientId" | "type" | "location" | "region" | "gps" | "access" | "managerName" | "managerPhone" | "status" | "mapsUrl"> & Partial<Pick<Farm, "notes">> & {
   /** Cheptel initial : une ligne par espèce (crée un lot par espèce). */
   herd?: { species: string; count: number; category?: string }[];
 };
@@ -55,6 +55,91 @@ export const addBuilding: Service<{ farmId: string; b: Omit<FarmBuilding, "id"> 
     must(d.farms.find((x) => x.id === farmId)).buildings.push({ ...b, id: uid("bat") });
     return { message: "Bâtiment ajouté." };
   });
+
+/** v103 : superficie du terrain et bâtiments / enclos (dimensions, surface, capacité). */
+export const saveFarmLand: Service<{ farmId: string; landArea?: number }> = (db, ctx, { farmId, landArea }) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "vet", "assistant", "gerant", "accueil"], "superficie de l'exploitation");
+    const f = must(d.farms.find((x) => x.id === farmId), "Exploitation introuvable.");
+    if (landArea !== undefined && !(landArea > 0)) fail("Superficie invalide.");
+    f.landArea = landArea;
+    audit(d, ctx, { module: "Exploitations", action: "Superficie du terrain", target: f.code, newValue: landArea ? `${landArea} m²` : "—" });
+    return { message: "Superficie enregistrée." };
+  });
+
+export const saveBuilding: Service<{ farmId: string; b: FarmBuilding | Omit<FarmBuilding, "id"> }, string> = (db, ctx, { farmId, b }) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "vet", "assistant", "gerant", "accueil"], "bâtiments de l'exploitation");
+    const f = must(d.farms.find((x) => x.id === farmId), "Exploitation introuvable.");
+    if (!b.name.trim()) fail("Nom du bâtiment ou de l'enclos requis.");
+    for (const k of ["area", "length", "width", "height", "capacity"] as const) if (b[k] !== undefined && b[k] !== null && !(Number(b[k]) >= 0)) fail("Dimensions invalides.");
+    const area = b.area || (b.length && b.width ? Math.round(b.length * b.width * 100) / 100 : undefined);
+    const clean = { ...b, name: b.name.trim(), area, capacity: Math.round(b.capacity || 0) };
+    if ("id" in b && b.id) {
+      const i = f.buildings.findIndex((x) => x.id === b.id);
+      if (i < 0) fail("Bâtiment introuvable.");
+      f.buildings[i] = clean as FarmBuilding;
+      return { message: "Bâtiment mis à jour.", data: b.id };
+    }
+    const id = uid("bat");
+    f.buildings.push({ ...clean, id });
+    audit(d, ctx, { module: "Exploitations", action: "Bâtiment ou enclos ajouté", target: f.code, newValue: clean.name });
+    return { message: "Bâtiment ou enclos ajouté.", data: id };
+  });
+
+export const deleteBuilding: Service<{ farmId: string; id: string }> = (db, ctx, { farmId, id }) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "vet", "gerant"], "bâtiments de l'exploitation");
+    const f = must(d.farms.find((x) => x.id === farmId), "Exploitation introuvable.");
+    f.buildings = f.buildings.filter((x) => x.id !== id);
+    for (const l of f.lots) if (l.buildingId === id) l.buildingId = undefined;
+    return { message: "Bâtiment retiré (les lots restent)." };
+  });
+
+/** v104 : note datée sur la fiche (observation, consigne, rappel). */
+export const addFarmNote: Service<{ farmId: string; text: string; date?: string; lotId?: string; animalId?: string }, string> = (db, ctx, input) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "vet", "vet_consultant", "assistant", "gerant", "accueil"], "notes de l'exploitation");
+    const f = must(d.farms.find((x) => x.id === input.farmId), "Exploitation introuvable.");
+    const text = input.text.trim();
+    if (!text) fail("Écrivez la note.");
+    if (text.length > 4000) fail("Note trop longue (4 000 caractères au plus).");
+    const date = input.date || ctx.now.slice(0, 10);
+    if (date > ctx.now.slice(0, 10)) fail("Date dans le futur.");
+    const id = uid("fnote");
+    (f.journal = f.journal ?? []).unshift({ id, date, text, byId: ctx.user.id, lotId: input.lotId || undefined, animalId: input.animalId || undefined });
+    f.journal.sort((a, b) => b.date.localeCompare(a.date));
+    return { message: "Note ajoutée.", data: id };
+  });
+
+export const removeFarmNote: Service<{ farmId: string; id: string }> = (db, ctx, { farmId, id }) =>
+  produce(db, (d) => {
+    const f = must(d.farms.find((x) => x.id === farmId), "Exploitation introuvable.");
+    const n = must((f.journal ?? []).find((x) => x.id === id), "Note introuvable.");
+    if (ctx.user.roleId !== "dg" && n.byId !== ctx.user.id) fail("Seul l'auteur ou le DG retire une note.");
+    f.journal = (f.journal ?? []).filter((x) => x.id !== id);
+    return { message: "Note retirée." };
+  });
+
+export const setLotBuilding: Service<{ farmId: string; lotId: string; buildingId?: string }> = (db, ctx, { farmId, lotId, buildingId }) =>
+  produce(db, (d) => {
+    const f = must(d.farms.find((x) => x.id === farmId), "Exploitation introuvable.");
+    const l = must(f.lots.find((x) => x.id === lotId), "Lot introuvable.");
+    if (buildingId) must(f.buildings.find((b) => b.id === buildingId), "Bâtiment introuvable.");
+    l.buildingId = buildingId || undefined;
+    return { message: "Lot logé dans ce bâtiment." };
+  });
+
+/** Surfaces : terrain, bâti, densité par bâtiment (têtes par m²). */
+export function farmSurfaces(f: Farm) {
+  const rows = f.buildings.map((b) => {
+    const area = b.area || (b.length && b.width ? b.length * b.width : 0);
+    const heads = f.lots.filter((l) => l.buildingId === b.id && l.status === "actif").reduce((s, l) => s + currentHeadcount(f, l.id), 0);
+    return { b, area, heads, density: area && heads ? Math.round((heads / area) * 100) / 100 : undefined, perHead: area && heads ? Math.round((area / heads) * 100) / 100 : undefined };
+  });
+  const built = rows.reduce((s, r) => s + r.area, 0);
+  return { rows, built, land: f.landArea, share: f.landArea && built ? Math.round((built / f.landArea) * 1000) / 10 : undefined };
+}
 
 export const addFarmLot: Service<{ farmId: string; lot: Omit<FarmLot, "id" | "status">; initialCount: number }> = (db, ctx, { farmId, lot, initialCount }) =>
   produce(db, (d) => {

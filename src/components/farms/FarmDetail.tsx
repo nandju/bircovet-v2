@@ -1,4 +1,11 @@
 "use client";
+import { DriveFolderLink, DriveLinkField } from "@/components/common/DriveLink";
+import TravelFeeCard from "@/components/common/TravelFeeCard";
+import FarmSurfacesCard from "./FarmSurfacesCard";
+import FarmHerdTab from "./FarmHerdTab";
+import FarmNotesCard from "./FarmNotesCard";
+import GroupTreatmentModal, { type GroupTreatmentPreset } from "./GroupTreatmentModal";
+import { driveFileName, fileSlug } from "@/lib/driveFolders";
 
 import RecordNotFound from "@/components/common/RecordNotFound";
 import FarmVaccinationModal, { type FarmVaccinationPreset } from "./FarmVaccinationModal";
@@ -33,6 +40,7 @@ import FarmTimeline from "./FarmTimeline";
 import BroodTracker from "@/components/litters/BroodTracker";
 import { addFarmBroodRecord } from "@/lib/services/litterService";
 import FarmCareTab from "@/components/care/FarmCareTab";
+import FarmTrackingTab from "./FarmTrackingTab";
 import CareCaseModal, { type CarePrefill } from "@/components/care/CareCaseModal";
 import CareCaseDetail from "@/components/care/CareCaseDetail";
 import { useState } from "react";
@@ -51,6 +59,8 @@ export default function FarmDetail({ id }: { id: string }) {
   const [vacc, setVacc] = useState<FarmVaccinationPreset | null>(null);
   const [careOpen, setCareOpen] = useState<string | null>(null);
   const [brood, setBrood] = useState<string | null>(null);
+  const [treat, setTreat] = useState<GroupTreatmentPreset | null>(null);
+  const [noteOpen, setNoteOpen] = useState(false);
   const f = db.farms.find((x) => x.id === id);
   if (!f) return <RecordNotFound what="Exploitation" href="/exploitations" list="exploitations" />;
   const missions = db.missions.filter((m) => m.farmIds.includes(f.id));
@@ -103,24 +113,48 @@ export default function FarmDetail({ id }: { id: string }) {
           </Can>
         }
       />
+      <Can module="exploitations" action="update">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 2xl:grid-cols-6" data-testid="farm-quick">
+          {[
+            { e: "🏷️", t: "Identifier, peser", h: "Animaux, âge, mensurations", go: () => setTab("lots") },
+            { e: "💉", t: "Traiter un groupe", h: "Vaccin, déparasitant, en ml", go: () => setTreat({ farmId: f.id }) },
+            { e: "🐔", t: "Vacciner une bande", h: "Volailles : doses par flacon", go: () => setVacc({ farmId: f.id }) },
+            { e: "🩺", t: "Un animal ne va pas", h: "Consultation, prise en charge", go: () => setCare({ farmId: f.id }) },
+            { e: "📝", t: "Ajouter une note", h: "Observation, consigne", go: () => setNoteOpen(true) },
+            { e: "📋", t: "Visite", h: "Rapport de visite", go: () => open("visit") },
+          ].map((x) => (
+            <button key={x.t} type="button" onClick={x.go} className="cliva-press flex items-center gap-2.5 rounded-2xl border border-gray-200 bg-white px-3 py-2.5 text-start shadow-cliva hover:border-brand-300 dark:border-gray-800 dark:bg-white/3">
+              <span aria-hidden className="text-xl">{x.e}</span>
+              <span className="min-w-0"><span className="block text-sm leading-tight font-semibold text-gray-800 dark:text-white/90">{x.t}</span><span className="block text-[11px] leading-snug text-gray-500">{x.h}</span></span>
+            </button>
+          ))}
+        </div>
+      </Can>
       <Tabs
         active={tab}
         onChange={setTab}
         tabs={[
           { key: "general", label: "Vue générale" },
-          { key: "care", label: "Prises en charge", count: (db.careCases ?? []).filter((c) => c.farmId === f.id && c.status === "en_cours").length },
+          { key: "lots", label: "Cheptel : lots et animaux", count: f.lots.filter((l) => l.status === "actif").length + (f.animals ?? []).filter((x) => x.status === "present").length || undefined },
+          { key: "care", label: "Santé et prises en charge", count: (db.careCases ?? []).filter((c) => c.farmId === f.id && c.status === "en_cours").length },
+          { key: "interventions", label: "Vaccins et traitements", count: (f.interventions ?? []).length },
           { key: "prophylaxis", label: "Prophylaxie", count: (db.prophylaxisPlans ?? []).filter((p) => p.farmId === f.id && p.status === "en_cours").length },
-          { key: "lots", label: "Lots par espèce", count: f.lots.length },
-          { key: "interventions", label: "Interventions du cabinet", count: (f.interventions ?? []).length },
-          { key: "history", label: "Historique" },
-          { key: "visits", label: "Visites et interventions", count: f.visits.length + missions.length },
+          { key: "suivi", label: "Pesées, alimentation, reproduction", count: (db.reproBatches ?? []).filter((b) => b.farmId === f.id && !b.closed).length || undefined },
+          { key: "visits", label: "Visites et historique", count: f.visits.length + missions.length },
           { key: "billing", label: "Facturation" },
           { key: "docs", label: "Documents et liens" },
         ]}
       />
 
       {tab === "prophylaxis" && <FarmProphylaxisTab farm={f} />}
+      {tab === "suivi" && <FarmTrackingTab farm={f} />}
       {tab === "care" && <FarmCareTab farm={f} onNew={(p) => setCare(p)} onOpen={setCareOpen} />}
+      <GroupTreatmentModal preset={treat} onClose={() => setTreat(null)} onDone={() => setTab("interventions")} />
+      {noteOpen && (
+        <AppModal isOpen onClose={() => setNoteOpen(false)} title="Ajouter une note" description={f.name} footer={<Button size="sm" variant="outline" onClick={() => setNoteOpen(false)}>Fermer</Button>}>
+          <FarmNotesCard farm={f} compact />
+        </AppModal>
+      )}
       <FarmVaccinationModal preset={vacc} onClose={() => setVacc(null)} onDone={() => setTab("interventions")} />
       <CareCaseModal prefill={care} onClose={() => setCare(null)} onSaved={(id) => { setTab("care"); setCareOpen(id); }} />
       <CareCaseDetail id={careOpen} onClose={() => setCareOpen(null)} onExtend={(p) => { setCareOpen(null); setCare(p); }} />
@@ -182,14 +216,12 @@ export default function FarmDetail({ id }: { id: string }) {
               <p className="text-sm text-gray-500">Aucune ration enregistrée pour cet élevage.</p>
             )}
           </ComponentCard>
+          <FarmSurfacesCard farm={f} editable={can("exploitations", "update")} />
+          <div className="lg:col-span-2"><FarmNotesCard farm={f} title="Notes de l'exploitation" /></div>
         </div>
       )}
 
-      {tab === "lots" && (
-        <ComponentCard collapsible="open" foldKey="farmdetail-lots-et-troupeaux" title="Lots et troupeaux" actions={<Can module="exploitations" action="update"><Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => open("lot", { species: prof.herd[0]?.species ?? "Volaille" })}>Ajouter un lot</Button></Can>}>
-          <DataTable rows={[...f.lots].sort((a, b) => speciesOf(a.species).localeCompare(speciesOf(b.species)))} rowKey={(l) => l.id} columns={[{ key: "s", header: "Espèce", primary: true, render: (l) => <SpeciesIcon species={speciesOf(l.species)} withLabel /> }, { key: "n", header: "Lot", render: (l) => l.name }, { key: "c", header: "Catégorie / âge", render: (l) => [l.category, l.ageRange].filter(Boolean).join(" · ") || "—" }, { key: "d", header: "Mise en place", render: (l) => formatDate(l.startDate) }, { key: "e", header: "Effectif actuel", align: "end", render: (l) => currentHeadcount(f, l.id).toLocaleString("fr-FR") }, { key: "st", header: "Statut", render: (l) => (l.status === "actif" ? "Actif" : "Clôturé") }, { key: "x", header: "", render: (l) => <span className="flex justify-end gap-1.5">{speciesOf(l.species) === "Volaille" && <Button size="xs" variant="outline" onClick={() => setBrood(l.id)}>Suivi du lot</Button>}{can("exploitations", "update") && <Button size="xs" variant="soft" onClick={() => open("count", { lotId: l.id, count: currentHeadcount(f, l.id), status: l.status })}>Mettre à jour</Button>}</span> }]} emptyTitle="Aucun lot" />
-        </ComponentCard>
-      )}
+      {tab === "lots" && <FarmHerdTab farm={f} onTreat={setTreat} onAddLot={(sp) => open("lot", { species: sp })} onCount={(lotId) => open("count", { lotId, count: currentHeadcount(f, lotId), status: "actif" })} />}
 
       {tab === "visits" && (
         <div className="space-y-4">
@@ -199,17 +231,20 @@ export default function FarmDetail({ id }: { id: string }) {
           <ComponentCard collapsible="open" foldKey="farmdetail-missions-terrain-associees" title="Missions terrain associées">
             <DataTable rows={missions} rowKey={(m) => m.id} columns={[{ key: "c", header: "Mission", primary: true, render: (m) => <Link href={`/missions/${m.id}`} className="font-medium text-brand-600 hover:underline">{m.code}</Link> }, { key: "o", header: "Objectif", render: (m) => m.objective }, { key: "d", header: "Date", render: (m) => formatDate(m.date) }, { key: "s", header: "Statut", render: (m) => <StatusBadge kind="mission" value={m.status} /> }]} emptyTitle="Aucune mission" />
           </ComponentCard>
+          <ComponentCard collapsible="open" foldKey="farmdetail-historique" title="Historique complet">
+            <FarmTimeline farm={f} />
+          </ComponentCard>
         </div>
       )}
 
       {tab === "interventions" && (
-        <ComponentCard collapsible="open" foldKey="farmdetail-interventions-du-cabinet-sur-l" title="Interventions du cabinet sur l'exploitation" actions={<Can module="exploitations" action="update"><Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => open("intervention", { kind: "vaccination", species: prof.herd[0]?.species ?? "Volaille" })}>Enregistrer</Button></Can>}>
+        <ComponentCard collapsible="open" foldKey="farmdetail-interventions-du-cabinet-sur-l" title="Interventions du cabinet sur l'exploitation" actions={<Can module="exploitations" action="update"><Button size="sm" variant="outline" onClick={() => setTreat({ farmId: f.id })}>Traiter un groupe</Button><Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => open("intervention", { kind: "vaccination", species: prof.herd[0]?.species ?? "Volaille" })}>Enregistrer</Button></Can>}>
           <p className="mb-3 text-theme-xs text-gray-500">Vaccinations, traitements, déparasitages, prélèvements… Le détail clinique reste dans les rapports de visite.</p>
-          <DataTable rows={[...(f.interventions ?? [])].sort((a, b) => b.date.localeCompare(a.date))} rowKey={(x) => x.id} columns={[{ key: "d", header: "Date", primary: true, render: (x) => formatDate(x.date) }, { key: "k", header: "Type", render: (x) => INTERVENTION_KINDS.find((k) => k.value === x.kind)?.label ?? x.kind }, { key: "s", header: "Espèce / lot", render: (x) => <span className="inline-flex items-center gap-1"><SpeciesIcon species={x.species} />{x.species}{x.lotId ? ` · ${lotName(x.lotId)}` : ""}</span> }, { key: "c", header: "Animaux", align: "end", render: (x) => x.count.toLocaleString("fr-FR") }, { key: "p", header: "Produit", render: (x) => <span>{x.product ?? "—"}{x.stockOut?.length ? <span className="block text-[11px] text-gray-500">sorti du stock : {x.stockOut.map((o) => `${o.qty} (lot ${o.lotRef})`).join(", ")}{x.wastedDoses ? ` · ${x.wastedDoses} dose(s) perdue(s)` : ""}</span> : null}</span> }, { key: "pb", header: "Problème / résultat", render: (x) => <span className="block max-w-72">{x.problem ?? "—"}{x.lab && <span className="mt-0.5 block text-[11px] text-gray-500">{[x.lab.name, x.lab.test].filter(Boolean).join(" · ")}{x.lab.status === "envoye" ? " · en attente du résultat" : x.lab.result ? ` · ${x.lab.result}` : ""}{x.lab.reportUrl && <> · <a href={x.lab.reportUrl} target="_blank" rel="noopener noreferrer" className="text-tertiary-600 hover:underline">compte rendu ↗</a></>}</span>}</span> }, { key: "b", header: "Par", render: (x) => userName(db, x.byId) }]} emptyTitle="Aucune intervention enregistrée" />
+          <TravelFeeCard refs={{ farmId: f.id }} clientId={f.clientId} date={today} address={f.location} interventions={(f.interventions ?? []).slice(0, 30).map((x) => ({ value: x.id, label: `${formatDate(x.date)} · ${INTERVENTION_KINDS.find((k) => k.value === x.kind)?.label ?? x.kind}` }))} title="Transport vers l'exploitation" />
+          <DataTable rows={[...(f.interventions ?? [])].sort((a, b) => b.date.localeCompare(a.date))} rowKey={(x) => x.id} columns={[{ key: "d", header: "Date", primary: true, render: (x) => formatDate(x.date) }, { key: "k", header: "Type", render: (x) => INTERVENTION_KINDS.find((k) => k.value === x.kind)?.label ?? x.kind }, { key: "s", header: "Espèce / lot", render: (x) => <span className="inline-flex items-center gap-1"><SpeciesIcon species={x.species} />{x.species}{x.lotId ? ` · ${lotName(x.lotId)}` : ""}</span> }, { key: "c", header: "Animaux", align: "end", render: (x) => x.count.toLocaleString("fr-FR") }, { key: "p", header: "Produit", render: (x) => <span>{x.product ?? "—"}{x.groups?.length ? <span className="block text-[11px] text-gray-600 dark:text-gray-400">{x.groups.map((g) => `${g.label} : ${g.count} × ${String(g.dose).replace(".", ",")} ${x.doseUnit ?? "ml"}`).join(" · ")}</span> : null}{x.stockOut?.length ? <span className="block text-[11px] text-gray-500">sorti du stock : {x.stockOut.map((o) => `${o.qty} (lot ${o.lotRef})`).join(", ")}{x.wastedDoses ? ` · ${x.wastedDoses} dose(s) perdue(s)` : ""}</span> : null}</span> }, { key: "pb", header: "Problème / résultat", render: (x) => <span className="block max-w-72">{x.problem ?? "—"}{x.lab && <span className="mt-0.5 block text-[11px] text-gray-500">{[x.lab.name, x.lab.test].filter(Boolean).join(" · ")}{x.lab.status === "envoye" ? " · en attente du résultat" : x.lab.result ? ` · ${x.lab.result}` : ""}{x.lab.reportUrl && <> · <a href={x.lab.reportUrl} target="_blank" rel="noopener noreferrer" className="text-tertiary-600 hover:underline">compte rendu ↗</a></>}</span>}</span> }, { key: "b", header: "Par", render: (x) => userName(db, x.byId) }]} emptyTitle="Aucune intervention enregistrée" />
         </ComponentCard>
       )}
 
-      {tab === "history" && <FarmTimeline farm={f} />}
 
       {tab === "billing" && (
         <ComponentCard title="Facturer une intervention sur l'exploitation" desc="Actes et produits utilisés, sortis du stock de la pharmacie. Pour une mission, facturez depuis sa fiche : les produits du stock emporté y sont proposés.">
@@ -226,9 +261,15 @@ export default function FarmDetail({ id }: { id: string }) {
       )}
 
       {tab === "docs" && (
+        <div className="space-y-4">
+        <ComponentCard collapsible="open" foldKey="farmdetail-drive" title="Dossier Drive de l'exploitation" desc="Visites, photos, analyses, autopsies, prophylaxie, reproduction, alimentation, devis : un dossier par élevage">
+          <DriveLinkField target="exploitation" id={f.id} value={f.driveUrl} label="Dossier de l'exploitation" folder={f.driveUrl ? undefined : "elevages"} fileName={driveFileName({ date: today, code: f.code, type: "objet" })} editable={can("exploitations", "update")} />
+          <p className="mt-2 text-[11px] text-gray-500">Nom du dossier à créer dans 20_ELEVAGES : <code className="rounded bg-gray-100 px-1 dark:bg-white/10">{f.code}_{fileSlug(f.name)}</code> (fonction « ajouterExploitation » du script). Pour un lot : {driveFileName({ date: today, code: f.code, type: "lot-B3_autopsie-01" })}.</p>
+        </ComponentCard>
         <ComponentCard collapsible="open" foldKey="farmdetail-rapports-et-interventions" title="Rapports et interventions">
           <LinkedDocuments refs={[{ kind: "exploitation", id: f.id }, ...missions.map((m) => ({ kind: "mission" as const, id: m.id }))]} addTo={{ kind: "exploitation", id: f.id }} />
         </ComponentCard>
+        </div>
       )}
 
       <FarmFormModal isOpen={modal === "edit"} onClose={close} initial={f} onSave={(v) => run(updateFarm, { id: f.id, patch: v }).ok} />
@@ -262,7 +303,10 @@ export default function FarmDetail({ id }: { id: string }) {
                   <TextField label="Laboratoire" value={s("labName")} onChange={set("labName")} placeholder="Ex. : LANADA, labo privé…" />
                   <TextField label="Examen demandé" value={s("labTest")} onChange={set("labTest")} placeholder="Coproscopie, sérologie, bactériologie, lésions…" />
                   <SelectField label="État" value={s("labStatus") || "envoye"} onChange={set("labStatus")} options={[{ value: "envoye", label: "Envoyé / en attente" }, { value: "resultat", label: "Résultat reçu" }]} />
-                  <TextField label="Lien du compte rendu (Drive…)" value={s("labUrl")} onChange={set("labUrl")} placeholder="https://drive.google.com/…" />
+                  <div>
+                    <TextField label="Lien du compte rendu (Drive…)" value={s("labUrl")} onChange={set("labUrl")} placeholder="https://drive.google.com/…" />
+                    <DriveFolderLink folder="elevages" url={f.driveUrl} label={f.driveUrl ? `${f.code} (03_Analyses_labo)` : undefined} className="mt-1" />
+                  </div>
                   <TextAreaField label={s("kind") === "autopsie" ? "Lésions observées / conclusion" : "Résultat"} value={s("labResult")} onChange={set("labResult")} rows={2} className="sm:col-span-2" />
                 </>
               )}

@@ -6,6 +6,7 @@ import { Link } from "@/i18n/navigation";
 import { clientRank, clientValue, patientValue, SEGMENT_HINT, TAG_LABEL, type ValueSegment, type ValueSummary } from "@/lib/clientValue";
 import { formatDate } from "@/lib/format";
 import { legacySpend } from "@/lib/services/legacyService";
+import { travelFeesForClient } from "@/lib/services/travelFeesService";
 import { cn } from "@/utils";
 import { useState } from "react";
 
@@ -76,13 +77,25 @@ export function ClientValueCard({ clientId }: { clientId: string }) {
       <Figures v={v} />
       {(() => {
         // Visites d'avant Cliva (dossier papier, ancien cahier) : hors chiffre d'affaires, utiles au panier moyen.
-        const old = legacySpend(db, clientId);
+        const since = months ? new Date(new Date(today).getTime() - months * 30.44 * 86400000).toISOString().slice(0, 10) : undefined;
+        const old = legacySpend(db, clientId, { since });
         if (!old.priced) return null;
         const all = Math.round((v.lifetime + old.total) / (v.lifetimeInvoices + old.priced));
         return (
           <p className="mt-2 rounded-xl bg-blue-light-50 px-3 py-2 text-theme-xs text-blue-light-800 dark:bg-blue-light-500/10 dark:text-blue-light-300" data-testid="legacy-basket">
             Avant Cliva (hors comptabilité) : {old.priced} visite{old.priced > 1 ? "s" : ""} notée{old.priced > 1 ? "s" : ""}, {money(old.total)} au total, panier moyen {money(old.average)}.{" "}
             <strong>Panier moyen avec l&apos;historique : {money(all)}</strong>
+          </p>
+        );
+      })()}
+      {(() => {
+        const since = months ? new Date(new Date(today).getTime() - months * 30.44 * 86400000).toISOString().slice(0, 10) : undefined;
+        const t = travelFeesForClient(db.travelFees, clientId, since);
+        if (!t.count) return null;
+        return (
+          <p data-testid="client-transport" className="mt-2 rounded-xl bg-gray-50 px-3 py-2 text-theme-xs text-gray-700 dark:bg-white/3 dark:text-gray-300">
+            Transport (hors comptabilité) : {t.count} déplacement{t.count > 1 ? "s" : ""}, {money(t.total)}
+            {t.internal ? ` · dont ${money(t.paidByClient)} payés par le client et ${money(t.internal)} par la clinique` : " payés par le client"}.
           </p>
         );
       })()}
@@ -95,6 +108,10 @@ export function PatientValueCard({ patientId }: { patientId: string }) {
   const { db, today } = useDemo();
   const [months, setMonths] = useState<number | null>(12);
   const v = patientValue(db, patientId, today, months);
+  const money = useMoney("clients");
+  const ownerId = db.patients.find((p) => p.id === patientId)?.ownerId ?? "";
+  const since = months ? new Date(new Date(today).getTime() - months * 30.44 * 86400000).toISOString().slice(0, 10) : undefined;
+  const old = legacySpend(db, ownerId, { since, patientId });
   return (
     <section className="rounded-2xl border border-gray-200 p-4 dark:border-gray-800">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -105,6 +122,11 @@ export function PatientValueCard({ patientId }: { patientId: string }) {
         <PeriodSwitch months={months} onChange={setMonths} />
       </div>
       <Figures v={v} />
+      {old.priced > 0 && (
+        <p className="mt-2 rounded-xl bg-blue-light-50 px-3 py-2 text-theme-xs text-blue-light-800 dark:bg-blue-light-500/10 dark:text-blue-light-300">
+          Avant Cliva (hors comptabilité) : {old.priced} facture{old.priced > 1 ? "s" : ""}, {money(old.total)}, panier moyen {money(old.average)}.
+        </p>
+      )}
     </section>
   );
 }

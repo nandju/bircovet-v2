@@ -1,5 +1,7 @@
 "use client";
 
+import { LanguageSwitch } from "@/components/help/DisplaySettings";
+
 import ClivaLogo from "@/components/common/ClivaLogo";
 import ForgotPassword from "./ForgotPassword";
 import Input from "@/components/form/input/InputField";
@@ -62,6 +64,7 @@ export default function SignInForm() {
   return (
     <div className="flex w-full flex-1 flex-col overflow-y-auto px-5 py-8 sm:px-8 lg:w-1/2">
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center">
+        <div className="mb-6 flex justify-end"><LanguageSwitch compact /></div>
         <ClivaLogo className="mb-8 lg:hidden" />
         <div className="mb-6">
           <h1 className="mb-1.5 text-title-sm font-semibold text-gray-800 dark:text-white/90">{t("title")}</h1>

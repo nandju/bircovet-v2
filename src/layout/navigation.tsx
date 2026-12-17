@@ -1,5 +1,6 @@
 import {
   PieChartIcon,
+  ChatIcon,
   BedIcon,
   LayersIcon,
   ListIcon,
@@ -88,6 +89,7 @@ export const NAV_GROUPS: NavGroup[] = [
           { key: "agendaGoogle", path: "/agenda/google" },
         ],
       },
+      { key: "clientRequests", icon: <ChatIcon />, module: "dashboard", path: "/demandes" },
     ],
   },
   {

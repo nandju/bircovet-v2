@@ -9,6 +9,7 @@ import NotificationDropdown from "@/components/header/NotificationDropdown";
 import DisplaySettings from "@/components/help/DisplaySettings";
 import HelpButton from "@/components/help/HelpButton";
 import TaskLauncher from "@/components/help/TaskLauncher";
+import RequestQuickButton from "@/components/requests/RequestQuickButton";
 import UserDropdown from "@/components/header/UserDropdown";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useSidebar } from "@/context/SidebarContext";
@@ -74,6 +75,7 @@ const AppHeader: React.FC = () => {
             </div>
             <div className="flex items-center gap-2 2xsm:gap-3">
               {user?.roleId !== "editeur" && <TaskLauncher />}
+              {user && user.roleId !== "editeur" && <RequestQuickButton />}
               <HelpButton />
               <DisplaySettings />
               <ThemeToggleButton />

@@ -1,0 +1,677 @@
+1	Reverse sneezing
+2	Noisy, repeated inhalations, common in small dogs, often harmless.
+3	Painless killing of an animal, decided with the owner.
+4	Milk fever
+5	Drop in blood calcium shortly after calving in cows.
+6	puerperal hypocalcaemia
+7	Supply of fluids and electrolytes, often by infusion.
+8	Skin disease caused by mites, very itchy.
+9	Inflammation of the stomach and intestine (vomiting, diarrhoea).
+10	Period between fertilization and birth.
+11	Blood sugar level.
+12	Bad breath.
+13	Vomit containing blood.
+14	Fresh red blood in the stools.
+15	Share of blood volume taken up by red blood cells; low in anaemia.
+16	Blood in the urine.
+17	Share of animals in a batch whose weight is close to the average (often ±10%).
+18	Use of a medicine outside its authorization (species, dose), under the veterinarian's responsibility.
+19	off-label use
+20	Excessive saliva production.
+21	Body temperature above normal (fever or heat stroke).
+22	Body temperature below normal.
+23	Caused by a treatment or a medical procedure.
+24	Yellow colour of mucous membranes and skin (bilirubin).
+25	Of unknown cause.
+26	Feed conversion ratio
+27	Kilos of feed eaten to produce one kilo of live weight.
+28	Artificial insemination (AI)
+29	Placing semen in the genital tract without mating.
+30	Heart failure
+31	The heart no longer pumps enough blood (cough, fatigue, breathlessness).
+32	Kidney failure
+33	The kidneys no longer filter the blood enough; acute or chronic.
+34	Nasal discharge (serous, mucous, purulent or bloody).
+35	Surgical opening of the abdomen.
+36	Tear flow; epiphora means chronic discharge.
+37	Bacterial disease affecting the liver and kidneys, transmissible to humans.
+38	Increase in white blood cells (infection, inflammation, stress).
+39	Notifiable disease
+40	Disease the veterinarian must report to the official veterinary services.
+41	Canine distemper
+42	Viral disease of dogs affecting the respiratory and digestive tracts and the nervous system.
+43	Gumboro disease
+44	Viral disease of young chickens affecting the immune system.
+45	infectious bursal disease
+46	Newcastle disease
+47	Serious viral disease of poultry (respiratory, nervous, digestive); regulated.
+48	Inflammation of the udder.
+49	Black, tarry stools due to digested blood.
+50	Build-up of gas in the rumen; swollen left flank.
+51	Birth
+52	Birth of the young.
+53	Share of sick animals in a group.
+54	Share of dead animals in a group over a period.
+55	Dilated pupil.
+56	Constricted pupil.
+57	Assessment of fat cover, out of 9 (or 5); 4–5/9 is ideal in dogs and cats.
+58	Count of red cells, white cells and platelets.
+59	Soft swelling due to fluid in the tissues.
+60	Heat period when the female accepts the male.
+61	One Health
+62	Approach linking human, animal and environmental health.
+63	One Health
+64	Inflammation of the ear (external, middle or inner).
+65	Removal of the ovaries (spaying the female).
+66	Removal of the ovaries and uterus.
+67	Pale mucous membranes
+68	White or very light mucous membranes: anaemia or poor circulation.
+69	Examination by touch (abdomen, lymph nodes, joints).
+70	Complete loss of movement.
+71	Partial paralysis, weakness of one or more limbs.
+72	Serious viral disease of puppies: vomiting, haemorrhagic diarrhoea, very contagious.
+73	canine parvovirus
+74	Bacterial disease, often respiratory, in ruminants, pigs, rabbits and poultry.
+75	Tapping an area to assess its sound (chest, rumen).
+76	Contagious bovine pleuropneumonia (CBPP)
+77	Bacterial lung disease of cattle; regulated.
+78	Peste des petits ruminants (PPR)
+79	Serious viral disease of sheep and goats; regulated.
+80	African swine fever (ASF)
+81	Highly lethal viral disease of pigs, with no vaccine; regulated.
+82	Sensitivity to light; the animal closes its eyes.
+83	Persistent skin tent
+84	Sign of dehydration: pinched skin returns slowly.
+85	Frequent urination in small amounts.
+86	Excessive appetite.
+87	Rapid, shallow breathing (panting).
+88	Polyuria-polydipsia (PU/PD)
+89	The animal urinates a lot and drinks a lot.
+90	Dose, frequency and duration of a treatment.
+91	Medicines given before anaesthesia (calm, pain).
+92	First injections of a vaccine, often two given a few weeks apart.
+93	Start of heat in the bitch: bloody discharge, the female still refuses the male.
+94	Likely course of the disease: favourable, guarded, poor.
+95	Used to prevent a disease.
+96	All preventive measures (vaccines, deworming, hygiene).
+97	Itching; the animal scratches, licks or nibbles itself.
+98	Pus-filled uterine infection in an unspayed female; emergency.
+99	Isolation of newly arrived animals before mixing them with the herd.
+100	Fatal viral disease of the nervous system, transmissible to humans; regulated disease.
+101	New vaccine injection to maintain protection.
+102	Return of the disease after recovery.
+103	Passive, effortless return of undigested food (often oesophageal).
+104	Retained placenta
+105	Placenta not expelled after birth.
+106	Re-chewing of food in ruminants; its stopping is a warning sign.
+107	Transition from mother's milk to solid food.
+108	Heart murmur
+109	Abnormal sound heard on cardiac auscultation, graded 1 to 6.
+110	Closing a wound or incision with stitches.
+111	Treats the signs, not the cause.
+112	Brief loss of consciousness, often of cardiac origin.
+113	Heart rate too fast.
+114	Breathing too fast.
+115	Fungal infection of the skin and hair, transmissible to humans.
+116	Capillary refill time (CRT)
+117	Time for the pressed gum to regain its colour; normally under 2 seconds.
+118	Repeated, painful straining to defecate or urinate.
+119	Rapid test
+120	Test done at the clinic in a few minutes (parvovirus, FIV/FeLV, leishmaniasis…).
+121	Low platelets; risk of bleeding.
+122	Gastric dilatation-volvulus
+123	Distended stomach that twists on itself in large dogs; absolute emergency.
+124	Sudden, noisy expulsion of air from the airways.
+125	Parasitic blood disease transmitted by the tsetse fly: anaemia, weight loss.
+126	animal sleeping sickness
+127	Feline panleukopenia
+128	Serious viral disease of cats (panleukopenia): vomiting, diarrhoea.
+129	feline panleukopenia
+130	Urea and creatinine
+131	Markers of kidney function.
+132	Product that prepares the animal's defences against a disease.
+133	Sanitary break
+134	Period when the building stays empty, cleaned and disinfected, between two batches.
+135	Route of administration
+136	How the medicine is given: oral (PO), subcutaneous (SC), intramuscular (IM), intravenous (IV).
+137	Active, forceful expulsion of stomach contents.
+138	Disease transmissible from animals to humans (rabies, leptospirosis, ringworm…).
+139	Money entrusted to you: your expenses, with a photo of the receipt, and the remaining balance
+140	No cash box is entrusted to you
+141	Management can entrust you with a cash box for routine expenses or an event.
+143	Inventory of what is at the clinic, with the purchase amount
+144	Purchase value of equipment in place
+145	item(s), excluding retired
+146	Maintenance due
+147	Medical and surgery
+148	IT and office
+149	Cold (cold chain)
+150	Vehicle and field
+151	Name, serial no., location…
+152	Vaccine fridge (cold chain)
+153	Stainless steel hospitalization cages
+154	Electric syringe pump
+155	Portable ultrasound scanner
+156	Consultation room 1
+157	Demo imaging supplier
+158	Multifunction printer
+159	Reception laptop
+160	Biochemistry analyser
+161	Demo diagnostic lab
+162	Binocular microscope
+163	Surgical lamp
+164	Operating theatre
+165	Heated stainless steel surgery table
+166	Demo vet equipment
+167	Veterinary clippers
+168	Consultation room 2
+169	Waiting room chairs
+170	Waiting room
+171	Reception counter
+172	Field cool boxes
+173	Mission store
+174	Total (
+175	line(s))
+177	Farm visits
+178	Ongoing emergencies
+179	House call
+180	Internal mission
+181	Clinic outside hours
+182	All services
+183	Artificial insemination
+184	Other service
+185	Sudden mortality in a batch
+187	Actions to take at farmers'
+188	Latest reports
+189	Haematology and biochemistry by species: reference ranges, unit conversions and quick reading of a lab report
+190	Sheep (small ruminant)
+191	Goat (small ruminant)
+192	Hen (poultry)
+193	MCV (mean corpuscular volume)
+194	MCH (mean corpuscular haemoglobin)
+195	MCHC (mean corpuscular haemoglobin concentration)
+196	White blood cells (leukocytes)
+197	Neutrophils (heterophils: rabbit, birds)
+198	Band neutrophils
+199	Plasma proteins (refractometer)
+200	Total proteins
+201	Albumin/globulin ratio
+202	mmol/L
+203	µmol/L
+204	Bicarbonate (total CO₂)
+205	Total bilirubin
+206	Alkaline phosphatase (ALP)
+207	GGT (gamma-glutamyl transferase)
+208	CK (creatine kinase)
+209	Bile acids
+210	Quick check of a lab report
+211	Type the values from the paper report for an immediate reading before writing it up. Nothing is saved here: to keep the results and the photo of the report, go through the animal's record, “Analyses” tab.
+212	Also show parameters with no range for this species
+213	mg/dL (urea)
+214	Source for
+215	Animal Health Laboratory, University of Guelph — haematology and biochemistry reference ranges (adults).
+216	Ranges for healthy adult animals: young animals (higher phosphorus, ALP; smaller red cells) and pregnant females may fall outside them without disease. Each laboratory has its own ranges, which take precedence. Indicative values, to be validated.
+218	Guide values for a resting adult, used to flag deviations during entry
+219	In young animals (under 6 months), accepted heart and respiratory rates are higher. Stress, heat and exercise raise the values: a deviation is read together with the examination.
+220	Resp. rate (/min)
+221	Starting values: usual guide values from veterinary medicine textbooks, to adapt to your animals and climate. Flags help you spot issues; they do not make the diagnosis.
+222	What is flagged
+223	: below the minimum (marked when more than 1 °C below)
+224	: above the maximum (marked when more than 1.5 °C: high fever or heat stroke)
+225	: abnormal heart rate
+226	: abnormal respiratory rate
+227	(over 2 s), pale, cyanotic or icteric mucous membranes
+228	5% or more, pain 5/10 or more, low or high blood glucose
+229	Vital signs of newborns
+230	Guide values by age, taken from the references cited; indicative, to be validated. When examining a litter, the clinic can replace them with its own limits.
+231	Ozarks Farm & Neighbor, “Knowing normal vital signs in young animals” (calf)
+232	Ozarks Farm & Neighbor, “Knowing normal vital signs in young animals” (kid)
+233	Acta Scientiae Veterinariae, Bergamasca lambs (mean rectal temperature 39.1 ± 0.6 °C)
+234	Adult measurements by breed
+236	Org chart, job descriptions, leave planning and interactions
+237	Add a position
+238	of cover in the next 90 days
+239	(from
+240	). See the schedule.
+241	Job descriptions
+242	Leave schedule
+243	Managing director, veterinarian
+244	Replaced by:
+245	Livestock veterinarian
+246	Rural and farms
+247	Reception and pharmacy officer
+248	Reception and pharmacy
+249	External service providers
+250	Tap a position to see its description. “absent” indicates current leave.
+252	Export your protocols, processes, org chart, prophylaxis programmes, advice, message templates, glossary terms and days; another practice imports them into Cliva and edits them its own way
+253	Tick what you want to send: Cliva produces a file (Cliva format, JSON) to pass on by email, WhatsApp or USB stick. It contains no internal identifier, team member name or client.
+254	Tick one or more sheets
+255	Protocol or sheet
+256	tick all
+257	Process sheet
+258	Org chart and job descriptions
+259	Message template (reminder)
+260	Advice sheet
+261	Calendar day
+262	Choose a file received from another practice (single sheet or pack). You see what it contains before importing; sheets arrive as drafts.
+263	Choose a Cliva file (.json)
+264	Format: a readable JSON file, “cliva-sheet” for a single sheet or “cliva-pack” for several. A sheet already present (same term, same day, same position) is not duplicated; advice with the same title is imported marked “imported”.
+266	Name, code, microchip, owner…
+267	All files
+268	Records to complete
+269	Complete records
+270	Puppy 2 (blue collar)
+272	Leave, permissions, absences and individual goals
+273	Request permission
+274	Request leave
+275	Absent today
+276	The whole team is here
+277	Pending requests
+278	for you to approve
+279	Current goals
+280	Team and balances
+281	Leave and permissions
+282	Directory and contact details
+283	taken ·
+284	remaining
+285	working days of leave per year (Monday to Saturday). Approved absences appear in the calendar.
+286	Mass vaccination training (demo).
+287	End-of-year leave.
+288	Administrative appointment.
+289	Continuing education in ultrasound.
+290	Simulated rules: a prescription never reduces stock; only a confirmed dispensing or administration creates a movement, once. Expired or quarantined batches are blocked. “Prescriptions issued” tab: click a prescription to review it (prescriber, instructions, advice), print it or send it.
+291	Prescriptions issued
+292	Lines to dispense
+293	Prescription, patient, product, advice…
+294	Partially dispensed
+295	Last 7 days
+296	prescription(s)
+297	Amoxi-demo 250
+298	Oxy-LA demo 20%
+299	Melox-demo 1.5 mg/mL
+301	Call, video call: prescribe straight away, complete the records afterwards
+302	Create and print
+303	No record yet
+304	District or town
+305	The client and animal are created with this minimum and marked “to complete”.
+306	2. What is reported
+307	Video call
+308	On site
+309	E.g. Diarrhoea since yesterday, eating less
+310	Fleas or ticks
+311	What you saw or heard (optional)
+312	Good general condition
+313	Lively animal
+314	Fleas visible
+315	Ticks visible
+316	Molecule or effect (no brand)
+317	To buy at a pharmacy (neither dispensed nor billed here)
+318	Print the molecule, without the brand name
+319	E.g. with food
+320	Where the treatment is given
+321	No follow-up
+322	Added to home treatment follow-up; it starts when the owner has the products.
+323	To resume later
+324	Add a clinic medicine
+325	Add a medicine to buy at a pharmacy
+326	Saved with the consultation, as a draft: to approve then print from the record.
+327	General prescription instructions (optional)
+328	“Create and print” opens the prescription: print it, or choose “Save as PDF” in the print window to send it.
+329	How we work here: internal and external procedures, step by step
+330	Print the binder
+331	A question? Ask the assistant
+332	It answers from the clinic's process sheets, and says who does what.
+333	E.g.: how do I request leave?
+334	How do I request leave?
+335	Who replaces me during my leave?
+336	What to do if the cash doesn't balance?
+337	How do I book an appointment?
+338	Leave, cash, delivery, complaint…
+339	Reception and appointments
+340	Cash and billing
+341	Clients and complaints
+342	Suppliers and partners
+343	Request leave or permission
+344	Plan absences so that every position stays covered, and everyone gets their answer quickly.
+345	step(s)
+346	Book an appointment for a client
+347	Give the client a suitable slot without overloading the veterinarians.
+348	Close today's cash
+349	That the money counted matches the recorded payments, every evening.
+350	Receive a supplier delivery
+351	Only accept into stock what was ordered, in good condition and with correct expiry dates.
+352	Welcome and direct a client
+353	That every client is welcomed within a minute and knows when they will be seen.
+354	Handle a client complaint
+355	Answer every complaint within 48 hours and learn an improvement from it.
+357	This workstation is not linked to a server: demo profiles have no real password. With the clinic's server, everyone has their own and can change or recover it.
+358	Accessible modules
+359	My recent activity (log)
+360	Field kit — Koffi
+362	Vaccine, deworming and preventive care programmes, with the date of each action
+363	Applied programmes
+364	All animals
+365	next days
+366	action(s) overdue.
+367	Mark them done if they were carried out, or postpone them: the rest of the schedule can follow.
+368	Done today
+369	Gumboro (1st dose)
+370	Preventive anticoccidial
+371	DHPPiL (booster)
+372	Gumboro (booster)
+373	Newcastle (booster)
+374	Weighing / check
+375	Weighing a sample of 20 birds
+376	Procedures, client journey, reception, visit preparation, care and hygiene
+377	Template sheets (
+378	Disease, keyword, species…
+379	Before a visit
+380	Hygiene and biosecurity
+381	Suspected canine parvovirus
+382	Haemorrhagic gastroenteritis in puppies
+383	Isolate, rehydrate, protect the team. Rapid test on admission.
+384	Suspected Newcastle disease on a farm
+385	Sudden deaths, nervous and respiratory signs
+386	Biosecurity first, samples, notification, advice to the farmer.
+387	Welcome a client at the practice
+388	First contact at the counter
+389	Greet, identify, direct, reassure — in under 2 minutes.
+390	Journey of a new farmer
+391	From first purchase to loyal client
+392	Capture the herd at the counter, offer a visit, follow up at D3, D7, D30.
+393	Prepare a farm visit
+394	Vehicle and field box checklist
+395	Nothing must be missing in the field.
+396	Preparation before sterilization
+397	Bitch / queen ovariectomy
+398	Animal fasted, consent signed, theatre ready.
+400	Statistics recalculated from this demo's fictitious data — they do not come from any real database.
+401	Clinical activity
+402	Appointments kept / cancelled
+403	Interventions and consumption detailed in each mission.
+405	Daily, weekly, monthly report
+406	Indicators compared with the previous period (rise in green, fall in red), then the day's details, on one page
+407	Share on WhatsApp
+408	· before
+409	= stable
+410	Average counter basket
+411	Left to collect over the period
+412	Stock losses
+413	Highlights
+414	payment(s)) · billed:
+415	Consultations (
+416	Missions (
+417	Expiring within 30 days:
+418	What your sales and services really earn, after the purchase cost of products
+419	Margins on sales and services
+420	direct costs
+421	Margin ·
+422	Consultations and procedures
+423	Missions and farm visits
+424	Service cost = products administered or used for the procedure (purchase price). Salaries and fixed costs are not deducted.
+425	Margin per item sold ·
+426	If all the stock were sold
+427	Usable stock × displayed selling price, minus purchase cost. A guide: discounts, breakage and expired items reduce it.
+428	Stock purchase value
+429	Value at selling price
+430	Potential gain
+431	Unit margin
+432	Purchase value
+433	Sale value
+434	Enrofloxacin demo 10% oral 1 L
+435	Amoxicillin demo 500 mg
+436	Broiler starter feed demo 50 kg
+437	Broiler grower feed demo 50 kg
+438	Layer feed demo 50 kg
+439	Vitamins AD3E demo oral solution 1 L
+440	Enrofloxacin demo 50 mg
+441	Vitamin C demo powder 1 kg
+442	Oxytetracycline demo 10% 100 ml
+443	Amoxicillin demo LA injectable 100 ml
+444	Meloxicam demo injectable 5 mg/ml 20 ml
+447	Choose the sections and period, then print for the meeting
+448	Counter sales, farmers captured, stock-outs
+449	New clients, reminders, needs, prospects
+450	Companion clinic
+451	Consultations, reasons, appointments, treatment compliance
+452	Visits, animals seen, regions, problems, molecules
+453	By person in charge, overdue first
+454	Revenue by activity, collected, expenses, unpaid
+455	Who sends us clients, sources
+456	Absences, leave, goals
+457	Meeting report
+458	Walk-in clients
+459	New counter clients
+460	Farms registered
+461	Batches close to expiry
+462	Expired batches
+463	Best-selling products
+464	For which species
+465	Problems reported
+466	drop in laying
+467	Most requested molecules (all channels)
+468	counter, prescription
+469	Newcastle + Gumboro vaccine
+470	Stock-outs and low stock
+471	Active clients
+472	New over the period
+473	Reminders done
+474	Reachability rate
+475	Overdue reminders
+476	Needs and problems raised by reminders
+477	Request for feeding advice (demo data).
+478	Conversion rate
+479	Kouamé poultry farm
+480	Chose a closer provider
+481	Patients seen
+482	Clinical compliance
+483	Home compliance
+484	Team member
+485	Doses administered
+486	Frequent reasons
+487	health check
+489	Overdue tasks (
+490	All priorities
+491	Client reminder
+492	Unpaid follow-up
+493	Consultation follow-up
+494	Hospitalization follow-up
+495	Inactive client
+496	Team task
+497	Document to produce
+498	All people in charge
+500	Greetings, offer and post as the date approaches — only if the owner has agreed
+501	Settings (offer, message)
+502	Animals with consent
+503	Upcoming birthdays
+504	Greetings sent this year
+505	Offers given this year
+506	Next 14 days
+507	Next 30 days
+508	Next 2 months
+509	Also see animals without consent (to ask for it)
+510	Current offer:
+511	10% off the next consultation or care
+512	, valid
+513	days after the birthday. Consent is ticked on the animal's record (“Owner's consents”). Sample text, to adapt in the settings.
+514	Greetings + offer via WhatsApp
+515	Post the photo
+516	Interaction history
+517	Visit to the clinic
+519	Prescribed but not collected at the counter: follow up with the client, note the outcome
+520	· prescription
+521	Not collected on
+522	Follow up via WhatsApp
+523	Serve at the counter
+524	Configurable reminders and fictitious messages with preview. No message is actually sent. Vaccine reminders rely only on due dates entered by the veterinarian.
+525	Kibble to plan in stock (30 days)
+526	Based on recorded rations and clients' latest purchases: bags clients should rebuy, compared with available stock.
+527	bag(s) for
+528	client(s) · in stock
+529	Message templates (fictitious)
+530	Appointment reminder
+531	Vaccination reminder
+532	Hello {client} 😊 Thank you for trusting us with {patient} today, it was a pleasure to see you both. The treatment is simple, but if you have the slightest doubt, even late, write to me: I'd rather have one question too many than a problem that drags on. Give {patient} a cuddle from us. {signature}
+533	Hello {client}! I'm thinking of {patient}: how have the last three days gone? Is he eating well, taking his medicine without fuss? Tell me, even in two words. {signature}
+534	Hello {client}, a week already! How is our {patient}? If anything still worries you, we can see each other whenever you like for a quick check-up, no problem. {signature}
+535	Hello {client}, just a quick message to check on {patient} 🐾 Is everything fine at home? You know where to find us if needed. {signature}
+536	Hello {client}! A month already since {patient}'s visit. I hope he's in great shape. It's a good time to check his vaccines and deworming together: let me know when suits you. {signature}
+537	Hello {client}, the whole team is thinking of you! How are {patient} and the whole family? If you need anything (food, antiparasitics, advice), we're here, as always. {signature}
+538	Hello {client}, it's been a while since we saw each other and we miss {patient} a little 😊 How is he? A health check or a booster may be due: shall we set it up together? {signature}
+539	Hello {client}, just a word to check on {patient} and you. Is everything fine? Don't forget his annual check-up, vaccines and deworming; we'll always be happy to see you again. {signature}
+540	Hello {client}, thank you for welcoming me at {exploitation} today. We worked well together. Apply the measures we discussed, I'll send you the report. And above all, call me at the slightest sign, day or night. {signature}
+541	Hello {client}, how are things at {exploitation} since my visit? Are the animals drinking and eating well, is mortality going down? Send me news, I'm following the situation closely. {signature}
+542	Hello {client}, a week after our intervention, any news from the farm? If signs persist, don't stay alone with it: I'll come back to see. {signature}
+543	Hello {client}, checking in on {exploitation}. Is performance coming back? Send me your figures when you can, we'll look at them together. {signature}
+544	Hello {client}, a month already! Let's review whenever you like: batch results, next vaccinations, product or feed needs. I'm by your side. {signature}
+545	Hello {client}, the whole team sends its greetings! How is {exploitation} doing? A difficulty, a plan for a new batch? Let's talk about it, supporting you is also our role. {signature}
+546	Hello {client}, it's been a few months! How is the farm? Let's prepare the health programme for the next batch or a follow-up visit together, whenever suits you. {signature}
+547	Hello {client}, a quick word to check on {exploitation} and you. Is everything going well? A routine visit or some advice, whenever you like. {signature}
+548	Prospect · first contact
+549	Hello {client}, thank you for your call, I enjoyed talking with you. Here are our contact details. When can we see you, or come to visit you? {signature}
+550	Prospect · follow-up
+551	Hello {client}, I'm getting back to you about: {motif}. I'd be happy to help. Would an appointment this week suit you? {signature}
+552	Prospect · proposal
+553	Hello {client}, here is our proposal for: {motif}. Ask me any questions you have, don't hesitate: we'll build this together. {signature}
+554	Kibble repurchase
+555	Hello {client} 😊 Based on {patient}'s ration, the bag of {aliment} should run out around {date}. Shall we prepare one for you so you don't have to change food at the last minute? {signature}
+557	Reminders after each action, prospects and template messages
+558	Check in on a client
+559	Start a follow-up linked to an action
+560	Reminders to do
+561	Follow-up journey
+562	Messages and pace
+563	overdue
+564	Type of clientele
+565	No contact recorded
+566	Each contact is recorded in the client's history (date, channel, result, author). Next reminder scheduled automatically; those beyond 7 days: Journey tab. Last updated:
+568	Pharmacy revenue
+569	· counter and billed products ·
+570	counter sale(s)
+571	Purchase cost
+572	Stock value (cost)
+573	Non-expired batches, active site
+574	Upcoming expiry dates
+575	Expired or quarantined
+576	Assign an item to a shelf from its pharmaceutical record.
+577	Anti-inflammatories and analgesics
+578	Accessories and equipment
+579	Human medicines
+580	Care consumables
+581	Clinic and field
+582	Other items
+583	Stock by item
+584	Full catalog
+585	Value by category
+586	Losses and corrections
+587	Print filters
+588	All alerts
+589	Expiring soon
+590	alert(s)
+591	Create an order
+592	Blocked for any dispensing
+593	See what expired items and losses cost, and remove them from stock →
+594	(expired)
+595	Quarantined
+596	Dosages from the Molecule index · mg, mL, tablets, IU, drinking water
+597	Molecule, brand name or stock product
+598	E.g.: meloxicam, Baytril, product name in the pharmacy…
+599	Choose the species and molecule, then enter the weight: the result appears here.
+600	Compare by molecule
+601	Manage categories
+602	Name, molecule, indication, laboratory…
+603	Used in the clinic
+604	Vial opened in the clinic
+605	in the clinic
+606	See clinic use →
+607	Units (purchase → stock)
+608	Gain if all sold
+609	Amoxicillin/clavulanic acid 1 g/200 mg IV (human medicine)
+611	Molecule, product, indication, laboratory…
+612	Poultry (broiler
+613	Water-soluble powder
+614	Powder for solution for injection
+615	Oral solution
+616	Solution for injection
+617	Pour-on solution
+618	Suspension for injection
+619	Veterinary and human
+620	Veterinary use
+621	Sort by margin (%)
+622	Sort by margin (FCFA)
+623	Sort by selling price
+624	Sort by purchase price
+625	By molecule
+626	in stock ·
+627	in stock
+628	· selling price difference
+629	· margin of
+630	· prices compared
+631	per gram of active ingredient
+632	Price per gram of active ingredient
+633	Indications and species
+634	Cheapest to buy
+635	Cheapest for the client
+636	Gastrointestinal and lung nematodes, mange, lice (fictitious text).
+637	Cattle, sheep, goats, pigs
+638	Withdrawal:
+639	Nematodes and external parasites (fictitious text).
+640	Internal and external parasites of cattle, applied along the back (fictitious text).
+641	Per gram
+642	per unit sold
+643	Infections with susceptible organisms (fictitious demo text).
+644	Dog, cat
+645	Skin, urinary and respiratory infections with susceptible organisms (fictitious demo text).
+646	Respiratory and digestive infections of ruminants and pigs (fictitious text).
+647	Urinary, skin and respiratory infections (fictitious text).
+648	Colibacillosis and mycoplasmosis in poultry, in drinking water (fictitious text).
+649	Chronic pain and inflammation (fictitious text).
+650	Post-operative pain and inflammation (fictitious text).
+651	Respiratory infections, foot rot, anaplasmosis (fictitious text).
+652	Cattle, sheep, goats, poultry
+653	Respiratory infections and foot rot (fictitious text).
+654	Cattle, sheep, goats
+655	Amoxicillin + clavulanic acid
+656	Paracetamol 500 mg (human medicine)
+657	Products not linked to a molecule
+658	Link them to the Molecule index from their item record (“Pharmacy” block) to compare them.
+659	Poultry, ruminants
+660	Not linked
+661	Purchase and selling prices per unit sold, as shown on the item record. Margin = sale − purchase; the % is relative to the selling price; the coefficient = sale ÷ purchase. The price per gram of active ingredient only appears if the strength and content of the unit sold are known; when all products of a molecule have it, it designates the cheapest, otherwise the price per unit sold does.
+662	Feeds, premixes and vitamins: protein, energy, minerals, vitamins A, D3, E…
+663	What I'm looking for
+664	Broiler, starter (≈ 22% CP)
+665	Rich in vitamin A (≥ 10,000 IU/kg)
+666	Adult dog (≈ 25% CP, fat ≤ 16%)
+667	Crude fat
+668	Chlorine (chlorides)
+669	Omega 3 fatty acids
+670	Omega 6 fatty acids
+671	Vitamin B3 (niacin)
+672	Vitamin B5 (pantothenic acid)
+673	Biotin (vitamin B8)
+674	Folic acid (vitamin B9)
+675	Choline chloride
+676	Add a criterion
+677	In stock only
+678	“About” accepts a deviation of ±
+679	%; “at least / at most” also shows products that come within
+680	%.
+681	product(s) have a composition entered (item record → Edit → Analytical composition).
+682	/ kg of protein
+684	Losses, returns and corrections
+685	Every correction, loss or return to supplier is first proposed, then approved or rejected by the MD. The decision-maker and date are recorded in the log.
+686	New proposal
+687	Proposals and decisions
+689	Consigned products — tracked separately from collected sales
+690	A consigned product is neither sold nor collected: its status (pharmacy, cash, credit) is tracked until settlement or return. In production, the actual sale will be linked to an invoice — the link remains manual in this demo.
+691	All statuses
+692	On consignment (pharmacy)
+693	In cash
+694	On credit
+695	Recent history
+696	Consignment recorded
+697	Stock corrections
+698	The clinic's reference dosages, by species and molecule
+699	Your index is empty
+700	Import your dosage table (Excel or CSV): a header row with Molecule, Indication, Dosage, Route and MA is enough. You can also add lines one by one. This data stays in your clinic.

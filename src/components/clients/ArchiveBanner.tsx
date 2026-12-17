@@ -1,4 +1,5 @@
 "use client";
+import { DriveFolderLink } from "@/components/common/DriveLink";
 
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
@@ -32,7 +33,10 @@ export default function ArchiveBanner({ clientId, patientId, compact }: { client
             <Button size="xs" variant="ghost" onClick={() => setEdit(null)}>Annuler</Button>
           </>
         ) : (
-          <button type="button" className="font-medium text-brand-600" onClick={() => { setUrl(""); setEdit(pt ? "patient" : "client"); }}>+ Lier le dossier papier scanné (Drive)</button>
+          <>
+            <button type="button" className="font-medium text-brand-600" onClick={() => { setUrl(""); setEdit(pt ? "patient" : "client"); }}>+ Lier le dossier papier scanné (Drive)</button>
+            <DriveFolderLink folder="reprise" />
+          </>
         )}
       </div>
     );
