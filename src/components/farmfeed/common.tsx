@@ -23,16 +23,16 @@ export function useIngredients(filter?: (i: FeedIngredient) => boolean) {
 }
 
 /** Jauge apport / besoin. */
-export function NeedBar({ label, value, need, unit, max }: { label: string; value: number; need: number; unit: string; max?: boolean }) {
+export function NeedBar({ label, value, need, unit, max, min }: { label: string; value: number; need: number; unit: string; max?: boolean; /** Seuil minimal : au-dessus, c'est bien. */ min?: boolean }) {
   const ratio = need > 0 ? value / need : 0;
-  const ok = max ? ratio <= 1.0001 : ratio >= 0.95 && ratio <= 1.15;
+  const ok = max ? ratio <= 1.0001 : min ? ratio >= 0.95 : ratio >= 0.95 && ratio <= 1.15;
   const low = !max && ratio < 0.95;
   return (
     <div>
       <div className="flex justify-between text-theme-xs">
         <span className="font-medium text-gray-700 dark:text-gray-300">{label}</span>
         <span className={cn("tabular-nums", ok ? "text-success-700 dark:text-success-300" : low ? "text-error-600 dark:text-error-400" : "text-warning-700 dark:text-warning-300")}>
-          {n1(value, unit === "g" ? 0 : 2)} / {max ? "max " : ""}{n1(need, unit === "g" ? 0 : 2)} {unit} · {Math.round(ratio * 100)} %
+          {n1(value, unit === "g" ? 0 : 2)} / {max ? "max " : min ? "min " : ""}{n1(need, unit === "g" ? 0 : 2)} {unit} · {Math.round(ratio * 100)} %
         </span>
       </div>
       <div className="relative mt-1 h-2.5 overflow-hidden rounded-full bg-gray-100 dark:bg-white/10">

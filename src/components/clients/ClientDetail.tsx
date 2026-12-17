@@ -58,6 +58,7 @@ export default function ClientDetail({ id }: { id: string }) {
         trail={[{ label: "Clients", href: "/clients" }]}
         actions={
           <>
+            <Button size="sm" variant="outline" onClick={() => router.push(`/demandes?nouveau=1&client=${c.id}`)}>📞 Noter un appel</Button>
             <Can module="clients" action="update">
               <Button size="sm" variant="outline" startIcon={<ArchiveIcon />} onClick={archive.openModal}>
                 {c.status === "archive" ? "Restaurer" : "Archiver"}

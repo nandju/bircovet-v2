@@ -251,6 +251,10 @@ export interface Patient {
   /** Photo de profil (carré réduit, data URL) affichée en miniature partout. */
   avatar?: string;
   species: string;
+  /** v100 : espèce précise d'un NAC ou d'un oiseau (perroquet, tortue, hérisson…). */
+  nacKind?: string;
+  /** v102 : icône choisie pour l'animal (sinon celle de son espèce). */
+  icon?: string;
   breed: string;
   sex: "male" | "femelle" | "male_castre" | "femelle_sterilisee" | "inconnu";
   birthDate: ISODate;
@@ -274,6 +278,8 @@ export interface Patient {
   vaccinations: Vaccination[];
   notes: Note[];
   photos: PatientPhoto[];
+  /** v99 : consentements signés sur papier (scan ou photo). */
+  signedConsents?: SignedConsent[];
   exams: PatientExam[];
   archived: boolean;
   /** Enregistré rapidement : informations à compléter. */
@@ -486,6 +492,9 @@ export interface FarmIntervention {
   /** Séance de vaccination : flacons sortis du stock (par lot) et doses ouvertes non utilisées. */
   stockOut?: { lotId?: ID; lotRef: string; qty: number }[];
   wastedDoses?: number;
+  /** v104 : traitement par groupe (catégorie, nombre d'animaux, quantité par animal) et unité de la dose. */
+  groups?: { label: string; count: number; dose: number; lotId?: ID }[];
+  doseUnit?: string;
 }
 
 export interface FarmVisit {
@@ -506,8 +515,141 @@ export interface FarmAnimal {
   sex?: "male" | "femelle";
   ageText?: string;
   lotId?: ID;
+  /** v104 : catégorie dans le troupeau (femelle reproductrice, mâle reproducteur, jeune, engraissement…). */
+  category?: HerdCategory;
+  /** v104 : mère (n° de la femelle) pour les petits. */
+  motherId?: ID;
+  /** v104 : notes libres sur l'animal. */
+  notes?: string;
   status: "present" | "vendu" | "mort";
   addedAt: ISODate;
+  /** v99 : photo de l'animal, tatouage (texte et photo), date de naissance, mensurations datées. */
+  photo?: string;
+  tattoo?: string;
+  tattooPhoto?: string;
+  birthDate?: ISODate;
+  measures?: FarmAnimalMeasure[];
+}
+
+export type HerdCategory = "reproductrice" | "reproducteur" | "jeune" | "engraissement" | "autre";
+
+/** v104 : note datée d'une exploitation (observation, consigne, rappel), liée si besoin à un lot ou un animal. */
+export interface FarmNote {
+  id: ID;
+  date: ISODate;
+  text: string;
+  byId: ID;
+  lotId?: ID;
+  animalId?: ID;
+}
+
+export interface FarmAnimalMeasure {
+  id: ID;
+  date: ISODate;
+  /** Poids pesé à la bascule, s'il y en a un. */
+  weightKg?: number;
+  /** Poids estimé par les mensurations (barymétrie). */
+  estimatedKg?: number;
+  chestCm?: number;
+  lengthCm?: number;
+  /** Hauteur au garrot. */
+  heightCm?: number;
+  note?: string;
+  byId: ID;
+}
+
+/** v100 : relevé périodique d'un lot ou d'un animal (aliment, eau, poids), saisi au cabinet ou transmis par l'éleveur. */
+export interface FeedLog {
+  id: ID;
+  farmId?: ID;
+  lotId?: ID;
+  patientId?: ID;
+  /** Nom du lot ou de l'animal suivi (libre quand il n'est ni un lot ni un patient). */
+  subject: string;
+  species: string;
+  date: ISODate;
+  headcount?: number;
+  /** Aliment distribué ce jour-là pour tout le lot, kg. */
+  feedKg?: number;
+  /** Eau bue ce jour-là pour tout le lot, litres. */
+  waterL?: number;
+  /** Poids moyen des animaux, kg. */
+  avgWeightKg?: number;
+  morts?: number;
+  note?: string;
+  byId: ID;
+  at: string;
+}
+
+export interface HerdWeighingGroup {
+  label: string;
+  count: number;
+  /** Poids pesés ou estimés d'un échantillon, kg. */
+  sample: number[];
+}
+
+/** v100 : pesée du cheptel par catégorie (jeunes, croissance, femelles, mâles), extrapolée à l'effectif. */
+export interface HerdWeighing {
+  id: ID;
+  farmId?: ID;
+  species: string;
+  date: ISODate;
+  groups: HerdWeighingGroup[];
+  note?: string;
+  byId: ID;
+  at: string;
+}
+
+export type ReproResult = "gestante" | "vide" | "avortement" | "non_controlee";
+
+export interface ReproFemale {
+  id: ID;
+  label: string;
+  animalId?: ID;
+  /** Dates d'insémination ou de saillie. */
+  services: ISODate[];
+  /** Vue en chaleur (oui / non) au moment prévu. */
+  heatSeen?: boolean;
+  result?: ReproResult;
+  resultDate?: ISODate;
+  /** Mise bas : date, nés vivants, nés morts. */
+  birthDate?: ISODate;
+  bornAlive?: number;
+  bornDead?: number;
+  note?: string;
+}
+
+/** v100 : lot de femelles synchronisées ou mises à la reproduction ensemble. */
+export interface ReproBatch {
+  id: ID;
+  farmId?: ID;
+  species: string;
+  protocol: string;
+  startDate: ISODate;
+  method: "ia" | "saillie";
+  semen?: string;
+  females: ReproFemale[];
+  note?: string;
+  closed?: boolean;
+  byId: ID;
+  at: string;
+}
+
+/** v99 : consentement signé sur papier, scanné ou photographié. */
+export interface SignedConsent {
+  id: ID;
+  /** Modèle de consentement (chirurgie, anesthésie…) ou « autre ». */
+  type: string;
+  title: string;
+  date: ISODate;
+  signedBy: string;
+  consultationId?: ID;
+  /** Lien vers le scan (Google Drive…), ou photo du papier. */
+  url?: string;
+  photo?: string;
+  note?: string;
+  byId: ID;
+  at: ISODate;
 }
 
 export type CareScope = "animal" | "lot" | "cheptel";
@@ -716,6 +858,8 @@ export interface FarmScaleSettings {
 }
 
 export interface Farm {
+  /** v101 : lien du dossier Drive de l'exploitation (20_ELEVAGES / EXP-xxxx_Nom). */
+  driveUrl?: string;
   id: ID;
   code: string;
   name: string;
@@ -730,6 +874,11 @@ export interface Farm {
   contacts: ClientContact[];
   status: "actif" | "inactif" | "suspendu";
   buildings: FarmBuilding[];
+  /** v104 : notes libres prises à l'enregistrement, et notes datées au fil des visites. */
+  notes?: string;
+  journal?: FarmNote[];
+  /** v103 : superficie totale du terrain, en m² (affichée aussi en hectares). */
+  landArea?: number;
   lots: FarmLot[];
   headcounts: Headcount[];
   movements: AnimalMovement[];
@@ -846,6 +995,19 @@ export interface BonusRules {
   outingPct: number;
   overallPct: number;
   threshold: number;
+  /** v103 : rubriques ajoutées par le DG (ordonnances délivrées en pharmacie, produits, actes, une catégorie…). */
+  extras?: BonusExtra[];
+}
+
+export type BonusBasis = "ordonnances" | "produits" | "actes" | "hospitalisation" | "categorie";
+
+export interface BonusExtra {
+  id: ID;
+  label: string;
+  basis: BonusBasis;
+  /** Catégorie de produit quand basis = "categorie". */
+  category?: string;
+  pct: number;
 }
 
 /** Proposition de primes d'un mois, préparée par Cliva, ajustée et validée par le DG. */
@@ -853,11 +1015,48 @@ export interface BonusProposal {
   id: ID;
   month: string;
   rules: BonusRules;
-  lines: { userId: ID; revenue: number; weekend: number; outings: number; proposed: number; final: number; note?: string }[];
+  lines: { userId: ID; revenue: number; weekend: number; outings: number; extras?: Record<string, number>; proposed: number; final: number; note?: string }[];
   status: "brouillon" | "validee";
   createdAt: ISODate;
   createdById: ID;
   validatedAt?: ISODate;
+}
+
+/** v105 : appel ou demande noté par n'importe qui, envoyé (push) aux collègues choisis, suivi jusqu'à « traitée ». */
+export type RequestKind = "produit_introuvable" | "proforma" | "besoin" | "rendez_vous" | "colis" | "message" | "reclamation" | "autre";
+
+export interface ClientRequest {
+  id: ID;
+  code: string;
+  at: ISODate;
+  kind: RequestKind;
+  /** Client connu, sinon la personne qui appelle. */
+  clientId?: ID;
+  caller?: { name?: string; phone?: string };
+  patientId?: ID;
+  /** Ordonnance concernée (n° d'ordonnance) et produits cités. */
+  orderCode?: string;
+  products?: string;
+  subject: string;
+  details?: string;
+  /** Rendez-vous souhaité : quand, avec qui. */
+  wanted?: { when?: string; withUserId?: ID };
+  /** Colis reçu : expéditeur, transporteur, nombre de colis, pour qui. */
+  parcel?: { from?: string; carrier?: string; count?: number; forUserId?: ID };
+  urgent: boolean;
+  dueDate?: ISODate;
+  toUserIds: ID[];
+  createdById: ID;
+  status: "nouvelle" | "en_cours" | "traitee";
+  takenById?: ID;
+  outcome?: string;
+  closedAt?: ISODate;
+  closedById?: ID;
+  replies: { id: ID; at: ISODate; byId: ID; text: string }[];
+  /** Documents créés depuis la demande (pro forma, rendez-vous). */
+  links?: { invoiceId?: ID; appointmentId?: ID };
+  /** Lu par (pour la pastille). */
+  seenBy?: ID[];
 }
 
 /** Frais de déplacement remis directement à l'intervenant : suivis à part, hors caisse et hors facture. */
@@ -869,6 +1068,13 @@ export interface TravelFee {
   clientId: ID;
   patientId?: ID;
   appointmentId?: ID;
+  /** v103 : d'où viennent les frais (consultation, exploitation, intervention en élevage, mission). */
+  consultationId?: ID;
+  farmId?: ID;
+  interventionId?: ID;
+  missionId?: ID;
+  /** Qui a payé le transport : le client (remis à l'intervenant) ou la clinique/le DG pour l'intervenant. */
+  paidBy?: "client" | "interne";
   amount: number;
   address?: string;
   status: "a_percevoir" | "percu";
@@ -1204,6 +1410,14 @@ export interface FeedIngredient {
   /** Énergie métabolisable, kcal par kg brut. */
   emVol?: number;
   emPorc?: number;
+  /** v100 : énergie digestible pour le lapin (kcal/kg brut), matières grasses, lysine et méthionine (% du brut). */
+  edLapin?: number;
+  fat?: number;
+  lys?: number;
+  met?: number;
+  /** Table d'où viennent les valeurs (Feedipedia…), et son adresse. */
+  source?: string;
+  sourceUrl?: string;
   /** Prix au kg (FCFA), saisi par la clinique. */
   price?: number;
   /** Taux maximal conseillé dans un aliment (%). */
@@ -1220,7 +1434,7 @@ export interface FeedIngredient {
 /** Ration ou formule d'aliment conseillée à un éleveur. */
 export interface FarmRation {
   id: ID;
-  kind: "ruminant" | "melange";
+  kind: "ruminant" | "melange" | "cheval" | "journaliere";
   title: string;
   farmId?: ID;
   /** Profil (espèce, poids, production) ou type d'aliment visé. */
@@ -1282,6 +1496,12 @@ export interface NutritionPlan {
 }
 
 export interface Consultation {
+  /** v103 : mensurations prises (tour de poitrine, longueurs, poids en grammes des NAC…) et origine du poids. */
+  measures?: Record<string, number>;
+  /** Poids estimé (méthode) plutôt que pesé. */
+  weightMethod?: string;
+  /** v101 : lien Drive de la fiche de consultation papier scannée. */
+  paperScanUrl?: string;
   id: ID;
   code: string;
   establishmentId: ID;
@@ -1354,7 +1574,8 @@ export interface Consultation {
   /** Examen systématique appareil par appareil (grille selon l'espèce). */
   systemExam?: SystemExamEntry[];
   /** Consultation reprise d'un dossier papier (avant l'usage de Cliva) : hors comptabilité. */
-  legacy?: { amount?: number; source?: string };
+  /** Visite facturée avant Cliva (hors comptabilité). `date` : date réelle de la facture, pour les analyses par année. */
+  legacy?: { amount?: number; source?: string; date?: ISODate; invoiceId?: ID };
   /** Statut financier avant le marquage « facturée avant Cliva » (pour pouvoir l'annuler). */
   legacyPrevStatus?: FinancialStatus;
   /** Examens complémentaires demandés, avec leur résultat quand il arrive. */
@@ -1584,6 +1805,8 @@ export interface CareAct {
 }
 
 export interface Hospitalization {
+  /** v101 : lien du dossier Drive du séjour (fiches, photos, feuilles de soins scannées). */
+  driveUrl?: string;
   id: ID;
   code: string;
   /** Consultation qui a conduit à l'hospitalisation. */
@@ -2245,7 +2468,9 @@ export type InvoiceStatus =
   | "partiellement_payee"
   | "payee"
   | "en_retard"
-  | "annulee";
+  | "annulee"
+  /** v99 : facturée et encaissée avant Cliva (ancien dossier) : hors comptabilité, garde ses lignes pour l'historique et le panier moyen. */
+  | "ancien";
 
 export interface Invoice {
   /** Vente faite sans attendre un accord (remise hors délégation…) : à vérifier par le DG. */
@@ -2284,6 +2509,9 @@ export interface Invoice {
   /** Numéro de la Facture Normalisée Électronique (FNE) délivré par la plateforme DGI. */
   fneNumber?: string;
   correctionReason?: string;
+  /** v99 : classée dans l'ancien dossier (facturée et encaissée avant Cliva). v102 : aussi une vente déjà validée et
+   * encaissée dans Cliva, avec ce qu'il faut pour revenir en arrière (statut, encaissements retirés, stock remis). */
+  legacy?: { at: ISODate; byId: ID; note?: string; prevStatus?: InvoiceStatus; payments?: Payment[]; restocked?: { lotId: ID; qty: number }[] };
   quoteId?: ID;
   fiscalStatus: "non_concerne_demo" | "a_transmettre_backend";
   notes: string;
@@ -2384,7 +2612,9 @@ export interface Expense {
   budgetLineId?: ID;
   label: string;
   amount: number;
-  status: "en_attente" | "approuvee" | "rejetee";
+  /** « ancien » (v102) : dépense notée dans le cahier avant Cliva, gardée pour l'historique, hors caisse et hors résultat. */
+  status: "en_attente" | "approuvee" | "rejetee" | "ancien";
+  legacy?: { at: ISODate; byId: ID; prevStatus: "en_attente" | "approuvee"; prevDate: ISODate; note?: string };
   requestedById: ID;
   decidedById?: ID;
   decidedAt?: ISODate;
@@ -2498,6 +2728,8 @@ export interface FundingRepayment {
   accountId: ID;
   reference?: string;
   byId: ID;
+  /** v99 : remboursement fait avant Cliva : déjà sorti, n'enlève rien aux caisses d'aujourd'hui. */
+  historical?: boolean;
 }
 
 /** Apport d'un associé ou prêt : augmente la trésorerie sans être une recette (hors chiffre d'affaires et résultat). */
@@ -2519,6 +2751,8 @@ export interface Funding {
   interestRate?: number;
   photos?: ProofPhoto[];
   repayments: FundingRepayment[];
+  /** v99 : apport fait avant Cliva, déjà consommé : il n'ajoute rien aux caisses d'aujourd'hui, mais reste dû s'il est remboursable. */
+  historical?: boolean;
   status: "en_cours" | "rembourse" | "annule";
   cancelReason?: string;
   createdById: ID;
@@ -3305,6 +3539,10 @@ export interface Watermark {
 }
 
 export interface Settings {
+  /** v101 : liens des dossiers du Google Drive de la clinique (un par type de document), pour ouvrir le bon dossier en un clic. */
+  driveFolders?: Partial<Record<string, string>>;
+  /** v104 : doses par groupe saisies par l'équipe pour un produit (ex. 4 ml adultes, 2 ml jeunes), reprises la fois suivante. */
+  groupDoses?: Record<string, { label: string; dose: number }[]>;
   /** Licence installée (clé signée par l'éditeur). Sans licence : toutes les fonctions (usage propre, démonstration). */
   licence?: { key: string; payload: import("./licence").LicencePayload; installedAt: ISODate; byId: ID };
   /** Dernier envoi des compteurs d'usage à l'éditeur. */
@@ -3402,6 +3640,8 @@ export interface Settings {
 export interface DemoDB {
   /** Frais de déplacement remis aux intervenants (hors comptabilité). */
   travelFees?: TravelFee[];
+  /** v105 : appels et demandes reçus (client ou interne), envoyés aux collègues choisis. */
+  clientRequests?: ClientRequest[];
   bonusProposals?: BonusProposal[];
   bonusRules?: BonusRules;
   litters?: Litter[];
@@ -3521,6 +3761,12 @@ export interface DemoDB {
   nutritionPlans?: NutritionPlan[];
   feedIngredients?: FeedIngredient[];
   farmRations?: FarmRation[];
+  /** v100 : relevés d'aliment, d'eau et de poids, suivis à distance. */
+  feedLogs?: FeedLog[];
+  /** v100 : pesées du cheptel par catégorie, extrapolées à l'effectif. */
+  herdWeighings?: HerdWeighing[];
+  /** v100 : lots de synchronisation des chaleurs et d'insémination. */
+  reproBatches?: ReproBatch[];
   trash?: TrashItem[];
   dashboardPrefs?: DashboardPrefs[];
   /** Espace éditeur Cliva (en production : base séparée, hors des données des cliniques). */

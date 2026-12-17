@@ -1,0 +1,42 @@
+Dossiers du Google Drive	Google Drive folders
+Enregistrer les dossiers	Save folders
+Tester ↗	Test ↗
+À classer (dépôt des scans)	To sort (scan drop-off)
+Consultations scannées	Scanned consultations
+Examens complémentaires	Further tests
+Photos cliniques	Clinical photos
+Consentements signés	Signed consents
+Chirurgie et anesthésie	Surgery and anaesthesia
+Hospitalisation	Hospitalisation
+Autopsies	Necropsies
+Certificats	Certificates
+Documents apportés par les clients	Documents brought by clients
+Élevages	Farms
+Factures fournisseurs	Supplier invoices
+Justificatifs de dépenses	Expense receipts
+Matériel et garanties	Equipment and warranties
+Administratif	Administrative
+Reprise avant Cliva	Records from before Cliva
+Équipe et savoirs	Team and knowledge
+Nom du fichier :	File name:
+Copier	Copy
+Ouvrir ↗	Open ↗
+Modifier	Edit
+Retirer	Remove
++ Coller le lien	+ Paste the link
+Annuler	Cancel
+Enregistrer	Save
+Papiers et fichiers sur le Drive	Papers and files on Drive
+Fiche de consultation papier	Paper consultation sheet
+Pas de fiche papier liée	No paper sheet linked
+Fiche papier liée	Paper sheet linked
+Aucune fiche papier liée	No paper sheet linked
+Autres fichiers de cette consultation	Other files for this consultation
+Fiche papier, résultats et photos en pleine qualité : rangés dans le Drive de la clinique, reliés ici	Paper sheet, results and full-quality photos: stored in the clinic's Drive, linked here
+Dossier Drive du séjour	Drive folder for the stay
+Dossier Drive de l'exploitation	Farm Drive folder
+Dossier de l'exploitation	Farm folder
+Visites, photos, analyses, autopsies, prophylaxie, reproduction, alimentation, devis : un dossier par élevage	Visits, photos, tests, necropsies, prevention, breeding, feeding, quotes: one folder per farm
+Le lien d'un résultat se colle dans l'examen (Examens complémentaires › Lien vers le résultat). Remplacez « examen » par son nom (echo-abdominale, numeration…).	A result's link goes in the test (Further tests › Link to the result). Replace "examen" with its name (abdominal-ultrasound, blood-count…).
+Le lien d'un dossier rangé par mois ouvre le dossier du type : choisissez ensuite l'année et le mois.	The link of a folder sorted by month opens the type folder: then choose the year and month.
+Collez le lien de chaque dossier (dans le Drive : clic droit › Partager › Copier le lien ; accès « Restreint »). Les dossiers sont ceux créés par le script cliva-drive-setup.gs ; la feuille « Index des dossiers » donne tous les liens.	Paste each folder's link (in Drive: right-click › Share › Copy link; "Restricted" access). The folders are those created by the cliva-drive-setup.gs script; the "Index des dossiers" sheet lists all links.

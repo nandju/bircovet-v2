@@ -1,0 +1,433 @@
+1	Allocate a deposit / overpayment
+2	Written on the bank receipt
+3	Create both delivery notes
+4	Emergency intervention report
+5	Not provided in the reports.
+6	Latest approved consultations
+7	Request a restock.
+8	· example, to check on the bag
+9	When, towards whom, since when…
+10	Rehydration as prescribed
+11	Canine first aid — online
+12	Photo added to the consultation.
+13	Appointment request to approve
+14	Mission status updated.
+15	Invoice draft saved.
+16	Event added to your calendar.
+17	Decision sent to the requester.
+18	Item added to the care plan.
+19	Products held on consignment
+20	Automatic recalculations failed
+21	Deworming and antiparasitics
+22	Save the proposed reception
+23	Days added by the clinic
+24	: the appointment will be linked to it.
+25	Clinic server address
+26	The person will attach the Drive link
+27	E.g.: vaccine shelf stock count
+28	Treatment proposed to the veterinarian
+29	Prescription given to the owner
+30	Amount noted in the old notebook
+31	Emergency house call
+32	Storage after reconstitution
+33	Access not allowed for this profile
+34	Internal interactions matrix
+35	No external partner entered.
+36	In clinic — doses given by the team
+37	Price granted if the client negotiates
+38	Search (title, text, sign)…
+39	None: lines entered by hand.
+40	Take charge of the whole herd
+41	No revenue billed this month.
+42	E.g.: October electricity bill
+43	Equipment to plan — one per line
+44	Departure — signature of the person in charge
+45	Consultations and case handling
+46	The full price is recovered after
+47	Supplier of the new items
+48	Overweight: under 3,200 kcal/kg
+49	Missed dose reported by the owner
+50	World Cancer Day
+51	Declared kit uses
+52	Develop counter sales
+53	Smell, coat condition, progress…
+54	ACE inhibitor, NSAID and diuretic together
+55	Fluid therapy as prescribed
+56	Extract fields from a document
+57	Call or message received, to call back
+58	Order status updated.
+59	Photo added to the printed report.
+60	Restricted-visibility event
+61	Details sent to the director.
+62	Alert settings saved.
+63	Advice added to the library.
+64	Licence due dates and payments
+65	Yes, start again from the demo
+66	Password and backup codes
+67	Administration → Server and workstations
+68	Medical history — consultations
+69	Prescribed but not collected at the counter
+70	No prescription for this animal.
+71	Record an additional test
+72	A “Busy” slot, with no details
+73	Why this product will be useful to them
+74	E.g.: Koné farm visit report
+75	The transcribed text will appear here…
+76	Combinations and patient record
+77	Adjust the dose within the range
+78	Search for another stock product
+79	Concentration of the product in stock.
+80	Clinic therapeutic index
+81	E.g.: layers, broilers, dairy cows…
+82	Number of animals for the estimate
+84	No treatment planned that day.
+85	E.g.: follow up clients on time
+86	Manual entry at review points
+87	Add a training course to the catalog
+88	Settlement of a prior receivable
+89	Estimate given to the client
+90	Add a pharmacy product
+91	Decisions awaiting your approval
+92	Learn to use the app
+93	E.g. repeated vomiting, lameness
+94	Usable stock by site
+95	Create a new retail item…
+96	Leaflet and safety information
+97	No kit is entrusted to you
+98	Add to an existing prescription
+99	Add the ration to a prescription
+100	Necropsy request and authorization
+101	Fictitious supplement (demo).
+102	Urgent oxytetracycline order
+103	World Wildlife Day
+104	World Food Day
+105	World Tuberculosis Day
+106	World Hepatitis Day
+107	Paracetamol: toxic to cats
+109	Field intervention — vaccination
+110	Call back to set the appointment
+111	Referring veterinarians updated.
+112	Calculation saved in the log.
+113	Prescription submitted for approval.
+114	Document added to the library.
+115	Old file link saved.
+116	Revenue families saved.
+117	Repackaging already saved.
+118	This practice has no maintenance.
+119	Partner current-account contribution
+120	Clear the sync queue
+121	← Choose an existing client instead
+122	Search for a product or molecule
+123	E.g. World Rabies Day
+124	Upcoming world days and holidays
+125	E.g.: Operating theatre renovation
+126	Back to D0-D3-D7-D14-D30-D60-D120
+127	Then check in every
+128	E.g.: call back to set the visit
+129	No linked follow-up visit yet.
+130	Samples sent to the laboratory
+131	Client revenue · 12 months
+132	Choose a pharmacy product…
+133	Clients, suppliers, laboratory…
+134	Set up a followed treatment
+135	Assistants tick each dose
+136	Accepts messages from the clinic
+137	E.g. wrong amount, entered twice
+138	Intervention cost estimate
+139	— Charge to a budget line —
+140	Approve appointment requests
+141	Display: text size and menu
+142	No consultation over the period.
+143	How clients heard about us
+144	Select at least one section.
+145	What the farm visit includes
+146	Personal administrative errand
+147	Fictitious dry food (demo).
+148	Surgery room equipment
+149	World Environment Day
+150	Amitraz: not recommended in cats
+151	Care after a diagnosis
+152	Canine first aid for breeders
+153	Nothing to report for the night team (fictitious).
+154	Example: administrative anomalies
+155	Google Calendar settings saved.
+156	Test recorded in the medical file.
+157	Farmer categories saved.
+158	Home charts updated.
+159	Connection to the clinic server
+160	Calendar days and events
+161	No birthday in this period
+162	E.g.: client travelling until Monday
+163	E.g. batch 12, 3-week-old turkey poults
+164	Choose from the catalog or the database
+165	Paste the link shared by the client
+166	Or search by its active ingredient
+167	E.g.: Newcastle vaccine, ivermectin…
+168	Layers, broilers, sows, dairy cows…
+169	Preferences and demo environment
+170	E.g. clinic analyser, LANADA
+171	The report gives its own ranges
+172	E.g.: dairy cows, dry season
+173	Medical discharge and post-discharge follow-up
+174	Notify me when the balance drops to
+175	Suppliers and service providers to pay
+176	E.g.: practice, village crossroads…
+177	No new client over the period.
+178	No request received yet.
+179	A calculation aid, not a prescriber.
+180	Calculate a ration with this feed
+181	Request and consent: euthanasia
+182	Refusal of care or discharge against advice
+183	Out more than half the day
+184	Headcounts, performance and mortality
+185	Withdrawal periods, sanitary measures
+186	Lowest fees, Wave only.
+187	Global Handwashing Day
+189	Diuretic and corticosteroid: potassium
+190	NSAIDs: with food, animal hydrated
+191	Waiting list status updated.
+192	Quote converted to draft invoice.
+193	Session expenses saved.
+194	Message posted in the team space.
+195	Non-binding commercial documents
+196	Offline mode — Simulation enabled.
+197	Connecting and loading data…
+198	Diagnosed or suspected diseases
+199	Pin as important information
+200	E.g. adult male ostrich, stray cat
+201	Already prescribed for this consultation
+202	The author will be able to complete the file.
+203	Problems observed by the owner
+204	Apply a prophylaxis programme
+205	E.g.: Veterinary technical assistant
+206	advance, awaiting an approved invoice
+207	and fill in one line per batch (code
+208	Next heat expected around
+209	Temperature under the heat source
+210	The curve appears after two weighings.
+211	E.g.: Blood test, farm plan
+212	Out less than half the day
+213	Intact adult: 3,600 to 3,800 kcal/kg
+214	Prepare a pig farm visit
+215	Monitoring, planned booster, isolation
+216	World Farm Animal Day
+217	Vitamins with other medicines
+218	Vaccination, deworming, vitamins…
+219	Noted, check-up done yesterday (demo).
+220	This request is already in the list.
+221	Client archived (soft delete).
+222	Quote, appointment or visit offered
+223	Category recalculated automatically.
+224	Care already recorded — no duplicate.
+225	Home page layout saved.
+227	to set on the pump or infusion set
+228	Data upgrade failed
+230	No report for this consultation.
+231	Name and brand of the shampoo, soap…
+232	Molecule and strength, or desired effect
+233	📷 Photograph or choose the report
+234	E.g. regenerative anaemia, recheck at D7
+235	Help the assistant find the sheet.
+236	No identified animal of this species
+237	E.g.: called, will pay the rest on Friday
+238	No followed treatment for this stay.
+239	E.g.: Pharmacy cash box, Field cash box
+240	Test event sent from Cliva.
+241	Free or discounted consultation
+242	Repackage for retail sale
+243	The curve appears after two readings.
+244	Prepare the sterilization protocol
+245	Prepare a poultry farm visit
+246	Prepare a ruminant visit
+247	Compliance with protocols and hygiene
+248	Video: preparing the surgical site
+249	Declare each kit use
+250	Farm photos saved.
+251	Sync history cleared.
+252	Demo backup restored.
+253	Results saved in the file.
+254	Thank you! The task goes for checking.
+255	Action added to the meeting follow-up.
+256	No animal hospitalized at the moment.
+257	Image 1200 × 675 px (16:9) or animated GIF
+258	Animal examined and fit for vaccination
+259	E.g. vaccine given at another clinic
+260	Mother and young concerned by this product
+261	line(s) pending · remaining value
+262	The author will be notified with your reason.
+263	Start a follow-up automatically after
+264	The two passwords are different.
+265	Product label — livestock
+266	Your approval requests to the director
+267	Add the available forage first.
+268	No billable visit for this payer
+269	New consultation / case
+270	Deposit slip, transfer or receipt no.
+271	E.g. Neighbourhood rabies vaccination
+272	E.g. House visit, Riviera neighbourhood
+273	. Repackaging gain to date
+274	Preview of the advice given to the owner
+275	Other signs, separated by commas
+276	View my data already saved
+277	Birth: when to call the veterinarian
+278	Farmer's request, recent history
+279	Feed, consumption, water quality
+280	World Hand Hygiene Day
+282	Antibiotic: complete the course
+283	Antiepileptic: never stop abruptly
+284	Examination and treatment of a sick animal
+285	Birthday settings saved.
+286	Repayment as sales come in enabled.
+287	, DRAFT not approved by management
+288	Do not use a server on this workstation
+289	2. Put each source into a family
+290	Stop using the server on this workstation
+291	Import from a backup file
+292	E.g. Wound at D7, healing
+293	Payment before the consultation
+294	No animal or farm recorded.
+295	Consultation report — draft
+296	Otherwise, they will appear “overdue”.
+297	Interactions between positions and partners
+298	Fattening: 600 to 1,000 g/d depending on breed
+299	Sale in two documents: this one covers
+300	New supplier / service provider debt
+301	Available once the mission has started.
+302	. This operation is recorded in the log.
+303	E.g. ultrasound check in 15 days
+304	Open the consultation to complete it
+305	Propose a correction / loss / return
+306	E.g.: bag label, March 2026 batch
+307	Vaccination reminder created from Cliva.
+308	Prepare a rabbit farm visit
+309	Products, doses, duration, withdrawal periods
+310	World AIDS Day
+311	Probiotic and antibiotic: space them out
+312	Tramadol and antidepressant or selegiline
+313	Prepare stock for the sheep farm mission
+314	Cash box created: supply it from stock.
+315	Request approved and added to the calendar.
+316	Default rights restored for this role.
+317	You no longer take part in this event.
+318	Advice archived: it is no longer offered.
+319	Cost of expired items, losses, batches to sell
+320	Blood sampling and laboratory results
+321	Show this photo as a thumbnail everywhere
+322	Needs, difficulties, objections, budget…
+323	Cliva licence expired, grace period
+324	(vial content, price by species).
+325	Main product insufficient: offer
+326	E.g.: reminders done on time
+327	Check what each column corresponds to
+328	Only those who accept messages
+329	Mobile Money transaction no., transfer…
+330	Search for a molecule or an indication
+331	No identified animal: identify one
+332	Search: client, procedure, invoice no.…
+333	Repay as the items are sold
+334	+ Product taken directly from the pharmacy
+335	Departure, instructions and documents to hand over
+336	See the vaccines and dewormings due
+337	Probe, views, preparation, sedation…
+338	Most frequent consultation reasons
+339	Margin + induced revenue over 180 days
+340	The batch that expires soonest is offered
+341	End of Ramadan (Korité) — indicative date
+342	Calm recovery, parameters entered (fictitious).
+343	Kit created: supply it from stock.
+344	as a draft. Stock is not changed
+345	The emergency must be in progress or finished.
+346	You can commit the planned expenses.
+347	This practice's licence is already paid.
+348	Correction approved and applied to stock.
+349	Latest operations received by the server
+350	E.g. 1 tab/10 kg · 0.5 mL · 2 g/kg of feed
+351	The appointment will be cancelled with its reason.
+352	Only the molecules planned that day
+353	E.g.: follow up clients at D+7 without delay
+354	Allocate advances to approved invoices
+355	Suggested from the category, editable.
+356	E.g.: Rabies campaign, Koné farm, Surgery
+357	Available as soon as the emergency is in progress.
+359	Product leaflets with documented dosage
+360	E.g. Vaccination campaign in Songon on Thursday
+362	Density, ventilation, litter, temperature
+363	Côte d'Ivoire Independence Day
+364	Contraindicated in cats, at any dose.
+365	Follow up clients with late payments
+366	Appointment created despite a reported conflict
+367	Monthly review comment saved.
+368	Simulated BLI/EDI import → proposed reception
+369	This contribution is already fully repaid.
+370	Disease statistics sharing disabled
+371	All current treatments are up to date.
+372	E.g. left ear lesion, before treatment
+373	E.g.: client seen in consultation in the meantime
+374	Veterinarian in charge: the same person.
+375	Press to record, then transcribe.
+376	Search for the stock product (e.g. Genclav)…
+377	E.g. drinking water, nebulization, injection
+378	No ration recorded for this farm.
+379	Practice interventions on the farm
+380	Disable this module until it is fixed
+381	Record in today's visit report
+382	E.g.: town hall contribution, donation, grant…
+383	Register a new client and their animal
+384	Type a word: sale, appointment, expense…
+385	Consignment terms, payment due date…
+386	No litter prescription yet.
+387	Neutered or at risk: 800 to 1,000 kcal/kg
+388	Fictitious vitamin supplement (demo).
+389	Doing well, treatment followed (demo data).
+390	Appetite returning, temperature back to normal.
+391	Mobile Money and cards, West Africa.
+392	World Day for Laboratory Animals
+393	Tick all doses in hospitalization
+394	Reflexes, proprioception, deep pain…
+395	Fluoroquinolone in a growing dog
+396	Costs noted as received by the practitioner.
+397	Disease statistics sharing enabled
+399	This workstation is linked to the clinic server
+400	E.g. ovariectomy, scaling under anaesthesia
+401	E.g.: medicines, electricity, maintenance…
+402	I've checked: save despite the conflict
+403	End of a field mission or farm visit
+404	In Google Maps: Share → Copy link
+405	Read from the product name when it states it
+406	Bill an intervention on the farm
+408	At home — owners' confirmations
+409	Editable here without changing the library.
+410	Propose a provisional billing line
+411	Routine expenses, vaccination campaign…
+412	Schedule the mission to prepare the stock.
+413	Replace with another YouTube or Drive link
+414	E.g. Meeting with the feed supplier
+415	E.g.: stock count of 30/11, 3 broken vials…
+416	Large-breed puppy: 3,600 to 3,800 kcal/kg
+417	Conclusion, additional tests requested
+418	International Women's Day
+419	Frequency, stool appearance, last meal…
+420	Bactericidal and bacteriostatic antibiotic
+421	Call the person in charge back for the reference weighing
+422	Record edited: it goes back to “to approve”.
+423	Line refused: it will not enter stock.
+424	Correction proposed — MD approval required.
+425	All orders sent have been received.
+426	Search for a stock product or a molecule…
+427	According to the leaflet: 20 mL, 100 g, 25 kg bag…
+428	Separated by commas: Marbocyl®, Forcyl®
+429	Take into account the client's purchases over 12 months
+430	E.g. the owner refuses, treatment changed
+431	No item in stock with a selling price.
+432	No line matches this search.
+433	Save this advice to the library
+434	E.g. Field kit — Koffi, Surgery box
+435	Add the 7-day food transition
+436	Consent: consultation, tests and care
+437	Batches, ages, weights, laying, cumulative mortality
+438	No real money: to try out the flow.
+439	World Malaria Day
+441	Corticosteroid and NSAID: combination not recommended
+442	These sheets are already in your library.
+443	Contact recorded in the client's history.
+444	Reception rejected — no stock movement.

@@ -98,14 +98,15 @@ export default function RevenuePage({ inFinance }: { inFinance?: boolean } = {})
         </div>
       </div>
 
-      <div className="cliva-grad-brand cliva-glow flex flex-wrap items-end justify-between gap-4 rounded-3xl p-5 text-white">
+      <div className="cliva-grad-brand cliva-glow flex flex-wrap items-center justify-between gap-6 rounded-3xl p-6 text-white sm:p-8" data-testid="revenue-total">
         <div>
-          <p className="text-theme-sm text-white/80">Recettes facturées · {label}{data.partial ? " (en cours)" : ""}</p>
-          <p className="text-3xl font-bold tabular-nums">{formatXOF(data.total)}</p>
+          <p className="text-sm font-medium uppercase tracking-wide text-white/80">Recette totale · {label}{data.partial ? " (en cours)" : ""}</p>
+          <p className="mt-1 text-4xl font-extrabold tabular-nums sm:text-6xl">{formatXOF(data.total)}</p>
+          <p className="mt-2 text-theme-sm text-white/80">Période précédente : {formatXOF(data.prevTotal)} · {data.partial ? "à durée égale, " : ""}du {formatDate(data.prevPeriod.from)} au {formatDate(data.prevPeriod.to)}</p>
         </div>
-        <div className="text-end">
-          <p className="text-theme-xs text-white/80">{data.partial ? "à durée égale, vs" : "vs"} {formatDate(data.prevPeriod.from)} → {formatDate(data.prevPeriod.to)}</p>
-          <p className="text-lg font-semibold tabular-nums">{data.growth === null ? "—" : `${data.growth > 0 ? "+" : ""}${data.growth} %`} <span className="text-sm font-normal text-white/80">({formatXOF(data.prevTotal)})</span></p>
+        <div className={cn("flex min-w-40 flex-col items-center rounded-2xl px-6 py-4 text-center", data.growth === null ? "bg-white/15" : data.growth >= 0 ? "bg-success-500" : "bg-error-500")}>
+          <span className="text-4xl font-extrabold tabular-nums sm:text-5xl">{data.growth === null ? "—" : `${data.growth > 0 ? "▲ +" : data.growth < 0 ? "▼ " : ""}${data.growth} %`}</span>
+          <span className="mt-1 text-theme-xs font-medium text-white/90">{data.growth === null ? "pas de comparaison" : data.growth >= 0 ? "de hausse" : "de baisse"} vs période précédente</span>
         </div>
       </div>
 
@@ -121,6 +122,7 @@ export default function RevenuePage({ inFinance }: { inFinance?: boolean } = {})
                     <span className={cn("size-2.5 rounded-full", FAMILY_COLORS[r.color]?.dot ?? "bg-gray-400")} />
                     <span className="min-w-0 flex-1 font-medium text-gray-800 dark:text-white/90">{r.name}</span>
                     <Growth g={r.growth} />
+                    <span className="rounded-full bg-gray-100 px-2 py-0.5 text-theme-xs font-bold tabular-nums text-gray-800 dark:bg-white/10 dark:text-white">{r.share} %</span>
                     <span className="w-32 text-end font-semibold tabular-nums text-gray-900 dark:text-white">{formatXOF(r.revenue)}</span>
                   </div>
                   <div className="mt-1.5 flex items-center gap-3 ps-8">

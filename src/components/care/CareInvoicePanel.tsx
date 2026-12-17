@@ -1,16 +1,16 @@
 "use client";
 
+import LinesEditor from "@/components/billing/LinesEditor";
+
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useRouter } from "@/i18n/navigation";
-import { docTotal, invoiceTotal } from "@/lib/calc";
+import { invoiceTotal } from "@/lib/calc";
 import { formatXOF, uid } from "@/lib/format";
 import { invoiceCareCase } from "@/lib/services/careService";
 import type { CareCase, InvoiceLine } from "@/lib/types";
 import { useState } from "react";
-import DecimalInput from "@/components/form/input/DecimalInput";
 
-const inp = "h-9 w-full rounded-lg border border-gray-300 bg-transparent px-2 text-sm text-gray-800 dark:border-gray-700 dark:text-white/90";
 
 /**
  * Facturer depuis la prise en charge : actes (visite, consultation d'élevage…) et produits utilisés, pré-remplis,
@@ -37,7 +37,6 @@ export default function CareInvoicePanel({ c }: { c: CareCase }) {
     setLines([...acts, ...products]);
     setOpen(true);
   };
-  const set = (id: string, patch: Partial<InvoiceLine>) => setLines((ls) => ls.map((l) => (l.id === id ? { ...l, ...patch } : l)));
   const create = () => {
     const r = run(invoiceCareCase, { caseId: c.id, lines });
     if (r.ok && r.data) router.push(`/facturation/factures/${r.data}`);
@@ -59,19 +58,9 @@ export default function CareInvoicePanel({ c }: { c: CareCase }) {
   return (
     <section className="space-y-2 rounded-2xl border border-brand-200 p-3 dark:border-brand-500/30">
       <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Facture de la prise en charge</h4>
-      <div className="space-y-1.5">
-        {lines.map((l) => (
-          <div key={l.id} className="grid grid-cols-[1fr_4.5rem_7rem_2rem] items-center gap-1.5">
-            <input className={inp} value={l.label} onChange={(e) => set(l.id, { label: e.target.value })} aria-label="Libellé" />
-            <DecimalInput className={inp} min={0} step={0.5} value={l.qty} onChange={(e) => set(l.id, { qty: Number(e.target.value) })} aria-label={`Quantité ${l.label}`} />
-            <DecimalInput className={inp} min={0} step={500} value={l.unitPrice} onChange={(e) => set(l.id, { unitPrice: Number(e.target.value) })} aria-label={`Prix unitaire ${l.label}`} />
-            <button type="button" onClick={() => setLines((ls) => ls.filter((x) => x.id !== l.id))} className="text-error-600" aria-label={`Retirer ${l.label}`}>×</button>
-          </div>
-        ))}
-      </div>
+      <LinesEditor lines={lines} onChange={setLines} />
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="xs" variant="ghost" onClick={() => setLines((ls) => [...ls, { id: uid("il"), label: "", kind: "service", qty: 1, unitPrice: 0, discountPct: 0 }])}>+ Ligne</Button>
-        <span className="ms-auto text-sm font-semibold">{formatXOF(docTotal(lines))}</span>
+        <span className="ms-auto" />
         <Button size="sm" variant="outline" onClick={() => setOpen(false)}>Annuler</Button>
         <Button size="sm" onClick={create} disabled={!lines.some((l) => l.qty > 0 && l.label.trim())}>Créer la facture</Button>
       </div>

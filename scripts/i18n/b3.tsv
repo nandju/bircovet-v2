@@ -1,0 +1,863 @@
+1	Brucellosis
+2	Methionine
+3	Vitamin A
+4	Vitamin E
+5	Vitamin C
+6	Anaesthesia
+7	Building 1
+8	Building 2
+9	No further action
+10	Dispensing
+11	Approval given
+12	Aminoglycosides
+13	Macrolides
+14	Metamizole
+15	Alfaxalone
+16	Thiopental
+17	Benazepril
+18	Amlodipine
+19	Levamisole
+20	Imidocarb
+21	Diminazene
+22	Maropitant
+23	Sucralfate
+24	Loperamide
+25	Cash flow
+26	this month
+27	My tasks
+28	No. … · date
+29	Account created
+30	Display name
+31	per bracket
+33	E.g. 2:30 pm
+34	Estimated cost
+35	Diseases
+36	Entered by
+37	Not requested
+38	E.g. 7 days
+41	Which calendar
+42	E.g. Mr Koné
+43	All channels
+44	No follow-up
+46	Frequency
+47	Prolonged CRT
+49	Approved by
+51	E.g. 5 days
+52	Shareable
+53	molecules ·
+54	Calculator
+55	Anecdotal
+56	Medicines
+57	Planned total
+58	· balance due
+59	2. Products
+60	Phone *
+61	Batch status
+62	Synced
+63	All read
+64	Haematology
+65	Traceability
+66	Recommended
+67	Next
+68	Planned date
+69	Not designated
+70	Every day
+71	Kg per day
+72	Nitrogen (DCP)
+73	Percentage
+74	To be confirmed
+75	Evaluations
+76	Permissions
+77	Illness (d)
+78	Total (XOF)
+79	Linked credit notes
+80	No credit note
+81	New procedure
+82	Pre-registered
+83	Not specified
+84	Pre-bill
+85	Pass on
+86	IV, IM, PO…
+87	All reasons
+88	Ear tag no. *
+89	Flock / batch
+90	All methods
+91	Unassigned
+92	From
+93	No project
+94	No proof
+95	With proof
+96	Taken from
+97	Billed net
+98	Off budget
+99	Key points
+100	My actions
+101	Transferred
+102	Individual
+103	Contact details
+104	Past months
+105	What to do?
+106	Progress
+107	Technical
+108	Induced 90 d
+109	Serial no.
+110	12 weeks
+111	Stock out
+112	Procedures done
+113	Full price
+114	All uses
+115	Tolerance ±
+116	Not declared
+117	This year
+118	CSV file
+119	Component
+120	Bags per year
+121	Insufficient
+122	Not stated
+123	Uniformity
+124	hatched on
+125	, management
+126	, clinic
+127	, relations
+128	Haematocrit
+129	Haemoglobin
+130	Lymphocytes
+131	Cholesterol
+132	Serum iron
+133	Sample
+134	Bradycardia
+135	Tachycardia
+136	Course
+137	Hydration
+138	Cardiology
+139	Faecal exam
+140	Ultrasound
+141	Full name
+142	full name
+143	Other record
+144	Google Docs
+145	Google Maps
+146	Vitamin D3
+147	Vitamin K3
+148	Vitamin B1
+149	Vitamin B2
+150	Vitamin B6
+151	L-carnitine
+152	Exact date
+155	Dentistry
+157	Proposal
+158	Reopening
+159	Budget created
+160	Ceftriaxone
+161	Doxycycline
+162	Florfenicol
+163	Paracetamol
+164	Gabapentin
+165	Corticosteroids
+166	Pimobendan
+167	Albendazole
+168	Fluconazole
+169	Terbinafine
+170	Ondansetron
+171	Methimazole
+172	Allopurinol
+173	today
+174	Sharpening
+175	No image
+176	11 Oct 2026
+177	Simulated active
+178	Locations
+179	Running
+180	Off period
+181	All modules
+182	Deletions
+183	+ Other tax
+184	Active profile
+185	. Examples
+186	1 — cachexia
+187	7 — overweight
+189	Age: years
+190	No photo
+191	Approved by
+192	Prescriber
+193	Estimated weight
+194	human use
+195	Batch selection
+196	Purchase price
+197	New price
+198	Nothing at all
+199	All clients
+200	Who publishes?
+202	Access code
+203	I have a code
+204	Reports to approve
+205	When?
+206	Batch or flock
+207	Other test
+208	Hospitalize
+209	Add all
+210	Planned duration
+211	On request
+213	Two modes
+214	expand all
+215	collapse all
+216	Monitoring
+217	Not specified
+218	Weighed product
+220	Batch follow-up
+221	GPS (fictitious)
+222	Species / batch
+223	Breadcrumb
+224	No notes.
+225	Water, SC, IM…
+226	Management
+227	Org chart
+228	ME poultry
+229	Energy (FU)
+230	Next day
+231	Strengths
+232	Animal (name)
+233	Converted to
+234	Practitioners
+235	Pre-registered
+236	Handover
+237	Care given
+238	Abbreviations
+239	Follows
+240	All accounts
+241	Cheque no.
+242	of which outflows
+243	Supporting document
+244	Compressing…
+245	E.g. Bank X
+246	Other entry
+247	Within 7 days
+248	Every year
+249	Next month
+250	Estimated total
+251	approval requested
+252	Planned departure
+253	Message received
+254	Our advice
+255	Preparing…
+256	Purchase date
+257	Care or procedure
+258	Blocked batches
+259	Standard content
+260	Batch to open
+261	→ Cash flow
+262	All routes
+263	Pricing
+264	Fat
+265	Current weight
+266	Spotted by
+267	Insemination
+268	AI assistant
+269	Organization
+270	Client record
+271	FNE invoices
+272	, clientele
+274	Collapse all
+275	Expand all
+276	Eosinophils
+277	Large farmer
+278	Reproduction
+279	Medium Adult
+280	Medium Puppy
+281	General condition
+282	Orange Money
+283	Sorghum grain
+284	Antibiotic
+285	Annual leave
+286	Standing after
+287	Other species
+288	To renew
+289	Amoxicillin
+290	Improvement
+292	Birthday
+293	Dermatology
+294	Behaviour
+295	Trichogram
+296	X-ray
+297	Submitted to the MD
+299	Google Forms
+300	Google Drive
+301	Vitamin B12
+302	Travel
+303	greetings sent
+304	Reminder closed.
+306	Task created.
+307	Departure noted.
+308	Template created.
+309	Module disabled
+310	Link cancelled.
+311	Lincosamides
+312	Acepromazine
+313	Theophylline
+314	Praziquantel
+315	Isoxazolines
+316	Ciclosporin
+317	Mr Yao Serge
+318	To correct ·
+319	Create a code
+320	Hover / background
+321	Facebook page
+322	Website
+323	Your licence
+324	Checking…
+325	Before → after
+326	Tax stamp
+327	dg@cliva.demo
+328	Current status
+329	Date of death
+330	Initial weight
+332	(estimated age)
+333	Type of test
+334	Batches used
+335	1. For whom?
+336	3. Prescription
+337	Next page
+339	BLI reference
+340	MD approval
+341	Received (approved)
+342	Not presented
+343	My event
+345	(not specified)
+346	Drive folder
+347	No project.
+348	Project name
+349	Taken elsewhere
+350	Read only
+351	Client name
+352	Difficulties
+353	Mark as lost
+354	Channel used
+355	New date
+356	Case history
+357	1. Vital signs
+358	5. Hypotheses
+359	7. Diagnosis
+360	Enter the procedure
+361	Known feed
+362	Reminder in
+363	Line type
+364	Voice dictation
+365	New term
+366	Calculation blocked
+367	Presentations
+368	Minimum dose
+369	Maximum dose
+370	Bound type
+371	No photo.
+372	Implementation
+373	Result received
+374	Other units
+376	No template.
+377	Your position
+378	New position
+379	DCP g / kg DM
+380	Maximum pigs
+381	Milk per day
+382	To improve
+383	DEMO
+384	Procedure name
+385	Floor price
+386	Active package
+387	New quote
+388	Price-list procedure
+389	Free service
+391	Free advice
+392	Open SMS
+393	Everyone
+394	· already paid
+395	Linked quote
+396	Handovers
+397	1. Why?
+398	4. Treatment
+400	Closed months
+401	Return to
+402	of which weekend
+403	Bonus retained
+404	Monthly threshold
+405	Colleague
+406	View photo
+407	To the account
+408	Amount paid
+409	Contribution type
+410	Untick all
+411	Source account
+412	Every month
+413	Google account
+414	name@gmail.com
+415	Record type
+416	already imported
+417	Written by
+418	+ Free line
+419	stock taken
+420	No due date
+421	opened vial
+422	Reconciliation
+423	Client since
+424	Will be archived
+425	Revenue per animal
+426	Create the link
+427	Payer name
+428	Customize
+429	Customized
+430	Rural · livestock
+431	Referrers
+432	Logo and text
+433	No lines.
+434	Sterilization
+435	New animal
+436	Alert type
+437	Closed (empty)
+438	Selling price
+439	· per unit
+440	Sent / received
+441	New deposit
+442	Best rate
+443	All forms
+444	Awaiting MD
+445	Loss / breakage
+446	Declared share
+447	Pace / 30 d
+448	Differences in PDF
+449	By category
+450	All items
+451	Value lost
+453	Other signs
+455	Deaths today
+456	E.g. Dewormer
+457	All files
+458	Patient record
+459	, prevention
+460	Total calcium
+461	Triglycerides
+462	Small farmer
+463	Medium farmer
+464	Sterilised 37
+465	Rice straw
+466	Mr Yao Désiré
+467	Anticoccidial
+468	Sick leave
+469	Other absence
+470	Intravenous
+471	Wave (direct)
+472	left to pay
+473	Google Sheets
+474	Google Slides
+475	New puppy
+476	Urgent (30 d)
+477	Cliva publisher
+478	Cocody cash desk
+479	Note added.
+480	Follow-up stopped.
+481	Became a client
+482	Client need
+483	Credit refused
+484	Package created.
+486	Term removed.
+488	Exchange noted.
+489	Litter closed.
+490	Phenobarbital
+491	Levetiracetam
+492	Isometamidium
+493	Griseofulvin
+494	Daily review
+495	Brand name
+496	Date format
+497	Licence key
+498	Active ad
+499	vet@cliva.demo
+500	Departure date
+501	Coat / colour
+503	Prescribed by
+504	Intermediaries
+505	Received / expected
+506	Quantity received
+507	General calendar
+508	Only once
+509	Cancel the appointment
+510	create their record
+511	Message sent
+512	New time
+513	Nothing to handle
+514	· estimated date
+515	Stated need
+516	No prospect
+517	Recommendation
+518	Estimated value
+519	Lost prospect
+520	Notify the MD
+521	link to add
+522	Folder name
+523	Subcategory
+524	Linked mission →
+525	No action.
+526	Pain (0-10)
+527	Result entered
+528	Copy the plan
+529	Duration in days
+530	New step
+531	Vaccine price
+532	Direct dictation
+533	Transcribing…
+534	, no server
+535	Recent pages
+536	No document
+538	Quantity in mg
+539	Farmer profile
+540	Client type
+541	Molecule (INN)
+542	Select options
+543	Add a batch
+544	report ↗
+545	The whole farm
+546	Test requested
+547	Your question
+548	· price unknown
+549	actions done
+550	Next year
+551	Member · position
+552	Dose per intake
+553	Previous day
+554	Colleagues
+555	Free goal
+556	Package name
+557	Client outstanding
+558	Template message
+559	Create the quote
+560	Create their record
+561	depending on variant
+562	No advice.
+563	No contact.
+564	Invoices (FNE)
+565	Group message
+566	Follow-up planned on
+567	New item
+568	Follow-up subject
+569	Next check-in
+570	All natures
+571	Bank card
+572	Top up
+573	Realistic balance
+574	To the cash desk
+575	Original date
+576	View details
+577	Cash desk open
+578	Amount counted
+579	Do not repeat
+580	Every day
+581	number of times
+582	Number of times
+583	Template sheets
+584	Previous month
+585	Mark as handed over
+586	I have arrived
+587	Next follow-up
+588	Estimated amount
+589	Incomplete link
+590	Preferred date
+591	Known origin
+592	+ Farm
+593	Record created
+594	Client segment
+595	In 30 seconds
+596	According to weight
+597	Invoice settled
+598	Simplified menu
+599	Urgent stock
+600	To watch
+601	Medical record
+602	All states
+603	Animals followed
+604	Today's calendar
+605	hospitalized
+606	Good afternoon
+607	active clients
+608	+ Care or procedure
+610	Left in stock
+611	Sold whole
+612	Set aside
+613	Propose to the MD
+614	New status
+615	Difference (+ or −)
+616	Unit used
+617	Return / loss
+618	Losses written off
+619	Loss (expired)
+620	: destruction
+621	In the pharmacy
+622	New feed
+623	· in the pharmacy
+624	Today's intake
+625	Second feed
+626	k coefficients
+628	Today's reading
+629	Group care
+630	Unhatched eggs
+632	Cocker, beagle
+633	Table salt
+634	Palm oil
+635	Cowpea haulms
+636	Pregnant sow
+637	Mrs Koffi Ange
+638	Mr Traoré Issa
+639	Colostrum taken
+640	Drop in laying
+641	Valentine's Day
+642	Mother's Day
+643	Father's Day
+645	Skin scraping
+646	Care sheet
+647	New kitten
+648	Upcoming (60 d)
+649	On time
+650	, prophylaxis
+651	Autoclave 18 L
+652	Counter sale
+653	Health check
+654	Mating recorded.
+655	Debt cancelled.
+656	Arrival noted.
+657	Module restored
+658	Credit refused.
+659	Budget edited
+660	Budget approved.
+661	Budget refused.
+662	Task assigned.
+663	Task approved.
+664	Contribution cancelled.
+665	Off-label use
+666	Active ingredient
+667	Phenylbutazone
+668	Spironolactone
+669	Benzimidazoles
+670	Pyrethroids
+671	Metoclopramide
+672	Mrs Diallo Awa
+673	Products sold
+674	To watch ·
+675	Sending…
+676	Button title
+677	New message
+678	— no product
+679	Usage report
+680	Offline mode
+681	Message displayed
+682	Test profiles
+683	Age in weeks
+684	2 — very thin
+685	0: not billed
+686	Transfer date
+687	Health examination
+688	Clinical alert
+689	Clinical status
+690	Or “Unknown”
+691	Existing client
+692	box or vial
+693	Advice attached
+694	Advice given
+695	Previous page
+696	Suggested product
+697	Mark as sent
+698	Volume ordered
+699	E.g.: 1234567 A
+700	Unavailability
+701	Theme (colour)
+702	Google Calendar ✓
+703	In consultation
+704	sufficient stock
+705	Linked patient
+706	Reason for postponement
+707	Nothing to follow up
+708	Greeting message
+709	Follow-up steps
+711	Other messages
+712	Social media
+713	Due date
+714	Last follow-up
+715	Date of death
+716	Carcass condition
+717	Min temperature
+718	Max temperature
+719	New report
+720	Injected product
+721	Add to the plan
+722	Step day
+723	Received by: all
+724	Record expenses
+725	Saving…
+726	Title, keyword…
+727	open the record
+728	After opening
+729	Twice a day
+730	Does not take it
+731	Full name *
+732	Farm name
+733	Price per animal
+734	· no loss
+735	set manually
+736	Batches by species
+737	Category / age
+738	Quick creation
+740	Add the note
+741	Heart rate
+743	Starting point
+744	Product role
+745	Cost per animal
+746	Product used
+747	Diagram (client)
+748	The whole herd
+749	Responsibilities
+750	Leave rule
+751	What for
+752	No request.
+753	Missed / refused
+754	Put on follow-up
+755	New goal
+756	Name and position
+757	Areas for improvement
+758	Total incl. tax (XOF)
+759	All channels
+760	without FNE number
+761	No payment.
+762	FNE distinction
+763	Client / payer
+764	No pro forma
+765	View invoice
+766	New package
+767	Days to cover
+768	Open WhatsApp
+769	Financial balance
+770	Mark as done
+771	Discharge and follow-up
+772	Billed label
+773	Recovered, close
+774	Age (e.g. 2 years)
+775	Duration (e.g. 3 d)
+776	Due soon
+777	Due day
+778	Usual account
+779	Outside delegation
+780	Variable cost
+781	Months to close
+782	Reopen the month
+783	Receipt or invoice
+784	Client arrears
+785	Deposit slip no.
+786	Bank charges
+787	Attached file
+788	Link label
+789	Close preview
+790	Refunded share
+791	Submit to the MD
+792	Client credits
+793	By supplier
+794	Account balance
+795	Invoice date
+796	My appointments
+797	Checklist mode
+798	Stock transferred
+799	+ Price-list procedure
+800	Credit note / deposit
+801	Taxpayer no.
+802	Last 3 months
+803	Relationship / position
+804	Create the client
+805	Justification
+806	See who is waiting
+807	Purchase order
+808	Cost and proof
+809	Video tutorials
+810	Products out
+811	Monthly report
+812	Dewormings
+813	Linked prescription
+814	Patients followed
+815	No equipment.
+816	Brand / model
+817	Urgent tasks
+818	Quick actions
+819	Appointments today
+820	today's revenue
+821	Hidden blocks
+822	patients followed
+823	Add a procedure
+824	+ Product sold
+825	Male castration
+826	No campaign
+827	Remove this care
+828	Paid now
+829	Active items
+830	Dose per animal
+831	What happens
+832	Add stock
+833	1 kg of product
+834	Margin to date
+835	Received with discrepancy
+836	Planned storage
+837	Route, frequency
+838	Sale only
+839	Best margin
+840	Sort by stock
+841	In stock or not
+842	Package price
+843	Quantity out
+844	Value at risk
+845	% dry matter
+846	Dogs and cats
+847	Daily requirement
+848	+ Mating or AI
+849	Male or semen
+850	Observed signs
+851	all the young
+852	Hatching date
+853	Daily report
+854	Red blood cells
+855	ALT (GPT)
+856	AST (GOT)
+857	Due soon
+858	Mouth and teeth
+859	Udder and milk
+860	Feathers and skin
+861	Illness / care
+862	Broken rice
+863	Cottonseed
+864	Recommendations
+865	Team spirit
+866	Under 6.5 kg
+867	Labour Day
+868	Easter Monday
+869	Outfit (default)
+870	Current ration
+871	FIV / FeLV test
+872	Foot-and-mouth disease
+873	Client journey
+874	Several sites
+875	Improving
+876	Invoice reminder
+877	Proof added.
+878	Proof removed.
+879	Phrase removed.
+880	Phrase added.
+881	Task postponed.
+882	Reminder skipped.
+883	New contact
+884	Access suspended.
+885	Credit approved
+886	Emergency open
+887	Sale checked.
+888	Absence refused
+889	Stock import
+890	Task finished.
+891	Bonuses approved
+893	on their invoice
+894	Stay closed.
+895	Process archived
+896	Entry added.
+897	Message pinned
+898	Beta-lactams
+899	Chloramphenicol
+900	Benzodiazepines

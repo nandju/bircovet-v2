@@ -25,6 +25,7 @@ const GROUPS: { title: string; tasks: Task[] }[] = [
   {
     title: "Recevoir un client",
     tasks: [
+      { label: "Noter un appel ou une demande", hint: "Prévenir un collègue", href: "/demandes?nouveau=1", module: "dashboard", emoji: "📞" },
       { label: "Donner un rendez-vous", hint: "Agenda", href: "/agenda?nouveau=1", module: "agenda", action: "create", emoji: "📅" },
       { label: "Enregistrer un nouveau client et son animal", hint: "En 30 secondes", href: "/patients?rapide=1", module: "patients", action: "create", emoji: "🐾" },
       { label: "Trouver un client ou un animal", hint: "Recherche", href: "/clients", module: "clients", emoji: "🔎" },

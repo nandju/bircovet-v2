@@ -1,4 +1,6 @@
 "use client";
+import ConsultationDriveCard from "./ConsultationDriveCard";
+import TravelFeeCard from "@/components/common/TravelFeeCard";
 
 import ExamReportModal from "@/components/reports/ExamReportModal";
 import LabResultModal from "@/components/lab/LabResultModal";
@@ -13,6 +15,7 @@ import { invoiceBalance } from "@/lib/calc";
 import { useFormDraft } from "@/hooks/useFormDraft";
 import RecordNotFound from "@/components/common/RecordNotFound";
 import ConsentButton from "@/components/patients/ConsentForms";
+import SignedConsentsCard from "@/components/patients/SignedConsentsCard";
 import { lifestyleText } from "@/lib/lifestyle";
 import PatientNutritionCard from "@/components/nutrition/PatientNutritionCard";
 import { PatientThumb } from "@/components/patients/PatientAvatar";
@@ -80,6 +83,7 @@ export default function ConsultationDetail({ id }: { id: string }) {
   const exc = useModal();
   const before = useModal();
   const [beforeAmount, setBeforeAmount] = useState("");
+  const [beforeDate, setBeforeDate] = useState("");
   const euth = useModal();
   const [del, setDel] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -123,7 +127,7 @@ export default function ConsultationDetail({ id }: { id: string }) {
       <PrintFrame open={sheet} onClose={() => setSheet(false)} title={`Consultation ${c.code}`}>
         <ConsultationSheet c={c} />
       </PrintFrame>
-      {c.legacy && <p className="rounded-2xl border border-blue-light-200 bg-blue-light-50 px-4 py-2.5 text-theme-sm text-blue-light-800 dark:border-blue-light-500/30 dark:bg-blue-light-500/10 dark:text-blue-light-300"><strong>{c.legacyPrevStatus !== undefined ? "Facturée avant Cliva (ancien cahier)" : "Visite reprise du dossier papier"}</strong>, hors comptabilité{c.legacy.amount ? ` · montant noté : ${c.legacy.amount.toLocaleString("fr-FR")} F (estimation, non compté dans le chiffre d'affaires)` : ""}.</p>}
+      {c.legacy && <p className="rounded-2xl border border-blue-light-200 bg-blue-light-50 px-4 py-2.5 text-theme-sm text-blue-light-800 dark:border-blue-light-500/30 dark:bg-blue-light-500/10 dark:text-blue-light-300"><strong>{c.legacy.invoiceId ? "Facturée avant Cliva (ancien dossier)" : c.legacyPrevStatus !== undefined ? "Facturée avant Cliva (ancien cahier)" : "Visite reprise du dossier papier"}</strong>{c.legacy.date ? ` le ${c.legacy.date.split("-").reverse().join("/")}` : ""}, hors comptabilité{c.legacy.amount ? ` · montant noté : ${c.legacy.amount.toLocaleString("fr-FR")} F (estimation, non compté dans le chiffre d'affaires)` : ""}.</p>}
       <PageBreadcrumb
         pageTitle={`${c.code} — ${patientName(db, c.patientId)}`}
         subtitle={`${formatDateTime(c.date)} · ${c.reason}`}
@@ -330,6 +334,9 @@ export default function ConsultationDetail({ id }: { id: string }) {
       )}
 
       {!editing && <ExamRequestsCard c={c} />}
+      {!editing && <ConsultationDriveCard c={c} />}
+      {!editing && <TravelFeeCard refs={{ consultationId: c.id, appointmentId: c.appointmentId }} clientId={c.clientId} patientId={c.patientId} date={c.date} title="Transport de cette consultation" />}
+      {!editing && <SignedConsentsCard patientId={c.patientId} consultationId={c.id} />}
       {!editing && <ConsultationPhotos c={c} />}
       {!editing && <ConsultationAdvice c={c} live={draft ? [draft.reason, draft.anamnesis, draft.exam, draft.diagnosis].filter(Boolean).join(" \n ") : undefined} />}
       {(() => {
@@ -371,7 +378,7 @@ export default function ConsultationDetail({ id }: { id: string }) {
                 </>
               )}
               {!c.invoiceId && !c.legacy && can("facturation", "create") && (
-                <Button size="xs" variant="ghost" onClick={() => { setBeforeAmount(c.acts.length ? String(total) : ""); before.openModal(); }}>
+                <Button size="xs" variant="ghost" onClick={() => { setBeforeAmount(c.acts.length ? String(total) : ""); setBeforeDate(c.date.slice(0, 10)); before.openModal(); }}>
                   Déjà facturée avant Cliva
                 </Button>
               )}
@@ -432,8 +439,12 @@ export default function ConsultationDetail({ id }: { id: string }) {
         title="Déjà facturée avant Cliva"
         confirmLabel="Marquer hors comptabilité"
         message="Cette consultation a été facturée et encaissée dans l'ancien cahier ou l'ancien logiciel. Elle ne créera ni facture, ni encaissement dans Cliva, et ne comptera pas dans le chiffre d'affaires. Le montant noté sert seulement au panier moyen du client."
-        onConfirm={() => run(markBilledBeforeCliva, { id: c.id, amount: beforeAmount.trim() ? Number(beforeAmount.replace(/\s/g, "").replace(",", ".")) : undefined }).ok}
+        onConfirm={() => run(markBilledBeforeCliva, { id: c.id, date: beforeDate || undefined, amount: beforeAmount.trim() ? Number(beforeAmount.replace(/\s/g, "").replace(",", ".")) : undefined }).ok}
       >
+        <label className="mt-3 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          Date réelle de la facture (pour les analyses de l&apos;année)
+          <input type="date" value={beforeDate} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setBeforeDate(e.target.value)} aria-label="Date réelle de la facture" className="mt-1 h-11 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700" />
+        </label>
         <label className="mt-3 block text-sm font-medium text-gray-700 dark:text-gray-300">
           Montant noté dans l&apos;ancien cahier (FCFA, facultatif)
           <input value={beforeAmount} onChange={(e) => setBeforeAmount(e.target.value)} inputMode="numeric" aria-label="Montant noté dans l'ancien cahier" className="mt-1 h-11 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700" />

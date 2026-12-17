@@ -11,7 +11,7 @@ import { useQueryParam } from "@/hooks/useQueryFlag";
 import { useRouter } from "@/i18n/navigation";
 import { uid } from "@/lib/format";
 import { optionsOf, SPECIES } from "@/lib/labels";
-import { importLegacyRecord, type LegacyAnimal, type LegacyVisit } from "@/lib/services/legacyService";
+import { importLegacyRecord, legacyByYear, type LegacyAnimal, type LegacyVisit } from "@/lib/services/legacyService";
 import { useEffect, useState } from "react";
 
 const blankAnimal = (): LegacyAnimal => ({ ref: uid("a"), name: "", species: "Chien", breed: "", sex: "inconnu", birthDate: "" });
@@ -117,6 +117,32 @@ export default function LegacyImportPage() {
         <Button variant="outline" onClick={() => save(true)}>Enregistrer et reprendre un autre dossier</Button>
         <Button onClick={() => save(false)}>Enregistrer et ouvrir la fiche</Button>
       </div>
+      <LegacySummary />
     </div>
+  );
+}
+
+/** Ce qui a été facturé avant Cliva, par année : factures, total, panier moyen, actes et produits les plus facturés. */
+function LegacySummary() {
+  const { db } = useDemo();
+  const years = legacyByYear(db);
+  if (!years.length) return null;
+  const f = (n: number) => `${Math.round(n).toLocaleString("fr-FR")} F`;
+  return (
+    <ComponentCard title="Facturé avant Cliva, par année" desc="Factures classées dans l'ancien dossier, visites reprises et consultations « déjà facturées avant Cliva ». Hors comptabilité : rien de cela n'est dans le chiffre d'affaires.">
+      <div className="grid gap-3 md:grid-cols-2" data-testid="legacy-by-year">
+        {years.map((y) => (
+          <div key={y.year} className="rounded-xl border border-gray-200 p-3 dark:border-gray-800">
+            <p className="flex items-baseline justify-between"><span className="text-lg font-semibold text-gray-800 dark:text-white/90">{y.year}</span><span className="text-theme-xs text-gray-500">{y.count} facture(s) ou visite(s)</span></p>
+            <p className="mt-1 text-sm">Total <strong>{f(y.total)}</strong> · panier moyen <strong>{f(y.average)}</strong></p>
+            {y.top.length > 0 && (
+              <ul className="mt-2 space-y-0.5 text-theme-xs text-gray-600 dark:text-gray-400">
+                {y.top.map((a) => <li key={a.label} className="flex justify-between gap-2"><span>{a.label} × {a.qty}</span><span className="tabular-nums">{f(a.amount)}</span></li>)}
+              </ul>
+            )}
+          </div>
+        ))}
+      </div>
+    </ComponentCard>
   );
 }

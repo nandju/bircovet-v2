@@ -8,7 +8,7 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { PlusIcon } from "@/icons";
 import { FEED_GROUPS } from "@/lib/farmFeed";
 import { formatXOF, normalize } from "@/lib/format";
-import { loadFeedDefaults, saveFeedIngredient, setFeedIngredientActive, type FeedIngredientInput } from "@/lib/services/farmFeedService";
+import { applyReferenceFeeds, loadFeedDefaults, saveFeedIngredient, setFeedIngredientActive, type FeedIngredientInput } from "@/lib/services/farmFeedService";
 import type { FeedIngredient } from "@/lib/types";
 import { cn } from "@/utils";
 import { useMemo, useState } from "react";
@@ -31,11 +31,12 @@ export default function IngredientLibrary() {
   return (
     <ComponentCard
       title="Matières premières"
-      desc="Valeurs moyennes indicatives des tables tropicales : ajustez-les à vos analyses et renseignez vos prix pour obtenir le coût des rations. UF et MAD par kg de matière sèche ; le reste par kg brut."
+      desc="« Appliquer les tables publiées » met les valeurs Feedipedia (INRAE, CIRAD, AFZ, FAO) avec leur source. Ajustez-les à vos analyses et renseignez vos prix. UF et MAD par kg de matière sèche ; le reste par kg brut. Un aliment du commerce : créez-le avec les valeurs de son étiquette."
       actions={
         editable && (
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => run(loadFeedDefaults, undefined)}>Ajouter les valeurs de référence</Button>
+            <Button size="sm" variant="soft" onClick={() => run(applyReferenceFeeds, undefined)} title="Remplace la composition des matières premières par les valeurs publiées (Feedipedia), avec la source ; vos prix et notes sont gardés">Appliquer les tables publiées</Button>
             <Button size="sm" startIcon={<PlusIcon />} onClick={() => setEdit({ ...EMPTY })}>Nouvelle matière première</Button>
           </div>
         )
@@ -50,7 +51,7 @@ export default function IngredientLibrary() {
         <table className="min-w-full text-sm">
           <thead>
             <tr className="border-b border-gray-100 text-theme-xs text-gray-500 dark:border-gray-800">
-              {["Matière première", "MS %", "UF/kg MS", "MAD g/kg MS", "Prot. %", "Cell. %", "Ca %", "P %", "EM volailles", "EM porcs", "Prix/kg", ""].map((h, i) => <th key={h || i} className={cn("py-2 pe-3 font-medium", i ? "text-end" : "text-start")}>{h}</th>)}
+              {["Matière première", "MS %", "UF/kg MS", "MAD g/kg MS", "Prot. %", "Cell. %", "Ca %", "P %", "Lys. %", "Mét. %", "EM volailles", "EM porcs", "ED lapins", "Prix/kg", ""].map((h, i) => <th key={h || i} className={cn("py-2 pe-3 font-medium", i ? "text-end" : "text-start")}>{h}</th>)}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
@@ -60,8 +61,9 @@ export default function IngredientLibrary() {
                   <span className="block font-medium text-gray-900 dark:text-white">{i.name}</span>
                   <span className="block text-theme-xs text-gray-500">{FEED_GROUPS[i.group]}{i.ruminantOnly ? " · ruminants seulement" : ""}{i.example ? " · valeur de référence" : ""}</span>
                   {i.note && <span className="block text-[11px] text-warning-700 dark:text-warning-300">{i.note}</span>}
+                  {i.source ? <a href={i.sourceUrl} target="_blank" rel="noopener noreferrer" className="block text-[11px] text-brand-600 hover:underline">Source : {i.source} ↗{i.uf !== undefined || i.mad !== undefined ? " (UF et MAD : repères indicatifs)" : ""}</a> : <span className="block text-[11px] text-gray-400">Sans source publiée : valeur indicative à vérifier</span>}
                 </td>
-                {[i.dm, i.uf, i.mad, i.pb, i.cb, i.ca, i.p, i.emVol, i.emPorc].map((v, k) => <td key={k} className="py-2 pe-3 text-end tabular-nums">{n1(v, k === 1 ? 2 : k >= 7 || k === 2 ? 0 : 2)}</td>)}
+                {[i.dm, i.uf, i.mad, i.pb, i.cb, i.ca, i.p, i.lys, i.met, i.emVol, i.emPorc, i.edLapin].map((v, k) => <td key={k} className="py-2 pe-3 text-end tabular-nums">{n1(v, k === 1 ? 2 : k >= 9 || k === 2 ? 0 : 2)}</td>)}
                 <td className="py-2 pe-3 text-end tabular-nums">{i.price ? formatXOF(i.price) : "—"}</td>
                 <td className="py-2 text-end whitespace-nowrap">
                   {editable && (
@@ -73,7 +75,7 @@ export default function IngredientLibrary() {
                 </td>
               </tr>
             ))}
-            {!rows.length && <tr><td colSpan={12} className="py-6 text-sm text-gray-500">Aucune matière première. Ajoutez les valeurs de référence puis adaptez-les.</td></tr>}
+            {!rows.length && <tr><td colSpan={15} className="py-6 text-sm text-gray-500">Aucune matière première. Ajoutez les valeurs de référence puis adaptez-les.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -108,6 +110,10 @@ function IngredientModal({ value, onClose }: { value: FeedIngredientInput; onClo
         <NumberField label="Phosphore" suffix="%" value={num("p")} onChange={set("p")} min={0} step={0.01} />
         <NumberField label="EM volailles" suffix="kcal/kg" value={num("emVol")} onChange={set("emVol")} min={0} step={10} />
         <NumberField label="EM porcs" suffix="kcal/kg" value={num("emPorc")} onChange={set("emPorc")} min={0} step={10} />
+        <NumberField label="ED lapins" suffix="kcal/kg" value={num("edLapin")} onChange={set("edLapin")} min={0} step={10} />
+        <NumberField label="Matières grasses" suffix="%" value={num("fat")} onChange={set("fat")} min={0} step={0.1} />
+        <NumberField label="Lysine" suffix="%" value={num("lys")} onChange={set("lys")} min={0} step={0.01} />
+        <NumberField label="Méthionine" suffix="%" value={num("met")} onChange={set("met")} min={0} step={0.01} />
         <NumberField label="Prix" suffix="FCFA/kg" value={num("price")} onChange={set("price")} min={0} />
         <NumberField label="Maximum volailles" suffix="%" value={num("maxVol")} onChange={set("maxVol")} min={0} max={100} />
         <NumberField label="Maximum porcs" suffix="%" value={num("maxPorc")} onChange={set("maxPorc")} min={0} max={100} />

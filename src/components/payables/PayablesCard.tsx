@@ -12,12 +12,12 @@ export default function PayablesCard({ est }: { est?: string }) {
   const s = payablesSummary(db, today, est);
   const top = s.suppliers.slice(0, 4);
   return (
-    <section className="h-full rounded-3xl border border-gray-200/70 bg-white p-5 shadow-cliva dark:border-gray-800 dark:bg-white/3">
+    <section className="@container h-full rounded-3xl border border-gray-200/70 bg-white p-5 shadow-cliva dark:border-gray-800 dark:bg-white/3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-base font-semibold text-gray-800 dark:text-white/90">Fournisseurs et prestataires à payer</h3>
         <Link href="/achats/dettes" className="text-theme-xs font-medium text-brand-600 hover:underline dark:text-brand-400">Plan de règlement</Link>
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="mt-3 grid grid-cols-2 gap-2 @2xl:grid-cols-4">
         <div className="cliva-glow cliva-grad-gestion rounded-2xl p-3 text-white">
           <p className="text-[11px] text-white/80">Reste à payer</p>
           <p className="text-lg font-semibold tabular-nums">{formatXOF(s.total)}</p>
@@ -35,7 +35,7 @@ export default function PayablesCard({ est }: { est?: string }) {
           <p className="text-lg font-semibold text-tertiary-700 tabular-nums dark:text-tertiary-300">{formatXOF(s.payableNow)}</p>
         </div>
       </div>
-      <p className={cn("mt-2 text-theme-xs", s.afterDue < 0 ? "font-medium text-error-600" : "text-gray-500")}>
+      <p className={`mt-2 text-theme-xs ${s.afterDue < 0 ? "font-medium text-error-600" : "text-gray-500"}`}>
         Trésorerie {formatXOF(s.cash)} → {formatXOF(s.afterDue)} après paiement de l&apos;échu et des 7 prochains jours{s.afterDue < 0 ? " : prévoyez un étalement." : "."}
       </p>
       <ul className="mt-3 divide-y divide-gray-100 dark:divide-gray-800">

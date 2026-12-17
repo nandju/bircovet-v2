@@ -1,4 +1,6 @@
 "use client";
+import { DriveLinkField } from "@/components/common/DriveLink";
+import { driveFileName } from "@/lib/driveFolders";
 
 import RecordNotFound from "@/components/common/RecordNotFound";
 import AppModal from "@/components/common/AppModal";
@@ -152,6 +154,9 @@ export default function HospitalizationDetail({ id }: { id: string }) {
                 { label: "Devis", value: quote ? `${quote.code} — ${formatXOF(docTotal(quote.lines))} (${quote.status})` : "Aucun" },
               ]}
             />
+            <div className="mt-4 border-t border-gray-100 pt-3 dark:border-gray-800">
+              <DriveLinkField target="hospitalisation" id={h.id} value={h.driveUrl} label="Dossier Drive du séjour" folder="hospitalisation" fileName={driveFileName({ date: h.admittedAt, code: db.patients.find((x) => x.id === h.patientId)?.code, name: patientName(db, h.patientId), type: "hospitalisation" })} editable={can("hospitalisation", "update")} />
+            </div>
           </ComponentCard>
           <ComponentCard collapsible="open" foldKey="hospitalizationdetail-consentement" title="Consentement">
             {h.consent.signed ? (

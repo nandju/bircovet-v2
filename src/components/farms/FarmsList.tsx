@@ -99,6 +99,7 @@ export function FarmFormModal({ isOpen, onClose, initial, onSave }: { isOpen: bo
         <TextField label="Coordonnées GPS" value={v.gps} onChange={(x) => set("gps", x)} placeholder="5.4642, -4.0612" />
         <TextField label="Lien Google Maps" value={v.mapsUrl ?? ""} onChange={(x) => set("mapsUrl", x.trim() || undefined)} placeholder="https://maps.app.goo.gl/…" hint="Dans Google Maps : Partager → Copier le lien" className="sm:col-span-2" />
         <TextAreaField label="Informations d'accès" value={v.access} onChange={(x) => set("access", x)} rows={2} />
+        <TextAreaField label="Notes (facultatif)" value={v.notes ?? ""} onChange={(x) => setV({ ...v, notes: x || undefined })} rows={3} placeholder="Ce qui peut servir : historique sanitaire raconté par l'éleveur, habitudes, points d'attention, personnes à joindre" />
       </FormGrid>
       {!initial && (
         <fieldset className="mt-5 rounded-xl border border-gray-200 p-3 dark:border-gray-800">

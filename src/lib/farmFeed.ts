@@ -6,6 +6,7 @@
  * la composition réelle varie selon la variété, la récolte, le séchage et le fournisseur.
  * Le vétérinaire les ajuste dans « Matières premières » et vérifie toute formule avant de la remettre.
  */
+import { RABBIT_SOURCE, RABBIT_TARGETS } from "./feedTables";
 import type { FeedIngredient } from "./types";
 
 export type IngredientSeed = Omit<FeedIngredient, "id" | "active" | "updatedAt">;
@@ -177,14 +178,27 @@ export function supplementsFor(lack: { uf: number; mad: number }, a: FeedIngredi
 export interface MixTarget {
   key: string;
   label: string;
-  species: "volaille" | "porc";
+  species: MixSpecies;
+  /** Énergie visée : EM pour volailles et porcs, ED pour les lapins (kcal/kg brut). */
   em: [number, number];
   pb: [number, number];
   ca: [number, number];
   pMin: number;
   cbMax: number;
   cbMin?: number;
+  /** Lysine et méthionine (+ cystine pour le lapin) minimales, % de l'aliment. */
+  lysMin?: number;
+  metMin?: number;
+  /** Source publiée des repères ; absente : repères courants à valider. */
+  source?: { label: string; url: string };
 }
+
+export type MixSpecies = "volaille" | "porc" | "lapin";
+export const MIX_SPECIES_LABEL: Record<MixSpecies, string> = { volaille: "volailles", porc: "porcs", lapin: "lapins" };
+/** Énergie de l'ingrédient pour l'espèce. */
+export const energyFor = (i: FeedIngredient, sp: MixSpecies) => (sp === "volaille" ? i.emVol : sp === "porc" ? i.emPorc : i.edLapin);
+/** Taux maximal conseillé de l'ingrédient pour l'espèce (le lapin reprend celui des porcs à défaut). */
+export const maxFor = (i: FeedIngredient, sp: MixSpecies) => (sp === "volaille" ? i.maxVol : i.maxPorc);
 
 /** Repères courants en élevage tropical (aliment complet, par kg brut). À adapter à la souche et au CMV utilisé. */
 export const MIX_TARGETS: MixTarget[] = [
@@ -198,14 +212,34 @@ export const MIX_TARGETS: MixTarget[] = [
   { key: "porc_finition", label: "Porc en finition (60 kg et plus)", species: "porc", em: [3100, 3200], pb: [14, 15], ca: [0.6, 0.75], pMin: 0.5, cbMax: 7 },
   { key: "truie_gestante", label: "Truie gestante", species: "porc", em: [2900, 3000], pb: [12, 13.5], ca: [0.75, 0.9], pMin: 0.6, cbMax: 10, cbMin: 6 },
   { key: "truie_allaitante", label: "Truie allaitante", species: "porc", em: [3100, 3200], pb: [16, 17], ca: [0.8, 0.9], pMin: 0.65, cbMax: 6 },
+  // Lapins : valeurs de Lebas et al. (FAO), tableau 21 ; la borne haute de chaque fourchette est une tolérance fixée par Cliva.
+  ...RABBIT_TARGETS.map((r): MixTarget => ({
+    key: r.key,
+    label: r.label,
+    species: "lapin",
+    em: [r.ed, r.ed + 150],
+    pb: [r.pb, r.pb + 1.5],
+    ca: [r.ca, r.ca + 0.3],
+    pMin: r.p,
+    cbMin: r.cbMin,
+    cbMax: r.cbMin + 4,
+    lysMin: r.lys,
+    metMin: r.metCys,
+    source: RABBIT_SOURCE,
+  })),
 ];
 
 export interface MixLine { ing: FeedIngredient; pct: number }
 
-export function mixAnalysis(lines: MixLine[], species: "volaille" | "porc") {
+export function mixAnalysis(lines: MixLine[], species: MixSpecies) {
   const total = lines.reduce((t, l) => t + (l.pct > 0 ? l.pct : 0), 0);
   const sum = (f: (i: FeedIngredient) => number | undefined) => lines.reduce((t, l) => t + (l.pct > 0 ? (l.pct * (f(l.ing) ?? 0)) / 100 : 0), 0);
-  const em = sum((i) => (species === "volaille" ? i.emVol : i.emPorc));
+  const em = sum((i) => energyFor(i, species));
+  const lys = sum((i) => i.lys);
+  const met = sum((i) => i.met);
+  const fat = sum((i) => i.fat);
+  /** Part du mélange dont on ne connaît pas l'énergie pour cette espèce (l'énergie calculée est alors sous-estimée). */
+  const unknownEnergyPct = lines.reduce((t, l) => t + (l.pct > 0 && energyFor(l.ing, species) === undefined && !/cmv|pr[ée]mix|sel|coquill|calcaire|phosphate/i.test(l.ing.name) ? l.pct : 0), 0);
   const pb = sum((i) => i.pb);
   const cb = sum((i) => i.cb);
   const ca = sum((i) => i.ca);
@@ -215,13 +249,13 @@ export function mixAnalysis(lines: MixLine[], species: "volaille" | "porc") {
   const warnings: string[] = [];
   for (const l of lines) {
     if (!(l.pct > 0)) continue;
-    if (l.ing.ruminantOnly) warnings.push(`${l.ing.name} : réservé aux ruminants.`);
-    const max = species === "volaille" ? l.ing.maxVol : l.ing.maxPorc;
+    if (l.ing.ruminantOnly && !(species === "lapin" && l.ing.group === "fourrage")) warnings.push(`${l.ing.name} : réservé aux ruminants.`);
+    const max = maxFor(l.ing, species);
     if (max !== undefined && l.pct > max + 1e-9) warnings.push(`${l.ing.name} : ${fmt(l.pct, 1)} %, au-delà du maximum conseillé (${fmt(max, 1)} %).`);
   }
   if (!lines.some((l) => l.pct > 0 && /cmv|premix|prémix/i.test(l.ing.name))) warnings.push("Pas de complément minéral et vitaminé (CMV) : indispensable pour les vitamines, les oligo-éléments et les acides aminés.");
   if (!lines.some((l) => l.pct > 0 && /sel/i.test(l.ing.name))) warnings.push("Pas de sel dans la formule (sauf s'il est déjà dans le CMV).");
-  return { total, em, pb, cb, ca, p, cost: priced ? cost : undefined, warnings };
+  return { total, em, pb, cb, ca, p, lys, met, fat, unknownEnergyPct, cost: priced ? cost : undefined, warnings };
 }
 
 /** Écart d'une valeur à une fourchette : -1 trop bas, 0 dans la fourchette, 1 trop haut. */
@@ -251,3 +285,81 @@ function fmt(x: number, d = 1) {
   return x.toLocaleString("fr-FR", { maximumFractionDigits: d });
 }
 export { fmt as feedFmt };
+
+/* ---------------- Conseil de formulation : apports, manques, risques ---------------- */
+
+export type Nutrient = "em" | "pb" | "ca" | "p" | "cb" | "lys" | "met";
+export const NUTRIENT_LABEL: Record<Nutrient, string> = { em: "Énergie", pb: "Protéines", ca: "Calcium", p: "Phosphore", cb: "Fibres (cellulose)", lys: "Lysine", met: "Méthionine" };
+/** Accord du verdict : « Énergie insuffisante », « Calcium en excès »… */
+export const nutrientVerdict = (n: Nutrient, dir: -1 | 1) => {
+  if (dir > 0) return `${NUTRIENT_LABEL[n]} en excès`;
+  const f = n === "em" || n === "lys" || n === "met";
+  const fp = n === "pb" || n === "cb";
+  return `${NUTRIENT_LABEL[n]} ${fp ? "insuffisantes" : f ? "insuffisante" : "insuffisant"}`;
+};
+
+/** Ce que chaque matière première apporte : part de l'énergie, des protéines, du calcium, du phosphore… */
+export function contributions(lines: MixLine[], species: MixSpecies) {
+  const val = (i: FeedIngredient, n: Nutrient) => (n === "em" ? energyFor(i, species) : i[n]) ?? 0;
+  const keys: Nutrient[] = ["em", "pb", "ca", "p", "lys", "met"];
+  const tot = Object.fromEntries(keys.map((k) => [k, lines.reduce((t, l) => t + (l.pct > 0 ? l.pct * val(l.ing, k) : 0), 0)])) as Record<Nutrient, number>;
+  return lines
+    .filter((l) => l.pct > 0)
+    .map((l) => ({
+      name: l.ing.name,
+      pct: l.pct,
+      share: Object.fromEntries(keys.map((k) => [k, tot[k] > 0 ? (l.pct * val(l.ing, k)) / tot[k] : 0])) as Record<Nutrient, number>,
+      main: keys.filter((k) => tot[k] > 0 && (l.pct * val(l.ing, k)) / tot[k] >= 0.25).map((k) => NUTRIENT_LABEL[k]),
+    }))
+    .sort((a, b) => b.pct - a.pct);
+}
+
+export interface Gap { nutrient: Nutrient; dir: -1 | 1; value: number; target: string; fix: string[]; risk: string }
+
+/**
+ * Manques et excès d'une formule, avec les matières premières disponibles qui corrigent le mieux,
+ * et le risque encouru. Les risques sont des repères généraux de nutrition animale : à valider.
+ */
+export function formulaGaps(an: ReturnType<typeof mixAnalysis>, t: MixTarget, library: FeedIngredient[]): Gap[] {
+  const out: Gap[] = [];
+  const pick = (score: (i: FeedIngredient) => number, n = 3) =>
+    library
+      .filter((i) => (!i.ruminantOnly || (t.species === "lapin" && i.group === "fourrage")) && score(i) > 0)
+      .sort((a, b) => score(b) - score(a))
+      .slice(0, n)
+      .map((i) => i.name);
+  const sp = t.species;
+  const lowRisk: Record<Nutrient, string> = {
+    em: sp === "lapin" ? "Croissance lente, lapines maigres et moins de lait." : "Les animaux mangent plus pour couvrir leurs besoins : coût par kg produit plus élevé, croissance ou ponte en baisse.",
+    pb: "Croissance ralentie, plumage ou poil terne, moins d'œufs ou de lait, sensibilité accrue aux maladies.",
+    ca: sp === "volaille" ? "Coquilles fines ou cassées, pattes faibles (rachitisme), chute de ponte." : "Os fragiles, boiteries, rachitisme chez les jeunes ; chez la truie, paralysies en fin de lactation.",
+    p: "Mauvaise ossification, appétit dépravé, baisse de fertilité.",
+    cb: sp === "lapin" ? "Manque de fibres chez le lapin : diarrhées et entérites, première cause de mortalité en engraissement." : "Transit trop rapide ou constipation selon les cas (truie gestante : constipation, agitation).",
+    lys: "Premier acide aminé limitant : croissance freinée même si les protéines totales sont bonnes.",
+    met: sp === "volaille" ? "Mauvais emplumement, baisse de croissance et de ponte." : "Pelage terne, croissance ralentie.",
+  };
+  const highRisk: Record<Nutrient, string> = {
+    em: "Animaux trop gras, mauvaise conversion ; chez la pondeuse, risque de foie gras.",
+    pb: "Coût inutile, plus d'ammoniac dans le bâtiment, diarrhées chez les jeunes (lapereaux, porcelets).",
+    ca: sp === "volaille" && t.key !== "pondeuse" ? "Excès de calcium chez les jeunes volailles : atteinte des reins (goutte), croissance freinée." : "Gêne l'absorption du phosphore, du zinc et du manganèse.",
+    p: "Coût inutile et rejet de phosphore dans l'environnement.",
+    cb: "Aliment moins digestible et moins énergétique : croissance ralentie.",
+    lys: "Coût inutile.",
+    met: "Coût inutile ; à forte dose, toxique.",
+  };
+  const push = (n: Nutrient, dir: -1 | 1, value: number, target: string, fix: string[]) => out.push({ nutrient: n, dir, value, target, fix, risk: dir < 0 ? lowRisk[n] : highRisk[n] });
+  const e = (i: FeedIngredient) => energyFor(i, sp) ?? 0;
+  // Énergie non calculable si une part notable du mélange n'a pas de valeur pour l'espèce : pas de verdict.
+  if (an.unknownEnergyPct > 5) { /* signalé à part */ } else if (an.em < t.em[0] - 25) push("em", -1, an.em, `${fmt(t.em[0], 0)} à ${fmt(t.em[1], 0)} kcal`, pick((i) => e(i) - an.em));
+  else if (an.em > t.em[1] + 25) push("em", 1, an.em, `${fmt(t.em[0], 0)} à ${fmt(t.em[1], 0)} kcal`, pick((i) => (i.cb ?? 0) - (sp === "lapin" ? 0 : 100)));
+  if (an.pb < t.pb[0] - 0.05) push("pb", -1, an.pb, `${fmt(t.pb[0], 2)} à ${fmt(t.pb[1], 2)} %`, pick((i) => (i.pb ?? 0) - 30));
+  else if (an.pb > t.pb[1] + 0.05) push("pb", 1, an.pb, `${fmt(t.pb[0], 2)} à ${fmt(t.pb[1], 2)} %`, pick((i) => e(i) > 2500 && (i.pb ?? 99) < 11 ? e(i) : 0));
+  if (an.ca < t.ca[0] - 0.05) push("ca", -1, an.ca, `${fmt(t.ca[0], 2)} à ${fmt(t.ca[1], 2)} %`, pick((i) => (i.ca ?? 0) - 5));
+  else if (an.ca > t.ca[1] + 0.05) push("ca", 1, an.ca, `${fmt(t.ca[0], 2)} à ${fmt(t.ca[1], 2)} %`, ["Réduire coquillages, calcaire ou farine de poisson"]);
+  if (an.p < t.pMin - 0.01) push("p", -1, an.p, `au moins ${fmt(t.pMin, 2)} %`, pick((i) => (i.p ?? 0) - 1));
+  if (an.cb > t.cbMax + 0.05) push("cb", 1, an.cb, `au plus ${fmt(t.cbMax, 1)} %`, pick((i) => e(i) > 2800 && (i.cb ?? 99) < 4 ? e(i) : 0));
+  if (t.cbMin !== undefined && an.cb < t.cbMin - 0.05) push("cb", -1, an.cb, `au moins ${fmt(t.cbMin, 1)} %`, pick((i) => (i.cb ?? 0) - 8));
+  if (t.lysMin !== undefined && an.lys > 0 && an.lys < t.lysMin - 0.01) push("lys", -1, an.lys, `au moins ${fmt(t.lysMin, 2)} %`, [...pick((i) => (i.lys ?? 0) - 1.5, 2), "Lysine de synthèse ou CMV riche en lysine"]);
+  if (t.metMin !== undefined && an.met > 0 && an.met < t.metMin * 0.5) push("met", -1, an.met, `méthionine + cystine ${fmt(t.metMin, 2)} %`, ["Méthionine de synthèse ou CMV : la cystine n'est pas calculée ici"]);
+  return out;
+}

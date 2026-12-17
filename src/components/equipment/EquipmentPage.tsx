@@ -1,4 +1,5 @@
 "use client";
+import { DriveFolderLink } from "@/components/common/DriveLink";
 
 import AppModal from "@/components/common/AppModal";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -59,7 +60,10 @@ function Editor({ value, onClose }: { value: EquipmentInput | null; onClose: () 
         <TextField label="Emplacement" value={v.location ?? ""} onChange={(x) => setV({ ...v, location: x })} placeholder="Ex. : salle de chirurgie" />
         <TextField label="Garantie jusqu'au" type="date" value={v.warrantyUntil ?? ""} onChange={(x) => setV({ ...v, warrantyUntil: x })} />
         <TextField label="Prochain entretien" type="date" value={v.nextMaintenance ?? ""} onChange={(x) => setV({ ...v, nextMaintenance: x })} />
-        <TextField label="Lien de la facture (Drive…)" value={v.invoiceUrl ?? ""} onChange={(x) => setV({ ...v, invoiceUrl: x })} placeholder="https://…" />
+        <div>
+          <TextField label="Lien de la facture (Drive…)" value={v.invoiceUrl ?? ""} onChange={(x) => setV({ ...v, invoiceUrl: x })} placeholder="https://…" />
+          <DriveFolderLink folder="materiel" className="mt-1" />
+        </div>
         <TextAreaField label="Notes" value={v.notes ?? ""} onChange={(x) => setV({ ...v, notes: x })} rows={2} className="sm:col-span-2" />
       </FormGrid>
       <p className="mt-3 text-theme-sm text-gray-600 dark:text-gray-400">Valeur de la ligne : <strong className="tabular-nums">{formatXOF(equipmentValue(v))}</strong></p>

@@ -1,4 +1,5 @@
 "use client";
+import { DriveFolderLink } from "@/components/common/DriveLink";
 
 import AppModal from "@/components/common/AppModal";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -89,6 +90,7 @@ export default function AdminFilesPage() {
         subtitle="Patente, TVA, CNPS, assurances, contrats… : échéances, responsables et liens vers vos dossiers Google Drive"
         actions={
           <>
+            <DriveFolderLink folder="administratif" className="self-center" />
             <Button size="sm" variant="outline" startIcon={<PrinterIcon />} onClick={() => setPrint(true)}>Imprimer le registre</Button>
             <Button size="sm" startIcon={<PlusIcon />} onClick={() => setEdit(blank())}>Nouveau dossier</Button>
           </>

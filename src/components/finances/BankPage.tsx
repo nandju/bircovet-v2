@@ -9,7 +9,7 @@ import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { accountBalance } from "@/lib/calc";
 import { formatDate, formatXOF } from "@/lib/format";
-import { bankDeposit, bankView, bankWithdrawal, setCleared } from "@/lib/services/treasuryService";
+import { BANK_FEE_KINDS, bankDeposit, bankView, bankWithdrawal, recordBankFees, setCleared } from "@/lib/services/treasuryService";
 import { cn } from "@/utils";
 import { useState } from "react";
 import { PhotoButtons, useProofInputs, type DraftPhoto } from "./ProofPicker";
@@ -57,6 +57,65 @@ function DepositModal({ open, bankId, onClose }: { open: boolean; bankId: string
   );
 }
 
+/** v102 : frais lus sur le relevé (plusieurs lignes à la fois), avec la photo du relevé. */
+function FeesModal({ bankId, onClose, preset }: { bankId: string; onClose: () => void; preset?: number }) {
+  const { run, today } = useDemo();
+  const [date, setDate] = useState(today);
+  const [reference, setReference] = useState("");
+  const [lines, setLines] = useState<{ label: string; amount: number }[]>(() => (preset ? [{ label: "Autres frais bancaires", amount: preset }] : [{ label: BANK_FEE_KINDS[0], amount: NaN }]));
+  const [photos, setPhotos] = useState<DraftPhoto[]>([]);
+  const proof = useProofInputs((p) => setPhotos((x) => [...x, p].slice(0, 3)));
+  const total = lines.reduce((t, l) => t + (l.amount > 0 ? l.amount : 0), 0);
+  const save = () => run(recordBankFees, { accountId: bankId, date, lines, reference, photos }).ok && onClose();
+  return (
+    <AppModal isOpen onClose={onClose} title="Frais bancaires" description="Les frais que la banque a prélevés, tels qu'ils figurent sur le relevé. Ils baissent le solde et comptent dans les charges du mois (catégorie Frais bancaires)." footer={<><Button variant="outline" onClick={onClose}>Annuler</Button><Button onClick={save} disabled={!(total > 0)}>Enregistrer {total > 0 ? formatXOF(total) : ""}</Button></>}>
+      <div className="space-y-3" data-testid="bank-fees">
+        {lines.map((l, i) => (
+          <div key={i} className="grid grid-cols-[1fr_9rem_auto] items-end gap-2">
+            <SelectField label={i ? "" : "Nature"} value={l.label} onChange={(label) => setLines(lines.map((x, k) => (k === i ? { ...x, label } : x)))} options={BANK_FEE_KINDS.map((k) => ({ value: k, label: k }))} />
+            <NumberField label={i ? "" : "Montant"} value={l.amount} onChange={(amount) => setLines(lines.map((x, k) => (k === i ? { ...x, amount } : x)))} min={0} step={100} suffix="F" />
+            <button type="button" aria-label="Retirer" className="mb-2 h-9 rounded-lg px-2 text-gray-400 hover:text-error-600" onClick={() => setLines(lines.length > 1 ? lines.filter((_, k) => k !== i) : lines)}>✕</button>
+          </div>
+        ))}
+        <button type="button" className="text-sm font-medium text-brand-600 hover:underline" onClick={() => setLines([...lines, { label: BANK_FEE_KINDS[1], amount: NaN }])}>+ Autre frais du même relevé</button>
+        <FormGrid>
+          <TextField label="Date du relevé" type="date" value={date} onChange={setDate} />
+          <TextField label="Référence (facultatif)" value={reference} onChange={setReference} placeholder="Ex. relevé de novembre" />
+        </FormGrid>
+        <div>
+          <p className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-400">Photo du relevé (facultatif)</p>
+          <PhotoButtons onFiles={proof.onFiles} busy={proof.busy} />
+          {photos.length > 0 && <p className="mt-1 text-theme-xs text-gray-500">{photos.length} photo(s) jointe(s)</p>}
+        </div>
+      </div>
+    </AppModal>
+  );
+}
+
+/** v102 : rapprocher avec le relevé : saisir le solde lu, voir l'écart, et enregistrer l'écart en frais s'il en manque. */
+function ReconcileCard({ statement, canFix, onFees }: { statement: number; canFix: boolean; onFees: (amount: number) => void }) {
+  const [real, setReal] = useState(NaN);
+  const gap = Number.isFinite(real) ? real - statement : NaN;
+  return (
+    <div data-testid="bank-reconcile" className="rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]">
+      <p className="text-sm font-semibold text-gray-800 dark:text-white/90">Comparer avec le relevé de la banque</p>
+      <p className="text-theme-xs text-gray-500">Saisissez le solde imprimé sur votre relevé : Cliva montre l&apos;écart avec le solde attendu.</p>
+      <div className="mt-3 flex flex-wrap items-end gap-3">
+        <NumberField label="Solde sur le relevé" value={real} onChange={setReal} step={100} suffix="FCFA" className="w-60" />
+        {Number.isFinite(gap) && (
+          gap === 0 ? <p className="pb-2 text-sm font-medium text-success-700 dark:text-success-400">Cliva et la banque sont d&apos;accord.</p> : (
+            <div className="pb-1 text-sm">
+              <p className={gap < 0 ? "text-warning-700 dark:text-warning-400" : "text-blue-light-700 dark:text-blue-light-300"}>Écart : <strong className="tabular-nums">{gap > 0 ? "+" : "−"}{formatXOF(Math.abs(gap))}</strong> {gap < 0 ? "de moins à la banque : frais, agios ou opération non saisie." : "de plus à la banque : versement ou virement reçu non saisi, ou intérêts."}</p>
+              {gap < 0 && canFix && -gap <= 100000 && <Button size="xs" className="mt-1" onClick={() => onFees(-gap)}>Enregistrer {formatXOF(-gap)} de frais bancaires</Button>}
+              {gap < 0 && -gap > 100000 && <p className="mt-1 text-theme-xs text-gray-500">Écart important : vérifiez d&apos;abord les chèques, virements et dépenses non saisis avant de parler de frais.</p>}
+            </div>
+          )
+        )}
+      </div>
+    </div>
+  );
+}
+
 function WithdrawModal({ open, bankId, onClose }: { open: boolean; bankId: string; onClose: () => void }) {
   const { db, run } = useDemo();
   const [f, setF] = useState({ to: "", amount: NaN, reference: "", fees: 0 });
@@ -80,7 +139,8 @@ export default function BankPage() {
   const { db, run, user } = useDemo();
   const banks = db.accounts.filter((a) => a.type === "banque");
   const [bankId, setBankId] = useState(banks[0]?.id ?? "");
-  const [modal, setModal] = useState<"" | "depot" | "retrait">("");
+  const [modal, setModal] = useState<"" | "depot" | "retrait" | "frais">("");
+  const [feePreset, setFeePreset] = useState<number | undefined>();
   const [photo, setPhoto] = useState<string | null>(null);
   const [shown, setShown] = useState(40);
   const canDeposit = ["dg", "accueil", "comptable"].includes(user?.roleId ?? "");
@@ -98,6 +158,7 @@ export default function BankPage() {
         trail={[{ label: "Finances", href: "/finances" }]}
         actions={
           <>
+            {canPoint && <Button size="sm" variant="outline" onClick={() => { setFeePreset(undefined); setModal("frais"); }}>Frais bancaires</Button>}
             {user?.roleId === "dg" && <Button size="sm" variant="outline" onClick={() => setModal("retrait")}>Retrait</Button>}
             {canDeposit && <Button size="sm" onClick={() => setModal("depot")}>Versement en banque</Button>}
           </>
@@ -126,6 +187,9 @@ export default function BankPage() {
           <p className="text-theme-xs text-gray-500">{deposits.length} versement(s) enregistré(s)</p>
         </div>
       </div>
+
+      <ReconcileCard key={bankId} statement={v.statement} canFix={canPoint} onFees={(a) => { setFeePreset(a); setModal("frais"); }} />
+      {modal === "frais" && <FeesModal bankId={bankId} preset={feePreset} onClose={() => setModal("")} />}
 
       {v.pending.length > 0 && (
         <Panel title="Chèques et virements émis, en attente de débit">

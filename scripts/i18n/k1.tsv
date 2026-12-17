@@ -1,0 +1,672 @@
+1	Checking access…
+2	Redirecting to the sign-in page…
+3	Trial:
+4	· until
+5	Your password
+6	Show password
+7	Does your clinic have a Cliva server? Link this workstation
+8	Demo profiles
+9	Shared password:
+10	Management: all modules, approvals, administration and confidential data (salaries).
+11	Managing director
+12	Clinical records, consultations, prescriptions, hospitalizations and authorized documents.
+13	Assigned tasks, authorized care, field missions and permitted stock operations.
+14	Technical assistant
+15	Reception and secretariat: appointments, clients, waiting list, cash desk, stock preparation and documents.
+16	External accounting firm: read access to financial data and planned exports (excluding salaries).
+17	Accounting consultant
+18	Access only to records and documents explicitly shared.
+19	Referring colleague
+20	Sign-in simulated in the browser, with no server security. With a Cliva server, each person has their own password and rights are checked by the server.
+21	Calendar, reception and waiting list
+22	Patient records, consultations and hospitalization
+23	Pharmacy, batches, expiry dates and purchases
+24	Billing in FCFA, cash desk and Mobile Money (simulated)
+25	Frontend demo environment: all data is fictitious and stays in this browser.
+26	Announcements and news
+27	Rabies vaccination reminders are open: remember to contact dog owners.
+28	Learn more →
+29	Main navigation
+30	Show actions
+31	Search for a client, patient, invoice…
+32	Global search
+33	Online (simulated)
+34	Help on this page
+35	Display: language, text size and menu
+36	Consultations, hospitalizations and treatments of companion animals.
+37	in the waiting room
+38	All sites
+39	Cash, invoices, stock
+40	Customize the home page
+41	dogs, cats, exotic pets
+42	To handle now
+43	Client reminders
+44	Overdue tasks
+45	past due
+46	In the waiting room
+47	Hospitalized patients
+48	today's care and vital signs
+49	Kibble to rebuy
+50	Open consultations
+51	to finish and approve
+52	Today's calendar and waiting list
+54	Consultation paid
+55	doses given today (due) ·
+56	treatment(s)
+57	due dose(s) not ticked
+58	treatment(s) in progress · declared compliance
+59	No news for 2 days or more:
+60	Unfavourable progress reported:
+61	Poultry vaccines: stock available in your country
+62	Order together through your distributor: launch discount reserved for Cliva clinics.
+63	Indicators calculated from the fictitious data stored in this browser; they change after each simulated operation.
+64	— activity, writing, dictation
+65	Close and clear the conversation
+66	Hello, I'm CLIVA AI. Ask me about your activity: “daily review”, “tomorrow's appointments?”, “who is hospitalized?”, “ivermectin stock?”, “this week's revenue?”, “Rex's record”… I can also rephrase or summarize a text, transcribe your voice (“Dictation” tab) and guide you to pages.
+67	Tomorrow's appointments?
+68	Who is hospitalized?
+69	Question about the activity, text to rework…
+70	Open CLIVA AI, the assistant
+71	Welcome to Cliva
+72	Cliva brings together the calendar, animal records, pharmacy, cash desk and farms. Here are 3 pointers to get started.
+73	Purchases and suppliers
+74	New order
+75	Order sent (simulated)
+76	Partially received
+77	Énergie Services (fictitious)
+78	Eau Potable Lagune (fictitious)
+79	FroidTech Maintenance (fictitious)
+80	Transit Express (fictitious)
+81	Veterinary analysis laboratory (fictitious)
+82	· page
+83	Monthly order review
+84	Indicators calculated on this month's orders — useful for forecasts
+85	Orders this month
+86	in total
+87	Most ordered products
+88	Comment for the month (trends, forecasts…)
+89	Debts and payments
+90	Supplier and service provider debts
+91	What you owe, to whom, by when — and what your sales already allow you to repay
+92	Overdue, unpaid
+93	To pay within 7 days
+94	Already covered by sales
+95	payable now without drawing on cash
+96	Available cash
+97	Invoices to pay
+98	Settled / cancelled
+99	Budget I can spend on suppliers
+100	Available cash:
+101	. Suggested order: overdue first, then what sales already cover, then items due within 7 days.
+102	Suggested payments:
+103	To pay now
+104	Vaccine fridge maintenance
+105	Feed consignment
+106	Covered by sales
+107	Electricity — October
+108	Tests (faecal exams, blood counts) — October
+109	New supplier
+110	Maintenance (cooling, equipment)
+111	Transport and delivery
+113	What to order, from whom, based on the trend of your sales and consumption
+114	Suggested orders
+115	item(s) ·
+116	supplier(s) ·
+117	imminent stock-out(s)
+118	Delivery lead time
+119	Only what needs ordering
+120	Calculation: consumption over the last 30 days (weighted with 90 days) adjusted for the trend, × (days to cover + lead time), + alert threshold, − stock, − orders already sent. Rounded to the purchase unit.
+121	· preferred delivery on
+122	No budget (MD approval)
+123	— remaining
+124	Sales 12 wk.
+125	On order
+126	To order
+127	per unit
+128	stock-out ~
+129	Ivermectin demo pour-on 0.5% 1 L
+130	per 10
+131	Supplier receptions
+132	Orders not received (
+133	Import a BLI / EDI (simulated)
+134	A reception — entered or imported — is always “proposed”: it only increases sellable stock after approval. Differences between ordered and received quantities remain visible.
+135	Simulated BLI/EDI import
+136	checked
+137	Approve the stock entry
+139	Choose what triggers an alert, who receives it, from what threshold, and whether it is sent as a push notification
+140	Check now
+141	Push notifications on this device
+142	not supported here
+143	. Each team member enables push on their phone or computer. They appear as long as Cliva is open; sending when the app is closed will require the server (backend phase).
+144	Allow push
+145	Actions and follow-up
+146	Overdue actions
+147	Actions from visits and missions that are at least N days past due.
+148	day(s) overdue
+149	Actions due soon
+150	Reminder N days before an action is due.
+151	day(s) before
+152	Overdue client reminders
+153	Follow-up reminders (D3, D7, D30…) not done for N days.
+154	day(s)
+155	Director's approvals pending
+156	Reminder to the director for approval requests not handled for N hours.
+157	hour(s)
+158	Missed dose in hospitalization
+159	Due dose not ticked by the team.
+160	Home treatment with no news
+161	No confirmation from the owner for N days.
+162	Unfavourable progress
+163	Worsening reported during treatment.
+164	Expected heats and births
+165	Followed females: heats expected in the coming days, birth expected after a mating (guide values to be validated).
+166	Young from a litter to watch
+167	Young that is losing weight or weighs clearly less than its litter's average (indicative guide, to be validated).
+168	Missing visit report
+169	Visit or mission N days ago with no report.
+170	Pharmacy and finance
+171	Stock below threshold
+172	Items below their alert threshold.
+173	Batches expiring within the next N days.
+174	Suppliers and service providers with overdue payments
+175	Supplier invoices at least N days overdue and unpaid.
+176	Supplier payments due soon
+177	Invoices to pay within the next N days.
+178	You can pay a supplier
+179	Sales of purchased items cover at least N FCFA of an invoice: pay it as sales come in.
+180	FCFA minimum
+181	Repackaging: vial price reached
+182	Retail sales have brought in the price of the full pack: record it, and set aside the surplus.
+183	FNE number to enter
+184	Approved invoices (including quick counter sales) without an FNE number for N hours.
+185	Invoices overdue by more than N days.
+186	Staff and communication
+187	Administrative files due
+188	Files overdue or due within the next N days (business licence, VAT, CNPS, insurance…).
+189	Absence requests to approve
+190	Leave or permission pending for N days.
+191	Goals at risk or behind
+192	Individual goals slipping.
+193	World day to prepare
+194	Reminder N days before a world day (post on the page).
+195	Roles and permissions
+196	blocked by the browser
+197	Clinic news and ads from Cliva partners, shown in rotation
+198	Recommended image and ad sizes
+199	Published by Cliva
+200	Partner ads included in your licence: they appear before your announcements and cannot be removed.
+201	Partner laboratory (fictitious)
+202	New antiparasitic range for dogs and cats
+203	Partner distributor (fictitious)
+204	Ads from the Cliva publisher
+205	Ads are created by the publisher in its console and pushed to the clinics' apps; they are not created here. With the server, they arrive automatically every day.
+206	Newcastle vaccine: offer for farmers
+207	click(s)
+208	Starter layer feed
+209	Feed distributor (fictitious)
+210	Publisher distribution code (CLIVA-PUB.…), without server
+211	Distribution code
+212	Clinic news
+213	click(s) · click-through rate
+215	Rename the categories and add details (e.g. Vaccines → Poultry, Dog) offered in product and expense records
+216	Product categories (pharmacy and stock)
+217	Add, rename, order or delete your categories. To merge two categories, delete one and move its products into the other.
+218	product(s)
+219	Food supplement
+220	Mineral-vitamin complex
+221	Life-stage food (growth, gestation, senior…)
+222	Maintenance food
+223	Dietary food (diet, convalescence)
+224	New product category (e.g. Accessories, Hygiene…)
+225	Expense categories
+226	New expense category
+228	Every deletion with its author, position, date and reason. The MD can restore an item.
+229	Item, reason, person…
+230	Catalog item
+231	deletion(s)
+232	No deletions.
+234	Data is stored only in this browser, on this device (versioned IndexedDB database): it is not shared between workstations. Download a backup regularly. No server, bank account, Mobile Money operator, SMS/WhatsApp service or AI model is used.
+235	Demo data
+236	Offline and sync
+237	Practising veterinarian
+238	Sign in as…
+239	Veterinary technical assistant
+240	Field technical assistant
+241	· disabled
+242	Demo accounts — shared fictitious password:
+244	New site
+245	Default time slot
+246	Stock locations
+247	Hospitalization locations
+249	Who did what, with their position: creations, edits, stock adjustments and deletions
+250	Action, item, reason…
+251	All users
+252	All actions
+253	Edits and adjustments
+254	Expense entry
+255	Within delegation
+256	Supplier payment
+257	Treatment plan
+258	Kit count with discrepancy
+260	Key provided by the Cliva publisher, included features, shared counters
+261	No licence installed: all features are visible (publisher's own use or demo). Paste the key received from the publisher below.
+262	Check and install
+263	Features in your plan
+264	The core (patients, consultations, prescriptions, billing, stock, cash desk) is always included.
+265	Livestock and rural
+266	Farms, batch follow-up, livestock feeding, missions and field reports.
+267	Rounds and consultations at the client's.
+268	Stays, cages, care sheets.
+269	Necropsy records for all species, photos of lesions.
+270	Advanced pharmacy
+271	Therapeutic index, calculator, molecules, repackaging, kits, comparison, consignments.
+272	Orders, supplier quotes, receptions, debts, forecasts.
+273	Advanced finance
+274	Bank, contributions, loans, projects, budgets, fixed costs, month-end closing.
+275	Follow-up, reminders, birthdays, interactions, client ranking.
+276	Campaigns and prophylaxis
+277	Vaccination campaigns, prophylaxis plans.
+278	Training sessions, participants, payments.
+279	Advanced reports
+280	Margins, revenue, meetings, charts.
+281	CLIVA AI assistant
+282	Questions about the activity, writing help.
+283	Several sites, stock transfers between sites.
+284	Team and organization
+285	Staff, org chart, processes, protocols, team tasks.
+286	Standardized invoice (FNE)
+287	Tracking of standardized invoices.
+288	What Cliva shares with the publisher
+289	Numbers only, per month: never a client or animal name, an amount or the content of a record.
+290	Animals seen this month
+291	New animals
+292	Active users
+293	Animals vaccinated on farms
+294	Diagnoses made
+295	Also send the list of diseases counted (diagnoses and suspicions), with no client or animal name. It helps the publisher track common diseases from one region to another.
+296	· not sent
+297	Animals seen by species:
+298	· version
+299	With the server, these counters are sent automatically once a day. Without a server (demo), copy the report and paste it into the publisher's console.
+300	Copy the usage report
+302	General settings
+303	Unspecified business values (delegations, thresholds, horizons) are configurable demo assumptions; they are not a regulatory rule.
+304	Clinic identity and contact details
+305	Practice email
+306	Printed on invoices, prescriptions and reports. Each branch can have its own (Sites).
+307	Currency, formats and display
+308	Automatic (system)
+309	Compact tables
+310	Thresholds and delegations
+311	Expiry alert horizon
+312	Discount delegation
+313	Beyond: MD approval
+314	Expense delegation
+315	Beyond: MD approval workflow
+316	Stock alert thresholds: set item by item in the catalog.
+317	Reminders and notifications
+318	Default appointment reminder delay
+319	Default channel
+320	Note on vaccine reminders
+321	Notify low stock
+322	Notify upcoming expiry dates
+323	Notify overdue invoices
+324	Itemize injected products on the invoice (otherwise one “Care” line; the details stay in the medical record)
+325	Notify overdue tasks
+326	Document templates: header and footer
+327	Printed on all invoices, quotes, prescriptions, reports and PDFs, with the identity and contact details above (never a login)
+328	Taxpayer account (NCC)
+329	Registration with the Veterinary Council / licence to practise
+330	Other legal notice (optional)
+331	E.g. approval, share capital
+332	Payment methods (invoices and quotes)
+333	Opening hours and emergencies
+334	E.g. Mon-Sat 8 am-7 pm · emergencies 24/7: 07 …
+335	Document footer notice
+336	Free text printed at the bottom of each document.
+337	Invoice prefix
+338	Quote prefix
+339	By default, two sales documents: consultation and procedures on one, pharmacy and products on the other
+340	Print identifiers (RCCM, NCC, Council) under the header
+341	Show who issued internal documents (“Issued by …”)
+342	Template messages under quotes and estimates
+343	Offered in one click under the notes of a quote or mission estimate. Sample texts to adapt.
+344	+ Add a message
+345	Document content
+346	Tax regime and taxes
+347	VAT or other sales taxes. With no declared tax, invoices are issued without tax.
+348	Clinic tax regime
+349	E.g.: normal real regime, simplified real regime, synthetic…
+350	+ Stamp duty by bracket (TEE…)
+351	Save the tax regime
+352	The 18% VAT rate suggested is the standard rate in Côte d'Ivoire; some procedures or products may be exempt. Have your regime and rates confirmed by your accountant. Already approved invoices keep their taxes.
+353	Social media and document footer
+354	Printed at the bottom of prescriptions, invoices and reports given to clients
+355	facebook.com/your-page
+356	Invitation sentence
+357	Follow our pages: advice, vaccination campaigns and practice news
+358	Print the invitation, social media and our contacts at the bottom of documents
+359	Watermark on printed documents
+360	Print a watermark on documents
+361	Invoices, prescriptions, reports, directories, delivery notes… and any printed page.
+362	Watermark content
+363	For the logo, first upload it in “Platform customization”.
+364	Watermark text
+365	Platform customization (Cliva)
+366	Platform name
+367	Font
+368	Signature / tagline
+369	Custom logo
+370	Default Cliva logo
+371	Recommended: 512 × 512 px (square) or 1000 × 300 px (horizontal), PNG with transparent background or SVG — 400 KB max.
+372	Ready-made palettes:
+373	Cliva green (classic)
+374	Main colour
+375	Main button
+376	The preview reflects the colours currently saved. Changes apply when saved.
+377	Restore the default Cliva identity
+378	Dashboard announcement box
+379	Show the box on the dashboard
+380	Discreet, optional spot — hides no medical information.
+381	E.g. Farm vaccination offer
+383	Short description
+384	. The image is cropped and compressed automatically
+385	Product categories
+386	Expense categories (one per line)
+388	Click a box to grant or remove a right
+389	Rights applied in the app (menus, buttons, pages, amounts). In production, they will also be checked by the server, which will not send figures to a role that is not allowed to see them.
+390	Consulting veterinarian
+391	Accounting assistant
+392	Technical consultant
+393	Default rights.
+394	See the practice's figures in this module
+395	Today's revenue, turnover, payments received, balances and financial charts on the home page.
+396	Total billed, paid and due on the client record.
+397	Purchase cost, margin, stock value, value of entries and stock-count differences, repackaging gains, comparison.
+398	Order and reception amounts, supplier debts, purchase volume, forecasts.
+399	Other people's invoices, quotes and credit notes, outstanding and overdue amounts: the person only sees the documents they made.
+400	Cash box and account balances, revenue, bank, loans, receivables: the person only sees their own payments and expenses.
+401	Salaries and confidential results
+402	All reports (margins, revenue, statistics).
+403	Removing read access removes all rights to the module; granting an action also grants read access.
+404	: see the practice's figures in the module. Without this box, the person enters stock, makes a quote or takes payment, but sees neither other people's sales, nor totals, nor purchase costs, margins and balances. Hover over a box for details.
+405	Role name and mission
+406	Change a person's role with the list to the right of their name.
+407	Incidents, disabled modules and data checks: a problem in one module does not stop the others
+408	Export for the developer
+409	Maintenance mode
+410	For an update or a serious bug: the team is notified, nothing is saved any more except by you. Only one module affected? Disable that module further down instead.
+411	Put Cliva in maintenance
+412	For the team
+413	Read only (nothing is saved)
+414	Access closed (only the MD can enter)
+415	Incidents over 24 h
+416	Incidents recorded
+417	Disabled modules
+418	If a module keeps crashing, disable it: it disappears from the team's menu while it is fixed, the others keep working. You keep access to check.
+419	Test the isolation
+420	To see how Cliva reacts to a bug, with no risk to your data.
+421	Simulate a pharmacy failure
+422	Simulate a failing action
+423	The pharmacy will show a message instead of its screen; the menu and other modules remain usable. “Try again” reopens it normally.
+424	Data check
+425	Looks for inconsistencies a bug may have left (negative stock, missing item…). Changes nothing.
+426	Run the check
+427	No incident recorded.
+429	Share the same data between all the clinic's computers and phones
+430	Today: the data is in this browser only
+431	Each computer has its own copy: what is entered at reception does not appear on the veterinarian's workstation. With the clinic's server, all workstations share the same data, each with its own password, and rights are checked by the server.
+432	The server is installed (VPS in your name); you are given its address and the installation key.
+433	Here, you send the data from this browser (
+434	KB): it becomes the clinic's reference data.
+435	In the team list, you give each person a password.
+436	On each workstation: “Link this workstation” on the sign-in screen, with the server address.
+437	Send my data to the server
+438	Make a backup first (Administration → Settings). Your data also stays in this browser.
+439	Server address
+440	https://api.your-clinic.ci
+441	Installation key
+442	Given by the person who installed the server (CLIVA_SETUP_KEY)
+443	Clinic name
+444	Clinic identifier
+445	Lowercase letters, digits and hyphens
+446	Your password (8 characters or more)
+447	Send and switch to the server
+448	The clinic is already on this server: sign me in
+450	New user
+451	Fictitious demo accounts. Disabling never erases a user's history. No real password management is performed.
+453	Team calendar
+454	Appointments for the whole team, events shared with you, and “Busy” for what is not shared with you.
+455	To test, switch demo profile: each person only sees what is shared with them.
+456	+ Day or event
+457	Reminders: birthdays, prophylaxis, vaccines
+458	Calendar event
+459	Activity icons
+460	Patient, client, reason…
+461	appointments with a time-slot conflict (circled in red).
+462	General consultation
+463	Restricted visibility
+464	Appointment at the bank (demo)
+465	Cash and unpaid invoices review
+466	Monthly team meeting
+467	End-of-month stock count
+468	Calendar events (next 30 days)
+469	Busy —
+470	Visible to the whole team
+471	Practitioner unavailability
+473	Your appointments, your missions, your events and those you are invited to.
+474	My events (next 30 days)
+475	Appointments booked by the team in your calendar await your agreement
+476	· for
+477	The client prefers mornings and can come from 9 am.
+478	Your day of
+479	No other appointment that day: you are free.
+480	Accept anyway
+481	Suggest another time
+482	Appointments booked by colleagues must be approved
+483	Calendars concerned:
+484	Reception and waiting list
+485	Demo rule: prepayment comes before care. An exception can be approved by the MD profile, with the reason recorded in the log.
+486	Mark as arrived
+487	Without payment (MD)
+488	Start the consultation
+490	Send appointments, prophylaxis and vaccine reminders to your Google Calendar, with your reminders
+491	Test with an event
+492	Demo: the link is
+493	, nothing is sent to Google. You can set everything up and see the result; the “Open in Google Calendar” button on each event really opens Google. The real link (Google sign-in, automatic sending of reminders) will come with the server version.
+494	Google account address
+495	Destination calendar
+496	For example, create a “Clinic” calendar in Google to keep work separate.
+497	Link Google Calendar (simulation)
+498	Default reminders
+499	Offered for each event sent; can be changed case by case.
+500	Add a reminder
+501	reminders · Google accepts up to 4 weeks before.
+502	Prophylaxis actions for farms and animals
+503	Vaccine reminders for companion animals
+504	Information sent to Google
+505	Minimum: animal and reason, without the client's name
+506	Detailed: with the client's name and notes
+507	Save settings
+508	My appointments for the next 14 days, prophylaxis for the next 30 days and vaccine reminders for the next 60 days.
+509	Send everything with my reminders (
+510	Vaccine reminder
+511	Sent to Google Calendar
+512	No event sent yet.
+513	Animals concerned by vaccine reminders:
+514	Short tutorials to get to grips with the app
+515	You have watched
+516	tutorial(s) out of
+517	Start with “Getting started with Cliva” (3 minutes).
+518	video(s) online out of
+519	Open a tutorial to read its shooting script, then paste the video link (YouTube “unlisted” or Google Drive shared with “Anyone with the link”).
+520	What are you looking for? (e.g.: sale, appointment, expense…)
+521	Search for a tutorial
+522	Getting started with Cliva
+523	min ·
+524	video coming · written steps
+525	Book an appointment
+526	Reception, assistants
+527	Approve appointment requests (veterinarian)
+528	MD, veterinarians
+529	Quickly register a new client and their animal
+530	Do a consultation and its invoice
+531	Follow a prophylaxis programme (farm, dog, cat)
+532	Veterinarians, assistants
+533	Sell at the counter
+534	Reception, sales staff
+535	Enter an expense with a photo of the invoice
+536	Reception, accountant
+537	Take payments and close today's cash
+538	See what earns the most
+539	Manage product categories
+540	Consultation and care on farms
+541	Veterinarians, technicians
+542	Follow a farm
+543	Assign a task or a document
+544	MD, managers
+546	Energy requirement, nutritional needs, amount of food and recommended foods
+547	Ration calculation
+548	Guide values and sources
+549	Animal profile
+550	Choose the animal in consultation: species, weight, body condition score and age are taken from its record.
+551	Free calculation, no record
+552	4 — ideal (slim)
+553	6 — slightly overweight
+554	9 — severe obesity
+555	Target optimal weight
+556	Other breed or crossbreed
+557	Sedentary (less than 1 h a day, on a lead)
+558	Not very active (1 h a day on a lead)
+559	Athlete, working dog (more than 7 h a week)
+560	Neutered / spayed
+561	Prone to weight gain (less dense food recommended)
+562	Energy requirement
+563	Mcal · calculated on
+564	Adult dog: 110 × BW^0.75 × k (FEDIAF 2020)
+565	Recommended foods for this profile
+566	Ranked by range, recommended energy density and coverage of needs (FEDIAF). A choice aid, not an automatic prescription.
+567	Royal Canin
+568	g per day
+569	range suited to the profile
+570	moisture not provided (estimated)
+571	Purina Pro Plan
+572	Medium Adult Everyday Nutrition, chicken
+573	Adult beef and vegetables
+574	Demo puppy kibble 3 kg
+575	growth food, too rich for an adult
+576	Food, quantity and repurchase
+577	Choose a food from the database, or take a recommended food above.
+578	Mixed ration: a second food in a fixed amount (wet food, home-made ration…)
+580	Cliva's assistant: questions about the activity, writing, navigation
+581	Questions about the activity (appointments, stock, hospitalized animals, revenue…) are calculated by Cliva with your rights: the answer says “without AI”. For a question Cliva does not recognize, the AI can request one of these calculations; only its result is passed on, never the database, phone numbers or addresses. The assistant does not diagnose, never invents a dose or prescription and approves nothing.
+582	New conversation
+583	Clinic activity
+584	Vaccine reminders due
+585	Treatments to watch
+586	This week's revenue
+587	Writing and help (AI)
+588	Rephrase this text clearly and professionally: “ ”
+589	Prepare an outline for a farm visit report
+590	How do I record an expense?
+592	Decisions your colleagues submit for your approval
+593	Mortality rising in the most affected batch despite treatment. I propose sanitary slaughter of the batch and a 15-day sanitary break. The farmer is waiting for the decision tonight.
+594	Awaiting approval
+595	Give approval
+596	Ask for details
+597	10% discount for a large farmer
+598	Group order of vaccines for 6,000 layers; the client asks for a loyalty discount.
+599	Documents stored on your Drive: internal training and documents to share with clients
+600	To share with clients
+601	Internal training
+602	Technical sheets
+603	Welcome guide for new assistants (example)
+604	Theatre cleaning protocol (example)
+605	Biosecurity on broiler farms (example)
+606	Send to a client
+607	Puppy and kitten vaccination schedule (example)
+609	Budgets presented by the team: approve them, adjust them, track what is committed
+610	Rule: a supplier order or an expense that exceeds the approved budget line (or is charged to no budget) must be approved by the MD before being committed.
+611	Current budgets
+612	December 2026
+613	· prepared by
+614	Monthly operating budget
+615	Stock purchases
+616	Routine restocking + poultry campaign
+617	Mission fuel
+618	Supplies and consumables
+619	Expected rise in poultry vaccine sales (campaign) and two extra farm visits.
+620	MD's decision:
+621	Approved, fuel reduced to 120,000.
+623	Vaccination, deworming, sterilization: quick field entry and summary
+624	Neighbourhood rabies vaccination (demo)
+625	animal(s) ·
+626	client(s)
+627	· person in charge
+628	Economic summary
+629	What the campaign earned and cost, then what its clients spent afterwards at the practice (outside the campaign)
+630	+ Campaign expenses
+631	Campaign revenue (billed)
+632	− Linked expenses (
+633	− Purchase cost of products sold
+634	Campaign margin
+635	Revenue per animal · cost per animal
+636	Effect over time
+637	, of which
+638	since). Purchases counted after the
+639	days after
+640	(in progress)
+641	Margin + induced revenue over 180 days:
+642	One animal at a time; the record is completed later
+643	Owner already a client?
+644	No, new client
+645	Neutered male
+646	Spayed female
+647	How did you hear about the campaign?
+648	Friend or family
+649	Neighbour, passing by
+650	Poster, flyer, banner
+651	Town crier, megaphone, neighbourhood chief
+652	Message from the clinic (SMS, WhatsApp)
+653	Already a client
+654	Extra care or procedures
+655	Products sold on site
+656	E.g. good general condition, fleas visible
+657	Campaign consultation, vaccination booklet, invoice and payment created in one go.
+658	Save the animal
+659	No animal entered yet.
+661	All clients
+662	Full directory
+663	Name, code, phone, email…
+664	All activities
+665	Counter purchases
+666	Companion + livestock
+667	All segments
+668	Treatment progress
+669	· overdue
+671	Who keeps the clinic going: revenue, number of invoices, average basket and regularity, by client and by animal
+672	Clients making 80% of revenue
+673	The next 15%
+674	The rest
+675	invoice(s) ·
+676	Name, code, phone
+677	Revenue: approved invoices minus credit notes, over the chosen period. For an animal: lines from its consultations and hospitalizations. Tags: “New” (first invoice less than 3 months ago), “Loyal” (4 or more invoices over the period), “To follow up” (nothing for 6 months), “Dormant” (nothing for 1 year).
+679	News and summary
+681	Duplicate search and supervised merge
+682	Merging is a separate, confirmed action: the secondary record is archived (never deleted) and its patients, appointments, invoices, payments and documents are attached to the main record. It is recorded in the log.
+683	Potential duplicates detected
+684	Same phone number or identical name (word order ignored)
+685	· created on
+686	Prepare the merge
+687	Supervised merge
+688	Main record (kept)
+689	Secondary record (archived)
+691	The owner registers themselves through a link or QR code; you approve them as a client or prospect
+692	Registration link and QR code
+693	To send by WhatsApp, or to display at reception and on vehicles: the owner scans and fills in the form.
+694	Clinic WhatsApp number (receives requests)
+695	Enter the WhatsApp number that will receive requests to create the link and QR code.
+696	Paste a request received
+697	If the link in the message does not open on this workstation: copy the whole WhatsApp message and paste it here.
+698	Requests received
+699	No request to handle.

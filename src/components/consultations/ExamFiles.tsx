@@ -1,4 +1,5 @@
 "use client";
+import { DriveFolderLink } from "@/components/common/DriveLink";
 
 /**
  * Pièces d'un résultat d'examen : photo (prise au téléphone ou choisie), PDF du laboratoire, ou lien vers
@@ -111,6 +112,7 @@ export default function ExamFilesEditor({ files, onChange }: { files: ExamFile[]
           <input value={link} onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addLink())} placeholder="Lien https (Drive, laboratoire…)" aria-label="Lien vers le résultat" className="h-7 w-56 rounded-lg border border-gray-300 bg-transparent px-2 text-theme-xs dark:border-gray-700" />
           <button type="button" onClick={addLink} disabled={!link.trim()} className="text-theme-xs font-medium text-brand-600 disabled:opacity-50">Ajouter le lien</button>
         </span>
+        <DriveFolderLink folder="examens" />
       </div>
       {err && <p className="mt-1 text-theme-xs text-error-600">{err}</p>}
     </div>

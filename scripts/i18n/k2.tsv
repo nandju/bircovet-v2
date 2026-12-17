@@ -1,0 +1,672 @@
+1	Identity and contact details
+2	Messages will start with “Hello
+3	Surname first (e.g. KOUASSI Jean): it is the one that follows “Mr” or “Mrs”.
+5	Open Google Maps, “Share”, copy the link
+6	Google (search, Maps)
+7	Referred by a client
+8	Walked past the clinic
+9	Pharmacy counter
+10	Lives or works nearby
+11	Fellow veterinarian
+12	Sales rep / laboratory
+13	Clinic campaign
+14	Name of the client, colleague or partner who referred them
+15	One client = one record: their companion animals (patients) and farms (livestock) are added to the same record, with no duplicates.
+16	No additional contact.
+17	Communication preferences
+18	Used for simulated reminders
+19	Phone call
+20	Payer information
+21	Default: client name
+22	Taxpayer account no. (NCC)
+23	Printed on their invoices, if they have one
+25	How they heard about us: to know where to advertise
+26	The origin is asked when the client is registered (record, counter, quick prescription, campaign).
+27	No. 1 source of the period
+28	Named referrals
+29	clients referred by someone
+30	New clients by main source
+31	Details by source
+32	Revenue billed over the period by clients from each source; “loyal”: came at least twice.
+33	Revenue for the period
+34	Average revenue / client
+35	Word of mouth and referral
+36	Walked past the pharmacy
+37	Passing by and proximity
+38	Social media and internet
+39	Colleagues, partners, laboratories
+40	Campaigns: how people heard about them
+41	No campaign entry yet. The question is asked at each quick campaign entry.
+42	They send us clients
+43	Referred clients, by referrer name: to thank.
+44	Former clients on paper: record, animals, link to scans and past visits
+45	Recovered visits are
+46	outside accounting
+47	: no invoice, no payment, no stock. The optional amount is only an estimate of what the client spent. Tip: one Drive folder per client, named with their Cliva code and name, shared only with the clinic's account.
+48	Address or neighbourhood
+49	Link to the scanned file (Drive)
+51	Note on the file
+52	E.g. records from 2019 to 2026, 12 pages
+53	Type to search, or write the breed
+54	3. Past visits (paper file)
+55	One line per visit: date, animal, reason, diagnosis, treatment in summary
+56	Save and recover another file
+57	Save and open the record
+59	Meetings, missions, visits, external appointments: written here or stored on your Drive
+60	Search for a subject
+61	E.g. vaccination, supplier, Koné farm…
+62	My reports
+63	Meeting with a feed supplier (example)
+65	Companion animals and livestock: texts ready to attach to a consultation, prescription or farm visit, suggested from the signs noted
+66	After the consultation
+67	Disease or condition
+68	New adoption
+69	Before surgery
+70	After surgery
+71	Birth and newborns
+72	Biosecurity and contagious diseases
+73	Rations and feeding methods (livestock)
+74	Companion and livestock
+75	Livestock (farm animals)
+76	See archived advice
+77	advice
+78	Try it: type signs or a diagnosis to see the suggested advice
+79	E.g.: calf diarrhoea, sunken eyes · hens sudden mortality · bitch giving birth
+80	Wound and dressing
+81	example provided, to review
+82	Suggested if you note:
+83	Giving a treatment properly
+84	Gastroenteritis (vomiting, diarrhoea)
+85	Dog, Cat
+86	Calf diarrhoea
+87	· livestock
+88	Mastitis: abnormal milk, hot quarter
+89	Swollen belly (bloat)
+90	Lameness: feet and claws
+91	Cough and pneumonia in small ruminants
+92	Piglet diarrhoea
+93	Poultry coccidiosis
+94	Rabbit diarrhoea
+95	Horse colic
+96	Before castration or spaying
+97	After castration or spaying
+98	Feeding an overweight animal
+99	Too much grain or concentrate (acidosis)
+100	Home-made ration for dogs: the basics
+101	Home-made ration for cats: the basics
+102	Travelling with your animal
+103	Vaccination and deworming of adult dogs
+104	Ticks and tick-borne diseases
+105	Deworming ruminants
+106	Poultry vaccination programme
+107	Arrival of a batch of chicks
+108	Heat stroke in pigs
+109	Heat stroke in poultry
+110	Feather pecking and cannibalism
+111	Mortality in a tank or pond
+112	Calf birth: the first hours
+113	Calf without colostrum or orphaned
+114	Difficult calving, lambing or birth
+115	Lambing, kidding: the newborns
+116	Farrowing and piglets
+117	Foal birth
+118	Bitch or queen giving birth
+119	Orphan puppies or kittens: bottle feeding
+120	Weaning puppies and kittens
+121	Nursing bitch or queen
+122	Hatching at home: chicks and ducklings with their mother
+123	Baby rabbits in the nest
+124	Suspected peste des petits ruminants (PPR)
+125	Suspected African swine fever
+126	Sudden mortality: suspected Newcastle disease or avian influenza
+127	Sanitary break between two batches
+128	Biosecurity: protecting your farm
+129	Heat and mating of the bitch or queen
+130	Detecting heat on the farm
+131	Dry season: keeping ruminants in condition
+132	Method: making silage
+133	Method: treating straw with urea
+134	Method: multi-nutrient blocks
+135	Method: making hay
+136	Replacing a missing raw material
+138	Code, reason, patient, client…
+139	All clinical statuses
+140	Awaiting approval
+141	All financial statuses
+142	Unpaid
+143	Paid in advance
+144	Exception requested
+145	MD exception approved
+146	All veterinarians
+147	My files (received, under my responsibility or entered)
+148	Supportive care (demo)
+150	All species: companion animal, equine, ruminant, pig, poultry, ostrich…
+151	New necropsy
+152	No necropsy recorded. A necropsy may be requested by the owner, the farmer or the veterinarian to understand the cause of death.
+153	What was done for the same problem
+154	Search for a problem
+155	Problem, diagnosis or sign: hygroma, leptospirosis, cardiac, otitis…
+156	Search for a clinical case
+157	Type at least 3 letters. Diagnoses count more than hypotheses or the reason.
+159	Emergencies and visits requested by clients (companion animals)
+160	You are on site: history, examination, care, prescription and invoice in one go
+161	On-site consultation, now
+162	Schedule a visit
+163	Emergencies this month
+164	Visits this month
+165	Travel costs this month
+166	Travel costs handed to practitioners
+167	Paid by the client directly to the practitioner: tracked here, they go neither through the cash desk nor through the clinic's invoices.
+168	No costs recorded for this month.
+170	Saves the consultation and creates the invoice for procedures and care
+171	Save and bill
+172	Patient and care
+173	At the practice
+174	Remote (call, video)
+175	No longer eating
+176	Add a quick phrase
+177	Who received and examined the animal: this is the person to ask for follow-up.
+178	An assistant cannot be designated as responsible.
+179	Weight, temperature, rates: taken on arrival
+180	Resp. rate
+181	breaths/min
+182	Strong and regular
+183	Body condition (1-9)
+184	2. History and background
+185	What the owner reports
+186	Reason reported by the owner
+187	Onset of signs
+188	Current treatments declared
+189	3. Lifestyle, diet and behaviour
+190	System by system according to species, then detailed sections if needed
+191	Dog and cat
+192	systems examined
+193	· checklist to be validated by the veterinarian in charge
+194	Everything else is normal
+195	Attitude, behaviour, body condition, hydration
+196	Skin and coat
+197	Coat, skin, external parasites, wounds
+198	Lymph nodes
+199	Palpation of accessible lymph nodes
+200	Oral cavity and teeth
+201	Mucous membranes, gums, teeth, tongue, breath
+202	Pharynx and oesophagus
+203	Abdomen (stomach, intestines, liver)
+204	Abdominal palpation
+205	Perianal region
+206	Auscultation, pulse, refill time
+207	Nostrils, discharge, trachea, auscultation
+208	Urinary and genital
+209	Gait, limbs, joints
+210	Alertness, cranial nerves, reflexes, proprioception
+211	Photos of the examination and lesions
+212	+ Take or add a photo
+213	General examination: free notes
+214	Add an examination section
+215	Urinary and reproduction
+216	What is suspected at this stage; additional tests come next
+217	Request the test now; the result is entered straight away or when it arrives (even after approval)
+218	Add a test
+219	CBC, biochemistry, rapid test…
+220	CBC (complete blood count)
+221	Blood biochemistry
+222	Blood smear (haemoparasites)
+223	Urinalysis (dipstick, specific gravity)
+224	Parvovirus rapid test
+225	Distemper rapid test
+226	Ehrlichiosis / babesiosis rapid test
+227	Skin cytology (tape test)
+228	Ear cytology
+229	Fluorescein test
+230	E.g. leptospirosis PCR
+231	Remarks on the tests (optional)
+232	Photos of tests (X-ray, ultrasound, smear, paper results)
+233	Immediate treatment (injections, infusion…): taken from opened vials and billed — never on the prescription
+234	No injection for this consultation.
+235	Taken from stock, recorded in the booklet with batch and booster, billed — never on the prescription
+236	No vaccine given yet.
+237	Add a vaccine
+238	Retained after the examination and results; you can correct a suggestion from the assistant
+239	Required to submit for approval. Can wait for the test results.
+240	8. Prescription and observation
+241	Medicines to give the owner, and monitoring while waiting for results
+242	Write a prescription
+243	Observation (optional)
+244	Monitor temperature morning and evening for 48 h
+245	Monitor appetite and drinking
+246	Note vomiting and stools (appearance, number)
+247	Watch the wound: redness, swelling, discharge
+248	Keep calm, walks on a lead only
+249	Water only for 12 h then small split meals
+250	Cone at all times until the check-up
+251	Come back urgently if lethargic, refusing to drink or breathing with difficulty
+252	Awaiting test results: call back on receipt
+253	Day hospitalization for monitoring
+254	Check-up in 48 h
+255	Chosen from the library (companion and livestock), in addition to the prescription instructions. They are kept with the consultation and printed with the prescription.
+256	9. Instructions and follow-up
+257	Instructions for the owner
+258	Home monitoring
+259	Planned check-up
+260	Check-up recommended on
+261	Instruction follow-up plan
+262	Dated steps go into home treatment follow-up (to tick day by day) and can be sent to the owner.
+263	Day of the new step
+264	Duration of the new step
+265	E.g. Water only, then small meals
+266	Billable procedures
+267	Financial status separate from clinical status
+268	Castration, X-ray, hospitalization…
+269	Follow-up consultation
+270	Pre-operative blood work (CBC + biochemistry)
+271	Complete blood count (CBC)
+272	Abdominal ultrasound
+273	Catheter placement and infusion
+274	Suture removal
+275	General anaesthesia
+276	Ovariectomy (spaying the female)
+277	Limb amputation
+278	Scaling under anaesthesia
+279	Price chosen according to the species and weight entered; the floor price remains the discount limit.
+280	Prescription products supplied by the clinic
+281	Estimated total to bill
+282	Report preview
+283	Preview the report before submitting. Only approval by the veterinarian in charge makes the file final.
+285	Document library
+286	Fictitious examples (reports, analyses, illustrative X-rays, reports). No public link is generated; chosen files stay temporarily in this browser.
+287	Title, content, folder…
+288	Report
+289	Prescription ORD-0001
+290	New version
+291	Business licence, VAT, CNPS, insurance, contracts…: due dates, people in charge and links to your Google Drive folders
+292	Print the register
+293	To handle first
+294	Drive directory
+295	Recurring obligations
+296	Past due or due within the next 60 days
+297	Status by category
+298	file(s) in progress without a Drive link: add them to find them in one click.
+299	Internal exchanges, important information, meetings and action follow-up
+300	Messages and information
+301	Meetings and reports
+302	Pinned information
+304	Assign, follow and check everyone's work
+305	Team follow-up
+306	Nothing to do for now.
+308	Advice sheet for rabbit farmers
+309	1 page, to print for the counter.
+310	Vaccine shelf stock count
+311	Count and note batches expiring in less than 60 days.
+312	Farm visit report (Word format)
+313	Based on the notes from this week's mission.
+314	Report written
+315	Open document ↗
+316	What needs redoing
+317	Farmer categories
+318	Name, locality, client…
+319	All regions
+320	All people in charge
+321	Les Palmiers farm
+323	Ruminant rations, poultry and pig feeds, methods (silage, treated straw, blocks) and advice to give farmers
+324	Ruminant ration
+325	Formulate a feed (poultry, pigs)
+326	Methods, advice and rations
+327	Simplified daily requirements (feed units and digestible crude protein), guide values from tropical tables.
+328	Maintenance (adult, no production)
+329	Growth, fattening
+330	Late gestation (last 3 months, or last 6 weeks in ewes and goats)
+331	Dry matter intake
+332	Ration per animal per day
+333	Quantities in kg as fed. Start with the available forage, then supplement.
+334	Dried cassava chips
+335	Groundnut cake
+336	Cottonseed cake
+337	Palm kernel cake
+338	Soybean meal
+339	Fish meal
+340	Maize silage
+341	Groundnut haulms
+342	Leucaena leaves
+343	Grass hay
+344	Green forage (Panicum, Brachiaria)
+345	Urea-treated straw
+346	Fresh brewer's grains
+347	Cane molasses
+348	Supplement the ration
+349	Choose one or two available feeds: Cliva calculates the quantities that cover the energy and nitrogen shortfall.
+350	Energy feed
+351	E.g. maize, bran, molasses
+352	Nitrogen feed (optional)
+353	E.g. oilcake, cottonseed
+354	Requirements and feed values: average guide values from tropical feeding tables (FU, DCP, metabolizable energy), simplified. They give a starting point; the ration is then adjusted according to the animals' condition, production and feed analysis.
+355	Animals and herds treated: check in at the right time
+356	Choose the farm…
+357	Call: an animal is unwell
+358	Routine visit
+359	Routine treatment
+360	Disease: whole herd
+362	Delivery notes and invoices
+363	Demo documents — no tax value
+364	New delivery note
+365	Approved documents
+366	No., client, payer…
+367	Partially paid
+368	Delivery notes (without FNE)
+369	Delivery note
+371	A single document: it serves as both quote and pro forma invoice, then converts into an invoice.
+372	Converted to invoice
+373	Without an FNE number: delivery note. With the number: invoice. Find, complete and print.
+374	Print the list
+375	Print the documents (
+376	Compliance rate
+377	Invoice no., FNE no., client…
+378	Consultations, missions…
+380	Select several visits for the same payer. Each line keeps its original visit; a visit already billed cannot be added a second time.
+381	Billable visits
+382	Number of documents
+383	Just one (everything together)
+384	Two: procedures / pharmacy and products
+385	Generate the invoice (
+386	visit(s) ·
+387	The price of each procedure, the negotiation limit, and complete packages (before, during, after) to answer a client instantly
+388	Castration, amputation, X-ray…
+389	Cat castration
+390	Dog castration
+391	Bitch ovariectomy
+392	Amounts in FCFA (XOF) — simulated operations, no real money movement
+393	full analysis
+394	Consultations and care
+395	Tests and laboratory
+396	Total cash
+397	Collected this month
+398	Result for the month (confidential)
+399	Net revenue − approved expenses
+400	Revenue and expenses
+401	Account balances
+402	Approvals pending (MD)
+403	Salaries (confidential — MD only)
+404	Fictitious data
+406	Stock purchases
+407	Electricity / water
+408	Money put in by partners or lent: it strengthens cash without counting as revenue
+409	Total contributed
+410	Still owed (partners, loans)
+411	Already repaid
+412	Cash excluding contributions
+413	“Cash excluding contributions” shows what the activity really produced: total cash minus money still owed to partners and lenders, and minus capital contributed.
+414	No contribution recorded
+415	When a partner puts money into the clinic, record it here: cash increases without inflating revenue.
+416	What you really have in the bank: deposits, cheques issued and payments
+417	Cheques and transfers issued already deducted
+418	Cheques / transfers not yet debited
+419	transaction(s) to check off
+420	Expected balance on the statement
+421	To compare with your bank statement
+422	Cash in the till (not yet deposited)
+423	deposit(s) recorded
+424	Cheques and transfers issued, awaiting debit
+425	Debited on the statement
+426	Account statement
+427	Client payment
+428	Transfer between accounts
+429	Expense cash box top-up
+430	See more (
+431	older transactions)
+433	Group services, payments or entries to track an activity (campaign, farm, partner…)
+434	tracked in the cash boxes
+435	Vaccination campaign
+436	Procedures and vaccines of the current campaign.
+437	item(s) over the period ·
+438	since creation
+439	Farm follow-up
+440	Visits, care and products sold to farmers.
+442	Money entrusted to employees for expenses, with a ceiling and a top-up alert
+443	Money entrusted
+444	To top up
+445	To bring everything back to the ceiling
+446	Spent since the last top-up
+447	Cash box balance compared with the ceiling
+448	Expense with receipt
+449	Transport of samples to the laboratory (demo)
+450	Repair of the kennel door (demo)
+451	Phone credit (demo)
+452	Cleaning products (demo)
+453	Fuel for farm visit (demo)
+455	Recurring expenses: due dates and reminders to management
+456	Fixed costs per month (average)
+457	Payments due to handle
+458	Amount to plan for
+459	Shown on management's home page during each cost's reminder period.
+460	Practice rent (example)
+461	Due on
+462	Internet and phone (example)
+463	Electricity and water (example)
+464	Every month
+465	d before
+467	No locked period
+468	Nothing needs carrying over from one month to the next: balances, stock, receivables and debts carry on by themselves. Closing is used to
+469	freeze the figures
+470	given to the accountant and to
+471	the month. For the year-end balance sheet, see your accountant.
+472	Close a month
+473	Cash desks counted and closed
+474	Cash closing on the last day: the justified difference corrects the balance.
+475	Bank and Mobile Money reconciled
+476	Cliva's month-end balance equals the statement.
+477	Month's expenses entered and approved
+478	No pending expense dated this month.
+479	Invoices approved, FNE numbers entered
+480	No draft or receipt without an FNE number to regularize.
+481	Stock count done (at least expensive products)
+482	Differences proposed and approved by the MD.
+483	Client receivables followed up
+484	Unpaid list reviewed.
+485	Supplier debts up to date
+486	Invoices received recorded, due dates known.
+487	Balances at
+488	Figures for the month ·
+489	invoice(s)
+490	Sales excl. tax for the month (credit notes deducted)
+491	Taxes billed
+492	Payments received this month
+493	Approved expenses for the month
+494	Stock value (purchase cost, at closing)
+495	Client receivables (at closing)
+496	Note for the accountant (optional; required if a check is not ticked)
+497	No month closed.
+499	Accounts, cash and transfers
+500	Transfer between accounts
+501	Banks and Mobile Money are simulated. A transfer between accounts is neither revenue nor an expense for its main amount (only any fees reduce cash).
+502	Transfers between accounts
+503	Cash closings
+505	Enter an opening receivable
+506	Opening balances and old receivables are separate from new sales. An old receivable paid today keeps the actual payment date.
+507	Aged invoice balance
+508	Balance by age of due date
+509	Opening balances and prior receivables
+510	Request credit
+511	All credit requires simulated prior authorization by the MD: ceiling, due date, reason, author, decision and history are recorded. The decision is not possible in offline mode.
+512	Client's current outstanding
+513	History (
+514	Credit request created
+515	Detailed expense
+516	fixed cost(s) to pay
+517	of which overdue
+518	. Open the schedule.
+519	expense(s) without proof
+520	: open them to photograph the invoice or paste the Drive link. Click to show them.
+521	Expense delegation:
+522	. Beyond that, the expense goes through an MD approval workflow.
+523	All projects
+524	Proof: all
+525	Fixed and variable costs
+526	Variable costs
+527	In this selection: fixed costs
+528	· variable costs
+529	Training payment
+530	Old receivable
+531	Bonus proposals based on revenue made at weekends and on call-outs: you adjust, then approve
+532	Calculation rules
+533	Example rates, to adjust to your policy: the proposed bonus is a percentage of the revenue attributed to each person.
+534	Weekend (Saturday, Sunday)
+535	Call-outs (home, emergency, farm)
+536	All revenue above the threshold
+537	Save these rates
+538	Revenue is attributed to the person who received the animal (consultation), to the veterinarian handling the farm case, otherwise to the seller. Revenue made on a Saturday call-out counts in both shares.
+539	Amounts proposed by Cliva: edit the “Bonus retained” column if needed.
+540	E.g. very present at weekends
+541	Total bonuses
+542	Approve the bonuses
+543	Approval pays nothing: record the payment as an expense (Salaries and bonuses category) on the day of payment.
+544	Link your expenses to a project to track its real cost and proof
+545	Operating theatre renovation
+546	Painting, tiling, surgical lamp and air conditioning of the theatre.
+547	Envelope consumption
+548	expense(s)
+549	without proof
+550	See the expenses
+551	Awareness, travel and snacks for field teams.
+552	Website and social media
+553	Video shooting, visuals and hosting.
+555	Which part of the activity earns the most, which is growing, which to push
+556	Organize the families
+557	All clients
+558	Billed revenue ·
+559	for the same length of time, vs
+560	Family ranking
+561	invoice(s) · margin
+562	Farms and field
+563	Revenue = amounts billed (approved invoices). Margin = revenue minus the purchase price of products sold.
+564	Ideas for action
+565	Suggestions drawn from the period's figures.
+566	To push ·
+567	Demand is there: secure stock and availability, and talk about it (WhatsApp, social media) to speed it up.
+569	Nothing notable over this period: compare over a month or a year.
+570	Follow up with the clients concerned (reminders, SMS), check prices and competition, and offer a targeted deal.
+571	Catalog, sessions, registrations, payments, resources and participant follow-up
+572	Add to the catalog
+573	Training catalog
+574	Animal production
+575	day(s) ·
+576	/ participant
+577	Registered / capacity
+578	settled
+579	Registrations open
+581	Export for Google Contacts
+582	Name, number, organization, city…
+583	All training courses
+584	Accept messages
+585	Have a balance to pay
+586	contact(s)
+587	accepts messages
+588	The CSV export imports into Google Contacts (Import › CSV file) with the label “Cliva training”: handy for a WhatsApp broadcast list. Only write to people who have agreed to receive your messages.
+589	Pin your favourite charts: they appear on your home page, where you can move them and choose their width
+590	Back to home
+591	No chart pinned yet.
+592	Charts already shown on an activity's home page are not added twice.
+593	Billed and collected, 3 to 12 months
+594	Pin to home
+595	Billed net (credit notes deducted) and collected — fictitious data
+596	Day, week or month
+597	Patients and livestock batches
+598	Living patients and active livestock batches
+599	30 days to 6 months
+600	Approved expenses
+601	Approved invoices, last 6 months
+602	Last 90 days
+603	At purchase cost
+604	At purchase cost, non-expired batches
+605	Last 14 days
+607	Real-time occupancy
+608	All stays
+609	Current stay
+611	This registration link is incomplete. Ask the clinic to send it again, or scan its QR code.
+612	with Cliva
+613	Add a term
+614	Search: jaundice, dyspnoea, withdrawal period…
+615	Search for a term
+616	Clinical signs
+617	Diseases and lesions
+618	Surgery and anaesthesia
+619	Reproduction and newborns
+620	Livestock and public health
+621	General terms
+622	term(s). General definitions, for writing and learning; they do not replace a reference book. Your terms can be shared with another practice (Share sheets).
+623	Animal less active, less responsive than usual.
+624	Also:
+625	prostration (marked form)
+626	Enlargement of a lymph node.
+627	Appears suddenly and progresses quickly.
+628	Liver enzymes measured in the blood.
+629	Hair loss, localized or widespread.
+630	Weight loss; to be quantified by weighing.
+631	Marketing authorization of a medicine, for given species and uses.
+632	History of the animal and the problem gathered from the owner.
+633	Lack of red blood cells or haemoglobin.
+634	Loss of consciousness and pain induced for a procedure.
+635	Total loss of appetite; the animal no longer eats.
+636	Non-steroidal anti-inflammatory drug (NSAID)
+637	Medicine against pain and inflammation (meloxicam…).
+638	Test showing which antibiotics a bacterium is sensitive to.
+639	Ability of bacteria to resist antibiotics; encouraged by misuse.
+640	Medicine against bacteria; no effect on viruses.
+641	Medicine against vomiting.
+642	External antiparasitic
+643	Product against fleas, ticks, lice, mites.
+644	Internal antiparasitic
+645	Medicine against worms.
+646	dewormer, anthelmintic
+647	No urine output.
+648	Breathing stops.
+649	Irregular heart rhythm.
+650	Fluid in the abdominal cavity; distended belly.
+651	All the measures to avoid any microbial contamination.
+652	Poorly coordinated, unsteady gait.
+653	Listening to the heart, lungs or abdomen with a stethoscope.
+654	Examination of a dead animal to find the cause of death.
+655	Expulsion of a non-viable foetus before term.
+656	Tick-borne parasitic blood disease: anaemia, dark urine.
+657	Group of animals of the same age, raised together (poultry, pigs).
+658	On both sides.
+659	Taking a piece of tissue for analysis.
+660	Measures to prevent diseases entering and spreading on a farm.
+661	Abnormal or painful weight-bearing on a limb.
+662	Heart rate too slow.
+663	Extreme weight loss with muscle wasting.
+664	Removal of the testicles (orchiectomy).
+665	Opening the abdomen and uterus to deliver the young.
+666	Lasting or recurring for a long time.
+667	Parasitic disease of the intestine (coccidia), common in young animals and poultry.
+668	First milk, rich in antibodies; to be taken in the first hours of life.
+669	Present from birth.
+670	Inflammation of the conjunctiva of the eye.
+671	Temperature, heart and respiratory rates, weight, capillary refill time.
+672	Infrequent, hard stools, passed with difficulty.
+673	Involuntary muscle contractions, often with loss of consciousness.
+674	seizure
+675	Examination of stools for parasites.
+676	Powerful anti-inflammatory derived from cortisone.
+677	Upper respiratory tract infection in cats (sneezing, discharge, eyes).
+678	Bluish colour of mucous membranes due to lack of oxygen.
+679	Microscopic examination of sampled cells.
+680	Reopening of a sutured wound.
+681	Withdrawal period
+682	Time to respect after a treatment before selling milk, meat or eggs.
+683	Skin disease caused by the Demodex mite, often in young animals.
+684	Loss of body water; skin stays tented, dry mucous membranes, sunken eyes.
+685	Diabetes mellitus
+686	Excess blood sugar due to lack or poor action of insulin.
+687	Pregnancy diagnosis
+688	Confirmation of pregnancy (ultrasound, palpation, assay).
+689	Presumptive diagnosis
+690	Main hypothesis before confirmation by an examination or test.
+691	Differential diagnosis
+692	List of possible diseases for a set of signs, to be narrowed down by tests.
+693	Looser and often more frequent stools.
+694	Reduced or picky appetite.
+695	Difficulty breathing.
+696	Difficult birth requiring assistance.
+697	Difficulty or pain when urinating.
+698	Tick-borne disease (Ehrlichia): fever, bleeding, low platelets.
+699	Nosebleed.
+700	Redness of the skin.

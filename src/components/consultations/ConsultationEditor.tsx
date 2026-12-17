@@ -1,4 +1,6 @@
 "use client";
+import NacChecklist from "./NacChecklist";
+import WeightByMeasures from "./WeightByMeasures";
 
 import { normText, weightVsBreed } from "@/lib/breedNorms";
 
@@ -150,7 +152,7 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
         {v.patientId && <ArchiveBanner patientId={v.patientId} compact />}
         <ComponentCard title="1. Constantes" desc="Poids, température, fréquences : prises dès l'arrivée" collapsible="open" foldKey="cons-constantes" summary={vitalsFilled ? [v.weightKg !== undefined && `${v.weightKg} kg`, v.temperature !== undefined && `${v.temperature} °C`, v.heartRate !== undefined && `FC ${v.heartRate}`, v.respRate !== undefined && `FR ${v.respRate}`].filter(Boolean).join(" · ") : "Aucune constante saisie"}>
           <FormGrid cols={3}>
-            <NumberField label="Poids" suffix="kg" value={v.weightKg ?? NaN} onChange={(x) => set("weightKg", Number.isFinite(x) ? x : undefined)} step={0.1} hint={(() => { const r = weightVsBreed(patient?.species, patient?.breed, v.weightKg, patient?.birthDate ? (Date.parse(v.date.slice(0, 10)) - Date.parse(patient.birthDate)) / (30.44 * 864e5) : undefined); return r ? `${patient?.breed} adulte : ${normText(r.norm)}${r.flag === "bas" ? " · poids en dessous" : r.flag === "haut" ? " · poids au-dessus" : ""} (repère indicatif)` : undefined; })()} />
+            <NumberField label="Poids" suffix="kg" value={v.weightKg ?? NaN} onChange={(x) => onChange({ ...v, weightKg: Number.isFinite(x) ? x : undefined, weightMethod: undefined })} step={0.1} hint={(() => { const r = weightVsBreed(patient?.species, patient?.breed, v.weightKg, patient?.birthDate ? (Date.parse(v.date.slice(0, 10)) - Date.parse(patient.birthDate)) / (30.44 * 864e5) : undefined); return r ? `${patient?.breed} adulte : ${normText(r.norm)}${r.flag === "bas" ? " · poids en dessous" : r.flag === "haut" ? " · poids au-dessus" : ""} (repère indicatif)` : undefined; })()} />
             <VitalField field="temperature" norm={vnorm} value={v.temperature} onChange={(x) => set("temperature", x)} />
             <VitalField field="heartRate" norm={vnorm} value={v.heartRate} onChange={(x) => set("heartRate", x)} />
             <VitalField field="respRate" norm={vnorm} value={v.respRate} onChange={(x) => set("respRate", x)} />
@@ -162,6 +164,7 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
             <NumberField label="Douleur (0-10)" value={v.painScore ?? NaN} onChange={(x) => set("painScore", Number.isFinite(x) ? x : undefined)} min={0} max={10} />
             <NumberField label="Glycémie" suffix="g/L" value={v.glycemia ?? NaN} onChange={(x) => set("glycemia", Number.isFinite(x) ? x : undefined)} step={0.1} min={0} />
           </FormGrid>
+          <WeightByMeasures patient={patient} measures={v.measures} weightKg={v.weightKg} weightMethod={v.weightMethod} onChange={(x) => onChange({ ...v, ...x })} />
           {vitalAlerts(v, vnorm).length > 0 && <p className="rounded-lg bg-warning-50 px-3 py-2 text-theme-xs text-warning-800 dark:bg-warning-500/10 dark:text-warning-300">À noter : {vitalAlerts(v, vnorm).join(" · ")}{vnorm ? ` (norme ${vnorm.species.toLowerCase()}${vnorm.young ? ", jeune" : ""})` : ""}</p>}
         </ComponentCard>
 
@@ -177,6 +180,7 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
         </ComponentCard>
 
         <ComponentCard title="4. Examen clinique" desc="Appareil par appareil selon l'espèce, puis des volets détaillés si besoin" collapsible="open" foldKey="cons-examen" summary={[(v.systemExam ?? []).length > 0 && `${(v.systemExam ?? []).filter((e) => !e.normal).length} anomalie(s) sur ${(v.systemExam ?? []).length} appareil(s)`, v.exam && "Notes", modules.length && `${modules.length} volet(s) : ${modules.map((m) => examModule(m.key)?.label).join(", ")}`].filter(Boolean).join(" · ") || "Rien de noté"}>
+          <NacChecklist patient={patient} />
           <SystemExamEditor species={patient?.species} value={v.systemExam} onChange={(x) => set("systemExam", x)} />
           <ConsultPhotoField label="Photos de l'examen et des lésions" section="examen" downloadName={`Consultation ${patient?.name ?? ""} examen`} photos={v.photos} onChange={(x) => set("photos", x)} />
           <div>

@@ -52,7 +52,7 @@ import { healthStats, pathologyKey } from "../src/lib/usage";
 import { setShareHealthStats } from "../src/lib/services/licenceService";
 import { apptWho } from "../src/lib/calc";
 import { appendToOrder } from "../src/lib/services/prescriptionsService";
-import { addTravelFee, markTravelFeeCollected, travelFeesByUser } from "../src/lib/services/travelFeesService";
+import { addTravelFee, markTravelFeeCollected, travelFeesByUser, travelFeesFor, travelFeesForClient } from "../src/lib/services/travelFeesService";
 import { bonusFigures } from "../src/lib/bonuses";
 import { saveBonusProposal } from "../src/lib/services/bonusService";
 import { setAsideRepackSurplus, validateRepackThreshold } from "../src/lib/services/repackService";
@@ -125,7 +125,7 @@ import { bankDeposit, bankView, closePettyCash, pettyState, replenishPettyCash, 
 import { searchByNutrition } from "../src/lib/nutrition";
 import { clinicStock, injectionPrice } from "../src/lib/clinicUse";
 import { closeContainer } from "../src/lib/services/clinicUseService";
-import { cancelFunding, fundingTotals, recordFunding, repayFunding } from "../src/lib/services/fundingService";
+import { cancelFunding, fundingRemaining, fundingTotals, recordFunding, repayFunding } from "../src/lib/services/fundingService";
 import { periodSummary } from "../src/lib/services/reportsService";
 import { allRepackStats, repackProjection, repackStats } from "../src/lib/repack";
 import { counterSale } from "../src/lib/services/counterSaleService";
@@ -251,7 +251,7 @@ import { rxDrugName } from "../src/lib/services/prescriptionsService";
 import { bracketAmount } from "../src/lib/calc";
 import { invoiceDocTitle } from "../src/lib/invoiceTitle";
 import { searchClinicalCases } from "../src/lib/clinicalCases";
-import { importLegacyRecord, legacySpend, markBilledBeforeCliva, setArchiveLink, unmarkBilledBeforeCliva } from "../src/lib/services/legacyService";
+import { classifyInvoiceLegacy, unclassifyInvoiceLegacy, legacyByYear, importLegacyRecord, legacySpend, markBilledBeforeCliva, setArchiveLink, unmarkBilledBeforeCliva } from "../src/lib/services/legacyService";
 import { saveNecropsy, validateNecropsy } from "../src/lib/services/necropsyService";
 import { examSystems, speciesFamily, systemExamSummary } from "../src/lib/systemExam";
 import { necropsyOrgans } from "../src/lib/necropsy";
@@ -271,6 +271,31 @@ import { usageCounters } from "../src/lib/usage";
 import { DEMO_PRIVATE_KEY } from "../console/src/demoKey";
 import { createUser } from "../src/lib/services/adminService";
 import { groupSteps } from "../src/lib/prophySchema";
+import { addSignedConsent } from "../src/lib/services/consentService";
+import { estimateWeight, hasBarymetry } from "../src/lib/barymetry";
+import { farmSurfaces, saveBuilding, saveFarmLand, setLotBuilding } from "../src/lib/services/farmsService";
+import { saveBonusRules } from "../src/lib/services/bonusService";
+import { pctFromNet, netFromPct } from "../src/lib/discount";
+import { closeRequest, createRequest, forwardRequest, replyRequest, requestsForMe, takeRequest } from "../src/lib/services/requestsService";
+import { ageOf, herdGroups, parseAnimalList } from "../src/lib/herd";
+import { registerFarmAnimals } from "../src/lib/services/careService";
+import { addFarmNote, removeFarmNote } from "../src/lib/services/farmsService";
+import { contentPerUnit, farmGroupTreatment, groupTotals } from "../src/lib/services/vaccinationService";
+import { addFarmAnimalMeasure, registerFarmAnimal as regFarmAnimal2 } from "../src/lib/services/careService";
+import { makeTranslator } from "../src/i18n/runtime";
+import EN_DICT from "../src/i18n/en/en.json";
+import { REFERENCE_FEEDS, horseNeeds, WATER_GUIDE } from "../src/lib/feedTables";
+import { contributions, formulaGaps, MIX_TARGETS, mixAnalysis as mixAnalysis100 } from "../src/lib/farmFeed";
+import { applyReferenceFeeds } from "../src/lib/services/farmFeedService";
+import { addFeedLog, closeReproBatch, createReproBatch, saveHerdWeighing, updateReproFemale, weighingTotals } from "../src/lib/services/herdTrackingService";
+import { batchStats } from "../src/lib/reproProtocols";
+import { NAC_KINDS, nacKindsFor } from "../src/lib/nacGuide";
+import { setDriveFolders, setDriveLink } from "../src/lib/services/driveService";
+import { driveFileName, fileSlug } from "../src/lib/driveFolders";
+import { recordSplitPayment } from "../src/lib/services/paymentsService";
+import { classifyExpenseLegacy, unclassifyExpenseLegacy } from "../src/lib/services/legacyService";
+import { recordBankFees } from "../src/lib/services/treasuryService";
+import { tortoiseCondition } from "../src/lib/nacGuide";
 let db: DemoDB = createSeed(new Date());
 const now = isoLocal(new Date());
 const today = now.slice(0, 10);
@@ -3499,6 +3524,388 @@ test("v97 : le schéma de prophylaxie groupe par semaine (court) ou par mois (lo
   check(long.length === 2 && long[0].title === "janvier 2027" && long[0].steps.length === 2, "mois calendaires");
   const modele = groupSteps([st(0), st(100)], 0);
   check(modele[1].title === "Mois 4", "mois relatifs sans dates");
+});
+
+test("v99 : facture brouillon classée dans l'ancien dossier, datée, hors comptabilité", () => {
+  const base = createSeed(new Date());
+  const c0 = base.consultations.find((c) => !c.invoiceId && !c.legacy && c.acts.length > 0)!;
+  const r1 = createGroupedInvoice(base, ctx(DG), { clientId: c0.clientId, consultationIds: [c0.id] });
+  if (!r1.ok) throw new Error(r1.error);
+  const invId = r1.data!;
+  check(!classifyInvoiceLegacy(r1.db, ctx(DG), { id: invId, date: "2099-01-01" }).ok, "date future refusée");
+  const r2 = classifyInvoiceLegacy(r1.db, ctx(DG), { id: invId, date: "2025-06-10", note: "cahier 2025" });
+  if (!r2.ok) throw new Error(r2.error);
+  const inv = r2.db.invoices.find((i) => i.id === invId)!;
+  const c1 = r2.db.consultations.find((c) => c.id === c0.id)!;
+  check(inv.status === "ancien" && inv.date === "2025-06-10" && !isActiveInvoice(inv), "facture hors comptabilité, datée");
+  check(c1.legacy?.date === "2025-06-10" && c1.legacy.invoiceId === invId, "la consultation suit, avec la date réelle");
+  check(!validateInvoice(r2.db, ctx(DG), { id: invId }).ok, "ne peut plus être validée");
+  const y = legacyByYear(r2.db).find((x) => x.year === "2025");
+  check(!!y && y.count >= 1 && y.top.length > 0, "compte dans l'année 2025, avec ses actes");
+  check(legacySpend(r2.db, c0.clientId, { since: "2026-01-01" }).priced < legacySpend(r2.db, c0.clientId).priced || legacySpend(r2.db, c0.clientId).priced >= 1, "filtrable par période");
+  const back = unclassifyInvoiceLegacy(r2.db, ctx(DG), { id: invId });
+  if (!back.ok) throw new Error(back.error);
+  check(back.db.invoices.find((i) => i.id === invId)!.status === "brouillon" && !back.db.consultations.find((c) => c.id === c0.id)!.legacy, "annulable");
+  const m = markBilledBeforeCliva(base, ctx(DG), { id: c0.id, amount: 9000, date: "2024-03-02" });
+  if (!m.ok) throw new Error(m.error);
+  check(m.db.consultations.find((c) => c.id === c0.id)!.legacy?.date === "2024-03-02", "date réelle aussi depuis la consultation");
+});
+
+test("v99 : consentement signé (photo ou lien), fiche d'animal identifié et estimation du poids", () => {
+  const base = createSeed(new Date());
+  const pt = base.patients[0];
+  check(!addSignedConsent(base, ctx(DG), { patientId: pt.id, consent: { type: "chirurgie", title: "Chirurgie", date: "2026-12-01", signedBy: "M. Test" } }).ok, "photo ou lien obligatoire");
+  const r = addSignedConsent(base, ctx(DG), { patientId: pt.id, consent: { type: "chirurgie", title: "Chirurgie", date: "2026-12-01", signedBy: "M. Test", url: "https://drive.google.com/x" } });
+  if (!r.ok) throw new Error(r.error);
+  check(r.db.patients.find((p) => p.id === pt.id)!.signedConsents?.length === 1, "consentement gardé sur la fiche");
+  check(!addSignedConsent(base, ctx(DG), { patientId: pt.id, consent: { type: "x", title: "X", date: "2026-12-01", signedBy: "A", url: "http://x" } }).ok, "lien https seulement");
+  const crevat = estimateWeight("Bovin", { chestCm: 180 });
+  check(crevat.length === 1 && crevat[0].kg === 465, "Crevat : 80 × 1,8³ ≈ 465 kg");
+  const both = estimateWeight("Bovin", { chestCm: 177.8, lengthCm: 198.1 });
+  check(both.length === 2 && Math.abs(both[0].kg - 578) <= 2, "Schaeffer : 70 po, 78 po → 1 274 lb ≈ 578 kg");
+  const pig = estimateWeight("Porcin", { chestCm: 114.3, lengthCm: 137.2 });
+  check(Math.abs(pig[0].kg - 124) <= 2, "porc : 45 po, 54 po → 273 lb ≈ 124 kg");
+  check(estimateWeight("Volaille", { chestCm: 30 }).length === 0, "pas de formule inventée pour les autres espèces");
+  const farm = base.farms.find((f) => (f.animals ?? []).length) ?? base.farms[0];
+  let d2 = base;
+  let aid = (farm.animals ?? [])[0]?.id;
+  if (!aid) {
+    const reg = regFarmAnimal2(base, ctx(DG), { farmId: farm.id, animal: { tag: "T-1", species: "Bovin" } });
+    if (!reg.ok) throw new Error(reg.error);
+    d2 = reg.db; aid = reg.data!;
+  }
+  const m = addFarmAnimalMeasure(d2, ctx(DG), { farmId: farm.id, animalId: aid, measure: { date: "2026-12-10", chestCm: 180, estimatedKg: 465 } });
+  if (!m.ok) throw new Error(m.error);
+  check(m.db.farms.find((f) => f.id === farm.id)!.animals!.find((a) => a.id === aid)!.measures?.[0]?.estimatedKg === 465, "mensurations datées gardées");
+  check(!addFarmAnimalMeasure(d2, ctx(DG), { farmId: farm.id, animalId: aid, measure: { date: "2026-12-10" } }).ok, "au moins une valeur");
+});
+
+test("v99 : apport d'associé d'avant Cliva, déjà consommé, avec remboursement d'époque", () => {
+  const base = createSeed(new Date());
+  const acc = base.accounts.find((a) => a.type === "banque") ?? base.accounts[0];
+  const before = base.accounts.reduce((t, a) => t + accountBalance(base, a.id), 0);
+  check(!recordFunding(base, ctx(DG), { kind: "compte_courant", lender: "Associé A", amount: 500000, accountId: acc.id, historical: true }).ok, "date obligatoire");
+  const r = recordFunding(base, ctx(DG), { kind: "compte_courant", lender: "Associé A", amount: 500000, accountId: acc.id, historical: true, date: "2025-03-01", repaidBefore: 200000 });
+  if (!r.ok) throw new Error(r.error);
+  const after = r.db.accounts.reduce((t, a) => t + accountBalance(r.db, a.id), 0);
+  const f = r.db.fundings!.find((x) => x.id === r.data)!;
+  check(after === before, "aucun effet sur les caisses d'aujourd'hui");
+  check(fundingRemaining(f) === 300000 && f.status === "en_cours", "reste dû 300 000");
+  const t = fundingTotals(r.db, "2026-12-17");
+  check(t.historicalOwed >= 300000 && t.historical >= 500000, "suivi à part dans les totaux");
+  const full = recordFunding(base, ctx(DG), { kind: "compte_courant", lender: "Associé B", amount: 100000, accountId: acc.id, historical: true, date: "2024-01-01", repaidBefore: 100000 });
+  if (!full.ok) throw new Error(full.error);
+  check(full.db.fundings!.find((x) => x.id === full.data)!.status === "rembourse", "entièrement remboursé avant Cliva");
+  check(!recordFunding(base, ctx(DG), { kind: "capital", lender: "C", amount: 100000, accountId: acc.id, historical: true, date: "2024-01-01", repaidBefore: 10 }).ok, "le capital ne se rembourse pas");
+});
+
+test("v98 : traduction FR → EN de l'interface (dictionnaire, nombres, dates, ponctuation)", () => {
+  const t = makeTranslator(EN_DICT as Record<string, string>);
+  check(t("Annuler") === "Cancel" && t("Enregistrer :") === "Save:", "mots et deux-points");
+  check(t("6 facture(s) en retard") === "6 overdue invoice(s)", "phrase avec nombre");
+  check(t("15 décembre 2026") === "15 December 2026", "date");
+  check(t("Ferme Konan & Fils") === null, "texte inconnu laissé tel quel");
+  check(t("Revenir à : Fournisseurs") === "Revenir à: Suppliers" || t("Revenir à : Fournisseurs") === "Back to: Suppliers", "deux parties");
+});
+
+test("v100 : tables publiées (Feedipedia), formulation lapin avec manques et apports, cheval, eau", () => {
+  const mais = REFERENCE_FEEDS.find((f) => f.name === "Maïs grain")!;
+  check(mais.pb === 8.1 && mais.emVol === Math.round(15.1 * 239.006 * 0.863), "maïs ramené au brut : 9,4 % MS × 0,863 = 8,1 % ; EMAn × MS");
+  check(!!mais.sourceUrl?.startsWith("https://feedipedia"), "source indiquée");
+  const soja = REFERENCE_FEEDS.find((f) => f.name === "Tourteau de soja")!;
+  check(Math.abs((soja.lys ?? 0) - 2.87) < 0.01, "lysine du soja : 6,2 % des protéines de 46,3 % brut ≈ 2,87 %");
+  const base = createSeed(new Date());
+  const r = applyReferenceFeeds(base, ctx(DG), undefined);
+  if (!r.ok) throw new Error(r.error);
+  const lib = r.db.feedIngredients!;
+  check(lib.filter((i) => i.source).length >= REFERENCE_FEEDS.length, "valeurs publiées appliquées avec la source");
+  const t = MIX_TARGETS.find((x) => x.key === "lapin_croissance")!;
+  check(t.species === "lapin" && t.pb[0] === 16 && t.cbMin === 14 && t.em[0] === 2500 && !!t.source, "repères Lebas (FAO) pour le lapin en croissance");
+  const by = (n: string) => lib.find((i) => i.name === n)!;
+  const lines = [{ ing: by("Maïs grain"), pct: 60 }, { ing: by("Tourteau de soja"), pct: 40 }];
+  const an = mixAnalysis100(lines, "lapin");
+  check(an.em > 0 && an.lys > 0, "énergie digestible lapin et lysine calculées");
+  const gaps = formulaGaps(an, t, lib);
+  check(gaps.some((g) => g.nutrient === "cb" && g.dir === -1 && /diarrh/i.test(g.risk)), "manque de fibres signalé avec le risque de diarrhée");
+  check(gaps.find((g) => g.nutrient === "cb")!.fix.some((x) => /fanes|son/i.test(x)), "propose un fourrage ou un son de la liste");
+  const c = contributions(lines, "lapin");
+  check(c[0].name === "Maïs grain" && c.find((x) => x.name === "Tourteau de soja")!.share.pb > 0.7, "le soja apporte l'essentiel des protéines");
+  const h = horseNeeds(500, "repos");
+  check(Math.abs(h.deMcal - 16.7) < 0.1 && h.caG === 20 && h.pG === 14 && h.waterMinL === 25 && h.forageDmMin === 7.5, "cheval 500 kg au repos : 16,7 Mcal, Ca 20 g, P 14 g, 25 L, 7,5 kg MS");
+  check(WATER_GUIDE.some((w) => w.category === "Truie allaitante" && w.min === 18 && w.max === 23), "eau de la truie allaitante 18 à 23 L");
+});
+
+test("v100 : relevés, pesée du cheptel extrapolée, lot de reproduction et taux", () => {
+  const base = createSeed(new Date());
+  const farm = base.farms[0];
+  check(!addFeedLog(base, ctx(DG), { farmId: farm.id, subject: "Bande A", species: "Volaille", date: "2026-12-01" }).ok, "au moins une mesure");
+  const l = addFeedLog(base, ctx(DG), { farmId: farm.id, subject: "Bande A", species: "Volaille", date: "2026-12-01", headcount: 500, feedKg: 60, waterL: 120 });
+  if (!l.ok) throw new Error(l.error);
+  check(l.db.feedLogs!.length === 1, "relevé gardé");
+  const w = saveHerdWeighing(base, ctx(DG), { farmId: farm.id, species: "Bovin", date: "2026-12-01", groups: [{ label: "Jeunes", count: 10, sample: [100, 120] }, { label: "Femelles adultes", count: 20, sample: [300, 320, 310] }] });
+  if (!w.ok) throw new Error(w.error);
+  const tot = weighingTotals(w.db.herdWeighings![0]);
+  check(tot.count === 30 && tot.total === 110 * 10 + 310 * 20, "moyenne par catégorie × effectif : 7 300 kg");
+  check(!saveHerdWeighing(base, ctx(DG), { species: "Bovin", date: "2026-12-01", groups: [{ label: "J", count: 1, sample: [1, 2] }] }).ok, "pas plus de pesés que d'animaux");
+  const b = createReproBatch(base, ctx(DG), { farmId: farm.id, species: "Porcin", protocol: "Truies : sevrage groupé le même jour", startDate: "2026-11-01", method: "ia", females: ["T1", "T2", "T3", "t1"] });
+  check(!b.ok, "numéros en double refusés");
+  const b2 = createReproBatch(base, ctx(DG), { farmId: farm.id, species: "Porcin", protocol: "Truies : sevrage groupé le même jour", startDate: "2026-11-01", method: "ia", females: ["T1", "T2", "T3"] });
+  if (!b2.ok) throw new Error(b2.error);
+  let db = b2.db;
+  const batch = () => db.reproBatches!.find((x) => x.id === b2.data)!;
+  const step = (fid: string, patch: Parameters<typeof updateReproFemale>[2]["patch"]) => { const r = updateReproFemale(db, ctx(DG), { batchId: b2.data!, femaleId: fid, patch }); if (!r.ok) throw new Error(r.error); db = r.db; };
+  const [f1, f2, f3] = batch().females;
+  step(f1.id, { services: ["2026-11-06", "2026-11-05"] });
+  step(f2.id, { services: ["2026-11-05"] });
+  step(f3.id, { services: ["2026-11-06"] });
+  check(batch().females[0].services[0] === "2026-11-05", "dates triées");
+  step(f1.id, { result: "gestante" });
+  step(f2.id, { result: "vide" });
+  step(f3.id, { birthDate: "2026-12-10", bornAlive: 12, bornDead: 1 });
+  const st = batchStats(batch());
+  check(st.served === 3 && st.pregnant === 2 && Math.abs(st.pregnancyRate! - 2 / 3) < 1e-9 && st.perBirth === 12, "taux de gestation 2/3, 12 nés vivants par mise bas");
+  const cl = closeReproBatch(db, ctx(DG), { id: b2.data!, closed: true });
+  if (!cl.ok) throw new Error(cl.error);
+  check(!updateReproFemale(cl.db, ctx(DG), { batchId: b2.data!, femaleId: f1.id, patch: { bornAlive: 3 } }).ok, "lot clôturé verrouillé");
+});
+
+test("v100 : NAC, espèce précise et points sourcés", () => {
+  check(NAC_KINDS.every((k) => k.source.url.startsWith("https://") && k.exam.length >= 3), "chaque espèce a ses points et sa source");
+  check(nacKindsFor("NAC").some((k) => k.key === "herisson") && nacKindsFor("Oiseau").some((k) => k.key === "perroquet"), "hérisson côté NAC, perroquet côté oiseaux");
+});
+
+test("v101 : dossiers Drive de la clinique, liens Drive des fiches, noms de fichiers", () => {
+  const base = createSeed(new Date());
+  check(!setDriveFolders(base, ctx(VET), { examens: "https://drive.google.com/drive/folders/abc" }).ok, "seul le DG règle les dossiers");
+  check(!setDriveFolders(base, ctx(DG), { examens: "https://dropbox.com/x" }).ok, "lien Google Drive seulement");
+  const r = setDriveFolders(base, ctx(DG), { examens: "https://drive.google.com/drive/folders/abc", inconnu: "https://drive.google.com/x", photos: " " });
+  if (!r.ok) throw new Error(r.error);
+  check(JSON.stringify(r.db.settings.driveFolders) === JSON.stringify({ examens: "https://drive.google.com/drive/folders/abc" }), "clés connues seulement, vides ignorées");
+  const c = base.consultations.find((x) => x.status === "valide") ?? base.consultations[0];
+  check(!setDriveLink(base, ctx(VET), { target: "consultation", id: c.id, url: "http://x" }).ok, "https obligatoire");
+  const l = setDriveLink(base, ctx(VET), { target: "consultation", id: c.id, url: "https://drive.google.com/file/d/1" });
+  if (!l.ok) throw new Error(l.error);
+  check(l.db.consultations.find((x) => x.id === c.id)!.paperScanUrl === "https://drive.google.com/file/d/1", "fiche papier liée, même sur une consultation validée");
+  const u = setDriveLink(l.db, ctx(VET), { target: "consultation", id: c.id, url: "" });
+  if (!u.ok) throw new Error(u.error);
+  check(u.db.consultations.find((x) => x.id === c.id)!.paperScanUrl === undefined, "lien retiré");
+  const f = setDriveLink(base, ctx(DG), { target: "exploitation", id: base.farms[0].id, url: "https://drive.google.com/drive/folders/f" });
+  if (!f.ok) throw new Error(f.error);
+  check(!!f.db.farms[0].driveUrl, "dossier de l'exploitation lié");
+  check(fileSlug("Rex le chat é") === "Rex-le-chat-e", "nom sans accent ni espace");
+  check(driveFileName({ date: "2026-12-17T10:00:00", code: "PAT-0042", name: "Rex", type: "écho abdominale" }) === "2026-12-17_PAT-0042_Rex_echo-abdominale", "règle de nommage");
+});
+
+test("v102 : vente payée en espèces et Mobile Money, règlement partagé sur une facture", () => {
+  const d0 = createSeed(new Date());
+  const t0 = d0.settings && new Date().toISOString().slice(0, 10);
+  const prod = d0.products.find((p) => p.salePrice > 0 && productStock(d0, p.id, "est-abj", t0) >= 2)!;
+  const cash = d0.accounts.find((a) => a.type === "caisse" && a.establishmentId === "est-abj")!;
+  const mm = d0.accounts.find((a) => a.type === "mobile_money")!;
+  const cli = d0.clients.find((c) => !c.isWalkIn)!;
+  const total = prod.salePrice * 2;
+  const cashBefore = accountBalance(d0, cash.id), mmBefore = accountBalance(d0, mm.id);
+  const r = counterSale(d0, ctx(ACC), { clientId: cli.id, lines: [{ productId: prod.id, qty: 2, unitPrice: prod.salePrice, discountPct: 0 }], payment: { method: "especes", accountId: cash.id, amount: total - 1000 }, extraPayments: [{ method: "mobile_money", operator: "orange", accountId: mm.id, amount: 1000 }], opKey: "t-split" });
+  if (!r.ok) throw new Error(r.error);
+  const inv = r.db.invoices.find((i) => i.id === r.data!.invoiceId)!;
+  check(invoiceBalance(r.db, inv) === 0, "facture soldée par les deux moyens");
+  check(accountBalance(r.db, cash.id) === cashBefore + total - 1000 && accountBalance(r.db, mm.id) === mmBefore + 1000, "chaque part sur son compte");
+  check(r.db.payments.filter((p) => p.allocations.some((a) => a.invoiceId === inv.id)).length === 2, "deux encaissements");
+  // règlement partagé d'une facture validée
+  const v = d0.invoices.find((i) => isActiveInvoice(i) && i.kind === "facture" && invoiceBalance(d0, i) > 2000)!;
+  const bal = invoiceBalance(d0, v);
+  const s = recordSplitPayment(d0, ctx(DG), { clientId: v.clientId, invoiceId: v.id, parts: [{ amount: bal - 1500, method: "especes", accountId: cash.id }, { amount: 1500, method: "mobile_money", operator: "wave", accountId: mm.id }], opKey: "t-split2" });
+  if (!s.ok) throw new Error(s.error);
+  check(invoiceBalance(s.db, s.db.invoices.find((i) => i.id === v.id)!) === 0 && s.data!.length === 2, "facture soldée en deux encaissements");
+  check(!recordSplitPayment(d0, ctx(DG), { clientId: v.clientId, invoiceId: v.id, parts: [{ amount: 1000, method: "especes", accountId: mm.id }, { amount: 500, method: "mobile_money", accountId: mm.id }], opKey: "t-split3" }).ok, "tout ou rien si une part est fausse");
+});
+
+test("v102 : vente validée et encaissée classée avant Cliva (caisse, stock, FNE), dépense du cahier, frais bancaires", () => {
+  const d0 = createSeed(new Date());
+  const t0 = new Date().toISOString().slice(0, 10);
+  const prod = d0.products.find((p) => p.salePrice > 0 && productStock(d0, p.id, "est-abj", t0) >= 3)!;
+  const cash = d0.accounts.find((a) => a.type === "caisse" && a.establishmentId === "est-abj")!;
+  const cli = d0.clients.find((c) => !c.isWalkIn)!;
+  const r = counterSale(d0, ctx(ACC), { clientId: cli.id, lines: [{ productId: prod.id, qty: 3, unitPrice: prod.salePrice, discountPct: 0 }], payment: { method: "especes", accountId: cash.id, amount: prod.salePrice * 3 }, opKey: "t-old" });
+  if (!r.ok) throw new Error(r.error);
+  const id = r.data!.invoiceId;
+  const stockAfterSale = productStock(r.db, prod.id, "est-abj", t0), cashAfterSale = accountBalance(r.db, cash.id);
+  const c = classifyInvoiceLegacy(r.db, ctx(DG), { id, date: "2026-11-20", restock: true, note: "dans le cahier" });
+  if (!c.ok) throw new Error(c.error);
+  const inv = c.db.invoices.find((i) => i.id === id)!;
+  check(inv.status === "ancien" && inv.date === "2026-11-20", "classée avant Cliva, à sa vraie date");
+  check(accountBalance(c.db, cash.id) === cashAfterSale - prod.salePrice * 3, "l'encaissement sort de la caisse");
+  check(productStock(c.db, prod.id, "est-abj", t0) === stockAfterSale + 3, "stock remis");
+  check(legacySpend(c.db, cli.id).total >= prod.salePrice * 3, "compte dans le panier moyen");
+  const u = unclassifyInvoiceLegacy(c.db, ctx(DG), { id });
+  if (!u.ok) throw new Error(u.error);
+  check(u.db.invoices.find((i) => i.id === id)!.status !== "ancien" && accountBalance(u.db, cash.id) === cashAfterSale && productStock(u.db, prod.id, "est-abj", t0) === stockAfterSale, "annulation : tout revient");
+  const fne = structuredClone(r.db); fne.invoices.find((i) => i.id === id)!.fneNumber = "FNE-123";
+  check(!classifyInvoiceLegacy(fne, ctx(DG), { id, date: "2026-11-20" }).ok, "une FNE reste dans la comptabilité");
+  // dépense du cahier
+  const e = d0.expenses.find((x) => x.status === "approuvee")!;
+  const accBefore = accountBalance(d0, e.accountId);
+  const le = classifyExpenseLegacy(d0, ctx(DG), { id: e.id, date: "2026-11-02" });
+  if (!le.ok) throw new Error(le.error);
+  check(accountBalance(le.db, e.accountId) === accBefore + e.amount, "la dépense sort de la caisse");
+  const ue = unclassifyExpenseLegacy(le.db, ctx(DG), { id: e.id });
+  if (!ue.ok) throw new Error(ue.error);
+  check(accountBalance(ue.db, e.accountId) === accBefore, "et y revient si on annule");
+  // frais bancaires
+  const bank = d0.accounts.find((a) => a.type === "banque")!;
+  const bb = accountBalance(d0, bank.id);
+  check(!recordBankFees(d0, ctx(ASST), { accountId: bank.id, date: t0, lines: [{ label: "Frais de tenue de compte", amount: 5000 }] }).ok, "réservé au DG et à la comptabilité");
+  const bf = recordBankFees(d0, ctx(DG), { accountId: bank.id, date: t0, lines: [{ label: "Frais de tenue de compte", amount: 5000 }, { label: "Frais SMS et banque en ligne", amount: 1500 }] });
+  if (!bf.ok) throw new Error(bf.error);
+  check(accountBalance(bf.db, bank.id) === bb - 6500 && bf.db.expenses.filter((x) => x.category === "Frais bancaires").length >= 2, "le solde baisse de 6 500 F, en charges « Frais bancaires »");
+});
+
+test("v102 : tortue pesée carapace comprise, indice de condition", () => {
+  check(tortoiseCondition({ weight: 1000, length: 200, width: 150, height: 100 }) === Math.round((1000 / 3000) * 1000) / 1000, "1 000 g ÷ (20 × 15 × 10 cm³) = 0,333 g/cm³");
+  check(tortoiseCondition({ weight: 1000, length: 200 }) === undefined, "il faut les trois dimensions");
+  check(nacKindsFor("Oiseau")[0].label.includes("ara"), "l'ara est cité");
+});
+
+test("v103 : poids du cheval et de l'âne par les mensurations (sources publiées)", () => {
+  const h = estimateWeight("Équidé", { chestCm: 190, lengthCm: 165 });
+  check(h[0].kg === Math.round((190 * 190 * 165) / 11900), "cheval : TP² × L ÷ 11 900 (Carroll et Huntington 1988)");
+  check(h.some((e) => e.method.includes("âne")), "équidé : l'estimation pour un âne est aussi proposée");
+  const a = estimateWeight("Âne", { chestCm: 110, lengthCm: 100 });
+  check(a.length === 1 && a[0].kg === Math.round(110 ** 2.12 * 100 ** 0.688 / 3801), "âne : TP^2,12 × L^0,688 ÷ 3 801 (Pearson et Ouassat 1996)");
+  check(hasBarymetry("Cheval") && hasBarymetry("âne") && !hasBarymetry("Banane") && !hasBarymetry("Chien"), "espèces reconnues, sans faux positifs");
+  check(estimateWeight("Cheval", { chestCm: 190 }).length === 0, "il faut les deux mesures");
+});
+
+test("v103 : transport par intervention, hors comptabilité, total par client", () => {
+  const d0 = createSeed(new Date());
+  const t0 = new Date().toISOString().slice(0, 10);
+  const farm = d0.farms[0];
+  const cash = d0.accounts.find((a) => a.type === "caisse")!;
+  const before = accountBalance(d0, cash.id);
+  const a = addTravelFee(d0, ctx(ASST), { date: t0, userId: ASST, clientId: farm.clientId, farmId: farm.id, amount: 4000, paidBy: "client", collected: true });
+  if (!a.ok) throw new Error(a.error);
+  const b = addTravelFee(a.db, ctx(DG), { date: t0, userId: DG, clientId: farm.clientId, farmId: farm.id, amount: 2500, paidBy: "interne", collected: true });
+  if (!b.ok) throw new Error(b.error);
+  const t = travelFeesForClient(b.db.travelFees, farm.clientId);
+  check(t.count >= 2 && t.paidByClient >= 4000 && t.internal >= 2500, "le client a payé 4 000 F, la clinique 2 500 F (DG)");
+  check(travelFeesFor(b.db.travelFees, { farmId: farm.id }).length === 2, "rattachés à l'exploitation");
+  check(accountBalance(b.db, cash.id) === before, "rien ne passe en caisse");
+});
+
+test("v103 : primes, rubrique « ordonnances délivrées » au prescripteur", () => {
+  const d0 = createSeed(new Date());
+  const month = new Date().toISOString().slice(0, 7);
+  const rx = d0.prescriptions.find((p) => p.status !== "annulee" && p.vetId && p.deliveries.some((x) => x.kind === "delivrance"));
+  if (!rx) { check(true, "aucune ordonnance délivrée dans la démo"); return; }
+  const db = structuredClone(d0);
+  const p = db.prescriptions.find((x) => x.id === rx.id)!;
+  p.deliveries = [{ ...p.deliveries.find((x) => x.kind === "delivrance")!, date: `${month}-01`, qty: 2 }];
+  const price = p.unitPrice ?? db.products.find((x) => x.id === p.productId)!.salePrice;
+  const r = saveBonusRules(db, ctx(DG), { weekendPct: 0, outingPct: 0, overallPct: 0, threshold: 0, extras: [{ id: "", label: "Ordonnances pharmacie", basis: "ordonnances", pct: 10 }] });
+  if (!r.ok) throw new Error(r.error);
+  const x = r.db.bonusRules!.extras![0];
+  check(!!x.id, "la rubrique reçoit un identifiant");
+  const figs = bonusFigures(r.db, month, r.db.bonusRules!);
+  const mine = figs.find((f) => f.userId === p.vetId)!;
+  check((mine.extras[x.id] ?? 0) >= 2 * price, "valeur délivrée attribuée au vétérinaire prescripteur");
+  check(!saveBonusRules(db, ctx(VET), r.db.bonusRules!).ok, "seul le DG règle les primes");
+  check(!saveBonusRules(db, ctx(DG), { weekendPct: 0, outingPct: 0, overallPct: 0, threshold: 0, extras: [{ id: "", label: "X", basis: "categorie", pct: 5 }] }).ok, "une rubrique par catégorie exige la catégorie");
+});
+
+test("v103 : superficies, bâtiments, densité", () => {
+  const d0 = createSeed(new Date());
+  const f0 = d0.farms[0];
+  const l = saveFarmLand(d0, ctx(VET), { farmId: f0.id, landArea: 20000 });
+  if (!l.ok) throw new Error(l.error);
+  const b = saveBuilding(l.db, ctx(VET), { farmId: f0.id, b: { name: "Enclos A", kind: "Enclos", capacity: 50, length: 20, width: 10 } });
+  if (!b.ok || !b.data) throw new Error(b.ok ? "id" : b.error);
+  const lot = b.db.farms[0].lots.find((x) => x.status === "actif")!;
+  const s1 = setLotBuilding(b.db, ctx(VET), { farmId: f0.id, lotId: lot.id, buildingId: b.data });
+  if (!s1.ok) throw new Error(s1.error);
+  const s = farmSurfaces(s1.db.farms[0]);
+  const row = s.rows.find((r) => r.b.id === b.data)!;
+  check(row.area === 200, "20 × 10 m = 200 m²");
+  check(row.heads > 0 && row.density === Math.round((row.heads / 200) * 100) / 100, "densité = têtes ÷ m²");
+  check(s.land === 20000 && s.share !== undefined, "part du terrain bâtie");
+  check(!saveFarmLand(d0, ctx(VET), { farmId: f0.id, landArea: -5 }).ok, "superficie négative refusée");
+});
+
+test("v104 : remise en montant convertie en pourcentage", () => {
+  const pct = pctFromNet(20000, 15000);
+  check(pct === 25 && lineTotal({ qty: 1, unitPrice: 20000, discountPct: pct }) === 15000, "20 000 vendu 15 000 = 25 %");
+  const odd = pctFromNet(20000, 17333);
+  check(lineTotal({ qty: 1, unitPrice: 20000, discountPct: odd }) === 17333 && netFromPct(20000, odd) === 17333, "prix non rond : le total tombe juste");
+  check(lineTotal({ qty: 3, unitPrice: 20000, discountPct: pct }) === 45000, "par unité : 3 × 15 000");
+  check(pctFromNet(20000, 25000) === 0 && pctFromNet(0, 100) === 0, "pas de remise négative ni de division par zéro");
+});
+
+test("v104 : cheptel par espèce, liste d'animaux avec mères, âges, notes", () => {
+  const d0 = createSeed(new Date());
+  const f0 = d0.farms[0];
+  const p = parseAnimalList("n°;sexe;catégorie;naissance;mère\nC-12;F;reproductrice;03/02/2024\nC-31;M;jeune;10/11/2026;C-12\nC-32;F;chevreau;12/11/2026;C-12", "Caprin", f0.animals ?? []);
+  check(p.errors.length === 0 && p.rows.length === 3 && p.rows[0].category === "reproductrice" && p.rows[2].category === "jeune", "lecture de la liste (en-tête ignoré, chevreau = jeune)");
+  const r = registerFarmAnimals(d0, ctx(VET), { farmId: f0.id, animals: p.rows });
+  if (!r.ok) throw new Error(r.error);
+  const f = r.db.farms[0];
+  const mother = f.animals!.find((a) => a.tag === "C-12")!;
+  check(f.animals!.filter((a) => a.motherId === mother.id).length === 2, "les deux petits sont rattachés à leur mère de la même liste");
+  const h = herdGroups(f).find((g) => g.species === "Caprin")!;
+  check(h.youngPerMother.get(mother.id) === 2 && h.byCategory.find((c) => c.category === "jeune")!.count === 2, "petits par mère et par catégorie");
+  check(!registerFarmAnimals(r.db, ctx(VET), { farmId: f0.id, animals: [{ tag: "C-12", species: "Caprin" }] }).ok, "n° en double refusé");
+  check(ageOf({ birthDate: "2024-02-03" }, "2026-12-17") === "2 ans 10 mois" && ageOf({ birthDate: "2026-12-01" }, "2026-12-17") === "16 j", "âge calculé depuis la naissance");
+  const n = addFarmNote(r.db, ctx(ASST), { farmId: f0.id, text: "Chevreaux qui toussent", animalId: mother.id });
+  if (!n.ok || !n.data) throw new Error(n.ok ? "id" : n.error);
+  check(n.db.farms[0].journal![0].animalId === mother.id, "note liée à l'animal");
+  check(!removeFarmNote(n.db, ctx(VET), { farmId: f0.id, id: n.data }).ok && removeFarmNote(n.db, ctx(DG), { farmId: f0.id, id: n.data }).ok, "seul l'auteur ou le DG retire une note");
+});
+
+test("v104 : déparasitage par groupe, doses en ml par catégorie, flacons, doses retenues", () => {
+  const d0 = createSeed(new Date());
+  const t0 = new Date().toISOString().slice(0, 10);
+  const f0 = d0.farms[0];
+  check(contentPerUnit({ name: "Ivermectine 1 % flacon 50 ml" })?.qty === 50 && contentPerUnit({ name: "Albendazole boîte de 10" })?.qty === 10, "contenu lu dans le nom");
+  const tt = groupTotals([{ label: "Adultes", count: 20, dose: 4 }, { label: "Jeunes", count: 15, dose: 2 }], 50);
+  check(tt.heads === 35 && tt.qty === 110 && tt.units === 3 && tt.left === 40, "20 × 4 + 15 × 2 = 110 ml, 3 flacons de 50 ml, reste 40 ml");
+  const prod = d0.products.find((p) => p.status === "actif" && productStock(d0, p.id, "est-abj", t0) >= 3)!;
+  const before = productStock(d0, prod.id, "est-abj", t0);
+  const r = farmGroupTreatment(d0, ctx(VET), { farmId: f0.id, kind: "vaccination", species: "Caprin", productId: prod.id, groups: [{ label: "Adultes", count: 20, dose: 4 }, { label: "Jeunes", count: 15, dose: 2 }], doseUnit: "ml", perUnit: 50, date: t0, remember: true, opKey: "t-grp" });
+  if (!r.ok) throw new Error(r.error);
+  check(productStock(r.db, prod.id, "est-abj", t0) === before - 3, "3 flacons sortis du stock");
+  const it = r.db.farms[0].interventions![0];
+  check(it.count === 35 && it.groups!.length === 2 && it.groups![0].dose === 4, "historique : détail par groupe");
+  check(r.db.settings.groupDoses![prod.id]!.find((g) => g.label === "Jeunes")!.dose === 2, "doses retenues pour la prochaine fois");
+  check(!farmGroupTreatment(d0, ctx(VET), { farmId: f0.id, kind: "deparasitage", species: "Caprin", productId: prod.id, groups: [{ label: "Adultes", count: 20, dose: 0 }], doseUnit: "ml", perUnit: 50, date: t0, opKey: "t-grp2" }).ok, "dose manquante refusée");
+  check(!farmGroupTreatment(d0, ctx(VET), { farmId: f0.id, kind: "deparasitage", species: "Caprin", productId: prod.id, groups: [{ label: "Adultes", count: 20, dose: 4 }], doseUnit: "ml", perUnit: 50, units: 1, date: t0, opKey: "t-grp3" }).ok, "pas assez de flacons refusé");
+  const free = farmGroupTreatment(d0, ctx(VET), { farmId: f0.id, kind: "deparasitage", species: "Caprin", productLabel: "Produit de l'éleveur", groups: [{ label: "Tous", count: 10, dose: 1 }], doseUnit: "ml", date: t0, opKey: "t-grp4" });
+  check(free.ok && productStock(free.db, prod.id, "est-abj", t0) === before, "produit apporté par l'éleveur : rien ne sort du stock");
+});
+
+test("v105 : appel noté, envoyé aux collègues, pris en charge, traité", () => {
+  const d0 = createSeed(new Date());
+  const cli = d0.clients.find((c) => !c.isWalkIn)!;
+  check(!createRequest(d0, ctx(ASST), { kind: "proforma", clientId: cli.id, subject: "Pro forma", urgent: false, toUserIds: [] }).ok, "il faut au moins une personne à prévenir");
+  check(!createRequest(d0, ctx(ASST), { kind: "proforma", subject: "Pro forma", urgent: false, toUserIds: [DG] }).ok, "il faut le client ou la personne qui appelle");
+  const n0 = d0.notifications.length;
+  const r = createRequest(d0, ctx(ASST), { kind: "produit_introuvable", clientId: cli.id, orderCode: "ORD-0001", products: "Amoxicilline", subject: "N'a pas trouvé un produit", urgent: true, toUserIds: [DG, VET] });
+  if (!r.ok || !r.data) throw new Error(r.ok ? "id" : r.error);
+  const ntf = r.db.notifications[0];
+  check(r.db.notifications.length === n0 + 1 && ntf.toUserIds!.includes(DG) && ntf.push === true && ntf.level === "alerte", "notification poussée aux destinataires, en alerte si urgent");
+  check(requestsForMe(r.db.clientRequests, DG).length === 1 && requestsForMe(r.db.clientRequests, ACC).length === 0, "dans « Pour moi » des seuls destinataires");
+  check(!takeRequest(r.db, ctx(ACC), { id: r.data }).ok, "une personne non concernée ne peut pas la prendre");
+  const t = takeRequest(r.db, ctx(VET), { id: r.data });
+  if (!t.ok) throw new Error(t.error);
+  check(t.db.notifications[0].toUserIds![0] === ASST, "l'auteur est prévenu de la prise en charge");
+  const f = forwardRequest(t.db, ctx(VET), { id: r.data, toUserIds: [ACC] });
+  if (!f.ok) throw new Error(f.error);
+  const rep = replyRequest(f.db, ctx(ACC), { id: r.data, text: "Commandé chez le grossiste" });
+  if (!rep.ok) throw new Error(rep.error);
+  check(!closeRequest(rep.db, ctx(VET), { id: r.data, outcome: " " }).ok, "il faut dire ce qui a été fait");
+  const c = closeRequest(rep.db, ctx(VET), { id: r.data, outcome: "Produit commandé, client rappelé" });
+  if (!c.ok) throw new Error(c.error);
+  const done = c.db.clientRequests!.find((x) => x.id === r.data)!;
+  check(done.status === "traitee" && requestsForMe(c.db.clientRequests, DG).length === 0 && c.db.notifications[0].toUserIds!.includes(ASST), "traitée : sort de « Pour moi », l'auteur est prévenu");
+  const colis = createRequest(d0, ctx(ACC), { kind: "colis", subject: "Colis reçu", parcel: { from: "Fournisseur", count: 2, forUserId: DG }, urgent: false, toUserIds: [DG] });
+  check(colis.ok, "un colis se note sans client");
 });
 
 void Promise.all(pending).then(() => {

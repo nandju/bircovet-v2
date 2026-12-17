@@ -1,5 +1,7 @@
 "use client";
 
+import { LanguageSwitch } from "@/components/help/DisplaySettings";
+
 import ClivaWordmark from "@/components/common/ClivaWordmark";
 import { checkTrialAccess, cleanTrialRequest, TRIAL_STORAGE, trialPublicKey, trialRequestMessage, type TrialAccess, type TrialRequest } from "@/lib/demoAccess";
 
@@ -98,6 +100,7 @@ function GateScreen({ access, reason, onCode }: { access?: TrialAccess; reason?:
     <div className="flex min-h-screen items-start justify-center bg-[#F0EAE5] px-4 py-10 sm:items-center" data-testid="demo-gate">
       <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-xl sm:p-8">
         <ClivaWordmark className="h-9 w-auto text-[#0E1822]" />
+        <div className="mt-3 flex justify-end"><LanguageSwitch compact /></div>
         <h1 className="mt-5 text-xl font-semibold text-[#0E1822]">{access && reason === "expire" ? "Votre essai est terminé" : "Démonstration sur invitation"}</h1>
         <p className="mt-1 text-sm text-gray-600">
           {access && reason === "expire"

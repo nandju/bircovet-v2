@@ -1,6 +1,6 @@
 "use client";
 
-import SpeciesIcon from "@/components/common/SpeciesIcon";
+import SpeciesIcon, { patientEmoji } from "@/components/common/SpeciesIcon";
 import { PrescriptionModal } from "@/components/prescriptions/PrescriptionModals";
 import { useRxDraft, type DraftLine } from "@/components/prescriptions/rxDraft";
 import { useRouter } from "@/i18n/navigation";
@@ -233,7 +233,7 @@ function DoseTab() {
       <div className="space-y-5 rounded-3xl border border-gray-200/70 bg-white shadow-cliva p-4 sm:p-5 lg:col-span-3 dark:border-gray-800 dark:bg-white/3">
         {patient && (
           <p className="rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-700 dark:bg-white/5 dark:text-gray-300">
-            Patient : <SpeciesIcon species={patient.species} /> <strong>{patient.name}</strong> · {patient.species} · {patientKg ? `${patientKg} kg (dernière pesée)` : "poids non renseigné"}
+            Patient : <SpeciesIcon species={patient.species} icon={patientEmoji(patient)} /> <strong>{patient.name}</strong> · {patient.species} · {patientKg ? `${patientKg} kg (dernière pesée)` : "poids non renseigné"}
           </p>
         )}
         <div>

@@ -6,6 +6,7 @@ import { legalLine, websiteOf } from "@/lib/docIdentity";
 import { socialList } from "@/components/print/FollowUs";
 
 import TaxSettingsCard from "./TaxSettingsCard";
+import DriveFoldersCard from "./DriveFoldersCard";
 
 import { ImageSpecHint } from "@/components/common/ImageSpecs";
 import { fitImage } from "@/utils/image";
@@ -112,6 +113,7 @@ export default function SettingsPage() {
           <CheckField label="Détailler les produits injectés sur la facture (sinon une ligne « Soins » ; le détail reste dans le dossier médical)" checked={!!v.careInvoiceDetail} onChange={(x) => set("careInvoiceDetail", x)} />
           <CheckField label="Notifier les tâches en retard" checked={v.notifyTasks} onChange={(x) => set("notifyTasks", x)} />
         </ComponentCard>
+        <DriveFoldersCard />
         <ComponentCard collapsible="open" foldKey="settingspage-modeles-de-documents" title="Modèles de documents : en-tête et pied de page" desc="Imprimés sur toutes les factures, devis, ordonnances, comptes rendus et PDF, avec l'identité et les coordonnées ci-dessus (jamais un identifiant de connexion)" className="xl:col-span-2">
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <FormGrid>

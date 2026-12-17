@@ -17,6 +17,8 @@ export function navBadges(db: DemoDB, user: User | null | undefined): Record<str
   if (prophy) out.prophylaxis = prophy;
   const myTasks = db.tasks.filter((t) => (t.category === "equipe" || t.category === "document" || t.assignedById) && ((t.assigneeId === user.id && t.status !== "termine") || (t.review?.status === "a_verifier" && (t.assignedById === user.id || isDG)))).length;
   if (myTasks) out.teamTasks = myTasks;
+  const reqs = (db.clientRequests ?? []).filter((r) => r.status !== "traitee" && (r.toUserIds.includes(user.id) || r.takenById === user.id) && !(r.seenBy ?? []).includes(user.id)).length;
+  if (reqs) out.clientRequests = reqs;
   const appr = (db.approvals ?? []).filter((a) => a.status === "en_attente").length;
   if (isDG && appr) out.approvals = appr;
   const noProof = db.expenses.filter((e) => e.status !== "rejetee" && proofCount(e) === 0 && (isDG || !e.confidential)).length;

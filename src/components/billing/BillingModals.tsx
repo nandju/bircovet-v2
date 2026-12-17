@@ -19,7 +19,7 @@ import LinesEditor from "./LinesEditor";
 const newLine = (): InvoiceLine => ({ id: uid("il"), label: "", kind: "service", qty: 1, unitPrice: 0, discountPct: 0 });
 
 /** Création / modification d'un devis ou d'une facture brouillon. */
-export function DocumentEditorModal({ isOpen, onClose, kind, invoice, quote, onCreated }: { isOpen: boolean; onClose: () => void; kind: "facture" | "devis" | "proforma"; invoice?: Invoice; quote?: Quote; onCreated?: (id: string) => void }) {
+export function DocumentEditorModal({ isOpen, onClose, kind, invoice, quote, onCreated, preset }: { preset?: { clientId?: string; notes?: string }; isOpen: boolean; onClose: () => void; kind: "facture" | "devis" | "proforma"; invoice?: Invoice; quote?: Quote; onCreated?: (id: string) => void }) {
   const { run, db } = useDemo();
   const opts = useOptions();
   const [clientId, setClientId] = useState("");
@@ -33,10 +33,10 @@ export function DocumentEditorModal({ isOpen, onClose, kind, invoice, quote, onC
   useEffect(() => {
     if (!isOpen) return;
     const src = invoice ?? quote;
-    setClientId(src?.clientId ?? "");
+    setClientId(src?.clientId ?? preset?.clientId ?? "");
     setPatientId(quote?.patientId ?? "");
     setLines(src?.lines.map((l) => ({ ...l })) ?? [newLine()]);
-    setNotes(src?.notes ?? "");
+    setNotes(src?.notes ?? preset?.notes ?? "");
     setValidDays(30);
     setFree(!!quote?.prospect);
     setProspect({ name: quote?.prospect?.name ?? "", phone: quote?.prospect?.phone ?? "", animal: quote?.prospect?.animal ?? "", species: quote?.prospect?.species ?? "" });

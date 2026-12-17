@@ -1,7 +1,7 @@
 "use client";
 
 import Thumb from "@/components/common/Thumb";
-import { speciesEmoji } from "@/components/common/SpeciesIcon";
+import { patientEmoji } from "@/components/common/SpeciesIcon";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { useDemo } from "@/context/DemoStoreContext";
 import { patientThumb } from "@/lib/calc";
@@ -11,8 +11,8 @@ import { squarePhoto } from "@/utils/image";
 import { useRef, useState } from "react";
 
 /** Miniature d'un animal (photo de profil, sinon pictogramme de l'espèce). */
-export function PatientThumb({ patient, size = "sm", className }: { patient?: Pick<Patient, "name" | "species" | "avatar" | "photos"> | null; size?: "xs" | "sm" | "md" | "lg" | "xl"; className?: string }) {
-  return <Thumb src={patientThumb(patient)} alt={patient?.name ?? "Animal"} size={size} className={className} fallback={<span className="text-[1.4em] leading-none">{speciesEmoji(patient?.species)}</span>} />;
+export function PatientThumb({ patient, size = "sm", className }: { patient?: (Pick<Patient, "name" | "species" | "avatar" | "photos"> & Partial<Pick<Patient, "icon" | "nacKind">>) | null; size?: "xs" | "sm" | "md" | "lg" | "xl"; className?: string }) {
+  return <Thumb src={patientThumb(patient)} alt={patient?.name ?? "Animal"} size={size} className={className} fallback={<span className="text-[1.4em] leading-none">{patientEmoji(patient ?? undefined)}</span>} />;
 }
 
 /** Grande photo de la fiche : un appui prend une photo (téléphone) ou en choisit une. */

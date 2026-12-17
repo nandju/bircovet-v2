@@ -31,13 +31,13 @@ export default function StatCard({ label, value, icon, tone = "brand", delta, hi
   const good = delta ? (delta.positiveIsGood ?? true) === delta.value >= 0 : true;
   const f = !!featured;
   const body = (
-    <div className={cn("flex h-full flex-col justify-between gap-3 rounded-3xl p-4 transition duration-300 hover:-translate-y-0.5 sm:p-5", f ? cn("cliva-glow text-white shadow-cliva hover:shadow-theme-lg", FEATURED[featured!]) : "border border-gray-200/70 bg-white shadow-cliva hover:shadow-theme-md dark:border-gray-800 dark:bg-white/3")}>
+    <div className={cn("cliva-fit flex h-full flex-col justify-between gap-3 rounded-3xl p-4 transition duration-300 hover:-translate-y-0.5 sm:p-5", f ? cn("cliva-glow text-white shadow-cliva hover:shadow-theme-lg", FEATURED[featured!]) : "border border-gray-200/70 bg-white shadow-cliva hover:shadow-theme-md dark:border-gray-800 dark:bg-white/3")}>
       <div className="flex items-start justify-between gap-3">
         <p className={cn("text-sm", f ? "text-white/80" : "text-gray-500 dark:text-gray-400")}>{label}</p>
         <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-full [&>svg]:size-5", f ? "bg-white/20 text-white ring-1 ring-white/25" : TONES[tone])}>{icon}</span>
       </div>
       <div>
-        <p className={cn("text-xl leading-tight font-semibold tracking-tight tabular-nums [overflow-wrap:anywhere] sm:text-3xl", f ? "text-white" : "text-gray-800 dark:text-white/90")}>{value}</p>
+        <p className={cn("cliva-fit-big font-semibold tracking-tight tabular-nums", f ? "text-white" : "text-gray-800 dark:text-white/90")}>{value}</p>
         {delta ? (
           <p className={cn("mt-1 flex flex-wrap items-center gap-1 text-theme-xs", f ? "text-white/80" : "text-gray-500 dark:text-gray-400")}>
             <span className={cn("inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 font-medium", good ? "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-400" : "bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-400")}>

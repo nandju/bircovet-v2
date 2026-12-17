@@ -12,11 +12,12 @@ import { OrderGroupsList } from "@/components/prescriptions/OrdersView";
 import RecordNotFound from "@/components/common/RecordNotFound";
 import ArchiveBanner from "@/components/clients/ArchiveBanner";
 import ConsentButton from "./ConsentForms";
+import SignedConsentsCard from "./SignedConsentsCard";
 import { rxDrugName } from "@/lib/services/prescriptionsService";
 import { birthText } from "@/lib/birthInput";
 import { vitalFlags, vitalNorm } from "@/lib/vitals";
 import PatientAvatar from "./PatientAvatar";
-import SpeciesIcon from "@/components/common/SpeciesIcon";
+import SpeciesIcon, { patientEmoji } from "@/components/common/SpeciesIcon";
 import AccessDenied from "@/components/common/AccessDenied";
 import Can from "@/components/common/Can";
 import ComponentCard from "@/components/common/ComponentCard";
@@ -141,7 +142,7 @@ export default function PatientDetail({ id }: { id: string }) {
             <p className="text-lg font-semibold text-gray-800 dark:text-white/90">{p.name}</p>
             <StatusBadge kind="vital" value={p.vitalStatus} />
             <span className="text-sm text-gray-500">
-              {p.code} · <SpeciesIcon species={p.species} /> {p.species} {p.breed} · {labelOf("sex", p.sex)} · {ageFrom(p.birthDate)}
+              {p.code} · <SpeciesIcon species={p.species} icon={patientEmoji(p)} /> {p.species} {p.breed} · {labelOf("sex", p.sex)} · {ageFrom(p.birthDate)}
               {p.birthDateEstimated && (p.birthPrecision && p.birthPrecision !== "jour" ? " (âge estimé)" : " (estimé)")}
             </span>
           </div>
@@ -225,6 +226,7 @@ export default function PatientDetail({ id }: { id: string }) {
               ]}
             />
           </ComponentCard>
+          <SignedConsentsCard patientId={p.id} readOnly={readOnly} />
           <PatientCrmCard patient={p} />
           <PatientLifestyleCard patient={p} />
           <ComponentCard collapsible="open" foldKey="patientdetail-evolution-du-poids" title="Évolution du poids" className="lg:col-span-2" desc={(() => { const lastW = [...p.vitals].sort((a, b) => b.date.localeCompare(a.date))[0]?.weightKg; const r = weightVsBreed(p.species, p.breed, lastW, p.birthDate ? (Date.parse(today) - Date.parse(p.birthDate)) / (30.44 * 864e5) : undefined); return r ? `Repère ${p.breed} adulte : ${normText(r.norm)}${r.flag === "bas" ? " · dernier poids en dessous" : r.flag === "haut" ? " · dernier poids au-dessus" : ""} (indicatif, à valider)` : undefined; })()}>
