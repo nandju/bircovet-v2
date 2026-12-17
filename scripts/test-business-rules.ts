@@ -234,7 +234,7 @@ import { saveBonusRules } from "../src/lib/services/bonusService";
 import { pctFromNet, netFromPct } from "../src/lib/discount";
 import { closeRequest, createRequest, forwardRequest, replyRequest, requestsForMe, takeRequest } from "../src/lib/services/requestsService";
 import { ageOf, herdGroups, parseAnimalList } from "../src/lib/herd";
-import { registerFarmAnimals } from "../src/lib/services/careService";
+import { registerFarmAnimals, updateFarmAnimal } from "../src/lib/services/careService";
 import { addFarmNote, removeFarmNote } from "../src/lib/services/farmsService";
 import { contentPerUnit, farmGroupTreatment, groupTotals } from "../src/lib/services/vaccinationService";
 import { addFarmAnimalMeasure, registerFarmAnimal as regFarmAnimal2 } from "../src/lib/services/careService";
@@ -4768,6 +4768,27 @@ test("v105 : interface anglaise — français sans effet, saisies jamais modifi�
   // Traduction : une phrase connue passe en anglais, un texte inconnu reste tel quel, les nombres sont conservés.
   const t = makeTranslator(EN_DICT as Record<string, string>);
   check(t("Enregistrer") !== null && t("Texte saisi par une personne xyzzy") === null, "texte connu traduit, texte inconnu laissé en français");
+});
+
+test("v105 : limite des photos seulement pour les NOUVELLES photos (anciennes trop lourdes : fiche modifiable)", () => {
+  const d0 = structuredClone(createSeed(new Date()));
+  const farm = d0.farms[0]!;
+  const big = "data:image/jpeg;base64," + "A".repeat(400_000);
+  farm.animals = [{ id: "an-big", tag: "B-1", species: "Bovin", sex: "F", status: "present", photo: big, tattooPhoto: big } as unknown as NonNullable<typeof farm.animals>[number]];
+  // Modifier d'autres champs, même en renvoyant l'ancienne photo : aucune erreur.
+  const r1 = updateFarmAnimal(d0, ctx(VET), { farmId: farm.id, animalId: "an-big", patch: { name: "Belle", notes: "RAS" } });
+  check(r1.ok && r1.db.farms[0]!.animals![0]!.name === "Belle" && r1.db.farms[0]!.animals![0]!.photo === big, "nom modifié, photo existante intacte");
+  const r2 = updateFarmAnimal(d0, ctx(VET), { farmId: farm.id, animalId: "an-big", patch: { name: "Belle", photo: big, tattooPhoto: big } });
+  check(r2.ok, "patch renvoyant la même photo trop lourde : accepté");
+  const w = addFarmAnimalMeasure(d0, ctx(VET), { farmId: farm.id, animalId: "an-big", measure: { date: today, weightKg: 310 } });
+  check(w.ok, "pesée ajoutée sur une fiche à photo lourde");
+  // Une NOUVELLE photo trop lourde reste refusée ; une nouvelle photo correcte est acceptée.
+  check(!updateFarmAnimal(d0, ctx(VET), { farmId: farm.id, animalId: "an-big", patch: { photo: big + "B" } }).ok, "nouvelle photo trop lourde refusée");
+  check(updateFarmAnimal(d0, ctx(VET), { farmId: farm.id, animalId: "an-big", patch: { photo: "data:image/jpeg;base64,AAAA" } }).ok, "nouvelle photo légère acceptée");
+  // Consentements : un ancien consentement à photo lourde n'empêche pas d'en ajouter un nouveau.
+  const pat = d0.patients[0]!;
+  pat.signedConsents = [{ id: "csg-old", type: "autre", title: "Ancien", date: today, signedBy: "X", photo: "data:image/jpeg;base64," + "A".repeat(MAX_CONSENT_PHOTO_CHARS + 10), byId: VET, at: today }];
+  check(addSignedConsent(d0, ctx(VET), { patientId: pat.id, consent: { type: "autre", title: "Nouveau", date: today, signedBy: "Y", url: "https://drive.google.com/x" } }).ok, "nouveau consentement accepté malgré l'ancienne photo lourde");
 });
 
 console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);
