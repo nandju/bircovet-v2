@@ -60,6 +60,7 @@ export const updateFarmAnimal: Service<{ farmId: string; animalId: string; patch
     const f = must(d.farms.find((x) => x.id === farmId), "Exploitation introuvable.");
     const a = must((f.animals ?? []).find((x) => x.id === animalId), "Animal introuvable.");
     if (patch.birthDate && patch.birthDate > ctx.now.slice(0, 10)) fail("Date de naissance dans le futur.");
+    for (const ph of [patch.photo, patch.tattooPhoto]) if (ph && (!ph.startsWith("data:image/") || ph.length > 300_000)) fail("Photo invalide ou trop lourde : reprenez-la (elle est réduite automatiquement).");
     Object.assign(a, patch);
     audit(d, ctx, { module: "Exploitations", action: "Fiche d'animal identifié", target: `${f.name} · n° ${a.tag}` });
     return { message: `Fiche du n° ${a.tag} enregistrée.` };

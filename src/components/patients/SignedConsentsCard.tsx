@@ -42,7 +42,7 @@ export default function SignedConsentsCard({ patientId, consultationId, readOnly
     setErr("");
     if (!f) return;
     try {
-      setPhoto(await compressImage(f, 1600, 0.75));
+      setPhoto(await compressImage(f, 1280, 0.72));
     } catch {
       setErr("Image illisible.");
     }
@@ -91,8 +91,14 @@ export default function SignedConsentsCard({ patientId, consultationId, readOnly
               </label>
               <TextField label="Signé par" value={signedBy} onChange={setSignedBy} placeholder="Nom du propriétaire" />
             </div>
+            <TextField label="Lien du scan (Google Drive…) — recommandé" value={url} onChange={setUrl} placeholder="https://drive.google.com/…" />
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <DriveFolderLink folder="consentements" />
+              <DriveNameHint name={driveFileName({ date, code: p?.code, name: p?.name, type: `consentement-${type === "autre" ? other || "autre" : type}` })} />
+            </div>
+            <TextField label="Note (facultatif)" value={note} onChange={setNote} placeholder="Ex. coût estimé accepté : 45 000 F" />
             <div>
-              <p className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-400">Photo du papier signé</p>
+              <p className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-400">Ou photo du papier signé</p>
               <div className="flex flex-wrap items-center gap-2">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {photo && <img src={photo} alt="Papier signé" className="h-20 rounded-lg border border-gray-200 dark:border-gray-700" />}
@@ -104,12 +110,6 @@ export default function SignedConsentsCard({ patientId, consultationId, readOnly
               <input ref={gallery} type="file" accept="image/*" hidden onChange={(e) => void pick(e.target.files?.[0])} />
               {err && <p className="mt-1 text-theme-xs text-error-600">{err}</p>}
             </div>
-            <TextField label="Ou lien du scan (Google Drive…)" value={url} onChange={setUrl} placeholder="https://drive.google.com/…" />
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <DriveFolderLink folder="consentements" />
-              <DriveNameHint name={driveFileName({ date, code: p?.code, name: p?.name, type: `consentement-${type === "autre" ? other || "autre" : type}` })} />
-            </div>
-            <TextField label="Note (facultatif)" value={note} onChange={setNote} placeholder="Ex. coût estimé accepté : 45 000 F" />
           </div>
         </AppModal>
       )}

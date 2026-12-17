@@ -5,6 +5,10 @@ import { uid } from "../format";
 import type { SignedConsent } from "../types";
 import { audit, fail, must, produce, requireRole, type Service } from "./core";
 
+/** Plafonds : photos compressées (1280 px, qualité ~0,72) ; le lien du scan reste préférable. */
+export const MAX_SIGNED_CONSENTS = 20;
+export const MAX_CONSENT_PHOTO_CHARS = 450_000;
+
 const ROLES = ["dg", "gerant", "associe", "vet", "vet_consultant", "assistant", "accueil"] as const;
 
 export const addSignedConsent: Service<{ patientId: string; consent: Omit<SignedConsent, "id" | "byId" | "at"> }, string> = (db, ctx, { patientId, consent }) =>
@@ -17,6 +21,8 @@ export const addSignedConsent: Service<{ patientId: string; consent: Omit<Signed
     const url = consent.url?.trim();
     if (url && !/^https:\/\//.test(url)) fail("Le lien doit commencer par https://");
     if (!url && !consent.photo) fail("Ajoutez la photo du papier signé ou le lien du scan.");
+    if (consent.photo && (!consent.photo.startsWith("data:image/") || consent.photo.length > MAX_CONSENT_PHOTO_CHARS)) fail("Photo invalide ou trop lourde : reprenez-la (elle est réduite automatiquement) ou collez le lien du scan.");
+    if ((p.signedConsents ?? []).length >= MAX_SIGNED_CONSENTS) fail(`${MAX_SIGNED_CONSENTS} consentements au plus par animal : retirez-en un avant d'en ajouter.`);
     const id = uid("csg");
     p.signedConsents = [{ ...consent, title: consent.title.trim(), signedBy: consent.signedBy.trim(), url: url || undefined, note: consent.note?.trim() || undefined, id, byId: ctx.user.id, at: ctx.now }, ...(p.signedConsents ?? [])];
     audit(d, ctx, { module: "Patients", action: "Consentement signé enregistré", target: p.name, newValue: `${consent.title} · ${consent.date}` });

@@ -83,6 +83,8 @@ export function redactFigures(db: DemoDB, user: User): DemoDB {
     set({
       products: out.products.map((p) => ({ ...p, purchasePrice: 0 })),
       lots: out.lots.map((l) => ({ ...l, unitCost: 0 })),
+      // v100-v105 : prix au kg des matières premières (rations chiffrées).
+      ...(out.feedIngredients ? { feedIngredients: out.feedIngredients.map((i) => (i.price ? { ...i, price: undefined } : i)) } : {}),
     });
   }
   if (noFig("achats")) {
@@ -123,7 +125,7 @@ export function redactFigures(db: DemoDB, user: User): DemoDB {
         ? { monthClosings: out.monthClosings.map((m) => ({ ...m, snapshot: { ...m.snapshot, accounts: [], revenueHT: 0, taxes: 0, collected: 0, expenses: 0, stockValue: 0, receivables: 0, payables: 0, invoices: 0 } })) }
         : {}),
       ...(out.bonusProposals
-        ? { bonusProposals: out.bonusProposals.map((b) => ({ ...b, rules: { ...b.rules, threshold: 0 }, lines: b.lines.map((l) => ({ ...l, revenue: 0, weekend: 0, outings: 0, proposed: 0, final: 0 })) })) }
+        ? { bonusProposals: out.bonusProposals.map((b) => ({ ...b, rules: { ...b.rules, threshold: 0 }, lines: b.lines.map((l) => ({ ...l, revenue: 0, weekend: 0, outings: 0, extras: l.extras ? {} : undefined, proposed: 0, final: 0 })) })) }
         : {}),
       ...(out.bonusRules ? { bonusRules: { ...out.bonusRules, threshold: 0 } } : {}),
       ...(out.travelFees ? { travelFees: out.travelFees.map((f) => ({ ...f, amount: 0 })) } : {}),

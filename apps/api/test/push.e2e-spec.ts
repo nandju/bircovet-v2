@@ -233,6 +233,44 @@ describe("Push (e2e)", () => {
     expect(delivered).toHaveLength(0);
   });
 
+  it("demandes (v105) : création → push vers le destinataire seulement, jamais vers l'auteur ; réponse → push vers l'auteur ; préférences respectées", async () => {
+    const op = (tok: string, name: string, input: Record<string, unknown>) =>
+      authed(tok).post("/api/ops").send({ opKey: randomUUID(), name, input, clientNow: new Date().toISOString() });
+    // L'assistant a désactivé « Tâches » plus haut ; « Appels et demandes » reste actif par défaut.
+    const prefs = await authed(tokenAsst).get("/api/notifications/prefs");
+    expect(prefs.body.types.demandes).toBe(true);
+
+    delivered.length = 0;
+    const created = await op(tokenDg, "demandes.creer", { kind: "message", caller: { name: "M. Koné" }, subject: "Rappeler pour le vaccin (push e2e)", urgent: false, toUserIds: ["u-dg", "u-asst1"] });
+    expect(created.status).toBe(200);
+    expect(created.body.ok).toBe(true);
+    const reqId = created.body.data as string;
+    expect(await waitFor(() => delivered.length > 0)).toBe(true);
+    await new Promise((r) => setTimeout(r, 800));
+    expect(delivered.map((d) => d.endpoint)).toEqual([asstDevice.endpoint]);
+    expect(delivered.some((d) => d.endpoint === dgDevice1.endpoint || d.endpoint === dgDevice2.endpoint)).toBe(false);
+    expect(delivered[0].payload).toMatchObject({ url: `/demandes?id=${reqId}` });
+    expect(delivered[0].payload.body).toContain("Rappeler pour le vaccin");
+
+    // Réponse du destinataire : l'auteur (DG) est prévenu, pas le répondant.
+    delivered.length = 0;
+    const rep = await op(tokenAsst, "demandes.repondre", { id: reqId, text: "C'est fait" });
+    expect(rep.body.ok).toBe(true);
+    expect(await waitFor(() => delivered.length > 0)).toBe(true);
+    await new Promise((r) => setTimeout(r, 800));
+    expect(delivered.every((d) => d.endpoint !== asstDevice.endpoint)).toBe(true);
+    expect(delivered.some((d) => d.endpoint === dgDevice1.endpoint || d.endpoint === dgDevice2.endpoint)).toBe(true);
+
+    // Réglage personnel : « Appels et demandes » désactivé → plus de push pour cette personne.
+    const off = await authed(tokenAsst).put("/api/notifications/prefs").send({ ...prefs.body, types: { ...prefs.body.types, demandes: false } });
+    expect(off.status).toBe(200);
+    expect(off.body.types.demandes).toBe(false);
+    delivered.length = 0;
+    expect((await op(tokenDg, "demandes.creer", { kind: "message", caller: { name: "Mme Yao" }, subject: "Sans push (e2e)", urgent: false, toUserIds: ["u-asst1"] })).body.ok).toBe(true);
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(delivered).toHaveLength(0);
+  });
+
   it("désabonnement : seul l'appareil de la personne est retiré", async () => {
     // L'assistant ne peut pas retirer l'appareil du DG.
     const foreign = await authed(tokenAsst).post("/api/push/unsubscribe").send({ endpoint: dgDevice1.endpoint });

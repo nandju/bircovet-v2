@@ -7,7 +7,7 @@ import { visibleTo } from "./notifications";
 import { canWith, type ModuleId } from "./permissions";
 import type { AppNotification, DemoDB, User } from "./types";
 
-export type NotifCategory = "rdv" | "aval" | "stock" | "prophylaxie" | "taches" | "autres";
+export type NotifCategory = "rdv" | "aval" | "stock" | "prophylaxie" | "taches" | "demandes" | "autres";
 
 export const NOTIF_CATEGORIES: { key: NotifCategory; label: string; desc: string }[] = [
   { key: "rdv", label: "Demandes de rendez-vous", desc: "Demande à valider, acceptée ou refusée." },
@@ -15,11 +15,12 @@ export const NOTIF_CATEGORIES: { key: NotifCategory; label: string; desc: string
   { key: "stock", label: "Stock et péremption", desc: "Stock sous le seuil, lots proches de la péremption." },
   { key: "prophylaxie", label: "Prophylaxie du jour", desc: "Étapes de prophylaxie prévues aujourd'hui." },
   { key: "taches", label: "Tâches", desc: "Tâche assignée, à vérifier ou à reprendre." },
+  { key: "demandes", label: "Appels et demandes", desc: "Demande reçue d'un collègue, prise en charge, réponse, demande traitée." },
   { key: "autres", label: "Autres notifications", desc: "Budgets, finances, personnel, modules…" },
 ];
 
 /** Catégories envoyées en push (application fermée). « autres » reste dans l'application. */
-export const PUSH_CATEGORIES: NotifCategory[] = ["rdv", "aval", "stock", "prophylaxie", "taches"];
+export const PUSH_CATEGORIES: NotifCategory[] = ["rdv", "aval", "stock", "prophylaxie", "taches", "demandes"];
 
 /** Module(s) que le rôle doit pouvoir lire pour recevoir la catégorie (un seul suffit). */
 const CATEGORY_MODULES: Record<NotifCategory, ModuleId[]> = {
@@ -28,6 +29,7 @@ const CATEGORY_MODULES: Record<NotifCategory, ModuleId[]> = {
   stock: ["stock"],
   prophylaxie: ["patients", "exploitations"],
   taches: ["dashboard"],
+  demandes: [],
   autres: [],
 };
 
@@ -39,6 +41,7 @@ export function notificationCategory(n: Pick<AppNotification, "rule" | "link" | 
   if (rule === "prophylaxie_jour" || link.startsWith("/prophylaxie")) return "prophylaxie";
   if (link.startsWith("/agenda/demandes") || /demande de (rdv|rendez-vous)/i.test(n.title)) return "rdv";
   if (link.startsWith("/equipe/taches")) return "taches";
+  if (link.startsWith("/demandes")) return "demandes";
   if (/^stock faible/i.test(n.title)) return "stock";
   return "autres";
 }
@@ -55,7 +58,7 @@ export interface NotificationPrefs {
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   sound: true,
   volume: 0.6,
-  types: { rdv: true, aval: true, stock: true, prophylaxie: true, taches: true, autres: true },
+  types: { rdv: true, aval: true, stock: true, prophylaxie: true, taches: true, demandes: true, autres: true },
 };
 
 /** Réglages lus d'une source non fiable (base, stockage local, requête) : valeurs bornées. */

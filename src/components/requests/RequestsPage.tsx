@@ -72,7 +72,7 @@ export default function RequestsPage() {
         </ul>
       )}
       <RequestForm isOpen={form} onClose={() => setForm(false)} presetClientId={qClient} onCreated={() => setTab("envoyees")} />
-      {open && <RequestDetail id={open} onClose={() => setOpen(null)} onSeen={(id) => run(markRequestSeen, { id }, { silent: true })} />}
+      {open && <RequestDetail id={open} onClose={() => setOpen(null)} onSeen={(id) => run(markRequestSeen, { id }, { silent: true, auto: true })} />}
     </div>
   );
 }

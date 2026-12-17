@@ -103,7 +103,7 @@ import { evaluateAlerts, rulesOf } from "../src/lib/alerts";
 import { BACKUP_FILE_RE, backupFileName, canDownloadBackup, canRestoreBackup, checkBackupForRestore, decryptBackup, encryptBackup, makeEnvelope, parseBackupFile } from "../src/lib/backup";
 import { countStateRows, loadStateFromTables, writeAllToTables, writeStateDiff } from "../apps/api/src/state/clinic-tables";
 import { fakeTables } from "./fake-state-tables";
-import { newNotifications, normalizePrefs, notificationCategory, pushRecipients } from "../src/lib/notificationPrefs";
+import { newNotifications, normalizePrefs, notificationCategory, pushRecipients, DEFAULT_NOTIFICATION_PREFS } from "../src/lib/notificationPrefs";
 import { visibleTo } from "../src/lib/notifications";
 import { receiptsOn, stockOut } from "../src/lib/daily";
 import { buildAssistantCatalog, resolveAssistantAction } from "../src/lib/assistant/context";
@@ -133,7 +133,7 @@ import { compute } from "../src/lib/pharma/compute";
 import { careDue } from "../src/lib/care";
 import { assignTeamTask, completeTeamTask, reviewTeamTask } from "../src/lib/services/teamTasksService";
 import { addCashBoxEntry, assignToCashBox, boxTotal, saveCashBox } from "../src/lib/services/cashBoxService";
-import { redactForRole } from "../src/lib/redact";
+import { redactForRole, redactFigures } from "../src/lib/redact";
 import { entityToRow, diffEntities } from "../apps/api/src/state/table-map";
 import { COLLECTIONS } from "../apps/api/src/state/table-spec";
 import { isProvisional, markProvisional } from "../src/lib/offlineProvisional";
@@ -227,7 +227,7 @@ import { createUser, saveAnnouncement } from "../src/lib/services/adminService";
 import { readFileSync } from "fs";
 import { join } from "path";
 const db0User = (id: string) => createSeed(new Date()).users.find((x) => x.id === id)!;
-import { addSignedConsent } from "../src/lib/services/consentService";
+import { addSignedConsent, MAX_CONSENT_PHOTO_CHARS, MAX_SIGNED_CONSENTS } from "../src/lib/services/consentService";
 import { estimateWeight, hasBarymetry } from "../src/lib/barymetry";
 import { farmSurfaces, saveBuilding, saveFarmLand, setLotBuilding } from "../src/lib/services/farmsService";
 import { saveBonusRules } from "../src/lib/services/bonusService";
@@ -2376,6 +2376,29 @@ void (async () => {
     if (mis0) mis0.estimate = { lines: [{ id: "me1", kind: "acte", label: "Visite", qty: 1, unitPrice: 25000 }, { id: "me2", kind: "transport", label: "Déplacement", qty: 2, unitPrice: 5000 }], note: "Devis indicatif" };
     const exp0 = before.expenses[0];
     if (exp0) { exp0.detail = "Carburant mission"; exp0.campaignId = before.campaigns?.[0]?.id; }
+    // Collections et champs v105 : aller-retour exigé sur un état complet.
+    const farm0 = before.farms[0]!;
+    const hosp0 = before.hospitalizations[0];
+    before.clientRequests = [{
+      id: "req-105", code: "APP-0105", at: now, kind: "produit_introuvable", clientId: before.clients[0]!.id, patientId: pat0.id,
+      orderCode: "ORD-0001", products: "Amoxicilline", subject: "Produit introuvable", details: "Rappeler le client", urgent: true,
+      toUserIds: [DG, VET], createdById: ASST, status: "en_cours", takenById: VET, wanted: { when: "demain", withUserId: VET },
+      replies: [{ id: "rp1", at: now, byId: VET, text: "Commandé" }], links: { invoiceId: before.invoices[0]!.id }, seenBy: [ASST],
+    }];
+    before.feedLogs = [{ id: "fl-105", farmId: farm0.id, lotId: farm0.lots[0]?.id, patientId: pat0.id, subject: "Lot A", species: "Bovin", date: today, headcount: 20, feedKg: 120, waterL: 400, avgWeightKg: 310, morts: 0, note: "RAS", byId: VET, at: now }];
+    before.herdWeighings = [{ id: "hw-105", farmId: farm0.id, species: "Bovin", date: today, groups: [{ label: "Jeunes", count: 12, sample: [180, 190, 175] }], note: "Pesée", byId: VET, at: now }];
+    before.reproBatches = [{ id: "rb-105", farmId: farm0.id, species: "Bovin", protocol: "Ovsynch", startDate: today, method: "ia", semen: "Taureau X", females: [{ id: "rf1", label: "Vache 12", services: [today], heatSeen: true, result: "gestante", resultDate: today, bornAlive: 1, bornDead: 0 }], closed: false, byId: VET, at: now }];
+    pat0.signedConsents = [{ id: "csg-105", type: "chirurgie", title: "Consentement : chirurgie", date: today, signedBy: "M. Test", consultationId: consult0.id, url: "https://drive.google.com/x", note: "ok", byId: VET, at: today }];
+    consult0.paperScanUrl = "https://drive.google.com/scan";
+    if (hosp0) hosp0.driveUrl = "https://drive.google.com/hosp";
+    farm0.driveUrl = "https://drive.google.com/farm";
+    farm0.landArea = 20000;
+    farm0.notes = "Notes d'exploitation";
+    farm0.journal = [{ id: "fn1", date: today, text: "Chevreaux qui toussent", byId: VET }];
+    before.settings.driveFolders = { consentements: "https://drive.google.com/folder" };
+    before.settings.groupDoses = { [before.products[0]!.id]: [{ label: "Adultes", dose: 4 }] };
+    const inv0 = before.invoices.find((i) => i.lines.length > 0);
+    if (inv0) inv0.lines[0]!.discountPct = 12.5;
     type AnyState = Record<string, unknown>;
 
     // 1. Écriture complète puis reconstitution : identique au départ, champ par champ.
@@ -4681,6 +4704,70 @@ test("v105 : appel noté, envoyé aux collègues, pris en charge, traité", () =
   check(done.status === "traitee" && requestsForMe(c.db.clientRequests, DG).length === 0 && c.db.notifications[0].toUserIds!.includes(ASST), "traitée : sort de « Pour moi », l'auteur est prévenu");
   const colis = createRequest(d0, ctx(ACC), { kind: "colis", subject: "Colis reçu", parcel: { from: "Fournisseur", count: 2, forUserId: DG }, urgent: false, toUserIds: [DG] });
   check(colis.ok, "un colis se note sans client");
+});
+
+test("v105 : push des demandes — destinataires, auteur exclu, préférences par catégorie", () => {
+  const d0 = createSeed(new Date());
+  const r = createRequest(d0, ctx(ASST), { kind: "message", caller: { name: "M. Koné" }, subject: "Rappeler", urgent: false, toUserIds: [ASST, DG, VET] });
+  if (!r.ok) throw new Error(r.error);
+  const fresh = newNotifications(d0, r.db);
+  check(fresh.length === 1 && fresh[0].push === true && notificationCategory(fresh[0]) === "demandes", "une notification poussée, catégorie « demandes »");
+  const who = pushRecipients(r.db, fresh[0]).map((x) => x.user.id).sort();
+  check(who.join() === [DG, VET].sort().join() && !who.includes(ASST), "push vers les destinataires, jamais vers l'auteur");
+  check(DEFAULT_NOTIFICATION_PREFS.types.demandes === true && normalizePrefs({ types: { demandes: false } }).types.demandes === false && normalizePrefs({}).types.demandes === true, "préférence « Appels et demandes » : active par défaut, désactivable par personne");
+  const id = r.data!;
+  const t = takeRequest(r.db, ctx(VET), { id });
+  if (!t.ok) throw new Error(t.error);
+  const back = newNotifications(r.db, t.db);
+  check(back.length === 1 && pushRecipients(t.db, back[0]).map((x) => x.user.id).join() === ASST, "la prise en charge prévient l'auteur seul");
+});
+
+test("v105 : consentements signés — lien Drive ou photo compressée, plafonds", () => {
+  const d0 = createSeed(new Date());
+  const pid = d0.patients[0]!.id;
+  const base = { type: "chirurgie", title: "Consentement : chirurgie", date: today, signedBy: "M. Test" };
+  check(!addSignedConsent(d0, ctx(VET), { patientId: pid, consent: base }).ok, "ni photo ni lien : refusé");
+  check(!addSignedConsent(d0, ctx(VET), { patientId: pid, consent: { ...base, url: "http://x.test/scan" } }).ok, "lien non sécurisé refusé");
+  check(!addSignedConsent(d0, ctx(VET), { patientId: pid, consent: { ...base, photo: "data:text/plain;base64,AAAA" } }).ok, "ce n'est pas une image : refusé");
+  check(!addSignedConsent(d0, ctx(VET), { patientId: pid, consent: { ...base, photo: "data:image/jpeg;base64," + "A".repeat(MAX_CONSENT_PHOTO_CHARS) } }).ok, "photo non compressée (trop lourde) refusée");
+  let cur = d0;
+  const okLink = addSignedConsent(cur, ctx(VET), { patientId: pid, consent: { ...base, url: "https://drive.google.com/file/d/x" } });
+  check(okLink.ok, "lien Drive accepté");
+  if (okLink.ok) cur = okLink.db;
+  for (let i = 0; i < MAX_SIGNED_CONSENTS; i++) {
+    const r = addSignedConsent(cur, ctx(VET), { patientId: pid, consent: { ...base, photo: "data:image/jpeg;base64,AAAA" } });
+    if (!r.ok) { check(i >= MAX_SIGNED_CONSENTS - 1 && /au plus/.test(r.error), "plafond atteint : " + r.error); return; }
+    cur = r.db;
+  }
+  check(false, "le plafond de consentements par animal doit s'appliquer");
+});
+
+test("v105 : droit « Chiffres » — prix des matières premières et primes sans f", () => {
+  const d0 = structuredClone(createSeed(new Date()));
+  d0.feedIngredients = [{ id: "fi-1", name: "Maïs", group: "cereale", dm: 88, price: 300 } as NonNullable<typeof d0.feedIngredients>[number]];
+  const nof = d0.users.find((u) => u.roleId === "assistant")!;
+  const red = redactFigures(d0, nof);
+  check(red.feedIngredients!.every((i) => !i.price), "assistant sans f : prix des matières premières retirés");
+  const dgOut = redactFigures(d0, d0.users.find((u) => u.roleId === "dg")!);
+  check(dgOut.feedIngredients![0]!.price === 300, "DG : prix conservés");
+});
+
+test("v105 : interface anglaise — français sans effet, saisies jamais modifiées, choix local à l'appareil", () => {
+  const rt = readFileSync("src/i18n/runtime.ts", "utf8");
+  const lr = readFileSync("src/components/common/LanguageRuntime.tsx", "utf8");
+  // Français (défaut) : aucune observation du DOM.
+  check(/localStorage\.getItem\(KEY\) === "en" \? "en" : "fr"/.test(rt) && /catch \{\s*return "fr";/.test(rt), "langue par défaut : français");
+  check(/if \(getUiLang\(\) !== "en"\) return;/.test(lr) && lr.indexOf('getUiLang() !== "en"') < lr.indexOf("startRuntimeTranslation("), "français : LanguageRuntime ne lance aucune traduction (pas de MutationObserver)");
+  // Anglais : champs de saisie et valeurs jamais touchés.
+  check(/SKIP = new Set\(\["SCRIPT", "STYLE", "TEXTAREA", "CODE", "PRE", "NOSCRIPT"\]\)/.test(rt) && /isContentEditable/.test(rt), "zones de saisie libre ignorées (textarea, contenteditable)");
+  check(/const ATTRS = \["placeholder", "title", "aria-label", "alt"\] as const;/.test(rt) && !/\.value\s*=/.test(rt.replace(/el\.value = t;/, "")) , "seuls placeholder/title/aria-label/alt sont traduits : jamais la valeur d'un champ");
+  check(/el\.type === "button" \|\| el\.type === "submit"/.test(rt), "valeur traduite uniquement pour les boutons (jamais les champs texte)");
+  // Choix de langue : stockage de l'appareil, jamais envoyé au serveur ni rangé dans l'état de la clinique.
+  check(/const KEY = "cliva\.lang";/.test(rt) && /localStorage\.setItem\(KEY/.test(rt) && !/fetch\(|apiFetch|run\(/.test(rt), "langue gardée dans localStorage, aucun appel réseau");
+  check(!/language|uiLang/i.test(readFileSync("src/lib/types.ts", "utf8").split("export interface Settings")[1]?.split("export interface")[0] ?? ""), "pas de réglage de langue dans l'état de la clinique");
+  // Traduction : une phrase connue passe en anglais, un texte inconnu reste tel quel, les nombres sont conservés.
+  const t = makeTranslator(EN_DICT as Record<string, string>);
+  check(t("Enregistrer") !== null && t("Texte saisi par une personne xyzzy") === null, "texte connu traduit, texte inconnu laissé en français");
 });
 
 console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);

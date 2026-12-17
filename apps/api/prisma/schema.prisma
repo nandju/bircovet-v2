@@ -139,6 +139,10 @@ model Clinic {
   dataTravelFee DataTravelFee[]
   dataLabResult DataLabResult[]
   dataPreRegistration DataPreRegistration[]
+  dataClientRequest DataClientRequest[]
+  dataFeedLog DataFeedLog[]
+  dataHerdWeighing DataHerdWeighing[]
+  dataReproBatch DataReproBatch[]
   dataClinicSettings DataClinicSettings?
   dataPharmaState DataPharmaState?
   dataGcalState DataGcalState?
@@ -540,6 +544,9 @@ model DataUser {
   dataTravelFee_author_id DataTravelFee[] @relation("rel_DataTravelFee_author_id")
   dataLabResult_author_id DataLabResult[] @relation("rel_DataLabResult_author_id")
   dataPreRegistration_user_id DataPreRegistration[] @relation("rel_DataPreRegistration_user_id")
+  dataClientRequest_user_id DataClientRequest[] @relation("rel_DataClientRequest_user_id")
+  dataFeedLog_user_id DataFeedLog[] @relation("rel_DataFeedLog_user_id")
+  dataHerdWeighing_user_id DataHerdWeighing[] @relation("rel_DataHerdWeighing_user_id")
 
   @@id([clinicId, id])
   @@index([clinicId])
@@ -590,6 +597,7 @@ model DataClient {
   dataLabResult_client_id DataLabResult[] @relation("rel_DataLabResult_client_id")
   dataPreRegistration_client_id DataPreRegistration[] @relation("rel_DataPreRegistration_client_id")
   dataPreRegistration_known_client_id DataPreRegistration[] @relation("rel_DataPreRegistration_known_client_id")
+  dataClientRequest_client_id DataClientRequest[] @relation("rel_DataClientRequest_client_id")
 
   @@id([clinicId, id])
   @@index([clinicId])
@@ -661,6 +669,8 @@ model DataPatient {
   dataExamReport_patient_id DataExamReport[] @relation("rel_DataExamReport_patient_id")
   dataTravelFee_patient_id DataTravelFee[] @relation("rel_DataTravelFee_patient_id")
   dataLabResult_patient_id DataLabResult[] @relation("rel_DataLabResult_patient_id")
+  dataClientRequest_patient_id DataClientRequest[] @relation("rel_DataClientRequest_patient_id")
+  dataFeedLog_patient_id DataFeedLog[] @relation("rel_DataFeedLog_patient_id")
 
   @@id([clinicId, id])
   @@index([clinicId])
@@ -694,6 +704,9 @@ model DataFarm {
   dataWrittenReport_farm_id DataWrittenReport[] @relation("rel_DataWrittenReport_farm_id")
   dataNecropsy_farm_id DataNecropsy[] @relation("rel_DataNecropsy_farm_id")
   dataPreRegistration_farm_id DataPreRegistration[] @relation("rel_DataPreRegistration_farm_id")
+  dataFeedLog_farm_id DataFeedLog[] @relation("rel_DataFeedLog_farm_id")
+  dataHerdWeighing_farm_id DataHerdWeighing[] @relation("rel_DataHerdWeighing_farm_id")
+  dataReproBatch_farm_id DataReproBatch[] @relation("rel_DataReproBatch_farm_id")
 
   @@id([clinicId, id])
   @@index([clinicId])
@@ -3298,6 +3311,117 @@ model DataPreRegistration {
   @@index([clinicId, status])
   @@index([clinicId, day])
   @@map("pre_registrations")
+}
+
+model DataClientRequest {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  code             String?       @map("code")
+  day              DateTime?       @map("day")
+  status           String?       @map("status")
+  kind             String?       @map("kind")
+  clientId         String?            @map("client_id")
+  patientId        String?            @map("patient_id")
+  userId           String?            @map("user_id")
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  client           DataClient?            @relation("rel_DataClientRequest_client_id", fields: [clinicId, clientId], references: [clinicId, id], onDelete: NoAction)
+  patient          DataPatient?            @relation("rel_DataClientRequest_patient_id", fields: [clinicId, patientId], references: [clinicId, id], onDelete: NoAction)
+  user             DataUser?            @relation("rel_DataClientRequest_user_id", fields: [clinicId, userId], references: [clinicId, id], onDelete: NoAction)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@index([clinicId, code])
+  @@index([clinicId, status])
+  @@index([clinicId, day])
+  @@map("client_requests")
+}
+
+model DataFeedLog {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  day              DateTime?       @map("day")
+  species          String?       @map("species")
+  lotId            String?       @map("lot_id")
+  farmId           String?            @map("farm_id")
+  patientId        String?            @map("patient_id")
+  userId           String?            @map("user_id")
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  farm             DataFarm?            @relation("rel_DataFeedLog_farm_id", fields: [clinicId, farmId], references: [clinicId, id], onDelete: NoAction)
+  patient          DataPatient?            @relation("rel_DataFeedLog_patient_id", fields: [clinicId, patientId], references: [clinicId, id], onDelete: NoAction)
+  user             DataUser?            @relation("rel_DataFeedLog_user_id", fields: [clinicId, userId], references: [clinicId, id], onDelete: NoAction)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@index([clinicId, day])
+  @@index([clinicId, farmId])
+  @@map("feed_logs")
+}
+
+model DataHerdWeighing {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  day              DateTime?       @map("day")
+  species          String?       @map("species")
+  farmId           String?            @map("farm_id")
+  userId           String?            @map("user_id")
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  farm             DataFarm?            @relation("rel_DataHerdWeighing_farm_id", fields: [clinicId, farmId], references: [clinicId, id], onDelete: NoAction)
+  user             DataUser?            @relation("rel_DataHerdWeighing_user_id", fields: [clinicId, userId], references: [clinicId, id], onDelete: NoAction)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@index([clinicId, day])
+  @@index([clinicId, farmId])
+  @@map("herd_weighings")
+}
+
+model DataReproBatch {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  day              DateTime?       @map("day")
+  species          String?       @map("species")
+  closed           Boolean?       @map("closed")
+  farmId           String?            @map("farm_id")
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  farm             DataFarm?            @relation("rel_DataReproBatch_farm_id", fields: [clinicId, farmId], references: [clinicId, id], onDelete: NoAction)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@index([clinicId, day])
+  @@index([clinicId, farmId])
+  @@map("repro_batches")
 }
 
 model DataClinicSettings {

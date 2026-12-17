@@ -209,6 +209,11 @@ export const COLLECTIONS: CollectionSpec[] = [
   // Nouveautés v97 : analyses de sang et pré-inscriptions (lien public).
   { key: "labResults", model: "DataLabResult", table: "lab_results", index: ["code", "day", "patient_id"], scalars: [code, dateCol, S("lab", "lab")], fks: [F("patient_id", "patientId", "patients"), F("client_id", "clientId", "clients"), F("consultation_id", "consultationId", "consultations"), F("author_id", "authorId", "users")] },
   { key: "preRegistrations", model: "DataPreRegistration", table: "pre_registrations", index: ["status", "day"], scalars: [S("day", "receivedAt", "date"), status], fks: [F("client_id", "clientId", "clients"), F("known_client_id", "knownClientId", "clients"), F("farm_id", "farmId", "farms"), F("prospect_id", "prospectId", "prospects"), F("user_id", "decidedById", "users")] },
+  // Nouveautés v105 : demandes (appels), relevés d'aliment, pesées de cheptel, lots de reproduction.
+  { key: "clientRequests", model: "DataClientRequest", table: "client_requests", index: ["code", "status", "day"], scalars: [code, S("day", "at", "date"), status, S("kind", "kind")], fks: [F("client_id", "clientId", "clients"), F("patient_id", "patientId", "patients"), F("user_id", "createdById", "users")] },
+  { key: "feedLogs", model: "DataFeedLog", table: "feed_logs", index: ["day", "farm_id"], scalars: [dateCol, S("species", "species"), S("lot_id", "lotId")], fks: [F("farm_id", "farmId", "farms"), F("patient_id", "patientId", "patients"), F("user_id", "byId", "users")] },
+  { key: "herdWeighings", model: "DataHerdWeighing", table: "herd_weighings", index: ["day", "farm_id"], scalars: [dateCol, S("species", "species")], fks: [F("farm_id", "farmId", "farms"), F("user_id", "byId", "users")] },
+  { key: "reproBatches", model: "DataReproBatch", table: "repro_batches", index: ["day", "farm_id"], scalars: [S("day", "startDate", "date"), S("species", "species"), S("closed", "closed", "bool")], fks: [F("farm_id", "farmId", "farms")] },
 ];
 
 /** Tables singleton (une ligne par clinique ; contenu intégral en jsonb). */
