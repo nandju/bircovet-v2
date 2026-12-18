@@ -82,7 +82,7 @@ export default function CounterSalePage() {
 
   const products = db.products.filter((p) => p.status === "actif" && p.salePrice > 0);
   const needle = pq.trim().toLowerCase();
-  const hits = needle.length >= 2 ? products.filter((p) => `${p.name} ${p.brandName ?? ""} ${p.activeIngredient ?? ""} ${p.code} ${shelfLabel(p.shelf)}`.toLowerCase().includes(needle)).slice(0, 8) : [];
+  const hits = needle.length >= 2 ? products.filter((p) => `${p.name} ${p.brandName ?? ""} ${p.activeIngredient ?? ""} ${p.code} ${shelfLabel(p.shelf, db.settings.shelves)}`.toLowerCase().includes(needle)).slice(0, 8) : [];
   const taxCatalogue = db.settings.tax?.taxes ?? [];
   const [taxIds, setTaxIds] = useState<string[]>(() => db.settings.tax?.defaultIds ?? []);
   const saleTaxes = taxCatalogue.filter((t) => taxIds.includes(t.id));
@@ -364,7 +364,7 @@ export default function CounterSalePage() {
                           <Thumb src={p.photo} alt={p.name} size="md" fallback={<PillIcon className="size-5" />} />
                           <span className="min-w-0">
                             <span className="block truncate text-sm font-medium text-gray-800 dark:text-white/90">{p.brandName ?? p.name}</span>
-                            <span className="text-[11px] text-gray-500">{shelfLabel(p.shelf)} · {st > 0 ? `${st} en stock` : "aucun stock (Pharmacie → Reprise du stock)"}</span>
+                            <span className="text-[11px] text-gray-500">{shelfLabel(p.shelf, db.settings.shelves)} · {st > 0 ? `${st} en stock` : "aucun stock (Pharmacie → Reprise du stock)"}</span>
                           </span>
                         </span>
                         <span className="shrink-0 text-sm font-semibold tabular-nums">{formatXOF(p.salePrice)}</span>

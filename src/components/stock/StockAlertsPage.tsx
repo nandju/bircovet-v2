@@ -88,7 +88,7 @@ export default function StockAlertsPage() {
         columns={[
           { header: "Alerte", render: (r) => r.type },
           { header: "Article", render: (r) => prod(r.productId)?.name },
-          { header: "Rayon", render: (r) => shelfLabel(prod(r.productId)?.shelf) },
+          { header: "Rayon", render: (r) => shelfLabel(prod(r.productId)?.shelf, db.settings.shelves) },
           { header: "Lot", render: (r) => r.lot ?? "—" },
           { header: "Péremption", render: (r) => (r.expiry ? formatDate(r.expiry) : "—") },
           { header: "Qté", align: "end", render: (r) => r.qty },

@@ -276,6 +276,8 @@ import { estimateWeight, hasBarymetry } from "../src/lib/barymetry";
 import { farmSurfaces, saveBuilding, saveFarmLand, setLotBuilding } from "../src/lib/services/farmsService";
 import { saveBonusRules } from "../src/lib/services/bonusService";
 import { pctFromNet, netFromPct } from "../src/lib/discount";
+import { saveShelfSettings } from "../src/lib/services/adminService";
+import { shelfLabel, shelvesFor } from "../src/lib/pharma/shelves";
 import { closeRequest, createRequest, forwardRequest, replyRequest, requestsForMe, takeRequest } from "../src/lib/services/requestsService";
 import { ageOf, herdGroups, parseAnimalList } from "../src/lib/herd";
 import { registerFarmAnimals } from "../src/lib/services/careService";
@@ -3906,6 +3908,22 @@ test("v105 : appel noté, envoyé aux collègues, pris en charge, traité", () =
   check(done.status === "traitee" && requestsForMe(c.db.clientRequests, DG).length === 0 && c.db.notifications[0].toUserIds!.includes(ASST), "traitée : sort de « Pour moi », l'auteur est prévenu");
   const colis = createRequest(d0, ctx(ACC), { kind: "colis", subject: "Colis reçu", parcel: { from: "Fournisseur", count: 2, forUserId: DG }, urgent: false, toUserIds: [DG] });
   check(colis.ok, "un colis se note sans client");
+});
+
+test("v106 : rayons de la pharmacie ajoutés, renommés, masqués", () => {
+  const d0 = createSeed(new Date());
+  check(!saveShelfSettings(d0, ctx(VET), { custom: [{ key: "", group: "Hygiène", label: "Chien" }] }).ok, "réservé au DG ou au gérant");
+  check(!saveShelfSettings(d0, ctx(DG), { custom: [{ key: "", group: "Vaccins", label: "Chien" }] }).ok, "pas de rayon en double");
+  const r = saveShelfSettings(d0, ctx(DG), { custom: [{ key: "", group: "Hygiène et soins", label: "Chien" }], renamed: { humain: { group: "Spécialités humaines", label: "Hors AMM vétérinaire" } }, hidden: ["vac-porc"] });
+  if (!r.ok) throw new Error(r.error);
+  const cfg = r.db.settings.shelves!;
+  const added = cfg.custom![0];
+  check(added.key.startsWith("cus-") && shelfLabel(added.key, cfg) === "Hygiène et soins · Chien", "rayon ajouté avec son groupe");
+  check(shelfLabel("humain", cfg) === "Spécialités humaines · Hors AMM vétérinaire", "rayon d'origine renommé");
+  check(!shelvesFor(cfg).some((s) => s.key === "vac-porc") && shelvesFor(cfg, { includeHidden: true }).some((s) => s.key === "vac-porc"), "rayon masqué, pas perdu");
+  const db2 = structuredClone(r.db);
+  db2.products[0].shelf = added.key;
+  check(!saveShelfSettings(db2, ctx(DG), { custom: [] }).ok, "un rayon qui contient des articles ne se supprime pas");
 });
 
 void Promise.all(pending).then(() => {

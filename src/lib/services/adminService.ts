@@ -1,3 +1,4 @@
+import { SHELVES, shelvesFor, type ShelfSettings } from "../pharma/shelves";
 import { migrateToV6 } from "../followup";
 import { migrateToV7 } from "../rural";
 import { migrateToV8 } from "../pharma/state";
@@ -432,3 +433,40 @@ export const importEditorAdsCode: Service<{ code: string }> = (db, ctx, { code }
   }
   return syncEditorAds(db, ctx, { ads: Array.isArray(data.ads) ? data.ads : [] });
 };
+
+/** v106 : rayons de la pharmacie. Ajouter, renommer, masquer ; un rayon qui contient des articles ne se supprime pas. */
+export const saveShelfSettings: Service<ShelfSettings> = (db, ctx, cfg) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "gerant"], "rayons de la pharmacie");
+    const clean = (x: string, n = 60) => x.replace(/\s+/g, " ").trim().slice(0, n);
+    const custom = (cfg.custom ?? []).map((s) => ({ key: s.key || `cus-${uid("r").slice(-6)}`, group: clean(s.group), label: clean(s.label) }));
+    for (const s of custom) {
+      if (!s.group) fail("Chaque rayon ajouté doit avoir un groupe (ex. Hygiène et soins).");
+      if (!s.label) fail(`Rayon du groupe « ${s.group} » : donnez-lui un nom (ex. Chien, Toutes espèces).`);
+    }
+    const seen = new Set<string>();
+    const base = shelvesFor({ renamed: cfg.renamed });
+    for (const s of [...base, ...custom]) {
+      const k = `${s.group.toLowerCase()}|${s.label.toLowerCase()}`;
+      if (seen.has(k)) fail(`Le rayon « ${s.group} · ${s.label} » existe deux fois.`);
+      seen.add(k);
+    }
+    const kept = new Set(custom.map((s) => s.key));
+    const removed = (d.settings.shelves?.custom ?? []).filter((s) => !kept.has(s.key));
+    for (const r of removed) {
+      const n = d.products.filter((p) => p.shelf === r.key || (p.shelves ?? []).includes(r.key)).length;
+      if (n) fail(`Le rayon « ${r.group} · ${r.label} » contient ${n} article(s) : déplacez-les ou masquez le rayon.`);
+    }
+    const renamed: Record<string, { group: string; label: string }> = {};
+    for (const [k, v] of Object.entries(cfg.renamed ?? {})) {
+      const orig = SHELVES.find((s) => s.key === k);
+      if (!orig) continue;
+      const g = clean(v.group), l = clean(v.label);
+      if (g && l && (g !== orig.group || l !== orig.label)) renamed[k] = { group: g, label: l };
+    }
+    const all = new Set([...SHELVES.map((s) => s.key), ...custom.map((s) => s.key)]);
+    const hidden = [...new Set(cfg.hidden ?? [])].filter((k) => all.has(k));
+    d.settings.shelves = { custom: custom.length ? custom : undefined, renamed: Object.keys(renamed).length ? renamed : undefined, hidden: hidden.length ? hidden : undefined };
+    audit(d, ctx, { module: "Pharmacie", action: "Rayons modifiés", target: `${custom.length} ajouté(s), ${Object.keys(renamed).length} renommé(s), ${hidden.length} masqué(s)` });
+    return { message: "Rayons enregistrés." };
+  });

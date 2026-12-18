@@ -3541,6 +3541,8 @@ export interface Watermark {
 export interface Settings {
   /** v101 : liens des dossiers du Google Drive de la clinique (un par type de document), pour ouvrir le bon dossier en un clic. */
   driveFolders?: Partial<Record<string, string>>;
+  /** v106 : rayons de la pharmacie propres à la clinique (ajoutés, renommés, masqués). */
+  shelves?: import("./pharma/shelves").ShelfSettings;
   /** v104 : doses par groupe saisies par l'équipe pour un produit (ex. 4 ml adultes, 2 ml jeunes), reprises la fois suivante. */
   groupDoses?: Record<string, { label: string; dose: number }[]>;
   /** Licence installée (clé signée par l'éditeur). Sans licence : toutes les fonctions (usage propre, démonstration). */

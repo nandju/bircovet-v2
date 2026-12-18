@@ -1,7 +1,7 @@
 import { ALL_FEATURES, signLicence, type FeatureKey, type LicencePayload, type UsageCounters } from "../../src/lib/licence";
 import { DEMO_PRIVATE_KEY } from "./demoKey";
 import { issueTrialAccess, readTrialRequestCode, type TrialRequest } from "../../src/lib/demoAccess";
-import type { Ad, AuditRow, Clinic, ConsoleDB, Member, MemberRole, Payment, Plan, UsageRow } from "./types";
+import type { Ad, AuditRow, Clinic, ConsoleDB, Member, MemberRole, Payment, Plan, Trial, UsageRow } from "./types";
 
 const KEY = "cliva.console.v1";
 export const uid = (p: string) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -114,10 +114,22 @@ function seed(): ConsoleDB {
       usage.push({ clinicId: c.id, month, animalsTotal: Math.round(600 * f), animalsSeen: Math.round(cons * 0.8), newAnimals: Math.round(cons * 0.2), consultations: cons, vaccinations: Math.round(cons * 0.45), hospitalisations: Math.round(cons * 0.06), necropsies: c.id === "cl-5" ? 3 : 0, prescriptions: Math.round(cons * 0.7), activeUsers: Math.max(1, Math.round(4 * f)), sites: 1, species: c.id === "cl-5" ? { Bovin: Math.round(cons * 0.4), Volaille: Math.round(cons * 0.3), Chien: Math.round(cons * 0.3) } : { Chien: Math.round(cons * 0.55), Chat: Math.round(cons * 0.3), NAC: Math.round(cons * 0.05) }, appVersion: "v68", ...demoSanitary(c.id, i, f), ads: { "pub-demo-1": { v: Math.round(300 * f * (7 - i) / 6), c: Math.round(9 * f * (7 - i) / 6) }, ...(c.id === "cl-5" ? { "pub-demo-2": { v: Math.round(120 * (7 - i) / 6), c: Math.round(6 * (7 - i) / 6) } } : {}) }, missions: c.id === "cl-5" ? 4 + (i % 3) : i % 2, farmVaccinated: c.id === "cl-5" ? Math.round(900 * f) : 0, pharmacySales: Math.round(cons * 1.6), diagnosed: Math.round(cons * 0.6), suspected: Math.round(cons * 0.25), pathologies: c.id === "cl-5" ? { "Newcastle (exemple)": { d: 2, s: 3 }, "Coccidiose (exemple)": { d: Math.round(5 * f), s: 2 }, "Trypanosomose (exemple)": { d: 3, s: 2 } } : { "Parvovirose (exemple)": { d: Math.round(6 * f), s: 2 }, "Gale (exemple)": { d: Math.round(8 * f), s: 1 }, "Ehrlichiose (exemple)": { d: Math.round(3 * f), s: Math.round(4 * f) }, "Coryza du chat (exemple)": { d: Math.round(4 * f), s: 1 } }, receivedAt: `${addMonths(month, 1)}-01T06:00:00Z` });
     }
   }
-  return { version: 1, editorName: "Éditeur Cliva", graceDays: 15, members: [owner, { id: "m-dev", name: "Développeur (exemple)", email: "dev@exemple.ci", role: "developpeur", active: true, createdAt: t }, { id: "m-pay", name: "Assistant paiements (exemple)", email: "paiements@exemple.ci", role: "assistant_paiements", active: true, createdAt: t }], plans, clinics, payments, keys: [], usage, audit: [], ads: [
+  return { version: 1, editorName: "Éditeur Cliva", graceDays: 15, members: [owner, { id: "m-dev", name: "Développeur (exemple)", email: "dev@exemple.ci", role: "developpeur", active: true, createdAt: t }, { id: "m-pay", name: "Assistant paiements (exemple)", email: "paiements@exemple.ci", role: "assistant_paiements", active: true, createdAt: t }], plans, clinics, payments, keys: [], usage, audit: [], trials: demoTrials(), ads: [
     { id: "pub-demo-1", title: "Vaccin antirabique : offre cliniques", sponsor: "Laboratoire partenaire (exemple)", text: "Conditionnement 10 doses, remise sur les commandes groupées (offre fictive).", link: "https://example.com", placements: ["dashboard", "pharmacie"], active: true, clinicIds: [], cities: [], price: 150000, createdAt: `${addMonths(m0, -6)}-01` },
     { id: "pub-demo-2", title: "Aliment ponte démarrage", sponsor: "Distributeur d'aliments (exemple)", text: "Nouveau prémix disponible chez votre fournisseur (offre fictive).", placements: ["dashboard"], active: true, clinicIds: ["cl-5"], cities: [], createdAt: `${addMonths(m0, -3)}-01` },
   ] };
+}
+
+/** Demandes d'essai d'exemple (inventées) : une en attente, une validée en cours, une devenue cliente. */
+function demoTrials(): Trial[] {
+  const t = today();
+  const at = (d: number) => { const x = new Date(`${t}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + d); return x.toISOString().slice(0, 10); };
+  const req = (id: string, name: string, org: string, city: string, phone: string, ago: number) => ({ v: 1 as const, id, name, org, orgType: "clinique" as const, city, phone, createdAt: `${at(-ago)}T09:00:00.000Z` });
+  return [
+    { request: req("tr-demo-1", "Dr Exemple Koné", "Clinique Riviera (exemple)", "Cocody", "07 11 22 33 44", 1), status: "en_attente", receivedAt: `${at(-1)}T09:05:00.000Z`, accesses: [] },
+    { request: req("tr-demo-2", "Dr Exemple Diallo", "Cabinet Grand-Bassam (exemple)", "Grand-Bassam", "05 22 33 44 55", 6), status: "valide", receivedAt: `${at(-6)}T10:00:00.000Z`, decidedAt: `${at(-5)}T08:00:00.000Z`, accesses: [{ key: "DEMO", from: at(-5), until: at(9), days: 14, issuedAt: `${at(-5)}T08:00:00.000Z` }] },
+    { request: req("tr-demo-3", "Contact 4 (exemple)", "Clinique du Plateau (exemple)", "Plateau", "07 00 00 00 04", 140), status: "valide", receivedAt: `${at(-140)}T10:00:00.000Z`, decidedAt: `${at(-139)}T08:00:00.000Z`, accesses: [{ key: "DEMO", from: at(-139), until: at(-125), days: 14, issuedAt: `${at(-139)}T08:00:00.000Z` }] },
+  ];
 }
 
 /** Statistiques sanitaires d'exemple (inventées) pour la démonstration de la page Analyses. */
@@ -149,6 +161,8 @@ export function load(): ConsoleDB {
       const db = JSON.parse(raw) as ConsoleDB;
       // Données d'une version précédente : prix de l'utilisateur supplémentaire par défaut.
       for (const p of db.plans) if (p.maxUsers > 0 && p.extraUserPrice == null) p.extraUserPrice = EXTRA_USER_PRICE;
+      // Console v2 : demandes d'essai d'exemple si la démonstration n'en a jamais eu.
+      if (!db.trials) db.trials = demoTrials();
       return db;
     }
   } catch {
