@@ -3,7 +3,8 @@
 import Button from "@/components/ui/button/Button";
 import { SPECIES } from "@/lib/pharma/model";
 import { DOSE_UNITS_CALC } from "@/lib/pharma/productPosology";
-import { SHELVES } from "@/lib/pharma/shelves";
+import { shelvesFor } from "@/lib/pharma/shelves";
+import { useDemo } from "@/context/DemoStoreContext";
 import type { ProductDose } from "@/lib/types";
 import { cn } from "@/utils";
 import DecimalInput from "@/components/form/input/DecimalInput";
@@ -49,14 +50,16 @@ export function SpeciesDosesEditor({ value, onChange }: { value: ProductDose[]; 
 
 /** Rayons : un article peut apparaître dans plusieurs rayons (ex. antiparasitaire canin et félin). */
 export function ShelfPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
-  const groups = Array.from(new Set(SHELVES.map((s) => s.group)));
+  const { db } = useDemo();
+  const list = shelvesFor(db.settings.shelves, { includeHidden: true }).filter((s) => !s.hidden || value.includes(s.key));
+  const groups = Array.from(new Set(list.map((s) => s.group)));
   const toggle = (k: string) => onChange(value.includes(k) ? value.filter((x) => x !== k) : [...value, k]);
   return (
     <div className="space-y-2">
       {groups.map((g) => (
         <div key={g} className="flex flex-wrap items-center gap-1.5">
           <span className="w-44 shrink-0 text-theme-xs text-gray-500">{g}</span>
-          {SHELVES.filter((s) => s.group === g).map((s) => (
+          {list.filter((s) => s.group === g).map((s) => (
             <button key={s.key} type="button" aria-pressed={value.includes(s.key)} onClick={() => toggle(s.key)} className={cn("rounded-full border px-2.5 py-1 text-theme-xs", value.includes(s.key) ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 text-gray-700 hover:border-brand-300 dark:border-gray-700 dark:text-gray-300")}>
               {s.label}
             </button>

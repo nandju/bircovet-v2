@@ -252,6 +252,8 @@ import { recordSplitPayment } from "../src/lib/services/paymentsService";
 import { classifyExpenseLegacy, unclassifyExpenseLegacy } from "../src/lib/services/legacyService";
 import { recordBankFees } from "../src/lib/services/treasuryService";
 import { tortoiseCondition } from "../src/lib/nacGuide";
+import { saveShelfSettings } from "../src/lib/services/adminService";
+import { shelfLabel, shelvesFor } from "../src/lib/pharma/shelves";
 let db: DemoDB = createSeed(new Date());
 const now = isoLocal(new Date());
 const today = now.slice(0, 10);
@@ -2399,6 +2401,8 @@ void (async () => {
     before.settings.groupDoses = { [before.products[0]!.id]: [{ label: "Adultes", dose: 4 }] };
     const inv0 = before.invoices.find((i) => i.lines.length > 0);
     if (inv0) inv0.lines[0]!.discountPct = 12.5;
+    // v106 : rayons de la pharmacie (réglages : ajout, renommage, masquage).
+    before.settings.shelves = { custom: [{ key: "cus-abc123", group: "Hygiène et soins", label: "Chien" }], renamed: { humain: { group: "Spécialités humaines", label: "Hors AMM vétérinaire" } }, hidden: ["vac-porc"] };
     type AnyState = Record<string, unknown>;
 
     // 1. Écriture complète puis reconstitution : identique au départ, champ par champ.
@@ -4789,6 +4793,33 @@ test("v105 : limite des photos seulement pour les NOUVELLES photos (anciennes tr
   const pat = d0.patients[0]!;
   pat.signedConsents = [{ id: "csg-old", type: "autre", title: "Ancien", date: today, signedBy: "X", photo: "data:image/jpeg;base64," + "A".repeat(MAX_CONSENT_PHOTO_CHARS + 10), byId: VET, at: today }];
   check(addSignedConsent(d0, ctx(VET), { patientId: pat.id, consent: { type: "autre", title: "Nouveau", date: today, signedBy: "Y", url: "https://drive.google.com/x" } }).ok, "nouveau consentement accepté malgré l'ancienne photo lourde");
+});
+
+test("v106 : rayons de la pharmacie ajoutés, renommés, masqués", () => {
+  const d0 = createSeed(new Date());
+  check(!saveShelfSettings(d0, ctx(VET), { custom: [{ key: "", group: "Hygiène", label: "Chien" }] }).ok, "réservé au DG ou au gérant");
+  check(!saveShelfSettings(d0, ctx(DG), { custom: [{ key: "", group: "Vaccins", label: "Chien" }] }).ok, "pas de rayon en double");
+  const r = saveShelfSettings(d0, ctx(DG), { custom: [{ key: "", group: "Hygiène et soins", label: "Chien" }], renamed: { humain: { group: "Spécialités humaines", label: "Hors AMM vétérinaire" } }, hidden: ["vac-porc"] });
+  if (!r.ok) throw new Error(r.error);
+  const cfg = r.db.settings.shelves!;
+  const added = cfg.custom![0];
+  check(added.key.startsWith("cus-") && shelfLabel(added.key, cfg) === "Hygiène et soins · Chien", "rayon ajouté avec son groupe");
+  check(shelfLabel("humain", cfg) === "Spécialités humaines · Hors AMM vétérinaire", "rayon d'origine renommé");
+  check(!shelvesFor(cfg).some((s) => s.key === "vac-porc") && shelvesFor(cfg, { includeHidden: true }).some((s) => s.key === "vac-porc"), "rayon masqué, pas perdu");
+  const db2 = structuredClone(r.db);
+  db2.products[0].shelf = added.key;
+  check(!saveShelfSettings(db2, ctx(DG), { custom: [] }).ok, "un rayon qui contient des articles ne se supprime pas");
+});
+
+test("v106 : opération des rayons au registre — DG et gérant seulement", () => {
+  const def = OPERATIONS["stock.rayons.enregistrer"];
+  check(!!def, "opération déclarée");
+  const gerant = db.users.find((u) => u.roleId === "gerant");
+  const input = { custom: [{ key: "", group: "Hygiène et soins", label: "Chien" }] };
+  check(saveShelfSettings(db, ctx(DG), input).ok, "DG : accepté");
+  if (gerant) check(saveShelfSettings(db, ctx(gerant.id), input).ok, "gérant : accepté");
+  for (const id of [VET, ASST, ACC]) check(!saveShelfSettings(db, ctx(id), input).ok, "ni vétérinaire, ni assistant, ni comptable");
+  check(!canRunOperation(undefined, "comptable", def) && !canRunOperation(undefined, "stagiaire", def), "garde du registre : comptable et stagiaire refusés");
 });
 
 console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);

@@ -15,13 +15,16 @@ import { isLowStock, productStock } from "@/lib/calc";
 import { formatXOF } from "@/lib/format";
 import { useFigures } from "@/components/common/Figures";
 import { labelOf } from "@/lib/labels";
-import { defaultShelf, SHELVES } from "@/lib/pharma/shelves";
+import { defaultShelf, shelvesFor } from "@/lib/pharma/shelves";
+import ShelvesModal from "./ShelvesModal";
 import { stockAlerts } from "@/lib/services/reportsService";
 import { cn } from "@/utils";
 import { useMemo, useState } from "react";
+import Button from "@/components/ui/button/Button";
 
 export default function StockOverview() {
-  const { db, today, establishment } = useDemo();
+  const { db, today, establishment, user } = useDemo();
+  const [shelvesOpen, setShelvesOpen] = useState(false);
   const fig = useFigures("stock");
   const router = useRouter();
   const alerts = useMemo(() => stockAlerts(db, today, establishment?.id), [db, today, establishment]);
@@ -31,11 +34,15 @@ export default function StockOverview() {
     return { labels: cats.map((c) => labelOf("category", c)), values: cats.map((c) => db.lots.filter((l) => l.establishmentId === establishment?.id && l.status !== "perime" && db.products.find((p) => p.id === l.productId)?.category === c).reduce((s, l) => s + l.qtyAvailable * l.unitCost, 0)) };
   }, [db, establishment]);
   const [shelf, setShelf] = useState<string | null>(null);
-  const inShelf = (p: (typeof db.products)[number], key: string) => (shelvesOf(p).length ? shelvesOf(p) : [defaultShelf(p.category) ?? "autre"]).includes(key);
+  const visible = new Set(shelvesFor(db.settings.shelves).map((s) => s.key));
+  const inShelf = (p: (typeof db.products)[number], key: string) => {
+    const mine = shelvesOf(p).filter((k) => visible.has(k));
+    return (mine.length ? mine : [defaultShelf(p.category) ?? "autre"]).includes(key);
+  };
   const groups = useMemo(() => {
     const active = db.products.filter((p) => p.status === "actif");
     const g = new Map<string, { group: string; shelves: { key: string; label: string; products: typeof active; low: number }[] }>();
-    for (const s of [...SHELVES, { key: "autre", group: "Autres articles", label: "Non classés" }]) {
+    for (const s of [...shelvesFor(db.settings.shelves), { key: "autre", group: "Autres articles", label: "Non classés" }]) {
       const products = active.filter((p) => inShelf(p, s.key));
       if (!g.has(s.group)) g.set(s.group, { group: s.group, shelves: [] });
       g.get(s.group)!.shelves.push({ key: s.key, label: s.label, products, low: products.filter((p) => isLowStock(db, p.id, establishment?.id, today)).length });
@@ -47,6 +54,7 @@ export default function StockOverview() {
 
   return (
     <div className="space-y-4 md:space-y-6">
+      {shelvesOpen && <ShelvesModal onClose={() => setShelvesOpen(false)} />}
       <PageBreadcrumb pageTitle="Pharmacie et stock" subtitle={`Vue générale — ${establishment?.name}`} />
       {fig && <PharmacyRevenueCard est={establishment?.id} />}
       <div className="grid grid-cols-1 gap-3 2xsm:grid-cols-2 md:gap-4 xl:grid-cols-5">
@@ -59,7 +67,10 @@ export default function StockOverview() {
       <section aria-labelledby="shelves-title" className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="shelves-title" className="text-base font-semibold text-gray-800 dark:text-white/90">Rayons</h2>
-          <p className="text-theme-xs text-gray-500">Classez un article dans un rayon depuis sa fiche pharmaceutique.</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-theme-xs text-gray-500">Classez un article dans un rayon depuis sa fiche pharmaceutique.</p>
+            {(user?.roleId === "dg" || user?.roleId === "gerant") && <Button size="xs" variant="outline" onClick={() => setShelvesOpen(true)}>Gérer les rayons</Button>}
+          </div>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {groups.map((g) => (
@@ -83,7 +94,7 @@ export default function StockOverview() {
         </div>
       </section>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3 xl:gap-6">
-        <ComponentCard title={shelf ? `Stock · ${[...SHELVES, { key: "autre", group: "Autres", label: "Non classés" }].filter((s) => s.key === shelf).map((s) => `${s.group} ${s.label.toLowerCase()}`)[0]}` : "Stock par article"} className="xl:col-span-2" actions={<Link href="/stock/catalogue" className="text-theme-xs font-medium text-brand-600">Catalogue complet</Link>}>
+        <ComponentCard title={shelf ? `Stock · ${[...shelvesFor(db.settings.shelves, { includeHidden: true }), { key: "autre", group: "Autres", label: "Non classés" }].filter((s) => s.key === shelf).map((s) => `${s.group} ${s.label.toLowerCase()}`)[0]}` : "Stock par article"} className="xl:col-span-2" actions={<Link href="/stock/catalogue" className="text-theme-xs font-medium text-brand-600">Catalogue complet</Link>}>
           <DataTable
             rows={shelfProducts}
             rowKey={(p) => p.id}

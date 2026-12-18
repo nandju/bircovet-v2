@@ -275,6 +275,7 @@ import { closeRequest, createRequest, forwardRequest, linkRequest, markRequestSe
 import { deleteTravelFee } from "./travelFeesService";
 import { recordBankFees } from "./treasuryService";
 import { farmGroupTreatment } from "./vaccinationService";
+import { saveShelfSettings } from "./adminService";
 
 const MODULES: Record<string, Record<string, unknown>> = { adminFilesService, adminService, adviceService, agendaEventService, aiService, alertsService, appointmentsService, approvalsService, budgetsService, campaignsService, crmService, dashboardService, fixedChargesService, libraryService, normsService, quickRxService, trashService, careService, cashBoxService, clientsService, clinicUseService, consignmentsService, consultationsService, counterSaleService, documentsService, drugIndexService, equipmentService, farmFeedService, driveService, herdTrackingService, consentService, requestsService, farmsService, financesService, followUpService, fundingService, gcalService, healthService, hospitalizationsService, inventoryService, invoicesService, kitService, missionsService, notificationsService, nutritionService, organisationService, patientsService, payablesService, paymentsService, pharmaService, platformService, prescriptionsService, projectsService, prophylaxisService, protocolsService, quickRegisterService, preRegistrationService, legacyService, necropsyService, vaccinationService, travelFeesService, bonusService, litterService, heatService, examReportService, labResultService, clinicDaysService, lexiconService, shareService, closingService, repackService, reportsService, staffService, stockEntryService, suppliersService, syncService, tariffService, tasksService, teamService, teamTasksService, trainingsService, treasuryService, treatmentsService, tutorialsService };
 
@@ -896,6 +897,8 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "reprise.facture.declasser": op(unclassifyInvoiceLegacy, "facturation", "create"),
   "reprise.depense.classer": op(classifyExpenseLegacy, "finances", "create"),
   "reprise.depense.declasser": op(unclassifyExpenseLegacy, "finances", "create"),
+  /* v106 : rayons de la pharmacie (DG et gérant : contrôlé dans le service, comme les rayons du stock). */
+  "stock.rayons.enregistrer": op(saveShelfSettings, "stock", "update"),
 };
 
 /* ---- Compatibilité avec le serveur d'opérations du client (serverEntry.ts,

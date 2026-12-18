@@ -257,7 +257,7 @@ export default function ProductPharmaCard({ product }: { product: Product }) {
           />
         )}
         <Row k="Délais d'attente" v={product.withdrawalMeatDays != null || product.withdrawalMilkDays != null ? `Viande ${product.withdrawalMeatDays ?? "—"} j · Lait ${product.withdrawalMilkDays ?? "—"} j` : undefined} />
-        <Row k="Rayons" v={shelvesOf(product).length ? shelvesOf(product).map((k) => shelfLabel(k)).join(" · ") : undefined} />
+        <Row k="Rayons" v={shelvesOf(product).length ? shelvesOf(product).map((k) => shelfLabel(k, db.settings.shelves)).join(" · ") : undefined} />
       </dl>
       <PharmaModal product={product} isOpen={open} onClose={() => setOpen(false)} />
     </ComponentCard>

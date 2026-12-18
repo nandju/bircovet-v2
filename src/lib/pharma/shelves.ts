@@ -28,9 +28,28 @@ export const SHELVES: Shelf[] = [
   { key: "consommable", group: "Consommables de soins", label: "Clinique et terrain" },
 ];
 
-export const shelfOf = (key?: string) => SHELVES.find((s) => s.key === key);
-export const shelfLabel = (key?: string) => {
-  const s = shelfOf(key);
+/** v106 : rayons de la clinique (rayons ajoutés, rayons d'origine renommés ou masqués). */
+export interface ShelfSettings {
+  custom?: Shelf[];
+  renamed?: Record<string, { group: string; label: string }>;
+  hidden?: string[];
+}
+
+/** Tous les rayons visibles, dans l'ordre : rayons d'origine (renommés au besoin) puis rayons ajoutés. */
+export function shelvesFor(cfg?: ShelfSettings, opts: { includeHidden?: boolean } = {}): (Shelf & { custom?: boolean; hidden?: boolean })[] {
+  const hidden = new Set(cfg?.hidden ?? []);
+  const base = SHELVES.map((s) => ({ ...s, ...(cfg?.renamed?.[s.key] ?? {}), hidden: hidden.has(s.key) }));
+  const extra = (cfg?.custom ?? []).map((s) => ({ ...s, custom: true, hidden: hidden.has(s.key) }));
+  const all = [...base, ...extra];
+  // Les rayons ajoutés à un groupe existant se placent avec ce groupe.
+  const groups = [...new Set(all.map((s) => s.group))];
+  const ordered = groups.flatMap((g) => all.filter((s) => s.group === g));
+  return opts.includeHidden ? ordered : ordered.filter((s) => !s.hidden);
+}
+
+export const shelfOf = (key?: string, cfg?: ShelfSettings) => shelvesFor(cfg, { includeHidden: true }).find((s) => s.key === key);
+export const shelfLabel = (key?: string, cfg?: ShelfSettings) => {
+  const s = shelfOf(key, cfg);
   return s ? `${s.group} · ${s.label}` : "Non classé";
 };
 
