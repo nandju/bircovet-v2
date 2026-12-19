@@ -15,7 +15,7 @@ const ITEMS: { label: string; href: string; module: ModuleId; icon: React.ReactN
   { label: "Consultation", href: "/consultations/nouvelle", module: "consultations", icon: <StethoscopeIcon /> },
   { label: "Admission", href: "/hospitalisation?nouveau=1", module: "hospitalisation", icon: <BedIcon /> },
   { label: "Devis", href: "/facturation/devis?nouveau=1", module: "facturation", icon: <ReceiptIcon /> },
-  { label: "Encaissement", href: "/finances/encaissements?nouveau=1", module: "finances", icon: <WalletIcon /> },
+  { label: "Encaissement", href: "/finances/encaissements?nouveau=1", module: "encaissement", icon: <WalletIcon /> },
   { label: "Commande d'achat", href: "/achats?nouveau=1", module: "achats", icon: <CartIcon /> },
   { label: "Tâche", href: "/relation-client?nouveau=1", module: "relation", icon: <TaskIcon /> },
 ];

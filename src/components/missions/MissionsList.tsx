@@ -30,7 +30,8 @@ export default function MissionsList() {
   const nouveau = useQueryParam("nouveau");
   const filtre = useQueryParam("filtre");
   const ferme = useQueryParam("ferme");
-  const objet = useQueryParam("objet");
+  const intakeRef=useQueryParam("inscription");
+  const objet = useQueryParam("objet")??db.preRegistrations?.find(x=>x.id===intakeRef&&x.status==="client")?.request.reason??null;
   const qDate = useQueryParam("date");
   const [preset, setPreset] = useState<RuralType>("visite");
   const [type, setType] = useState<"all" | RuralType>(filtre === "urgence" || filtre === "visite" || filtre === "mission" ? filtre : "all");

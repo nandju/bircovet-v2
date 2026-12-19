@@ -11,7 +11,7 @@ export const seenByOf = (c: Pick<Consultation, "seenById" | "vetId">) => c.seenB
 
 /** Membres pouvant recevoir un animal en consultation : DG, vétérinaires, assistants, techniciens, stagiaires (et leurs sous-rôles). */
 const RECEIVERS: RoleId[] = ["dg", "vet", "assistant"];
-export const canReceive = (u: Pick<User, "roleId" | "active">) => u.active && RECEIVERS.includes(baseRole(u.roleId));
+export const canReceive = (u: Pick<User, "roleId" | "active">) => u.active && (u.roleId === "accueil" || RECEIVERS.includes(baseRole(u.roleId)));
 
 export interface ConsultationTeam {
   responsible?: User;

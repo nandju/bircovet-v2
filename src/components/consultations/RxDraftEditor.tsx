@@ -37,6 +37,10 @@ export default function RxDraftEditor({ value, onChange, patientId, contextText 
   const set = (i: number, patch: Partial<OrderLineInput>) => onChange({ ...value, lines: value.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
   return (
     <div className="space-y-3">
+      <SelectField label="Ajouter un produit de la pharmacie de la clinique" value="" allowEmpty placeholder="Sélectionner un ou plusieurs produits successivement" options={opts.products} onChange={id=>{
+        const p=db.products.find(x=>x.id===id);
+        if(p)onChange({...value,lines:[...value.lines,{...EMPTY_RX_LINE,productId:id,form:p.form??"",route:p.routes?.join(", ")??""}]});
+      }}/>
       {value.lines.map((l, i) => {
         const p = db.products.find((x) => x.id === l.productId);
         return (
@@ -93,8 +97,8 @@ export default function RxDraftEditor({ value, onChange, patientId, contextText 
       })}
       {rxFilled(value).length > 0 && <RxTotals lines={rxFilled(value)} />}
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="soft" onClick={() => onChange({ ...value, lines: [...value.lines, { ...EMPTY_RX_LINE }] })}>{value.lines.length ? "Ajouter un médicament de la clinique" : "Rédiger une ordonnance"}</Button>
-        {value.lines.length > 0 && <Button size="sm" variant="outline" onClick={() => onChange({ ...value, lines: [...value.lines, { ...EMPTY_RX_LINE, molecule: "", external: true }] })}>Ajouter un médicament à acheter en pharmacie</Button>}
+        <Button size="sm" variant="soft" onClick={() => onChange({ ...value, lines: [...value.lines, { ...EMPTY_RX_LINE }] })}>{value.lines.length ? "+ Autre produit de la pharmacie de la clinique" : "Rédiger une ordonnance"}</Button>
+        {value.lines.length > 0 && <Button size="sm" variant="outline" onClick={() => onChange({ ...value, lines: [...value.lines, { ...EMPTY_RX_LINE, molecule: "", external: true }] })}>+ Achat externe (hors stock)</Button>}
         {value.lines.length > 0 && <span className="text-theme-xs text-gray-500">Enregistrée avec la consultation, en brouillon : à valider puis imprimer depuis le dossier.</span>}
       </div>
       {rxFilled(value).length > 0 && <RxAdvicePanel productIds={rxFilled(value).map((l) => l.productId).filter(Boolean)} patientId={patientId} contextText={contextText} note={value.note} onAddNote={(t) => onChange({ ...value, note: appendNote(value.note, t) })} />}

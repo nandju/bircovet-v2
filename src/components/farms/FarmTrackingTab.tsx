@@ -1,4 +1,8 @@
 "use client";
+import {necText} from "@/lib/condition";
+import {ConditionField} from "@/components/common/ConditionField";
+import { groupOptions,groupIdentity,GroupRations } from "@/components/common/WorkTools";
+import { FarmIcon } from "./FarmIcon";
 
 import { DriveFolderLink } from "@/components/common/DriveLink";
 import { AreaChart } from "@/components/charts/AppCharts";
@@ -37,9 +41,10 @@ function FeedLogsSection({ farm }: { farm: Farm }) {
   const { db, run, can } = useDemo();
   const lots = farm.lots.filter((l) => l.status === "actif");
   const logs = (db.feedLogs ?? []).filter((l) => l.farmId === farm.id);
-  const subjects = [...new Set([...lots.map((l) => l.name), ...logs.map((l) => l.subject)])];
+  const subjects = [...new Set([...lots.map((l) => l.name), ...groupOptions(farm), ...(db.farmRations??[]).filter(r=>r.farmId===farm.id&&r.groupLabel).map(r=>r.groupLabel!), ...logs.map((l) => l.subject)])];
   const [subject, setSubject] = useState(subjects[0] ?? "");
-  const lot = lots.find((l) => l.name === subject);
+  const recipient=groupIdentity(farm,subject);
+  const lot = lots.find((l) => l.id===recipient?.lotId || l.name === subject);
   const [f, setF] = useState({ date: todayIso(), headcount: NaN, feedKg: NaN, waterL: NaN, avgWeightKg: NaN, morts: NaN, note: "" });
   const mine = logs.filter((l) => l.subject === subject).sort((a, b) => a.date.localeCompare(b.date));
   const per = (v?: number, h?: number) => (v !== undefined && h ? v / h : v);
@@ -58,8 +63,8 @@ function FeedLogsSection({ farm }: { farm: Farm }) {
     const r = run(addFeedLog, {
       farmId: farm.id,
       lotId: lot?.id,
-      subject,
-      species: lot?.species ?? "",
+      subject, recipient,
+      species: recipient?.species??lot?.species ?? "",
       date: f.date,
       headcount: Number.isFinite(f.headcount) ? f.headcount : last?.headcount,
       feedKg: Number.isFinite(f.feedKg) ? f.feedKg : undefined,
@@ -76,9 +81,10 @@ function FeedLogsSection({ farm }: { farm: Farm }) {
   const k = small ? 1000 : 1;
   return (
     <ComponentCard collapsible="open" foldKey="farm-feedlogs" title="Relevés : aliment, eau, poids" desc="Saisis au cabinet ou envoyés par l'éleveur (WhatsApp) : Cliva trace les courbes par tête et signale les baisses brutales.">
+      <GroupRations farm={farm} subject={subject}/>
       <div className="flex flex-wrap items-end gap-2">
         <label className="block w-56">
-          <span className="mb-1 block text-theme-xs font-medium text-gray-600 dark:text-gray-400">Lot ou animal suivi</span>
+          <span className="mb-1 block text-theme-xs font-medium text-gray-600 dark:text-gray-400">Groupe, lot ou animal suivi</span>
           <input list="feedlog-subjects" className={inp} value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Ex. : bande poulets mars" />
           <datalist id="feedlog-subjects">{subjects.map((x) => <option key={x} value={x} />)}</datalist>
         </label>
@@ -100,16 +106,16 @@ function FeedLogsSection({ farm }: { farm: Farm }) {
       {mine.length > 0 ? (
         <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
           <div data-testid="feedlog-chart">
-            <p className="text-theme-sm font-medium text-gray-700 dark:text-gray-300">Aliment et eau par tête et par jour</p>
+            <p className="text-theme-sm font-medium text-gray-700 dark:text-gray-300"><FarmIcon label="Aliment et eau par tête et par jour" />Aliment et eau par tête et par jour</p>
             <AreaChart height={240} labels={labels} series={[{ name: small ? "Aliment (g/tête)" : "Aliment (kg/tête)", data: mine.map((l) => Math.round((per(l.feedKg, l.headcount) ?? 0) * k * 10) / 10) }, { name: small ? "Eau (mL/tête)" : "Eau (L/tête)", data: mine.map((l) => Math.round((per(l.waterL, l.headcount) ?? 0) * k * 10) / 10) }]} />
           </div>
           <div>
-            <p className="text-theme-sm font-medium text-gray-700 dark:text-gray-300">Poids moyen et mortalité</p>
+            <p className="text-theme-sm font-medium text-gray-700 dark:text-gray-300"><FarmIcon label="Poids moyen et mortalité" />Poids moyen et mortalité</p>
             <AreaChart height={240} labels={labels} series={[{ name: "Poids moyen (kg)", data: mine.map((l) => l.avgWeightKg ?? 0) }, { name: "Morts", data: mine.map((l) => l.morts ?? 0) }]} />
           </div>
           <div className="custom-scrollbar overflow-x-auto xl:col-span-2">
             <table className="min-w-full text-sm">
-              <thead><tr className="border-b border-gray-100 text-theme-xs text-gray-500 dark:border-gray-800">{["Date", "Effectif", "Aliment", "Eau", "Eau/aliment", "Poids moyen", "Morts", ""].map((h, i) => <th key={i} className={cn("py-1.5 pe-3 font-medium", i ? "text-end" : "text-start")}>{h}</th>)}</tr></thead>
+              <thead><tr className="border-b border-gray-100 text-theme-xs text-gray-500 dark:border-gray-800">{["Date", "Effectif", "Aliment", "Eau", "Eau/aliment", "Poids moyen", "Morts", ""].map((h, i) => <th key={i} className={cn("py-1.5 pe-3 font-medium", i ? "text-end" : "text-start")}><FarmIcon label={h} />{h}</th>)}</tr></thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                 {[...mine].reverse().slice(0, 15).map((l) => (
                   <tr key={l.id}>
@@ -142,7 +148,7 @@ function HerdWeightSection({ farm }: { farm: Farm }) {
   const { db, run, can } = useDemo();
   const speciesList = [...new Set(farm.lots.map((l) => l.species))];
   const [species, setSpecies] = useState(speciesList[0] ?? "Bovin");
-  const [rows, setRows] = useState(DEFAULT_GROUPS.map((label) => ({ label, count: NaN, sample: "" })));
+  const [rows, setRows] = useState<{label:string;count:number;sample:string;condition?:import("@/lib/condition").Condition}[]>(DEFAULT_GROUPS.map((label) => ({ label, count: NaN, sample: "" })));
   const [chest, setChest] = useState(NaN);
   const [len, setLen] = useState(NaN);
   const [target, setTarget] = useState(0);
@@ -150,7 +156,7 @@ function HerdWeightSection({ farm }: { farm: Farm }) {
   const [conc, setConc] = useState(NaN);
   const [unit, setUnit] = useState("mL");
   const parse = (s: string) => s.split(/[;\s]+/).map((x) => Number(x.replace(",", "."))).filter((x) => Number.isFinite(x) && x > 0);
-  const groups = rows.map((r) => ({ label: r.label, count: Number.isFinite(r.count) ? r.count : 0, sample: parse(r.sample) }));
+  const groups = rows.map((r) => ({ label: r.label, count: Number.isFinite(r.count) ? r.count : 0, sample: parse(r.sample),condition:r.condition }));
   const tot = weighingTotals({ groups: groups.filter((g) => g.count > 0 && g.sample.length) });
   const est = Number.isFinite(chest) ? estimateWeight(species, { chestCm: chest, lengthCm: Number.isFinite(len) ? len : undefined }) : [];
   const history = (db.herdWeighings ?? []).filter((w) => w.farmId === farm.id).sort((a, b) => b.date.localeCompare(a.date));
@@ -158,7 +164,7 @@ function HerdWeightSection({ farm }: { farm: Farm }) {
   return (
     <ComponentCard collapsible="open" foldKey="farm-herdweight" title="Poids du cheptel par catégorie" desc="Pesez ou mesurez quelques animaux par catégorie : Cliva fait la moyenne et l'étend à l'effectif. Sert à prévoir les produits d'une intervention.">
       <div className="flex flex-wrap items-end gap-3">
-        <label className="block w-48"><span className="mb-1 block text-theme-xs text-gray-500">Espèce</span><input list="hw-species" className={inp} value={species} onChange={(e) => setSpecies(e.target.value)} /><datalist id="hw-species">{speciesList.map((x) => <option key={x} value={x} />)}</datalist></label>
+        <label className="block w-48"><span className="mb-1 block text-theme-xs text-gray-500">Espèce</span><input list="hw-species" className={inp} value={species} onChange={(e) => {setSpecies(e.target.value);setRows(rows.map(r=>({...r,condition:undefined})))}} /><datalist id="hw-species">{speciesList.map((x) => <option key={x} value={x} />)}</datalist></label>
         {hasBarymetry(species) && (
           <div className="flex flex-wrap items-end gap-2 rounded-xl bg-gray-50 p-2 dark:bg-white/3">
             <NumberField label="Tour de poitrine" suffix="cm" value={chest} onChange={setChest} min={0} />
@@ -170,7 +176,7 @@ function HerdWeightSection({ farm }: { farm: Farm }) {
       </div>
       <div className="custom-scrollbar mt-3 overflow-x-auto">
         <table data-testid="herd-weight" className="min-w-full text-sm">
-          <thead><tr className="border-b border-gray-100 text-theme-xs text-gray-500 dark:border-gray-800">{["Catégorie", "Effectif", "Poids pesés ou estimés (kg)", "Pesés", "Moyenne", "Poids total"].map((h, i) => <th key={h} className={cn("py-1.5 pe-3 font-medium", i >= 3 ? "text-end" : "text-start")}>{h}</th>)}</tr></thead>
+          <thead><tr className="border-b border-gray-100 text-theme-xs text-gray-500 dark:border-gray-800">{["Catégorie", "Effectif", "Poids pesés ou estimés (kg)", "Pesés", "Moyenne", "Poids total"].map((h, i) => <th key={h} className={cn("py-1.5 pe-3 font-medium", i >= 3 ? "text-end" : "text-start")}><FarmIcon label={h} />{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
             {rows.map((r, i) => {
               const g = tot.groups.find((x) => x.label === r.label);
@@ -189,9 +195,10 @@ function HerdWeightSection({ farm }: { farm: Farm }) {
           </tbody>
         </table>
       </div>
+      {groups.map((g,i)=>g.count>0&&g.sample.length>0?<div key={i}><strong>{g.label} · {g.sample.length} pesé(s) sur {g.count}</strong><ConditionField species={species} count={g.count} kg={g.sample.reduce((n,x)=>n+x,0)/g.sample.length} value={g.condition} change={condition=>setRows(rows.map((r,j)=>i===j?{...r,condition}:r))}/></div>:null)}
       <button type="button" className="mt-1 text-theme-xs text-brand-600 hover:underline" onClick={() => setRows([...rows, { label: "Autre catégorie", count: NaN, sample: "" }])}>+ Ajouter une catégorie</button>
       <div className="mt-3 rounded-2xl bg-gray-50 p-3 dark:bg-white/3">
-        <p className="text-sm font-semibold text-gray-800 dark:text-white/90">Prévoir un produit pour l&apos;intervention</p>
+        <p className="text-sm font-semibold text-gray-800 dark:text-white/90"><FarmIcon label="Produits et doses" />Prévoir un produit pour l&apos;intervention</p>
         <p className="text-theme-xs text-gray-500">La dose est celle de la notice ou de votre prescription : Cliva ne propose aucune dose.</p>
         <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-4">
           <NumberField label="Dose" suffix="mg/kg" value={dose} onChange={setDose} min={0} step={0.01} />
@@ -208,11 +215,11 @@ function HerdWeightSection({ farm }: { farm: Farm }) {
       {can("exploitations", "update") && <div className="mt-3"><Button size="sm" disabled={!tot.count} onClick={() => run(saveHerdWeighing, { farmId: farm.id, species, date: todayIso(), groups: groups.filter((g) => g.count > 0) })}>Enregistrer la pesée</Button></div>}
       {history.length > 0 && (
         <div className="mt-4">
-          <p className="text-theme-sm font-medium text-gray-700 dark:text-gray-300">Pesées précédentes</p>
+          <p className="text-theme-sm font-medium text-gray-700 dark:text-gray-300"><FarmIcon label="Pesées précédentes" />Pesées précédentes</p>
           <ul className="mt-1 divide-y divide-gray-100 text-theme-sm dark:divide-gray-800">
             {history.map((w) => {
               const t = weighingTotals(w);
-              return <li key={w.id} className="flex flex-wrap items-center gap-2 py-1.5"><span className="font-medium">{formatDate(w.date)}</span><span>{w.species}</span><span className="text-gray-500">{t.groups.map((g) => `${g.label} ${g.count} × ${n1(g.mean)} kg`).join(" · ")}</span><span className="ms-auto font-semibold tabular-nums">{n1(t.total, 0)} kg</span>{can("exploitations", "update") && <button type="button" className="text-theme-xs text-gray-400 hover:text-error-600" onClick={() => run(removeHerdWeighing, { id: w.id })}>Supprimer</button>}</li>;
+              return <li key={w.id} className="flex flex-wrap items-center gap-2 py-1.5"><span className="font-medium">{formatDate(w.date)}</span><span>{w.species}</span>{w.groups.map((g,i)=>g.condition&&<span key={i}>{g.label} · {necText(g.condition,g.sample.reduce((n,x)=>n+x,0)/g.sample.length)}</span>)}<span className="text-gray-500">{t.groups.map((g) => `${g.label} ${g.count} × ${n1(g.mean)} kg`).join(" · ")}</span><span className="ms-auto font-semibold tabular-nums">{n1(t.total, 0)} kg</span>{can("exploitations", "update") && <button type="button" className="text-theme-xs text-gray-400 hover:text-error-600" onClick={() => run(removeHerdWeighing, { id: w.id })}>Supprimer</button>}</li>;
             })}
           </ul>
         </div>
@@ -309,12 +316,12 @@ function BatchCard({ b }: { b: ReproBatch }) {
           ["Taux de gestation", pct(st.pregnancyRate)],
           ["Taux de mise bas", st.births ? pct(st.birthRate) : "—"],
           ["Nés vivants par mise bas", n1(st.perBirth)],
-        ].map(([l, v]) => <div key={l} className="rounded-xl bg-gray-50 p-2 dark:bg-white/3"><p className="text-[11px] text-gray-500">{l}</p><p className="text-lg font-semibold tabular-nums">{v}</p></div>)}
+        ].map(([l, v]) => <div key={l} className="rounded-xl bg-gray-50 p-2 dark:bg-white/3"><p className="text-[11px] text-gray-500"><FarmIcon label={l} />{l}</p><p className="text-lg font-semibold tabular-nums">{v}</p></div>)}
       </div>
-      <details className="mt-2"><summary className="cursor-pointer text-theme-xs font-medium text-gray-600">Calendrier et conseils du protocole</summary><div className="mt-2"><ProtocolCalendar protocol={p} start={b.startDate} /></div></details>
+      <details className="mt-2"><summary className="cursor-pointer text-theme-xs font-medium text-gray-600"><FarmIcon label="Calendrier" />Calendrier et conseils du protocole</summary><div className="mt-2"><ProtocolCalendar protocol={p} start={b.startDate} /></div></details>
       <div className="custom-scrollbar mt-2 overflow-x-auto">
         <table className="min-w-full text-sm">
-          <thead><tr className="border-b border-gray-100 text-theme-xs text-gray-500 dark:border-gray-800">{["Femelle", "Chaleurs vues", b.method === "ia" ? "Inséminations" : "Saillies", "Résultat", "Mise bas", "Nés vivants", "Nés morts"].map((h) => <th key={h} className="py-1.5 pe-3 text-start font-medium">{h}</th>)}</tr></thead>
+          <thead><tr className="border-b border-gray-100 text-theme-xs text-gray-500 dark:border-gray-800">{["Femelle", "Chaleurs vues", b.method === "ia" ? "Inséminations" : "Saillies", "Résultat", "Mise bas", "Nés vivants", "Nés morts"].map((h) => <th key={h} className="py-1.5 pe-3 text-start font-medium"><FarmIcon label={h} />{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
             {b.females.map((f) => (
               <tr key={f.id}>

@@ -126,18 +126,7 @@ export function speciesLine(a: PreRegAnimal) {
 }
 
 /** Message envoyé par le propriétaire à la clinique : lisible, avec le lien qui range la demande dans Cliva. */
-export function preRegMessage(r: PreRegRequest, info: PreRegLinkInfo) {
-  const code = preRegCode(r);
-  const open = info.origin ? `${info.origin.replace(/\/$/, "")}/clients/inscriptions?code=${encodeURIComponent(code)}` : "";
-  return [
-    `Bonjour ${info.clinic}, je souhaite m'enregistrer.`,
-    `Nom : ${r.owner.name} · ${r.owner.phone}${r.owner.city ? ` · ${r.owner.city}` : ""}`,
-    `Animal(aux) : ${r.animals.map(speciesLine).join(" ; ")}`,
-    `Motif : ${r.reason}${r.urgent ? " (URGENT)" : ""}`,
-    r.preferredDate ? `Date souhaitée : ${r.preferredDate.split("-").reverse().join("/")}${r.atHome ? " (à domicile / à la ferme)" : ""}` : r.atHome ? "À domicile / à la ferme" : "",
-    "",
-    open ? `Pour la clinique (ouvre la fiche dans Cliva) : ${open}` : `Code pour Cliva : ${code}`,
-  ]
-    .filter((x) => x !== "")
-    .join("\n");
+export function preRegMessage(r:PreRegRequest,info:PreRegLinkInfo){
+  if(!/^PRE-[a-f0-9]{24}$/.test(r.id)||!info.origin||!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(info.origin))throw new Error("Référence indisponible.");
+  return "Bonjour, ma demande a été déposée. Référence "+r.id+"\nAccès réservé à la clinique · "+info.origin+"/clients/inscriptions?ref="+r.id;
 }

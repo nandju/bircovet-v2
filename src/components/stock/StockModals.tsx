@@ -46,7 +46,7 @@ export function ProductFormModal({ isOpen, onClose, product, onCreated }: { isOp
     }
   }, [isOpen, product]);
   const set = <K extends keyof ProductInput>(k: K, x: ProductInput[K]) => setV((s) => ({ ...s, [k]: x }));
-  const badDose = (v.speciesDoses ?? []).some((d) => !(d.min > 0) || (d.max !== undefined && d.max < d.min));
+  const badDose = (v.speciesDoses ?? []).some((d) => (d.species.startsWith("x:") && !d.species.slice(2).trim()) || !(d.min > 0) || (d.max !== undefined && d.max < d.min));
   const save = () => {
     if (product) return run(updateProduct, { id: product.id, patch: v }).ok && onClose();
     const stock = !product && canEnter && withStock ? lines.filter((l) => l.qty > 0) : [];
@@ -69,7 +69,7 @@ export function ProductFormModal({ isOpen, onClose, product, onCreated }: { isOp
           <Button size="sm" variant="outline" onClick={onClose}>
             Annuler
           </Button>
-          {badDose && <span className="me-auto text-theme-xs text-error-600">Posologie : une dose positive (et un maximum au moins égal) pour chaque espèce.</span>}
+          {badDose && <span className="me-auto text-theme-xs text-error-600">Posologie : précisez l’espèce, une dose positive (et un maximum au moins égal) pour chaque espèce.</span>}
           <Button size="sm" onClick={save} disabled={!v.name.trim() || !v.supplierId || badDose}>
             Enregistrer
           </Button>
@@ -125,6 +125,7 @@ export function ProductFormModal({ isOpen, onClose, product, onCreated }: { isOp
       <NutritionEditor key={`${isOpen}-${product?.id ?? "new"}`} value={v.nutrition} onChange={(x) => set("nutrition", x)} defaultOpen={FOOD_CATEGORIES.includes(v.category)} />
       <p className="mt-4 mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">Notice et informations de sécurité</p>
       <FormGrid cols={3}>
+        <TextAreaField label="Utilités et indications" value={v.indications??""} onChange={x=>set("indications",x)} rows={2} className="sm:col-span-3" />
         <TextField label="Principe actif / DCI" value={v.activeIngredient ?? ""} onChange={(x) => set("activeIngredient", x)} />
         <TextField label="Espèces ciblées" value={v.targetSpecies ?? ""} onChange={(x) => set("targetSpecies", x)} placeholder="Chien, chat, bovins…" hint="Plusieurs espèces possibles, séparées par des virgules" />
         <TextField label="Conservation" value={v.conservation ?? ""} onChange={(x) => set("conservation", x)} placeholder="Ex. 2–8 °C" />

@@ -1,4 +1,5 @@
 "use client";
+import { BillActions } from "@/components/common/WorkTools";
 
 import { ClientLink } from "@/components/common/RecordLinks";
 import Can from "@/components/common/Can";
@@ -36,7 +37,7 @@ export default function InvoicesPage({ kind = "facture" }: { kind?: "facture" | 
     const t = normalize(q);
     const from = f.period ? addDays(today, -Number(f.period)) : "";
     // Sans le droit « Chiffres » : seulement les documents que la personne a faits (ou ses ventes au comptoir).
-    return db.invoices.filter((i) => i.kind === kind && (fig || ownInvoice(i, user?.id)) && i.date >= from && (!f.status || i.status === f.status) && (!f.fne || (f.fne === "avec" ? !!i.fneNumber : !i.fneNumber)) && (!t || normalize(`${i.code} ${i.payerName} ${clientName(db, i.clientId)}`).includes(t)));
+    return db.invoices.filter((i) => !i.removedAt && i.kind === kind && (fig || ownInvoice(i, user?.id)) && i.date >= from && (!f.status || i.status === f.status) && (!f.fne || (f.fne === "avec" ? !!i.fneNumber : !i.fneNumber)) && (!t || normalize(`${i.code} ${i.payerName} ${clientName(db, i.clientId)}`).includes(t)));
   }, [db, q, f, today, kind, fig, user?.id]);
   const active = db.invoices.filter((i) => i.kind === "facture" && isActiveInvoice(i));
   const overdue = active.filter((i) => i.status === "en_retard");
@@ -97,6 +98,7 @@ export default function InvoicesPage({ kind = "facture" }: { kind?: "facture" | 
             { key: "t", header: "Total", align: "end", sortValue: (i) => invoiceTotal(i), render: (i) => formatXOF(invoiceTotal(i)) },
             ...(kind === "facture" ? [{ key: "b", header: "Solde", align: "end" as const, sortValue: (i: Invoice) => invoiceBalance(db, i), render: (i: Invoice) => (isActiveInvoice(i) ? <span className={invoiceBalance(db, i) > 0 ? "font-medium text-error-600" : "text-success-600"}>{formatXOF(invoiceBalance(db, i))}</span> : "—") }] : []),
             { key: "s", header: "Statut", render: (i) => <StatusBadge kind="invoice" value={i.status} /> },
+            ...(kind==="facture"?[{key:"correction",header:"Actions",render:(i:Invoice)=><BillActions inv={i}/>}]:[]),
           ]}
           emptyTitle={kind === "facture" ? "Aucune facture sur la période" : kind === "proforma" ? "Aucun pro forma" : "Aucun avoir"}
         />

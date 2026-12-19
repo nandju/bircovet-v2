@@ -37,7 +37,7 @@ export default function FarmTimeline({ farm: f }: { farm: Farm }) {
   const [g, setG] = useState<(typeof GROUPS)[number]["k"]>("all");
   const missions = db.missions.filter((m) => m.farmIds.includes(f.id));
   const evs: Ev[] = [
-    ...f.visits.map((v) => ({ id: v.id, date: v.date, kind: "visite" as const, group: "visite" as const, title: v.purpose, detail: `${userName(db, v.vetId)} — ${v.report}` })),
+    ...f.visits.map((v) => ({ id: v.id, date: v.date, kind: "visite" as const, group: "visite" as const, title: v.purpose, detail: `${(v.teamIds?.length?v.teamIds:[v.vetId]).map(id=>userName(db,id)).join(" · ")} — ${v.report}` })),
     ...missions.map((m) => ({ id: m.id, date: m.date, kind: missionKind(m), group: "visite" as const, title: `${m.code} — ${m.objective}`, detail: `${userName(db, m.leaderId)} · ${m.interventionsDone.join(", ") || m.plannedInterventions.join(", ") || "—"}`, href: `/missions/${m.id}` })),
     ...missions.flatMap((m) => m.actionItems.map((a) => ({ id: a.id, date: a.dueDate ?? m.date, kind: "suivi" as const, group: "action" as const, title: a.label, detail: `${a.assigneeId ? userName(db, a.assigneeId) : "Non attribuée"} · issue de ${m.code}`, href: `/missions/${m.id}`, done: a.done }))),
     ...(f.interventions ?? []).map((x) => ({ id: x.id, date: x.date, kind: (x.kind === "vaccination" ? "vaccination" : x.kind === "conseil" ? "alimentation" : "maladie") as ActivityKind, group: "intervention" as const, title: `${INTERVENTION_KINDS.find((k) => k.value === x.kind)?.label} · ${x.species} (${x.count.toLocaleString("fr-FR")})`, detail: [x.product, x.problem, x.note].filter(Boolean).join(" · ") })),

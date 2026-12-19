@@ -7,7 +7,7 @@ export function clienteleOf(db: DemoDB, inv: Invoice, l: InvoiceLine): "compagni
   const pid =
     l.source?.kind === "consultation" ? db.consultations.find((c) => c.id === l.source?.id)?.patientId : l.source?.kind === "hospitalisation" ? db.hospitalizations.find((h) => h.id === l.source?.id)?.patientId : undefined;
   const p = pid ? db.patients.find((x) => x.id === pid) : undefined;
-  if (p) return RENTE_SPECIES.includes(p.species) ? "rente" : "compagnie";
+  if (p) return (p.setting ? p.setting==="rente" : RENTE_SPECIES.includes(p.species)) ? "rente" : "compagnie";
   const c = db.clients.find((x) => x.id === inv.clientId);
   if (!c) return "compagnie";
   const pets = db.patients.some((x) => x.ownerId === c.id && !RENTE_SPECIES.includes(x.species));

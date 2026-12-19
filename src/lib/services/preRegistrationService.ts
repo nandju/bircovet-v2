@@ -32,22 +32,36 @@ const pending = (x: PreRegistration) => {
 };
 
 /** Valider en client : fiche client (ou client existant au même numéro) et une fiche par animal, « à compléter ». */
-export const acceptPreRegAsClient: Service<{ id: string; useKnownClient?: boolean }, { clientId: string; patientIds: string[]; farmId?: string }> = (db, ctx, input) =>
+export const acceptPreRegAsClient: Service<{ id: string; useKnownClient?: boolean;verified?:boolean;matches?:Record<string,string>;farmChoice?:string;clientChoice?:string }, { clientId: string; patientIds: string[]; farmId?: string }> = (db, ctx, input) =>
   produce(db, (d) => {
     const x = must((d.preRegistrations ?? []).find((p) => p.id === input.id), "Demande introuvable.");
     pending(x);
     const r = x.request;
     const day = ctx.now.slice(0, 10);
+    const portal=x.id.startsWith("PRE-");
+    if(portal&&!input.verified)fail("Confirmez l’identité et les coordonnées.");
+    const candidates=d.clients.filter(c=>!c.isWalkIn&&c.status==="actif"&&phoneKey(c.phone)===phoneKey(r.owner.phone));
+    const selected=input.clientChoice||x.knownClientId;
+    if((selected&&!candidates.some(c=>c.id===selected))||(portal&&candidates.length&&!selected))fail("Vérifiez les dossiers associés au numéro avant de poursuivre.");
     const client =
-      input.useKnownClient !== false && x.knownClientId
-        ? must(d.clients.find((c) => c.id === x.knownClientId), "Client introuvable.")
+      input.useKnownClient !== false && selected
+        ? must(d.clients.find((c) => c.id === selected), "Client introuvable.")
         : addMinimalClient(d, ctx, { name: r.owner.name, phone: r.owner.phone, city: r.owner.city, acquisition: "Lien d'inscription" });
-    if (r.owner.email && !client.email) client.email = r.owner.email;
+    if(portal&&!selected)client.commPrefs={sms:false,whatsapp:false,email:false,call:true};
+    if (!selected && r.owner.email && !client.email) client.email = r.owner.email;
     const patientIds: string[] = [];
     // Animaux de compagnie : une fiche par animal. Élevage : une exploitation et un lot par espèce (dossier d'élevage).
     const pets = r.animals.filter((a) => !HERD_LIKE.has(a.species));
     const herd = r.animals.filter((a) => HERD_LIKE.has(a.species));
-    for (const a of pets) {
+    for (const [index,a] of pets.entries()) {
+      const match=input.matches?.[index];
+      if(portal&&selected&&!match)fail("Choisissez un dossier ou un nouvel animal.");
+      if(match&&match!=="new"){
+        const current=must(d.patients.find(p=>p.id===match&&p.ownerId===client.id&&p.species===a.species&&!p.archived&&p.vitalStatus==="vivant"),"Animal incompatible.");
+        if(patientIds.includes(current.id))fail("Animal sélectionné deux fois.");
+        patientIds.push(current.id);
+        continue;
+      }
       const pid = uid("pat");
       d.patients.unshift({
         id: pid, code: nextCode(d, "patient", "PAT"), name: a.name || a.species, species: a.species, breed: a.breed ?? "", sex: a.sex ?? "inconnu", birthDate: "", chip: "", passport: "", insurance: "", color: "",
@@ -59,11 +73,13 @@ export const acceptPreRegAsClient: Service<{ id: string; useKnownClient?: boolea
     }
     let farmId: string | undefined;
     if (herd.length) {
-      const existing = d.farms.find((f) => f.clientId === client.id);
+      const options=d.farms.filter(f=>f.clientId===client.id);
+      if(portal&&options.length&&!input.farmChoice)fail("Choisissez l’exploitation ou une nouvelle fiche.");
+      const existing=input.farmChoice==="new"?undefined:input.farmChoice?must(options.find(f=>f.id===input.farmChoice),"Exploitation incompatible."):options[0];
       const lines = herd.map((a) => ({ species: a.species, count: Math.max(1, a.count ?? 1), category: [a.breed, a.age].filter(Boolean).join(", ") || undefined }));
       if (existing) {
         // Exploitation déjà connue : on ajoute les lots déclarés.
-        for (const h of lines) {
+        if(!portal)for (const h of lines) {
           const lot = { id: uid("flot"), name: `${h.species}${h.category ? ` — ${h.category}` : ""} (déclaré par lien)`, species: h.species, category: h.category, startDate: day, status: "actif" as const };
           existing.lots.push(lot);
           existing.headcounts.push({ id: uid("hc"), lotId: lot.id, date: day, count: h.count, authorId: ctx.user.id, source: "declaration" });
@@ -80,7 +96,8 @@ export const acceptPreRegAsClient: Service<{ id: string; useKnownClient?: boolea
         farmId = created.id;
       }
     }
-    client.notes = [{ id: uid("nt"), text: `Pré-inscription par lien le ${day}. Motif : ${r.reason}${r.urgent ? " (urgent)" : ""}${r.preferredDate ? ` · date souhaitée ${r.preferredDate}` : ""}${r.atHome ? " · à domicile / à la ferme" : ""}`, authorId: ctx.user.id, date: ctx.now }, ...(client.notes ?? [])];
+    client.notes = [{ id: uid("nt"), text: `Pré-inscription par lien le ${day}. ${r.animals.map(speciesLine).join(", ")}. Motif : ${r.reason}${r.urgent ? " (urgent)" : ""}${r.preferredDate ? ` · date souhaitée ${r.preferredDate}` : ""}${r.atHome ? " · à domicile / à la ferme" : ""}`, authorId: ctx.user.id, date: ctx.now }, ...(client.notes ?? [])];
+    for(const n of d.notifications)if(n.id==="intake:"+x.id)n.read=true;
     Object.assign(x, { status: "client", clientId: client.id, patientIds, farmId, decidedById: ctx.user.id, decidedAt: ctx.now });
     audit(d, ctx, { module: "Clients", action: "Pré-inscription validée (client)", target: `${client.name} — ${r.animals.length} animal(aux)` });
     const what = [patientIds.length ? `${patientIds.length} fiche${patientIds.length > 1 ? "s" : ""} animal` : "", farmId ? "son exploitation" : ""].filter(Boolean).join(" et ");
@@ -103,6 +120,7 @@ export const acceptPreRegAsProspect: Service<{ id: string }, string> = (db, ctx,
       animals: r.animals.map(speciesLine).join(" ; "), need: r.reason, difficulties: "", stage: "nouveau", nextAction: r.urgent ? "Rappeler tout de suite (urgent)" : "Rappeler pour fixer le rendez-vous", nextActionDate: r.preferredDate && r.preferredDate >= day ? r.preferredDate : day,
       estimatedValue: 0, ownerId: ctx.user.id, establishmentId: ctx.establishmentId, createdAt: day, updatedAt: day, history: [{ date: ctx.now, userId: ctx.user.id, action: "Pré-inscription par lien", note: r.reason }],
     } as import("../types").Prospect);
+    for(const n of d.notifications)if(n.id==="intake:"+x.id)n.read=true;
     Object.assign(x, { status: "prospect", prospectId: id, decidedById: ctx.user.id, decidedAt: ctx.now });
     audit(d, ctx, { module: "Clients", action: "Pré-inscription en prospect", target: r.owner.name });
     return { message: `${r.owner.name} ajouté aux prospects, à rappeler.`, data: id };
@@ -112,6 +130,7 @@ export const rejectPreReg: Service<{ id: string; note?: string }> = (db, ctx, in
   produce(db, (d) => {
     const x = must((d.preRegistrations ?? []).find((p) => p.id === input.id), "Demande introuvable.");
     pending(x);
+    for(const n of d.notifications)if(n.id==="intake:"+x.id)n.read=true;
     Object.assign(x, { status: "refuse", note: input.note?.trim() || undefined, decidedById: ctx.user.id, decidedAt: ctx.now });
     return { message: "Demande écartée." };
   });

@@ -20,6 +20,8 @@ export const lifestyleFilled = has;
 export function lifestyleText(l?: Lifestyle): string[] {
   if (!has(l)) return [];
   const out: string[] = [];
+  for(const m of l?.meals??[])if(m.food||m.amount||m.frequency)out.push([m.food,m.amount,m.frequency].filter(Boolean).join(" · "));
+  if(l?.waterIntake)out.push("Eau · "+l.waterIntake);
   if (l!.bathFrequency || l!.bathProducts) out.push(`Bains : ${[l!.bathFrequency, l!.bathProducts].filter(Boolean).join(", avec ")}`);
   if (l!.homeProducts) out.push(`Produits à la maison : ${l!.homeProducts}`);
   if (l!.foodName || l!.foodQuantity || l!.mealsPerDay) out.push(`Alimentation : ${[l!.foodName, l!.foodQuantity, l!.mealsPerDay ? `${l!.mealsPerDay} repas par jour` : ""].filter(Boolean).join(" · ")}${l!.foodNotes ? ` (${l!.foodNotes})` : ""}`);

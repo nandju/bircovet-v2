@@ -133,7 +133,7 @@ import { leaveConflicts, searchProcesses, chainOf } from "../src/lib/organisatio
 import { deletePosition, savePosition, saveProcess, setProcessStatus } from "../src/lib/services/organisationService";
 import { generateAIResponse, processAnswer } from "../src/lib/services/aiService";
 import { activeMgPerUnit, alternativesOf, economics, groupByMolecule, pricePerGram, searchProducts } from "../src/lib/productCompare";
-import { billableConsultations, clinicRxToBill, convertQuote, validateInvoice, createCreditNote, createGroupedInvoice, updateInvoiceDraft } from "../src/lib/services/invoicesService";
+import { cancelInvoice, billableConsultations, clinicRxToBill, convertQuote, validateInvoice, createCreditNote, createGroupedInvoice, updateInvoiceDraft } from "../src/lib/services/invoicesService";
 import { recordPayment } from "../src/lib/services/paymentsService";
 import { requestCredit, decideCredit, createAccountTransfer } from "../src/lib/services/financesService";
 import { admitPatient, recordCareAct, dischargePatient, invoiceStay } from "../src/lib/services/hospitalizationsService";
@@ -1394,12 +1394,81 @@ test("Reconditionnement : 100 ml → 10 × 10 ml, coût réparti, passerelle jus
   const clot = db.lots.find((l) => l.id === op.childLotId)!;
   check(clot.qtyAvailable === 10 && clot.ref === lot.ref && clot.expiryDate <= lot.expiryDate && Math.abs(clot.unitCost * 10 - lot.unitCost) < 0.01, "10 unités, même lot, péremption ≤ origine, coût réparti");
   const acct = "acc-caisse-abj";
+  {
+    let copy=structuredClone(db);
+    const opx=copy.repackagings!.find(r=>r.id===op.id)!;
+    opx.parentSalePrice=15000;
+    opx.childSalePrice=2500;
+    const [owner,other]=copy.clients.filter(c=>c.status==="actif"&&!c.isWalkIn);
+    const beforeInvoices=copy.invoices.length;
+    const deliver=(opKey:string,clientId=owner.id)=>repackLot(copy,ctx(DG),{action:"deliver",clientId,opKey,opId:op.id,quantity:1});
+    for(let i=1;i<6;i++){
+      const r=deliver("group-"+i);
+      if(!r.ok)throw Error(r.error);
+      copy=r.db;
+    }
+    const different=deliver("other-client",other.id);
+    check(different.ok&&different.db.invoices.length===beforeInvoices+1&&different.db.invoices[0].dispatchPayers?.length===6,"deux payeurs, une seule facture");
+    check(copy.invoices.length===beforeInvoices,"cinq livraisons sans facture individuelle");
+    const sixth=deliver("group-6");
+    if(!sixth.ok)throw Error(sixth.error);
+    copy=sixth.db;
+    const invoice=copy.invoices[0];
+    check(copy.invoices.length===beforeInvoices+1&&invoice.clientId===owner.id&&invoice.dispatchRefs?.length===6&&invoice.dispatchRefs.every(ref=>invoice.notes.includes(ref))&&invoice.lines.length===1&&invoice.lines[0].qty*invoice.lines[0].unitPrice===15000,"une facture, six références et 15 000 F");
+    const retry=deliver("group-6");
+    check(retry.ok&&retry.db.invoices.length===copy.invoices.length&&retry.db.lots.find(l=>l.id===op.childLotId)?.qtyAvailable===4,"rejeu sans double sortie");
+    check(!setFneNumber(copy,ctx(DG),{id:invoice.id,number:"TEST-BL"}).ok,"pas de numéro avant validation");
+    const cancelled=cancelInvoice(copy,ctx(DG),{id:invoice.id,reason:"Vérification"});
+    if(!cancelled.ok)throw Error(cancelled.error);
+    const rebill=repackLot(cancelled.db,ctx(DG),{opId:op.id,opKey:"rebill",action:"bill",clientId:owner.id,quantity:0});
+    check(rebill.ok&&rebill.db.invoices[0].dispatchRefs?.length===6&&rebill.db.lots.find(l=>l.id===op.childLotId)?.qtyAvailable===4,"réédition après annulation sans double sortie");
+    const validated=validateInvoice(copy,ctx(DG),{id:invoice.id});
+    if(!validated.ok)throw Error(validated.error);
+    const updated=setFneNumber(validated.db,ctx(DG),{id:invoice.id,number:"TEST-BL"});
+    if(!updated.ok)throw Error(updated.error);
+    const ledger=repackStats(updated.db,updated.db.repackagings!.find(r=>r.id===op.id)!);
+    check(ledger.revenue===15000&&ledger.remaining===4&&ledger.deliveries.length===6&&ledger.deliveries.every(b=>b.fne==="TEST-BL"&&invoice.dispatchRefs?.includes(b.bl)),"même numéro pour six BL, quatre unités restantes");
+  }
+  {
+    let copy=structuredClone(db);
+    const acct="caisse-test";
+    copy.accounts.push({...copy.accounts.find(x=>x.id==="acc-caisse-abj")!,id:acct,name:"Caisse test",openingBalance:0});
+    const session=copy.repackagings!.find(r=>r.id===op.id)!;
+    session.parentSalePrice=15000;
+    const stats=()=>repackStats(copy,copy.repackagings!.find(r=>r.id===op.id)!);
+    const sell=(key:string,qty:number)=>{
+      const r=counterSale(copy,ctx(ACC),{lines:[{productId:childId,qty,unitPrice:2500,discountPct:0}],payment:{method:"especes",accountId:acct,amount:2500*qty},opKey:key});
+      if(!r.ok)throw Error(r.error);
+      copy=refreshDerived(r.db,today);
+    };
+    const original=copy.invoices.length;
+    for(let i=1;i<=5;i++)sell("bl-"+i,1);
+    check(!stats().reachedAt&&stats().remaining===5,"attente du seuil");
+    sell("bl-6",1);
+    const result=validateRepackThreshold(copy,ctx(DG),{id:op.id});
+    if(!result.ok)throw Error(result.error);
+    copy=result.db;
+    check(stats().equivalentUnits===6&&stats().remaining===4&&stats().op.equivalence?.parts.length===6&&copy.invoices.length===original+6,"6 BL pour 1 flacon, sans double facturation");
+    sell("bl-7",4);
+    const fne=setFneNumber(copy,ctx(DG),{id:stats().deliveries[6].invoiceId,number:"FNE-TEST-7"});
+    if(!fne.ok)throw Error(fne.error);
+    copy=fne.db;
+    check(stats().deliveries[6].fne==="FNE-TEST-7"&&stats().deliveries[6].extra===10000&&stats().clearedSurplus===10000,"surplus et FNE ultérieure");
+    copy.accounts.push({...copy.accounts.find(x=>x.id===acct)!,name:"Réserve",id:"reserve-test",openingBalance:0});
+    const args={id:op.id,fromAccountId:acct,toAccountId:"reserve-test"};
+    check(!setAsideRepackSurplus(copy,ctx(DG),{...args,toAccountId:acct}).ok,"caisses distinctes");
+    const transfer=setAsideRepackSurplus(copy,ctx(DG),args);
+    if(!transfer.ok)throw Error(transfer.error);
+    check(transfer.data===10000&&transfer.db.accountTransfers[0].toAccountId==="reserve-test"&&!setAsideRepackSurplus(transfer.db,ctx(DG),args).ok,"surplus transféré une seule fois");
+    check(transfer.db.lots.find(l=>l.id===lot.id)?.qtyAvailable===before-1,"une seule sortie de X");
+  }
   ok(counterSale(db, ctx(ACC), { lines: [{ productId: childId, qty: 7, unitPrice: 700, discountPct: 0 }], payment: { method: "especes", accountId: acct, amount: 4900 }, opKey: "t-s1" }), "vente de 7 unités");
   let st = repackStats(db, db.repackagings!.find((r) => r.id === opId)!);
   check(st.soldUnits === 7 && st.revenue === 4900 && !st.reachedAt && st.remaining === 3, "pas encore le prix du flacon (5 000)");
   ok(counterSale(db, ctx(ACC), { lines: [{ productId: childId, qty: 1, unitPrice: 700, discountPct: 0 }], payment: { method: "especes", accountId: acct, amount: 700 }, opKey: "t-s2" }), "8e unité");
   st = repackStats(db, db.repackagings!.find((r) => r.id === opId)!);
   check(!!st.reachedAt && st.gainVsWhole === 600 && st.potentialGain === 2000 && st.margin === 5600 - st.cost, "prix entier atteint : gain et marge");
+  check(st.deliveries[1].applied===100&&st.deliveries[1].extra===600,"franchissement au milieu du prix de l’unité");
   const inv = db.invoices.find((i) => i.notes.includes("[t-s2]"))!;
   check(inv.lines[0].label.startsWith(parent.brandName ?? parent.name) && !/recondition/i.test(inv.lines[0].label), "facture : nom du produit, sans mention « reconditionné »");
 });
@@ -2052,7 +2121,7 @@ test("Consultation reçue par un assistant, sous la responsabilité d'un vétér
   check(!!con && con.seenById === ASST && con.vetId === VET && con.authorId === ASST, "assistant : reçu par lui, responsable le vétérinaire");
   check(!!con && consultationTeam(c1.ok ? c1.db : seed, con).delegated && involves(con, VET) && involves(con, ASST), "équipe du dossier : délégué, les deux impliqués");
   check(!createCons(seed, ctx(ASST), { ...base, vetId: ASST }).ok, "un assistant ne peut pas être responsable");
-  check(!createCons(seed, ctx(DG), { ...base, seenById: ACC }).ok, "« Reçu par » : l'accueil n'est pas un soignant");
+  check(createCons(seed, ctx(DG), { ...base, seenById: ACC }).ok && !createCons(seed, ctx(ACC), { ...base, vetId: ACC }).ok, "Administration : réception sans responsabilité clinique");
   const byVet = createCons(seed, ctx(VET), base);
   check(byVet.ok && seenByOf(byVet.db.consultations[0]!) === VET, "vétérinaire : reçu par lui-même");
   if (c1.ok && con) {
@@ -2152,6 +2221,7 @@ test("v57 : conseils d'ordonnance, ordonnance servie au comptoir, non pris, anni
   check(classesOf(P("Enrofloxacine 50")).includes("atb") && classesOf(P("Enrofloxacine 50")).includes("fluoroquinolone"), "classe d'une fluoroquinolone");
   check(rxAdvice({ products: [P("Vitamine B complexe")] }).length === 0, "pas de conseil inutile pour un seul complément");
 
+  applyRoleSettings({assistant:{encaissement:"rc"}});
   // Ordonnance servie au comptoir : une ligne prise, une non prise
   const pt = seed.patients.find((p) => p.vitalStatus === "vivant" && !!p.ownerId && !seed.clients.find((c) => c.id === p.ownerId)?.isWalkIn)!;
   const prods = seed.products.filter((p) => p.salePrice > 0 && productStock(seed, p.id, "est-abj", today) >= 3).slice(0, 2);
@@ -2200,6 +2270,7 @@ test("v57 : conseils d'ordonnance, ordonnance servie au comptoir, non pris, anni
       check(r.ok && invoiceBalance(r.db, r.db.invoices.find((i) => i.id === gi.data)!) === 0 && r.db.payments[0]!.allocations.length === 2, "la facture de consultation est réglée avec la vente");
     }
   }
+  applyRoleSettings(undefined);
   // Continuité : « suite de »
   const c2 = cons.ok ? createConsultation(cons.db, ctx(VET), { clientId: pt.ownerId, patientId: pt.id, date: now, reason: "Contrôle J7", anamnesis: "", exam: "", hypotheses: "", diagnosis: "", complementaryExams: "", carePlan: "", observations: "", vetId: VET, financialStatus: "non_regle", acts: [], followsId: cons.data! }) : cons;
   check(c2.ok && c2.db.consultations.find((x) => x.id === c2.data)?.followsId === (cons.ok ? cons.data : ""), "consultation reliée à la précédente");
@@ -2257,7 +2328,9 @@ test("v58 : normes des constantes, saisie rapide, campagne souple, suivi modifia
   const prod = seed.products.find((p) => p.status === "actif" && p.salePrice > 0 && productStock(seed, p.id, "est-abj", today) >= 2);
   if (cmp && prod) {
     const before = productStock(seed, prod.id, "est-abj", today);
+    applyRoleSettings({vet:{encaissement:"rc", finances:"rc"}});
     const e = campaignEntry(seed, ctx(VET), { campaignId: cmp.id, register: { client: { name: "Client campagne test", phone: "0700000099" }, patient: { name: "Toto", species: "Chien" } }, acts: [{ actId: cmp.acts[0]!.id, price: cmp.acts[0]!.price }], extraActs: [{ label: "Soin de plaie", qty: 1, unitPrice: 2000 }], products: [{ productId: prod.id, qty: 1, unitPrice: prod.salePrice }], paid: cmp.acts[0]!.price + 2000 + prod.salePrice, method: "especes", quick: { reason: "Plaie à la patte", findings: "Plaie propre", discussion: "Revenir si l'état s'aggrave" } });
+    applyRoleSettings(undefined);
     check(e.ok, `saisie de campagne enrichie ${e.ok ? "" : e.error}`);
     if (e.ok) {
       const c = e.db.consultations.find((x) => x.id === e.data!.consultationId)!;
@@ -2336,7 +2409,9 @@ test("v59 : pièces des résultats, conseils de la consultation, suivi des trait
       const v = validatePrescriptionOrder(o.db, ctx(VET), { orderId: o.data! });
       if (v.ok) {
         const cash = v.db.accounts.find((a) => a.type === "caisse" && a.establishmentId === "est-abj")!;
+        applyRoleSettings({assistant:{encaissement:"rc"}});
         const sale = counterSale(v.db, ctx(ASST), { clientId: pt.ownerId, lines: [{ productId: prods[0]!.id, qty: 1, unitPrice: prods[0]!.salePrice, discountPct: 0, rxId: lines[0]!.id }], payment: { method: "especes", accountId: cash.id, amount: prods[0]!.salePrice }, opKey: "t-v59-sale" });
+        applyRoleSettings(undefined);
         check(sale.ok && sale.db.treatments!.find((x) => x.id === home.id)!.status === "actif", "produit vendu : le suivi à domicile démarre");
       }
     }
@@ -2504,7 +2579,7 @@ test("v62 : pages masquées par rôle, prise en charge facturée avec photos, cl
   applyRoleSettings(db.settings.permissions, db.settings.roleLabels, db.settings.subRoles, db.settings.hiddenPages, "assistant");
   check(hiddenPages("assistant").includes("/stock/usage-clinique") && !hiddenPages("assistant").includes("/stock") && hiddenPages("dg").length === 0, "masquage par page");
   check(canDo("assistant", "stock"), "les droits du module restent");
-  applyRoleSettings(db.settings.permissions, db.settings.roleLabels, db.settings.subRoles);
+  applyRoleSettings(undefined);
   const cc = (db.careCases ?? [])[0];
   if (cc) {
     ok(setCarePhotos(db, ctx(VET), { caseId: cc.id, photos: [{ id: "ph1", dataUrl: "data:image/jpeg;base64,AAA", caption: "Lésion", at: now }, { id: "ph2", dataUrl: "javascript:alert(1)", at: now }] }), "photos");
@@ -2872,6 +2947,7 @@ test("v74 : civilité dans les messages, textes sans tirets, opérateur Mobile M
   check(!signatureOf(db).includes("—"), "signature sans tiret");
   const cli = db.clients.find((c) => c.type === "particulier")!;
   const acc = db.accounts.find((a) => a.type === "mobile_money")!;
+  applyRoleSettings(undefined); // isoler ce test du retrait des droits dans le scénario précédent
   const pid = ok(recordPayment(db, ctx(ACC), { clientId: cli.id, amount: 1000, method: "mobile_money", operator: "wave", accountId: acc.id, kind: "acompte", allocations: [], reference: "W1", note: "", opKey: "mm-v74" }), "paiement Wave")!;
   const pay = db.payments.find((p) => p.id === pid)!;
   check(pay.operator === "wave" && paymentMethodLabel(pay) === "Wave", "opérateur enregistré et affiché");
@@ -3131,7 +3207,7 @@ test("v82 : consultation déjà facturée dans l'ancien cahier, panier moyen ave
   check(!createGroupedInvoice(r.db, ctx(DG), { clientId: c0.clientId, consultationIds: [c0.id] }).ok, "ne peut plus être facturée");
   check(legacySpend(r.db, c0.clientId).priced >= 1, "compte dans le panier moyen avant Cliva");
   check(!markBilledBeforeCliva(r.db, ctx(DG), { id: c0.id }).ok, "pas deux fois");
-  check(!markBilledBeforeCliva(base, ctx(ASST), { id: c0.id }).ok, "réservé à la direction, aux vétérinaires et à la comptabilité");
+  check(markBilledBeforeCliva(base, ctx(ASST), { id: c0.id }).ok, "reprise par l’assistant");
   const back = unmarkBilledBeforeCliva(r.db, ctx(DG), { id: c0.id });
   if (!back.ok) throw new Error(back.error);
   const c2 = back.db.consultations.find((c) => c.id === c0.id)!;
@@ -3420,8 +3496,9 @@ test("v94 : pré-inscription par lien ou QR code — validation en client, prosp
   const r1 = cleanPreReg({ owner: { name: "Kouassi Yao", phone: "07 01 02 03 04", city: "Yopougon" }, animals: [{ species: "Chien", name: "Rex <b>", age: "2 ans" }, { species: "Bovin", count: 12 }], reason: "Toux depuis 3 jours", urgent: true, consent: true }, today);
   if (typeof r1 === "string") throw new Error(r1);
   check(!r1.animals[0].name!.includes("<"), "balises retirées");
-  const msg = preRegMessage(r1, info);
-  check(msg.includes("/clients/inscriptions?code=") && msg.includes("URGENT"), "message WhatsApp avec le lien qui range la demande");
+  const receipt=preRegMessage({...r1,id:"PRE-"+"b".repeat(24)},info);
+  check(receipt.includes("?ref=PRE-")&&![r1.reason,r1.owner.name,r1.owner.phone,"CLIVA-INSCRIPTION."].some(x=>receipt.includes(x)),"référence seule dans WhatsApp");
+  const msg=preRegCode(r1);
   const d0 = structuredClone(db);
   const imp = importPreRegistrations(d0, ctx(ACC), { text: msg });
   if (!imp.ok) throw new Error(imp.error);
@@ -3469,7 +3546,9 @@ test("v96 : une alerte lue ne revient que pour de nouveaux éléments ; elle dis
   const step = (r: ServiceResult<unknown>) => { if (!r.ok) throw new Error(r.error); d = r.db; };
   const unread = () => d.notifications.filter((n) => n.rule && notifVisibleTo(n, me) && !isNotifRead(n, me.id));
   const t0 = new Date(now).getTime();
-  const at = (min: number) => new Date(t0 + min * 60000).toISOString();
+  // Les scans comparent les dossiers au même instant. Une autre facture peut franchir
+  // le seuil FNE pendant les cinq minutes simulées, indépendamment de ce test.
+  const at = (min: number) => new Date(t0 + Math.min(0,min) * 60000).toISOString();
   step(runAlertScan(d, c(at(0)), {}));
   step(markNotificationsRead(d, c(at(1)), undefined));
   check(unread().length === 0, "tout marqué comme lu");
@@ -3926,6 +4005,539 @@ test("v106 : rayons de la pharmacie ajoutés, renommés, masqués", () => {
   check(!saveShelfSettings(db2, ctx(DG), { custom: [] }).ok, "un rayon qui contient des articles ne se supprime pas");
 });
 
+test("Consultation et facturation sans changement de rôle", () => {
+  applyRoleSettings(undefined);
+  for (const user of [ACC, ASST]) {
+    const actor = ctx(user);
+    const role = actor.user.roleId;
+    check(canDo(role, "consultations", "create") && canDo(role, "facturation", "create"), "droits de saisie");
+    const p = db.patients.find((x) => x.vitalStatus === "vivant")!;
+    const visit = createConsultation(db, actor, { clientId: p.ownerId, patientId: p.id, date: now, reason: "Test", anamnesis: "", exam: "", hypotheses: "", diagnosis: "", complementaryExams: "", carePlan: "", observations: "", financialStatus: "non_regle", acts: [{id:"a",label:"Visite",qty:1,unitPrice:5000}], vetId: VET, seenById: user });
+    if (!visit.ok) throw Error(visit.error);
+    const id = visit.data!;
+    const past = markBilledBeforeCliva(visit.db, actor, {id, date:today, amount:5000});
+    if (!past.ok) throw Error(past.error);
+    const input = {clientId:p.ownerId,consultationIds:[id]};
+    check(!createGroupedInvoice(past.db, actor, input).ok, "pas de double facturation");
+    const bill = createGroupedInvoice(visit.db, actor, input);
+    if (!bill.ok) throw Error(bill.error);
+    const doc = {id:bill.data!};
+    const old = classifyInvoiceLegacy(bill.db, actor, {...doc,date:today});
+    if (!old.ok) throw Error(old.error);
+    check(unclassifyInvoiceLegacy(old.db, actor, doc).ok, "annulation du classement");
+    const sale = validateInvoice(bill.db, actor, doc);
+    if (!sale.ok) throw Error(sale.error);
+    check(!classifyInvoiceLegacy(sale.db, actor, {...doc,date:today}).ok, "vente validée protégée");
+    check(sale.db.users.find(u=>u.id===user)?.roleId===role, "profil conservé");
+    if (user===ACC) check(!validateInvoice(bill.db,ctx(ASST),doc).ok, "facture d’un autre utilisateur");
+    if (user===ASST) {
+      applyRoleSettings({assistant:{facturation:""}});
+      check(!createGroupedInvoice(visit.db,actor,input).ok && !markBilledBeforeCliva(visit.db,actor,{id}).ok, "retrait du droit");
+      applyRoleSettings(undefined);
+    }
+  }
+  check(guardOperation("assistant", "paymentsService.recordPayment") !== null, "accès caisse indépendant");
+  check(!canDo("stagiaire","facturation","create") && !canDo("assistant","finances","create"), "cloisonnement");
+});
+
+test("Posologies par espèce libre et par usage", () => {
+  const p = db.products.find(x=>!x.deleted && x.status==="actif" && !x.humanUse)!;
+  const list = productMolecules({...db,products:[{...p,speciesDoses:[
+    {species:"x:Espèce test", purpose:"traitement",min:1,unit:"mg/kg"},
+    {species:"x:Espèce test", purpose:"prevention",min:2,unit:"mg/kg"},
+    {species:"ca",min:3,unit:"mg/kg"}
+  ]}]})[0].posologies;
+  check(list[0].scheme.includes("Traitement") && list[1].scheme.includes("Prévention") && list[2].scheme.includes("non précisé"), "ancienne dose et usages distincts");
+});
+
+test("Encaissement indépendant des chiffres et des dépenses", () => {
+  const d = createSeed(new Date());
+  const inv = d.invoices.find(i => i.establishmentId==="est-abj" && i.kind==="facture" && i.status==="validee" && invoiceBalance(d,i)>0)!;
+  const actor = ctx(ASST);
+  const input = {clientId:inv.clientId, amount:1, method:"especes" as const,accountId:d.accounts.find(a=>a.type==="caisse")!.id,kind:"reglement" as const, allocations:[{invoiceId:inv.id,amount:1}],reference:"",note:"",opKey:"collection"};
+  const granted = setRolePermission(d,ctx(DG),{role:"assistant",module:"encaissement",letters:"c"});
+  if (!granted.ok) throw Error(granted.error);
+  try {
+    applyRoleSettings(granted.db.settings.permissions);
+    check(!canDo("assistant","finances","figures") && !canDo("assistant","finances","create"),"aucun chiffre ni dépense");
+    check(guardOperation("assistant","paymentsService.recordPayment")===null && recordPayment(d,actor,input).ok,"encaissement isolé");
+    check(!recordPayment(d,actor,{...input,allocations:[]}).ok,"facture obligatoire");
+    const preset = setRolePermission(d,ctx(DG),{role:"accueil",module:"encaissement",letters:"rc",hideFigures:true});
+    if(!preset.ok) throw Error(preset.error);
+    applyRoleSettings(preset.db.settings.permissions);
+    check(canDo("accueil","encaissement","create") && canDo("accueil","consultations","create") && !canDo("accueil","salaires") && !canDo("accueil","finances","figures") && !canDo("accueil","stock","figures") && !canDo("accueil","facturation","figures"),"profil conservé et chiffres masqués");
+    applyRoleSettings({assistant:{encaissement:""},dg:{stock:""}});
+    check(!recordPayment(d,actor,input).ok && !!guardOperation("assistant","paymentsService.recordSplitPayment"),"retrait immédiat");
+    check(canDo("dg","stock","update") && !canDo("dg","plateforme"),"DG conserve les droits de la clinique");
+  } finally {applyRoleSettings(undefined);}
+});
+
+import { referenceDraft, allMolecules as catalogue } from "../src/lib/pharma/state";
+import { saveDraftMolecule, setMoleculeStatus } from "../src/lib/services/pharmaService";
+test("DG : adaptation locale du référentiel, puis validation", () => {
+  const seed=createSeed(new Date());
+  const mol=catalogue(seed).find(m=>!m.id.startsWith("loc-") && m.posologies.length && m.posologies.every(p=>p.max>0 && p.min>=0 && p.min<=p.max))!;
+  const form=referenceDraft(mol.id)!;
+  form.posologies[0].scheme="Version clinique";
+  check(!saveDraftMolecule(seed,ctx(ASST),form).ok,"réservé au DG");
+  const saved=saveDraftMolecule(seed,ctx(DG),form);
+  if(!saved.ok) throw Error(saved.error);
+  const rows=catalogue(saved.db).filter(m=>m.id===mol.id);
+  check(rows.length===1 && rows[0].posologies[0].scheme==="Version clinique" && mol.posologies[0].scheme!=="Version clinique","original conservé, sans doublon");
+  saved.db.pharma!.referentIds=[];
+  check(saved.db.pharma!.states[mol.id].status==="a_valider" && setMoleculeStatus(saved.db,ctx(DG),{id:mol.id,name:mol.name,status:"valide"}).ok,"validation explicite du DG");
+});
+
+import {farmReviewItems,saveHerdRound, templateReady, templateCharge, type RoundInput, addFarmVisit} from "../src/lib/services/farmsService";
+import {findConflicts as teamConflicts} from "../src/lib/services/appointmentsService";
+test("Bilan de troupeau : animaux sans boucle, actes communs, reports et reprise",()=>{
+  const base=createSeed(new Date()), f=base.farms[0];
+  const form:RoundInput={farmId:f.id,token:"test-visit",vetId:VET,teamIds:[ASST,VET],lotId:"",species:"Ovin",date:today,total:20,report:"Observation générale",
+    actions:[{kind:"vaccination",count:17,product:"A"},{kind:"deparasitage",count:17,product:"B"}],
+    rows:[{count:1,mark:"Enclos B, robe blanche",signs:"Cas individuel",treatment:"Soin noté",review:today,pending:["vaccination"]},{count:2,mark:"Parc A",signs:"Sous-groupe",treatment:"",review:today,pending:["deparasitage"]}]};
+  check(!saveHerdRound(base,ctx(ASST),{...form,total:19}).ok,"pas de dépassement");
+  check(!saveHerdRound(base,ctx(VET),{...form,rows:[form.rows[0],form.rows[0]]}).ok,"pas de doublon");
+  const full={...form,field:{purpose:"Audit",buildings:"Hangar",advice:"Réparer la toiture"},tasks:[{title:"Contrôle élevage",assigneeId:ASST,dueDate:today}],next:"2098-04-15T10:00",minutes:45,charges:[{label:"Déplacement",unitPrice:5000,qty:1}],rows:form.rows.map((r,i)=>({...r,pending:i?r.pending:["vaccination" as const,"deparasitage" as const],prescription:i?"":"Consigne de test"}))};
+  const all=saveHerdRound(base,ctx(VET),full);
+  if(!all.ok)throw Error(all.error);
+  const doc=all.db.farms.find(x=>x.id===f.id)!.visits[0];
+  check(doc.fieldVisit?.orders.length===1&&doc.report.includes("Hangar")&&doc.report.includes("Soin noté")&&doc.report.includes("Réparer la toiture")&&all.db.tasks.some(t=>t.id===doc.fieldVisit?.taskIds[0]&&t.recordKey==="farm:"+f.id)&&all.db.appointments.some(a=>a.id===doc.fieldVisit?.appointmentId)&&all.db.invoices.some(i=>i.herdRoundId===form.token),"rapport, ordonnance, tâche, rendez-vous et facture");
+  const calf=all.db.careCases!.find(c=>c.roundId===form.token&&c.count===1)!;
+  const follow:RoundInput={...form,token:"follow-one",field:{purpose:"Visite de suivi"},total:0,species:"",rows:[],actions:[],report:"",review:{previousId:doc.id,checks:[{key:doc.id+"-0",status:"partial",note:"Matériel reçu"}],cases:[{caseId:calf.id,state:"amelioration",note:"Observation du jour",next:addDays(today,2)}]}};
+  const savedFollow=saveHerdRound(all.db,ctx(VET),follow);
+  if(!savedFollow.ok)throw Error(savedFollow.error);
+  const updated=savedFollow.db.careCases!.find(c=>c.id===calf.id)!;
+  const history=farmReviewItems(savedFollow.db.farms.find(x=>x.id===f.id)!);
+  check(history.items[0].status==="partial"&&history.visits[0].report.includes("Matériel reçu")&&history.visits[0].report.includes("Observation du jour")&&history.visits[0].report.includes("Contrôle élevage")&&history.visits[1].report===doc.report,"rapport de suivi et historique distincts");
+  check(updated.followUps.length===1&&updated.nextCheck===addDays(today,2)&&savedFollow.db.careCases?.length===all.db.careCases?.length&&savedFollow.db.tasks.length===all.db.tasks.length&&savedFollow.db.invoices.length===all.db.invoices.length,"évolution sans doublons");
+  check(!saveHerdRound(savedFollow.db,ctx(VET),{...follow,token:"stale"}).ok,"rejet suivi périmé");
+  const healed=saveHerdRound(savedFollow.db,ctx(VET),{...follow,token:"follow-two",review:{previousId:history.visits[0].id,checks:[{key:doc.id+"-0",status:"done",note:"Toiture réparée"}],cases:[{caseId:calf.id,state:"gueri",note:"Contrôle final",next:""}]}});
+  check(healed.ok&&healed.db.careCases!.some(c=>c.id===calf.id&&c.followUps.length===2&&!c.nextCheck&&c.status==="gueri")&&farmReviewItems(healed.db.farms.find(x=>x.id===f.id)!).items[0].status==="done","clôture du même cas et recommandation réalisée");
+  if(!healed.ok)throw Error(healed.error);
+  const after=healed.db.farms.find(x=>x.id===f.id)!.visits[0];
+  const resume:RoundInput={...follow,token:"deferred-bill",review:{previousId:after.id,checks:[],cases:[]},catchUp:[
+    {caseId:calf.id,kind:"vaccination",action:"done",date:today,note:"Produit test",charge:{label:"Vaccination",unitPrice:1000,qty:1}},
+    {caseId:calf.id,kind:"deparasitage",action:"plan",date:addDays(today,5),note:"Contrôle"}]};
+  check(agendaReminders(healed.db,today,today,today).some(r=>r.detail.includes(calf.code)&&r.detail.includes("guérison")&&r.detail.includes("Vaccination")&&r.detail.includes("Déparasitage")),"rappel des deux actes à la guérison");
+  const resumed=saveHerdRound(healed.db,ctx(VET),resume);
+  if(!resumed.ok)throw Error(resumed.error);
+  const shot=resumed.db.invoices.find(i=>i.herdRoundId===resume.token)!;
+  check(shot.lines.length===1&&invoiceTotal(shot)===1000&&shot.notes.includes(calf.code)&&!!resumed.db.careCases!.find(c=>c.id===calf.id)!.deferred?.some(p=>p.performedRoundId===resume.token),"seul l’acte réalisé est facturé");
+  const future=agendaReminders(resumed.db,today,addDays(today,5),today).filter(r=>r.detail.includes(calf.code));
+  check(future.length===1&&future[0].date===addDays(today,5)&&future[0].detail.includes("Déparasitage"),"seul l’acte reprogrammé reste dans l’agenda");
+  const repeat={...resume,token:"repeat",review:{previousId:resumed.db.farms.find(x=>x.id===f.id)!.visits[0].id,checks:[],cases:[]}};
+  check(!saveHerdRound(resumed.db,ctx(VET),repeat).ok&&!saveHerdRound(healed.db,ctx(ASST),resume).ok,"ni doublon ni réalisation sans autorisation");
+  const immediate=saveHerdRound(savedFollow.db,ctx(VET),{...resume,token:"immediate",review:{previousId:history.visits[0].id,checks:[],cases:[{caseId:calf.id,state:"gueri",note:"Guérison confirmée",next:""}]}});
+  check(immediate.ok&&immediate.db.careCases!.some(c=>c.id===calf.id&&c.status==="gueri"&&c.deferred?.some(p=>p.status==="done")),"guérison et réalisation ensemble");
+  check(!saveHerdRound(all.db,ctx(VET),{...full,token:"other"}).ok&&all.db.tasks.length===base.tasks.length+1,"conflit sans doublons");
+  check(saveHerdRound(base,ctx(ASST),{...form,field:{purpose:"Bâtiments"},rows:[],total:0,actions:[],species:"",report:""}).ok,"visite technique seule");
+  const created=saveHerdRound(base,ctx(ASST),form);
+  if(!created.ok)throw Error(created.error);
+  const cases=created.db.careCases!.filter(c=>c.roundId===form.token);
+  check(cases.length===2&&cases.every(c=>!c.animalId&&c.nextCheck===today)&&created.db.farms[0].animals?.length===f.animals?.length,"suivi sans inventer de boucle");
+  check(!saveHerdRound(created.db,ctx(VET),form).ok,"un bilan ne se répète pas");
+  const alerts=agendaReminders(created.db,today,today,today).filter(x=>x.kind==="troupeau");
+  check(alerts.length===2 && cases.every(c=>alerts.some(x=>x.path.endsWith("="+c.id))),"un rappel par dossier, y compris sans boucle");
+  const stock=base.lots.find(l=>l.establishmentId==="est-abj" && l.status==="disponible" && l.expiryDate>=today && l.qtyAvailable>=2 && base.products.some(p=>p.id===l.productId&&p.status==="actif"))!;
+  const multi=structuredClone(base);
+  const ids=["flacon-a","flacon-b","flacon-c"];
+  for(const id of ids){
+    multi.products.push({...multi.products.find(p=>p.id===stock.productId)!,id,name:id,stockUnit:"flacon",clinicUse:{unit:"ml",perStockUnit:100,pricing:"unite",defaultPrice:50,speciesPrices:[],inUseDays:1}});
+    multi.lots.push({...stock,id,productId:id,qtyAvailable:2});
+  }
+  const pack={qty:1,unitPrice:1000,label:"Forfait",plan:{mode:"bundle" as const,groups:[{label:"Adultes",count:10},{label:"Jeunes",count:5}],items:ids.map((productId,i)=>({productId,doses:i?[1,1]:[4,2],remainder:"keep" as const}))}};
+  const recoveryPack=structuredClone(pack);
+  recoveryPack.plan.groups[0].count=0;
+  recoveryPack.plan.groups[1].count=1;
+  const withDoses=saveHerdRound({...healed.db,products:multi.products,lots:multi.lots},ctx(DG),{...resume,catchUp:[{...resume.catchUp![0],charge:recoveryPack},{...resume.catchUp![1],action:"done",note:"Produit B",charge:{label:"Déparasitage",qty:1,unitPrice:500}}]});
+  if(!withDoses.ok)throw Error(withDoses.error);
+  const combo=withDoses.db.invoices[0];
+  check(combo.lines.length===2&&invoiceTotal(combo)===1500&&combo.herdUsage![0].qty===2&&withDoses.db.lots.find(l=>l.id===ids[0])!.qtyAvailable===2,"deux actes et forfait en attente de validation");
+  const confirmed=validateInvoice(withDoses.db,ctx(DG),{id:combo.id});
+  if(!confirmed.ok)throw Error(confirmed.error);
+  check(confirmed.db.invoices[0].herdUsage![0].left===98&&!agendaReminders(confirmed.db,today,addDays(today,5),today).some(r=>r.detail.includes(calf.code)),"reliquat et rappels soldés");
+  const prepared=saveHerdRound(multi,ctx(DG),{template:pack});
+  if(!prepared.ok)throw Error(prepared.error);
+  const model=prepared.db.herdTemplates![0];
+  check(prepared.db.invoices.length===multi.invoices.length&&prepared.db.movements.length===multi.movements.length&&prepared.db.farms[0].visits.length===f.visits.length,"préparation sans acte ni facture");
+  check(!saveHerdRound(multi,ctx(ASST),{template:pack}).ok&&!saveHerdRound(prepared.db,ctx(DG),{template:pack}).ok,"droits et nom unique");
+  const loaded=templateCharge(model);
+  check(loaded.plan!.groups.every(g=>!g.count)&&loaded.plan!.items.every(x=>!x.remainder)&&templateReady(model,multi.products),"effectifs et restes remis à zéro");
+  loaded.plan!.groups[0].count=3;
+  loaded.plan!.items.forEach(x=>x.remainder="keep");
+  const use=saveHerdRound(prepared.db,ctx(ASST),{...form,charges:[loaded]});
+  if(!use.ok)throw Error(use.error);
+  check(use.db.invoices[0].lines[0].qty===3&&use.db.invoices[0].herdUsage![0].qty===12,"une catégorie absente, modèle appliqué par assistant");
+  loaded.plan!.items[0].doses[0]=3;
+  check(model.items[0].doses[0]===4,"copie indépendante");
+  const modified=saveHerdRound(use.db,ctx(DG),{id:model.id,template:{...loaded,unitPrice:1200}});
+  if(!modified.ok)throw Error(modified.error);
+  check(modified.db.herdTemplates![0].unitPrice===1200&&modified.db.invoices[0].lines[0].unitPrice===1000&&modified.db.invoices[0].herdUsage![0].qty===12,"historique inchangé");
+  const archived=saveHerdRound(modified.db,ctx(DG),{archiveTemplate:model.id,archived:true});
+  check(archived.ok&&!templateReady(archived.db.herdTemplates![0],multi.products),"archivage");
+  const changed=structuredClone(multi);
+  changed.products.find(x=>x.id===ids[0])!.clinicUse!.unit="dose";
+  check(!templateReady(model,changed.products)&&!saveHerdRound(changed,ctx(DG),{...form,charges:[loaded]}).ok,"unité modifiée");
+  const start=saveHerdRound(multi,ctx(DG),{...form,charges:[pack]});
+  if(!start.ok)throw Error(start.error);
+  const draft=start.db.invoices[0];
+  check(draft.lines.length===1&&draft.lines[0].qty*draft.lines[0].unitPrice===15000&&draft.herdUsage?.map(u=>u.qty).join()==="50,15,15","un forfait par animal et trois volumes indépendants");
+  const val=validateInvoice(start.db,ctx(DG),{id:draft.id});
+  if(!val.ok)throw Error(val.error);
+  check(val.db.invoices[0].herdUsage?.map(u=>u.left).join()==="50,85,85"&&val.db.lots.find(x=>x.id===ids[0])!.qtyAvailable===1,"reliquats séparés");
+  const volume={...pack,unitPrice:50,plan:{mode:"volume" as const,groups:[{label:"Groupe",count:5}],items:[{productId:ids[0],doses:[2.5],remainder:"keep" as const}]}};
+  const again=saveHerdRound(val.db,ctx(DG),{...form,token:"vol",charges:[volume]});
+  if(!again.ok)throw Error(again.error);
+  const vi=again.db.invoices[0];
+  const vv=validateInvoice(again.db,ctx(DG),{id:vi.id});
+  check(vv.ok&&vi.lines[0].qty===12.5&&vi.lines[0].unitPrice===50&&vv.db.invoices[0].herdUsage?.[0].left===37.5&&vv.db.lots.find(x=>x.id===ids[0])!.qtyAvailable===1,"prix au ml et reprise sans ouvrir un autre flacon");
+  const depleted=structuredClone(start.db);
+  depleted.lots.find(x=>x.id===ids[2])!.qtyAvailable=0;
+  check(!validateInvoice(depleted,ctx(DG),{id:draft.id}).ok&&depleted.lots.find(x=>x.id===ids[0])!.qtyAvailable===2,"annulation atomique si le troisième produit manque");
+  const product={productId:stock.productId,qty:2,unitPrice:0,label:""};
+  const charges=[{label:"Visite",qty:1,unitPrice:5000},product];
+  const billed=saveHerdRound(base,ctx(DG),{...form,charges});
+  if(!billed.ok)throw Error(billed.error);
+  const inv=billed.db.invoices[0],id=inv.id;
+  check(inv.herdRoundId===form.token && inv.lines.length===2 && billed.db.movements.length===base.movements.length,"brouillon sans mouvement");
+  const retry={farmId:f.id,roundId:form.token,charges};
+  check(!saveHerdRound(billed.db,ctx(DG),retry).ok && !splitInvoice(billed.db,ctx(DG),{id}).ok,"bilan unique");
+  const paid=validateInvoice(billed.db,ctx(DG),{id});
+  if(!paid.ok)throw Error(paid.error);
+  check(paid.db.movements.filter(m=>m.ref?.id===id).reduce((n,m)=>n+m.qty,0)===-2 && !validateInvoice(paid.db,ctx(DG),{id}).ok,"sortie unique à validation");
+  const cancel=cancelInvoice(billed.db,ctx(DG),{id,reason:"Erreur de saisie"});
+  check(cancel.ok && saveHerdRound(cancel.db,ctx(DG),retry).ok,"reprise après annulation");
+  const bad=saveHerdRound(created.db,ctx(DG),{...retry,charges:[product,{...product,qty:999999999}]});
+  check(bad.ok && !validateInvoice(bad.db,ctx(DG),{id:bad.db.invoices[0].id}).ok && bad.db.movements.length===base.movements.length,"aucune sortie partielle");
+  const job={farmId:f.id,caseId:cases.find(c=>c.count===1)!.id,kind:"vaccination" as const,action:"plan" as const,date:today,note:"Après contrôle"};
+  const plan=saveHerdRound(created.db,ctx(ASST),job);
+  if(!plan.ok)throw Error(plan.error);
+  check(plan.db.farms[0].interventions!.length===(f.interventions?.length??0)+3,"programmer ne vaccine pas");
+  const done={...job,action:"done" as const,note:"A"};
+  check(!saveHerdRound(plan.db,ctx(ASST),done).ok,"confirmation vétérinaire");
+  const result=saveHerdRound(plan.db,ctx(VET),done);
+  check(result.ok&&result.db.farms[0].interventions![0].count===1&&!saveHerdRound(result.db,ctx(VET),done).ok,"rattrapage unique");
+});
+test("Équipe de visite : deux assistants et conflits de chaque intervenant",()=>{
+  const base=createSeed(new Date());
+  const second=base.users.find(u=>u.active&&u.roleId==="assistant"&&u.id!==ASST)??{...ctx(ASST).user,id:"assistant-b"};
+  if(!base.users.some(u=>u.id===second.id))base.users.push(second);
+  const v=addFarmVisit(base,ctx(ASST),{farmId:base.farms[0].id,visit:{date:today,vetId:ASST,teamIds:[ASST,second.id],purpose:"Visite",report:""}});
+  check(v.ok&&v.db.farms[0].visits[0].teamIds!.length===2,"deux assistants sur place");
+  const input={establishmentId:"est-abj",clientId:base.clients[0].id,practitionerId:ASST,teamIds:[second.id,second.id],start:today+"T14:00",durationMin:60,reason:"Visite",resource:"",kind:"domicile" as const,reminder:{enabled:false,channel:"sms" as const,offsetHours:2}};
+  const r=createAppointment(base,ctx(ACC),{input,force:true});
+  if(!r.ok)throw Error(r.error);
+  check(r.db.appointments.find(x=>x.id===r.data)?.teamIds?.length===1&&teamConflicts(r.db,{...input,practitionerId:second.id,teamIds:[]}).some(x=>x.kind==="praticien"),"agenda de l’accompagnant");
+});
+
+test("Administration · délégations individuelles du DG, sans extension du profil",()=>{
+  let base=createSeed(new Date());
+  const admin={...ctx(ACC),user:base.users.find(x=>x.id===ACC)!};
+  const grant=(duty:import("../src/lib/types").InternalDuty,enabled=true)=>({role:"accueil" as const,module:"admin",letters:"",delegation:{userId:ACC,duty,enabled}});
+  const position=base.orgPositions![0];
+  check(!savePosition(base,admin,position).ok&&!setRolePermission(base,admin,grant("positions")).ok,"pas d’auto-attribution");
+  const before=JSON.stringify(base.settings.permissions);
+  for(const key of ["positions","leaves","processes","tasks"] as const){
+    const granted=setRolePermission(base,ctx(DG),grant(key));
+    if(!granted.ok)throw Error(granted.error);
+    base=granted.db;
+  }
+  check(JSON.stringify(base.settings.permissions)===before,"matrice inchangée");
+  check(!guardOperation("accueil","organisationService.savePosition",base,ACC)&&!!guardOperation("accueil","organisationService.savePosition",base,"autre"),"contrôle individuel");
+  check(savePosition(base,admin,position).ok&&!deletePosition(base,admin,{id:position.id}).ok,"édition sans suppression");
+  const proc=base.processes!.find(x=>x.scope==="interne")!;
+  check(setProcessStatus(base,admin,{id:proc.id,status:"valide"}).ok,"procédures internes");
+  for(const userId of [ASST,ACC,DG]){
+    base.leaves=[{id:"test",kind:"conge",userId,start:today,end:today,status:"en_attente",reason:"test",requestedAt:today}];
+    check(decideLeave(base,admin,{id:"test",approve:true}).ok===(userId===ASST),"pas de décision pour soi ou le DG");
+  }
+  const task=base.tasks[0];
+  task.assignedById=DG;task.assigneeId=ASST;task.review={status:"a_verifier"};
+  check(reviewTeamTask(base,admin,{id:task.id,ok:true}).ok,"contrôle délégué");
+  task.assigneeId=ACC;
+  check(!reviewTeamTask(base,admin,{id:task.id,ok:true}).ok,"pas d’auto-validation");
+  const revoke=setRolePermission(base,ctx(DG),grant("positions",false));
+  check(revoke.ok&&!savePosition(revoke.db,admin,position).ok&&!!guardOperation("accueil","organisationService.savePosition",revoke.db,ACC),"révocation");
+});
+
+import {recordChoices as linkOptions} from "../src/lib/services/invoicesService";
+import {herdGroups as groupsForEdit} from "../src/lib/herd";
+import {lifestyleText as reportMeals} from "../src/lib/lifestyle";
+test("Effectifs, rations individuelles et notes de suivi",()=>{
+ const base=createSeed(new Date());
+ const farm=base.farms.find(f=>groupsForEdit(f).some(h=>h.heads>0))!;
+ const herd=groupsForEdit(farm).find(h=>h.heads>0)!;
+ const lot=herd.lots.find(l=>farm.headcounts.some(h=>h.lotId===l.id&&h.count>0))!;
+ const form={farmId:farm.id,lotId:lot.id,species:herd.species,composition:[{label:"Reproductrices",sex:"F" as const,age:"2 ans",kg:50,count:1}]};
+ const result=saveHerdRound(base,ctx(DG),form);
+ if(!result.ok)throw Error(result.error);
+ check(result.db.farms.find(f=>f.id===farm.id)?.composition?.[0].rows[0].kg===50,"poids estimé");
+ check(!saveHerdRound(base,ctx(DG),{...form,composition:[{...form.composition[0],count:99999999}]}).ok,"plafond effectif");
+ const note=assignTeamTask(base,ctx(DG),{recordKey:"farm:"+farm.id,category:"equipe",assigneeId:ACC,title:"Relancer",description:"Suivi",priority:"haute",dueDate:today});
+ check(note.ok&&note.db.tasks[0].recordKey==="farm:"+farm.id,"note liée");
+ check(reportMeals({meals:[{food:"Son",amount:"1 kg",frequency:"par jour"}],waterIntake:"à volonté"}).length===2,"alimentation et eau");
+});
+test("Liaison de plusieurs dossiers avec facture existante",()=>{
+ const base=createSeed(new Date());
+ const inv=base.invoices.find(i=>i.kind==="facture"&&!i.pairId)!;
+ const c=base.consultations[0],r=base.prescriptions[0];
+ inv.status="brouillon"; c.clientId=inv.clientId; c.invoiceId=undefined;c.legacy=undefined;
+ r.clientId=inv.clientId;r.billedInvoiceId=undefined;r.saleInvoiceId=undefined;r.external=false;r.status="validee";
+ const attach=["consultations:"+c.id,"prescriptions:"+r.id];
+ check(linkOptions(base,inv).some(x=>x.key===attach[0]),"liste client");
+ const result=updateInvoiceDraft(base,ctx(DG),{id:inv.id,attach});
+ if(!result.ok)throw Error(result.error);
+ check(result.db.consultations[0].invoiceId===inv.id&&result.db.prescriptions[0].billedInvoiceId===inv.id&&result.db.movements.length===base.movements.length,"liens sans sortie de stock");
+ check(!updateInvoiceDraft(result.db,ctx(DG),{id:inv.id,attach}).ok,"doublon");
+ c.clientId="autre";check(!updateInvoiceDraft(base,ctx(DG),{id:inv.id,attach}).ok,"client différent");
+});
+
+import {personalReminders} from "../src/lib/agendaReminders";
+test("Délégation · notification ciblée, agenda privé, contrôle, reprise et clôture",()=>{
+ const seed=createSeed(new Date());
+ const issue=assignTeamTask(seed,ctx(DG),{title:"Rappeler",description:"Suivi",recordKey:"farm:"+seed.farms[0].id,priority:"haute",category:"equipe",assigneeId:ASST,dueDate:"2031-02-03"});
+ if(!issue.ok)throw Error(issue.error);
+ const id=issue.data!,key="task:"+id,link="/equipe/taches?tache="+encodeURIComponent(id);
+ const reminder=(d:DemoDB,who:string,date="2031-02-03")=>personalReminders(d,date,date,today,who,false,false).find(x=>x.id===key);
+ const target=(d:DemoDB,who:string)=>d.notifications[0].toUserIds?.[0]===who&&d.notifications[0].link===link&&!!d.notifications[0].push;
+ check(target(issue.db,ASST)&&!!reminder(issue.db,ASST)&&!reminder(issue.db,ACC)&&!reminder(issue.db,DG),"seul le destinataire");
+ const done=completeTeamTask(issue.db,ctx(ASST),{id,note:"Appel effectué"});
+ if(!done.ok)throw Error(done.error);
+ check(!completeTeamTask(done.db,ctx(ASST),{id,note:"bis"}).ok&&target(done.db,DG)&&!reminder(done.db,ASST)&&!!reminder(done.db,DG,today),"à valider une seule fois");
+ check(!reviewTeamTask(done.db,ctx(ASST),{id,ok:true}).ok,"pas d’auto-validation");
+ const redo=reviewTeamTask(done.db,ctx(DG),{id,ok:false,note:"Compléter"});
+ if(!redo.ok)throw Error(redo.error);
+ check(!!reminder(redo.db,ASST)?.detail.includes("Compléter")&&target(redo.db,ASST)&&!reminder(redo.db,DG,today),"reprise");
+ const second=completeTeamTask(redo.db,ctx(ASST),{id,note:"Complété"});
+ if(!second.ok)throw Error(second.error);
+ const yes=reviewTeamTask(second.db,ctx(DG),{id,ok:true});
+ check(yes.ok&&target(yes.db,ASST)&&!reminder(yes.db,DG,today)&&!reminder(yes.db,ASST)&&!reviewTeamTask(yes.db,ctx(DG),{id,ok:true}).ok,"validation définitive");
+});
+
+import {setActs} from "../src/lib/services/consultationsService";
+test("Consultation groupée, actes individuels et filiation différée",()=>{
+ const seed=createSeed(new Date());
+ const pet=seed.patients.find(p=>!p.archived&&p.vitalStatus==="vivant"&&p.birthDate&&!p.litterId)!;
+ const second={...pet,id:"pet2",name:"Petit 2",motherId:undefined,birthDate:"2025-01-01"};
+ const mother={...pet,id:"dam",sex:"femelle" as const,birthDate:"2020-01-01"};
+ seed.patients.push(second,mother);
+ const input={clientId:pet.ownerId,patientId:pet.id,date:now,reason:"Contrôle groupé",anamnesis:"",exam:"",hypotheses:"",diagnosis:"",complementaryExams:"",carePlan:"",observations:"",vetId:VET,financialStatus:"non_regle" as const,acts:[],weightKg:3,groupIds:[second.id,second.id]};
+ const result=createConsultation(seed,ctx(VET),input);
+ if(!result.ok)throw Error(result.error);
+ const group=result.db.consultations.filter(c=>c.visitGroup===result.data);
+ const small=group.find(c=>c.patientId===second.id)!;
+ check(group.length===2&&!small.weightKg&&group.every(v=>!v.acts.length),"aucun poids ni acte copié");
+ check(!createConsultation(seed,ctx(VET),{...input,groupIds:[pet.id]}).ok,"aucune auto-sélection");
+ const linked=updatePatient(result.db,ctx(VET),{id:second.id,patch:{motherId:mother.id}});
+ if(!linked.ok)throw Error(linked.error);
+ check(linked.db.patients.find(p=>p.id===second.id)?.motherId===mother.id,"lien après consultation");
+ check(!updatePatient(result.db,ctx(VET),{id:second.id,patch:{motherId:second.id}}).ok,"pas de boucle");
+ const change=setActs(result.db,ctx(VET),{id:small.id,acts:[{id:"ex",label:"Examen",qty:1,unitPrice:5000}]});
+ check(change.ok&&change.db.consultations.find(c=>c.id===small.id)?.acts[0].unitPrice===5000,"correction des actes");
+});
+test("Correction et retrait d’un brouillon seulement",()=>{
+ const seed=createSeed(new Date());
+ const lines=[{id:"l1",kind:"service" as const,label:"Contrôle",qty:1,unitPrice:12000,discountPct:0}];
+ const bill=createInvoice(seed,ctx(DG),{clientId:seed.patients[0].ownerId,lines,notes:""});
+ if(!bill.ok)throw Error(bill.error);
+ const id=bill.data!;
+ const fix=updateInvoiceDraft(bill.db,ctx(DG),{id,lines:[{...lines[0],unitPrice:9000}],notes:"",dueDate:today});
+ if(!fix.ok)throw Error(fix.error);
+ const removed=cancelInvoice(fix.db,ctx(DG),{id,reason:"Doublon",remove:true});
+ check(removed.ok&&removed.db.invoices.some(i=>i.id===id&&i.removedAt&&i.status==="annulee"&&i.lines[0].unitPrice===9000),"suppression tracée");
+ const valid=validateInvoice(fix.db,ctx(DG),{id});
+ if(!valid.ok)throw Error(valid.error);
+ check(!cancelInvoice(valid.db,ctx(DG),{id,reason:"Doublon",remove:true}).ok,"validée protégée");
+});
+test("Priorité interne et ciblage du message de suivi",()=>{
+ const seed=createSeed(new Date());
+ const req={title:"Conseil",spotlight:true,category:"equipe" as const,description:"",dueDate:today,assigneeId:ASST,priority:"haute" as const};
+ const result=assignTeamTask(seed,ctx(DG),req);
+ check(result.ok&&!!result.db.tasks[0].spotlight&&!!result.db.notifications[0].toUserIds?.includes(ASST),"notification ciblée");
+ check(!assignTeamTask(seed,ctx(ASST),req).ok,"délégation requise");
+ const prod=seed.products.find(p=>p.status==="actif")!;
+ const msg=newsMessage(seed,seed.clients[0].id,["A"],[{productId:prod.id,targets:["B"],why:"test non retenu"}]);
+ check(!msg.includes("test non retenu"),"pas de produit pour un animal désélectionné");
+});
+
+import {bottleSummary} from "../src/lib/repack";
+test("Cumul du flacon · six destinataires, seuil indépendant du payeur",()=>{
+ const base=createSeed(new Date());
+ const op=base.repackagings![0];
+ const lot=base.lots.find(l=>l.id===op.childLotId)!;
+ const customers=base.clients.filter(c=>c.status==="actif"&&!c.isWalkIn).slice(0,6);
+ check(customers.length===6,"six destinataires");
+ const payer=customers[0];
+ op.bons=[];op.parentQty=2;op.units=20;op.parentSalePrice=15000;op.childSalePrice=2500;
+ lot.qtyAvailable=20;lot.status="disponible";lot.expiryDate="2099-01-01";
+ const start=base.invoices.length;
+ for(const shared of [false,true]){
+   let data=structuredClone(base);
+   const cashId=base.accounts.find(a=>a.type==="caisse"&&a.establishmentId===op.establishmentId)!.id;
+   const send=(index:number,bottle:number)=>repackLot(data,{...ctx(DG),establishmentId:op.establishmentId},{opId:op.id,opKey:"test-"+index+"-"+bottle,quantity:1,action:"deliver",clientId:customers[index].id,bottle,cashId:!shared&&index!==5&&bottle===1?cashId:undefined,payerId:shared?payer.id:undefined});
+   for(let i=0;i<6;i++){
+     if(i===5){
+       const distinct=send(i,2);
+       if(!distinct.ok)throw Error(distinct.error);
+       data=distinct.db;
+       check(data.invoices.length===start,"pas de cumul entre flacons");
+     }
+     const r=send(i,1);if(!r.ok)throw Error(r.error);
+     data=r.db;
+   }
+   const summary=bottleSummary(data.repackagings![0],1);
+   check(summary.total===15000&&summary.reached&&summary.parts.length===6&&summary.remaining===4&&new Set(summary.parts.map(s=>s.clientId)).size===6,"seuil sur six destinataires");
+   check(data.invoices.length===start+1,"une facture par flacon");
+   if(!shared){
+     const inv=data.invoices[0], actor={...ctx(DG),establishmentId:op.establishmentId};
+     check(!inv.clientId&&inv.dispatchRefs?.length===6&&!validateInvoice(data,actor,{id:inv.id}).ok,"aucun client débité du total, règlement manquant");
+     const pay={action:"pay" as const,opKey:"cash6",opId:op.id,clientId:customers[5].id,bl:summary.parts[5].code,quantity:0,cashId};
+     const settled=repackLot(data,actor,pay);
+     if(!settled.ok)throw Error(settled.error);
+     check(!repackLot(settled.db,actor,pay).ok,"aucun doublon");
+     const v=validateInvoice(settled.db,actor,{id:inv.id});
+     if(!v.ok)throw Error(v.error);
+     const receipts=v.db.payments.filter(p=>p.allocations.some(a=>a.invoiceId===inv.id));
+     check(receipts.length===6&&new Set(receipts.map(p=>p.clientId)).size===6&&receipts.every(p=>p.amount===2500)&&refreshDerived(v.db,today).invoices[0].status==="payee"&&invoiceBalance(v.db,v.db.invoices[0])===0,"six règlements distincts");
+     data=v.db;
+   }
+   if(shared)check(data.invoices[0].clientId===payer.id&&data.invoices[0].dispatchRefs?.length===6,"facture au payeur commun");
+   const extra=send(0,2);
+   if(!extra.ok)throw Error(extra.error);
+   check(bottleSummary(extra.db.repackagings![0],2).total===5000,"autre flacon indépendant");
+ }
+});
+
+test("Parcours rural · appel, mission, prophylaxie, laboratoire, stock, validation",()=>{
+ const base=createSeed(new Date());
+ const farm=base.farms[0];
+ const farmId=farm.id;
+ const r=saveHerdRound(base,ctx(DG),{rural:"contact",farmId,id:"new-call",target:"mission",leader:VET,date:today,category:"Visite",channel:"appel",note:"Tournée"});
+ if(!r.ok)throw Error(r.error);
+ const m=r.db.missions[0];
+ check(m.status==="planifiee"&&m.id===r.db.interactions[0].missionId&&r.db.notifications[0].toUserIds?.includes(VET)===true,"appel vers mission et notification");
+ const lot=r.db.lots.find(l=>l.establishmentId==="est-abj"&&l.status==="disponible"&&l.expiryDate>today&&l.qtyAvailable>=2&&base.products.some(p=>p.id===l.productId&&p.status==="actif"))!;
+ const tx=transferToMission(r.db,ctx(DG),{id:m.id,lotId:lot.id,qty:1,opKey:"terrain-one"});
+ if(!tx.ok)throw Error(tx.error);
+ const start=setMissionStatus(tx.db,ctx(DG),{id:m.id,status:"en_cours"});
+ if(!start.ok)throw Error(start.error);
+ const data=start.db;
+ (data.prophylaxisPlans??=[]).unshift({id:"pg",farmId,name:"Test",species:"Bovin",target:"cheptel",count:4,code:"PG",startDate:today,startLabel:"J1",steps:[{id:"unique",day:1,kind:"vaccination",label:"Séance",dueDate:today,status:"a_faire"}],status:"en_cours",vetId:VET,createdAt:today,createdById:DG});
+ const input:RoundInput={farmId,missionId:m.id,token:"visite-rurale",field:{purpose:"Tournée"},date:today,lotId:"",species:"Bovin",total:5,report:"Visite test",teamIds:[VET,ASST],vetId:VET,actions:[{kind:"vaccination",product:"Test",count:4,male:1,female:3,price:1000,stepId:"unique"}],results:[{label:"Tournée",state:"réalisée",reason:""}],rows:[{mark:"Parc 2",count:1,signs:"Test",treatment:"",pending:[],review:today}],tests:[{subject:"new-0",name:"Examen",lab:"Laboratoire",price:2500,suspicion:"À confirmer"}],charges:[{label:"Test",productId:lot.productId,qty:1,unitPrice:10}]};
+ const partial=saveHerdRound(data,ctx(VET),{...input,split:true,actions:[{...input.actions[0],count:2,female:1}]});
+ if(!partial.ok)throw Error(partial.error);
+ check(partial.db.prophylaxisPlans![0].steps[0].fieldCount===2&&partial.db.prophylaxisPlans![0].status==="en_cours"&&partial.db.invoices.filter(i=>i.herdRoundId===input.token).length===2,"étape partielle et séparation");
+ const last=saveHerdRound(partial.db,ctx(VET),{...input,results:[],rows:[],tests:[],charges:[],token:"rural-suite",actions:[{...input.actions[0],count:2,female:1}]});
+ check(last.ok&&last.db.prophylaxisPlans![0].status==="termine"&&last.db.prophylaxisPlans![0].steps[0].fieldLogs?.length===2,"solde du programme sans reprise des premiers sujets");
+ const quote=saveHerdRound(base,ctx(DG),{rural:"contact",farmId,id:"demande",target:"estimate",amount:2500,category:"Devis",note:"Prestation"});
+ check(quote.ok&&quote.db.interactions[0].quoteId===quote.db.quotes[0].id,"devis issu de l’échange");
+ const visit=saveHerdRound(data,ctx(VET),input);
+ if(!visit.ok)throw Error(visit.error);
+ const invoice=visit.db.invoices[0], plan=visit.db.prophylaxisPlans![0];
+ const records=visit.db.farms[0].interventions!;
+ check(invoice.lines.length===3&&invoice.ruralMission===m.id&&plan.status==="termine"&&records.filter(i=>i.id===plan.steps[0].logId).length===1,"une seule trace et facture liée");
+ check(!saveHerdRound(visit.db,ctx(VET),{...input,token:"autre"}).ok&&!invoiceField(visit.db,ctx(VET),{missionId:m.id,clientId:farm.clientId,services:[{label:"bis",unitPrice:1,qty:1}],products:[],opKey:"bis"}).ok,"pas de doublon entre mission et visite");
+ const valid=validateInvoice(visit.db,ctx(DG),{id:invoice.id});
+ if(!valid.ok)throw Error(valid.error);
+ check(valid.db.missions[0].stock[0].billed===1&&valid.db.lots.find(x=>x.id===lot.id)!.qtyAvailable===lot.qtyAvailable-1,"une seule sortie pharmacie");
+ const lab=saveHerdRound(valid.db,ctx(VET),{rural:"lab",farmId,id:records.find(i=>i.roundToken===input.token&&i.lab)!.id,note:"Résultat",diagnosis:"Diagnostic révisé"});
+ if(!lab.ok)throw Error(lab.error);
+ check(lab.db.careCases![0].diagnosis==="Diagnostic révisé"&&lab.db.invoices.length===visit.db.invoices.length,"résultat sans refacturation");
+ const rec=reconcileMission(lab.db,ctx(DG),{id:m.id});
+ if(!rec.ok)throw Error(rec.error);
+ const report=saveHerdRound(rec.db,ctx(VET),{rural:"submit",farmId,missionId:m.id,note:""});
+ if(!report.ok)throw Error(report.error);
+ check(!setMissionStatus(report.db,ctx(VET),{id:m.id,status:"terminee"}).ok,"approbation requise");
+ const closed=saveHerdRound(report.db,ctx(DG),{rural:"approve",farmId,missionId:m.id,note:"OK"});
+ if(!closed.ok)throw Error(closed.error);
+ check(closed.db.missions[0].status==="terminee"&&closed.db.farms[0].visits.filter(v=>v.missionId===m.id).length===1&&closed.db.careCases![0].status==="en_cours","clôture sans dupliquer la visite ni fermer le cas");
+});
+
+import {dossierRows,feedTotals,certificateKinds} from "../src/lib/farmDossier";
+test("Exploitation · programmes, annexes, rôle vétérinaire et historique",()=>{
+ const base=createSeed(new Date()),farm=base.farms[0],farmId=farm.id;
+ const program={id:"p-test",stage:"Test",name:"A",target:"Lot",count:4,start:today,end:today,note:"",water:3,foods:[{name:"Test",qty:2,frequency:"2 fois",price:50}],checks:[]};
+ const totals=feedTotals(program);
+ check(totals.water===12&&totals.quantity===8&&totals.cost===400&&totals.days===1,"totaux");
+ const r=saveHerdRound(base,ctx(DG),{farmId,dossier:"program",program});
+ if(!r.ok)throw Error(r.error);
+ check(!saveHerdRound(r.db,ctx(DG),{farmId,dossier:"program",program}).ok,"doublon");
+ const rows=dossierRows(r.db,r.db.farms[0],DG,true,today,today);
+ check(rows.some(x=>x.key==="feed"),"export alimentation");
+ const lines=dossierRows(r.db,r.db.farms[0],DG,false,today,today);
+ check(!lines.some(x=>["billing","messages","feed","sales"].includes(x.key)),"annexes cliniques");
+ const document={id:"testdoc",date:today,scope:"Test",kind:certificateKinds[0],findings:"Observation",conclusion:"Test",limits:"",from:today,to:today,lines};
+ const input={farmId,dossier:"certificate" as const,document,validate:true,confirmed:true};
+ check(!saveHerdRound(r.db,ctx(ASST),input).ok,"validation interdite");
+ check(!saveHerdRound(r.db,ctx(DG),{...input,document:{...document,lines:[{...lines[0],value:"altéré"}]}}).ok,"altération");
+ const draft=saveHerdRound(r.db,ctx(DG),{...input,validate:false});
+ if(!draft.ok)throw Error(draft.error);
+ const signed=saveHerdRound(draft.db,ctx(VET),input);
+ if(!signed.ok)throw Error(signed.error);
+ check(signed.db.farms[0].dossier?.documents.length===1&&!saveHerdRound(signed.db,ctx(VET),input).ok,"validation unique");
+ const msg={farmId,dossier:"message" as const,token:"test-m",body:"Suivi",recipient:"Test",channel:"sms" as const};
+ const sent=saveHerdRound(signed.db,ctx(DG),msg);
+ if(!sent.ok)throw Error(sent.error);
+ check(!saveHerdRound(sent.db,ctx(DG),msg).ok&&sent.db.interactions[0].farmId===farmId,"historique unique");
+});
+test("Comptoir · vente directe ou rattachée sans double sortie ni acte",()=>{
+ const base=createSeed(new Date()),farm=base.farms[0],farmId=farm.id;
+ const prod=base.products.find(p=>p.salePrice>0&&productStock(base,p.id,"est-abj",today)>=2)!;
+ const cash=base.accounts.find(a=>a.type==="caisse"&&a.establishmentId==="est-abj")!;
+ const sale={clientId:farm.clientId,lines:[{productId:prod.id,qty:1,unitPrice:prod.salePrice,discountPct:0}],payment:{method:"especes" as const,accountId:cash.id,amount:prod.salePrice},opKey:"sale-test"};
+ const target={farmId,problem:"Déclaration",group:"A",species:"Bovin",count:1,present:false,due:today,owner:VET};
+ const direct=counterSale(base,ctx(DG),{...sale,target});
+ if(!direct.ok)throw Error(direct.error);
+ check(!!direct.db.invoices[0].counterTarget?.taskId,"rappel créé");
+ const old=counterSale(base,ctx(DG),sale);
+ if(!old.ok)throw Error(old.error);
+ const input={farmId,dossier:"sale" as const,invoiceId:old.db.invoices[0].id,target};
+ const linked=saveHerdRound(old.db,ctx(DG),input);
+ if(!linked.ok)throw Error(linked.error);
+ check(!saveHerdRound(linked.db,ctx(DG),input).ok,"rejeu refusé");
+ check(JSON.stringify(linked.db.lots)===JSON.stringify(old.db.lots)&&linked.db.invoices.length===old.db.invoices.length&&linked.db.farms[0].interventions?.length===farm.interventions?.length,"stock et actes inchangés");
+});
+
+test("Bandeau · publication interne, délégation limitée et révocation",()=>{
+ const seed=createSeed(new Date());
+ const input={kind:"actualite" as const,placements:["bandeau" as const],title:"Équipe",text:"Point du matin",active:true};
+ check(!saveAnnouncement(seed,ctx(ACC),input).ok,"pas de publication sans délégation");
+ const grant={role:"accueil" as const,module:"admin",letters:"",delegation:{userId:ACC,duty:"announcements" as const,enabled:true}};
+ const r=setRolePermission(seed,ctx(DG),grant);
+ if(!r.ok)throw Error(r.error);
+ check(!guardOperation("accueil","adminService.saveAnnouncement",r.db,ACC),"service autorisé");
+ const saved=saveAnnouncement(r.db,ctx(ACC),input);
+ if(!saved.ok)throw Error(saved.error);
+ check(!saveAnnouncement(saved.db,ctx(ACC),{...input,placements:["connexion"]}).ok,"aucun droit sur la connexion");
+ check(!saveAnnouncement(saved.db,ctx(ACC),{...input,link:"//exemple.test"}).ok,"lien invalide");
+ check(!saveAnnouncement(saved.db,ctx(DG),{...input,title:" ",imageDataUrl:"x"}).ok,"titre lisible obligatoire");
+ const stop=saveAnnouncement(saved.db,ctx(ACC),{...input,id:saved.data,active:false});
+ if(!stop.ok)throw Error(stop.error);
+ check(stop.db.announcements?.find(a=>a.id===saved.data)?.active===false,"suspension");
+ const revoked=setRolePermission(stop.db,ctx(DG),{...grant,delegation:{...grant.delegation,enabled:false}});
+ if(!revoked.ok)throw Error(revoked.error);
+ check(!saveAnnouncement(revoked.db,ctx(ACC),input).ok,"droit retiré");
+});
+
+import {necError,necText,necProfile,necLabel} from "../src/lib/condition";
+test("NEC · poids distinct, grilles, note zéro et distribution",()=>{
+ const horse={species:"Cheval",scale:necProfile("Cheval"),scores:[0],low:350,high:410};
+ check(!necError(horse,"Cheval")&&necText(horse,320).includes("Émacié"),"zéro équin valide");
+ check(necError(horse,"Chien")!==""&&necLabel("pet",8)==="Obésité","barème adapté");
+ const group={species:"Bovin",scale:"dairy",scores:[1,2,3,4.25,5]};
+ check(necText(group,300).includes("Échantillon de 5")&&!!necError(group,"Bovin",4)&&!necError(group,"Bovin",5),"effectifs");
+ check(necProfile("Poisson")==="free"&&!necText({...horse,scores:[]},590).includes("Obésité"),"pas de diagnostic sur le seul poids");
+});
+test("Portail · rapprochement vérifié et sans nouvelle fiche animal",()=>{
+ const seed=createSeed(new Date()),pet=seed.patients.find(p=>!p.archived&&p.vitalStatus==="vivant"&&p.species==="Chien"&&seed.clients.some(c=>c.id===p.ownerId&&!c.isWalkIn&&c.status==="actif"))!;
+ const client=seed.clients.find(c=>c.id===pet.ownerId)!;
+ const id="PRE-"+"a".repeat(24);
+ seed.preRegistrations=[{id,receivedAt:today,status:"a_traiter",knownClientId:client.id,request:{v:1,id,owner:{name:client.name,phone:client.phone},animals:[{species:"Chien",name:pet.name}],urgent:false,reason:"Test visite",consent:true,createdAt:today}}];
+ check(!acceptPreRegAsClient(seed,ctx(ACC),{id}).ok,"validation requise");
+ const accepted=acceptPreRegAsClient(seed,ctx(ACC),{id,verified:true,matches:{0:pet.id}});
+ if(!accepted.ok)throw Error(accepted.error);
+ check(accepted.db.clients.length===seed.clients.length&&accepted.db.patients.length===seed.patients.length&&accepted.data?.patientIds[0]===pet.id,"réutilisation");
+});
 void Promise.all(pending).then(() => {
   console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);
   if (failed) process.exit(1);

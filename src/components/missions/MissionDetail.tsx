@@ -1,4 +1,5 @@
 "use client";
+import {RuralHub} from "@/components/farms/HerdRound";
 
 import RecordNotFound from "@/components/common/RecordNotFound";
 import ComponentCard from "@/components/common/ComponentCard";
@@ -63,7 +64,7 @@ export default function MissionDetail({ id }: { id: string }) {
     setExtras(rt === "urgence" ? [{ label: "Déplacement en urgence", amount: 15000 }, { label: "Majoration nuit / week-end", amount: 0 }] : rt === "visite" ? [{ label: "Frais de déplacement", amount: 10000 }] : []);
     setSections(m.reportSections ?? (m.report ? { [REPORT_SECTIONS[rt][0].key]: m.report } : {}));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [m?.id, m?.stock.length, m?.status]);
+  }, [m?.id, m?.stock.length, m?.status, m?.reportUpdatedAt]);
   if (!m) return <RecordNotFound what="Mission" href="/missions" list="missions" />;
   const rtype = ruralTypeOf(m);
   const farmContact = db.farms.find((f) => f.id === m.farmIds[0]);
@@ -88,7 +89,7 @@ export default function MissionDetail({ id }: { id: string }) {
             <ApprovalButton refKind="rapport" refId={m.id} link={`/missions/${m.id}`} title={`${RURAL_LABEL[rtype]} ${m.code} : `} detail={m.report.slice(0, 400)} />
             {editable && <Button size="sm" variant="outline" onClick={edit.openModal}>Modifier</Button>}
             {can("missions", "update") &&
-              missionTransitions(m.status).map((s) => (
+              missionTransitions(m.status).filter(s=>s!=="terminee"||!m.fieldWorkflow).map((s) => (
                 <Button key={s} size="sm" variant={s === "annulee" ? "ghost" : s === "brouillon" ? "outline" : "primary"} className={s === "annulee" ? "text-error-600" : ""} onClick={() => go(s)}>
                   {STATUS_BTN[s]}
                 </Button>
@@ -96,6 +97,7 @@ export default function MissionDetail({ id }: { id: string }) {
           </>
         }
       />
+      <RuralHub key={m.id} mission={m}/>
       <Tabs
         active={tab}
         onChange={setTab}

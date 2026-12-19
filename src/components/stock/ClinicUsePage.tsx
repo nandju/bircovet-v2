@@ -1,4 +1,5 @@
 "use client";
+import { ProductFilter, productMatches } from "@/components/common/WorkTools";
 
 import AppModal from "@/components/common/AppModal";
 import EmptyState from "@/components/common/EmptyState";
@@ -32,6 +33,7 @@ const days = (d: number) => (!Number.isFinite(d) ? "—" : d > 365 ? "plus d'un 
 /** Usage en clinique : ce qu'il reste dans les flacons entamés et en réserve, la consommation et la date de rupture prévue. */
 export default function ClinicUsePage() {
   const { db, run, establishment, today } = useDemo();
+  const [lookup,search]=useState("");
   const [closing, setClosing] = useState<OpenContainer | null>(null);
   const [reason, setReason] = useState("");
   const [moving, setMoving] = useState<{ id: string; units: number } | null>(null);
@@ -56,15 +58,18 @@ export default function ClinicUsePage() {
   return (
     <div className="space-y-4 md:space-y-6">
       <PageBreadcrumb pageTitle="Usage en clinique" subtitle={`Injectables utilisés au cabinet à ${establishment?.name ?? ""} : ce qu'il reste, ce qui part, quand commander`} trail={[{ label: "Pharmacie et stock", href: "/stock" }]} />
+      <ProductFilter value={lookup} change={search}/>
+      {rows.length>0&&!rows.some(r=>productMatches(r.p,lookup))&&<p>Aucun résultat</p>}
       {rows.length === 0 ? (
         <EmptyState title="Aucun produit suivi en clinique" description="Dans la fiche d'un injectable (vitamines, antibiotique…), « Modifier → Usage en clinique » : contenance du flacon et tarif de l'injection par espèce." />
       ) : (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          {rows.map((r) => {
+          {rows.filter(r=>productMatches(r.p,lookup)).map((r) => {
             const total = r.inOpen + r.fullUnits * r.cu.perStockUnit;
             const unit = r.cu.unit;
             return (
-              <section key={r.p.id} className="rounded-3xl border border-gray-200/70 bg-white p-4 shadow-cliva sm:p-5 dark:border-gray-800 dark:bg-white/3">
+              <details key={r.p.id} className="rounded-3xl border border-gray-200/70 bg-white p-4 shadow-cliva sm:p-5 dark:border-gray-800 dark:bg-white/3">
+                <summary className="cursor-pointer font-medium">{r.p.name} · {fmtQty(r.available)} {unit} · {r.status}</summary>
                 <div className="flex items-start gap-3">
                   <Thumb src={r.p.photo} alt={r.p.name} size="md" fallback={<PillIcon className="size-5" />} />
                   <div className="min-w-0 flex-1">
@@ -125,7 +130,7 @@ export default function ClinicUsePage() {
                 ))}
                 {r.open.filter((c) => !c.sealed).length === 0 && <p className="mt-3 text-theme-xs text-gray-500">Aucun {r.p.stockUnit.toLowerCase()} entamé : le prochain sera ouvert à la première injection.</p>}
                 <p className="mt-2 text-[11px] text-gray-500">{r.injections30} injection(s) en consultation sur 30 jours · {r.perDay > 0 ? `${fmtQty(r.perDay)} ${unit} par jour en moyenne` : "pas encore de consommation"} · alerte à {r.cu.alertDays ?? 14} jours</p>
-              </section>
+              </details>
             );
           })}
         </div>

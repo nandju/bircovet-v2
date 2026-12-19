@@ -1,10 +1,33 @@
-import type { CoreRoleId, RoleId, SubRole } from "./types";
+import type { CoreRoleId, RoleId, SubRole, Settings, DemoDB, User, InternalDuty } from "./types";
 
 /**
  * Matrice de permissions SIMULÉE côté frontend.
  * ⚠️ Ne constitue en aucun cas une protection des données : les contrôles
  * d'autorisation réels seront implémentés côté serveur (phase backend).
  */
+
+export const dutyLabels:Record<InternalDuty,string>={
+  positions:"Créer et modifier les fiches de poste",
+  processes:"Valider et archiver les procédures internes",
+  leaves:"Voir les demandes de congé et d’absence de l’équipe, les approuver ou les refuser",
+  announcements:"Publier et gérer les annonces du bandeau interne",
+  tasks:"Vérifier les tâches confiées par d’autres responsables"
+};
+export function adminProfile(settings:Settings,role:RoleId){
+  return role==="accueil"||!!settings.subRoles?.some(x=>x.id===role&&x.parent==="accueil");
+}
+export function hasDuty(db:DemoDB,user:Pick<User,"id"|"roleId">|null|undefined,duty:InternalDuty){
+  if(!user||!adminProfile(db.settings,user.roleId))return false;
+  const entry=db.settings.internalDuties?.[user.id];
+  return entry?.role===user.roleId && entry.duties.includes(duty)&&db.users.some(u=>u.id===user.id&&u.active&&u.roleId===user.roleId);
+}
+export function mayDecideLeave(db:DemoDB,user:User|null|undefined,owner:string){
+  return user?.roleId==="dg" || (hasDuty(db,user,"leaves")&&owner!==user?.id&&db.users.some(u=>u.id===owner&&u.roleId!=="dg"));
+}
+export function dutyAllows(db:DemoDB,userId:string,roleId:RoleId,name:string){
+  const duty=name==="adminService.saveAnnouncement"?"announcements":name==="organisationService.savePosition"?"positions":name==="organisationService.setProcessStatus"?"processes":name==="staffService.decideLeave"?"leaves":undefined;
+  return !!duty&&hasDuty(db,{id:userId,roleId},duty);
+}
 
 export type ModuleId =
   | "dashboard"
@@ -19,6 +42,7 @@ export type ModuleId =
   | "stock"
   | "achats"
   | "facturation"
+  | "encaissement"
   | "finances"
   | "salaires"
   | "relation"
@@ -44,6 +68,7 @@ export const MODULE_LABELS: Record<ModuleId, string> = {
   stock: "Pharmacie et stock",
   achats: "Achats et fournisseurs",
   facturation: "Devis et facturation",
+  encaissement: "Encaisser une facture",
   finances: "Caisse et finances",
   salaires: "Salaires et résultats confidentiels",
   relation: "Relation client",
@@ -183,6 +208,7 @@ const MATRIX: Record<CoreRoleId, Perms> = {
     patients: "ru",
     exploitations: "ru",
     consultations: "rc",
+    facturation: "rcv",
     prescriptions: "ru",
     hospitalisation: "ru",
     missions: "ru",
@@ -198,7 +224,7 @@ const MATRIX: Record<CoreRoleId, Perms> = {
     clients: "rcue",
     patients: "rcu",
     exploitations: "r",
-    consultations: "r",
+    consultations: "rc",
     prescriptions: "ru",
     stock: "rcu",
     achats: "rc",
@@ -377,6 +403,7 @@ export function defaultLetters(role: RoleId, module: ModuleId): string {
     const parent = SUBS[role]?.parent;
     return parent ? letters(parent, module) : "";
   }
+  if (module === "encaissement") return can(role, "finances", "create") ? "rc" : "";
   return MATRIX[role as CoreRoleId]?.[module] ?? "";
 }
 
@@ -384,8 +411,8 @@ export function letters(role: RoleId, module: ModuleId): string {
   // Cloison éditeur / clinique : l'éditeur ne voit que la plateforme, les cliniques jamais la console.
   if (module === "plateforme") return role === "editeur" ? ALL : "";
   if (role === "editeur") return "";
-  // Le DG garde toujours l'administration (pas de verrouillage possible).
-  if (role === "dg" && module === "admin") return ALL;
+  // Le DG conserve tous les droits de la clinique.
+  if (role === "dg") return ALL;
   // Sous-rôle inconnu (supprimé) : aucun droit.
   if (isSubRole(role) && !SUBS[role]) return "";
   return OVERRIDES[role]?.[module] ?? defaultLetters(role, module);

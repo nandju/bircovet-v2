@@ -45,7 +45,7 @@ const GROUPS: { title: string; tasks: Task[] }[] = [
     title: "Vendre et encaisser",
     tasks: [
       { label: "Vendre un produit", hint: "Comptoir pharmacie", href: "/stock/vente", module: "stock", emoji: "🛒" },
-      { label: "Encaisser un paiement", hint: "Facture réglée", href: "/finances/encaissements?nouveau=1", module: "finances", action: "create", emoji: "💵" },
+      { label: "Encaisser un paiement", hint: "Facture réglée", href: "/finances/encaissements?nouveau=1", module: "encaissement", action: "create", emoji: "💵" },
       { label: "Voir l'argent du jour", hint: "Recettes et caisse", href: "/?vue=gestion", module: "dashboard", figures: true, emoji: "📊" },
       { label: "Voir les factures impayées", hint: "Créances", href: "/finances/creances", module: "finances", emoji: "🧾" },
     ],

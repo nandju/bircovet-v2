@@ -1,4 +1,5 @@
 "use client";
+import { PatientSetting } from "@/components/common/WorkTools";
 import { nacKindsFor } from "@/lib/nacGuide";
 
 import PhotoInput from "@/components/common/PhotoInput";
@@ -100,7 +101,8 @@ export default function PatientFormModal({ isOpen, onClose, patient, defaultOwne
         </div>
         <FormGrid cols={3}>
           <TextField label="Nom de l'animal" required value={v.name} onChange={(x) => set("name", x)} error={errors.name} />
-          <SelectField label="Espèce" required value={v.species} onChange={(x) => set("species", x)} options={SPECIES.map((s) => ({ value: s, label: s }))} />
+          <PatientSetting species={v.species} value={v.setting} change={setting=>setV({...v,setting})}/>
+          <SelectField label="Espèce" required value={v.species} onChange={(x) => setV({...v,species:x,setting:undefined})} options={SPECIES.map((s) => ({ value: s, label: s }))} />
           {nacKindsFor(v.species).length > 0 && <SelectField label="Espèce précise" value={v.nacKind ?? ""} onChange={(x) => set("nacKind", x || undefined)} options={nacKindsFor(v.species).map((k) => ({ value: k.key, label: k.label }))} allowEmpty placeholder="À préciser" hint="Affiche les points à suivre en consultation" />}
           <BreedField species={v.species} value={v.breed} onChange={(x) => set("breed", x)} />
           <SelectField label="Sexe" value={v.sex} onChange={(x) => set("sex", x as PatientInput["sex"])} options={optionsOf("sex")} />

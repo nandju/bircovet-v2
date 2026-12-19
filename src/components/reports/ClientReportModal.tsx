@@ -1,4 +1,5 @@
 "use client";
+import {necText} from "@/lib/condition";
 
 import AdviceEditor from "@/components/advice/AdviceEditor";
 import AppModal from "@/components/common/AppModal";
@@ -105,7 +106,7 @@ export default function ClientReportModal({ patient, open, onClose, examReportId
           <Section title="Fiche médicale">
             <p><strong>{patient.name}</strong> · {patient.species}{patient.breed ? `, ${patient.breed}` : ""} · {SEX[patient.sex] ?? ""} · né(e) le {formatDate(patient.birthDate)} ({ageFrom(patient.birthDate)}){patient.chip ? ` · puce ${patient.chip}` : ""}</p>
             <p>Propriétaire : {owner?.name ?? "—"}{owner?.phone ? ` · ${owner.phone}` : ""}</p>
-            {lastVital && <p>Dernière pesée le {formatDate(lastVital.date.slice(0, 10))} : {lastVital.weightKg} kg{lastVital.temperature ? ` · ${lastVital.temperature} °C` : ""}{lastVital.bcs ? ` · état corporel ${lastVital.bcs}/9` : ""}</p>}
+            {lastVital && <p>Dernière pesée le {formatDate(lastVital.date.slice(0, 10))} : {lastVital.weightKg} kg{lastVital.temperature ? ` · ${lastVital.temperature} °C` : ""}{lastVital.condition?" · "+necText(lastVital.condition,lastVital.weightKg):lastVital.bcs ? ` · état corporel ${lastVital.bcs}/9` : ""}</p>}
             {patient.allergies.length > 0 && <p>Allergies : {patient.allergies.join(", ")}</p>}
             {book.conditions.length > 0 && <p>Affections notées : {book.conditions.slice(0, 8).map((c) => `${c.label}${c.status === "suspectee" ? " (suspectée)" : c.status === "a_confirmer" ? " (à confirmer)" : ""}`).join(" · ")}</p>}
           </Section>

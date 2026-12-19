@@ -22,6 +22,10 @@ export default function SignInForm() {
   const [serverUrl, setServerUrl] = useState(process.env.NEXT_PUBLIC_CLIVA_API ?? "");
   const [askServer, setAskServer] = useState(false);
   const router = useRouter();
+  function destination(){
+    const ref=sessionStorage.getItem("cliva.intake.return");
+    return ref&&/^PRE-[a-f0-9]{24}$/.test(ref)?"/clients/inscriptions?ref="+ref:"/";
+  }
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -30,7 +34,7 @@ export default function SignInForm() {
   const [forgot, setForgot] = useState(false);
 
   useEffect(() => {
-    if (user) router.replace("/");
+    if (user) router.replace(destination());
   }, [user, router]);
 
   // L'éditeur a sa propre console (application à part) : il n'a pas de profil dans Cliva.
@@ -48,7 +52,7 @@ export default function SignInForm() {
     void login(email, password).then((r) => {
       setLoading(false);
       if (!r.ok) setErrors({ form: r.error });
-      else router.replace("/");
+      else router.replace(destination());
     });
   };
 

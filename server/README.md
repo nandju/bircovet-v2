@@ -97,3 +97,29 @@ sur l'appareil, découpé en morceaux de 110 s par le serveur, jamais conservé.
 ## Reprise module par module (cible)
 
 Les écrans appellent des **services** (`src/lib/services/*.ts` côté application). Pour aller plus loin que le serveur d'opérations, on remplace un service par un module à tables (`/api/<module>`), un par un ; les écrans ne changent pas.
+
+## Préenregistrement Cliva
+
+Déployer le frontal Next et le serveur PostgreSQL de cette version. Initialiser la clinique, ses comptes et la synchronisation. Servir /inscription et /clients/inscriptions en HTTPS sur un domaine stable. Transmettre /api/synchro/portail au serveur sur cette même origine, sans cache ni journalisation des corps. Conserver les routes privées derrière leur authentification. Restreindre CLIVA_ORIGINS aux origines autorisées. Limiter aussi les requêtes au niveau du proxy et vérifier les quotas avec plusieurs téléphones derrière le même réseau.
+
+Configurer sur le serveur uniquement, pour une clinique par portail.
+
+- CLIVA_INTAKE_CLINIC correspond à l’identifiant serveur de la clinique.
+- CLIVA_INTAKE_ORIGIN est l’origine HTTPS du frontal sans barre finale.
+- CLIVA_INTAKE_WHATSAPP est le numéro de réception au format international, uniquement des chiffres.
+- CLIVA_INTAKE_KEY est une clé stable de 64 caractères hexadécimaux, générée par exemple avec openssl rand -hex 32. La conserver hors du dépôt et la sauvegarder séparément. Toutes les instances doivent utiliser la même clé. Ne pas la remplacer sans migration des données.
+- CLIVA_INTAKE_DAYS règle la conservation des demandes (30 jours par défaut).
+- TWILIO_ACCOUNT_SID, TWILIO_VERIFY_SID et TWILIO_AUTH_TOKEN activent la vérification facultative du téléphone par SMS à la demande de l’équipe. Configurer les restrictions et le budget du fournisseur avant activation.
+
+Connecter le poste au serveur dans Administration. Depuis les préenregistrements clients, tester le QR et le lien individuel avec des données fictives. Vérifier la réception, le rapprochement client et animal et le motif avant validation. WhatsApp envoie sur initiative du client une référence avec un lien destiné au personnel. La référence seule ne donne aucun accès au dossier. Vérifier l’identité même lorsque le téléphone est connu.
+
+Le chiffrement applicatif couvre la collection serveur de préenregistrement configurée. Protéger séparément les postes, les dossiers importés, les sauvegardes et les journaux. Valider les accès et les durées de conservation avant ouverture au public.
+
+## État corporel
+
+Les silhouettes sont des repères graphiques indicatifs. Les planches fournies sont séparées. Vérifier les droits de diffusion avant toute publication. La comparaison de poids repose sur les limites en kg saisies par le praticien. Elle ne calcule pas la NEC. Examiner les animaux et adapter le barème au contexte. Les résultats d’un échantillon ne décrivent pas automatiquement tout le cheptel.
+
+- [AAHA, Body condition scoring](https://www.aaha.org/globalassets/02-guidelines/weight-management/weightmgmt_bodyconditionscoring.pdf)
+- [IFCE, Évaluer la note d’état corporel de son cheval](https://equipedia.ifce.fr/elevage-et-entretien/alimentation/nutrition-et-ration/evaluer-la-note-detat-corporel-de-son-cheval-une-necessite)
+- [Penn State Extension, Body Condition Scoring as a Tool for Dairy Herd Management](https://extension.psu.edu/body-condition-scoring-as-a-tool-for-dairy-herd-management)
+- [UNC, Body Condition Scoring Rabbit](https://research.unc.edu/wp-content/uploads/sites/61/2012/11/Body-Condition-Scoring-Rabbit.pdf)

@@ -3,7 +3,7 @@
  * (d'après la notice) devient une recommandation calculable, retrouvée par le nom commercial ou le nom en pharmacie.
  */
 import type { DemoDB, Product, ProductDose } from "../types";
-import { norm, SPECIES, type Molecule, type Posology, type SpeciesCode } from "./model";
+import { norm, speciesOf, type Molecule, type Posology, type SpeciesCode } from "./model";
 
 export const DOSE_UNITS_CALC = ["mg/kg", "µg/kg", "g/kg", "mL/kg", "UI/kg", "mg/L", "g/L"] as const;
 export const PRODUCT_MOL = "prd-";
@@ -15,7 +15,7 @@ export function dosePosology(p: Product, d: ProductDose, i: number): Posology {
     id: `${PRODUCT_MOL}${p.id}-${i}`,
     ficheId: p.id,
     species: d.species,
-    scheme: `Fiche du produit${d.note ? ` · ${d.note}` : ""}`,
+    scheme: `Fiche du produit · ${d.purpose === "prevention" ? "Prévention" : d.purpose === "traitement" ? "Traitement" : "Usage non précisé"}${d.note ? ` · ${d.note}` : ""}`,
     min: d.min,
     max,
     unit: d.unit,
@@ -57,7 +57,7 @@ export function productHits(db: DemoDB, needle: string, max = 8): Product[] {
   return db.products.filter((p) => !p.deleted && p.status === "actif" && norm(`${p.name} ${p.brandName ?? ""} ${p.activeIngredient ?? ""} ${p.code}`).includes(t)).slice(0, max);
 }
 
-export const speciesNames = (codes: string[]) => codes.map((c) => SPECIES.find((s) => s.code === c)?.name ?? c).join(", ");
+export const speciesNames = (codes: string[]) => codes.map((c) => speciesOf(c)?.name ?? c).join(", ");
 
 /** Ancien « dosage structuré » (une dose, espèces en texte) → posologies par espèce. */
 export function legacyDoses(p: Product): ProductDose[] {

@@ -12,7 +12,7 @@
  * Les droits sont ceux des services eux-mêmes (requireRole…), appliqués avec l'utilisateur du jeton,
  * jamais celui que le poste prétend être.
  */
-import { randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
+import { createHmac,createHash,createCipheriv,createDecipheriv,randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { signToken } from "../core/auth.ts";
 import type { Sql } from "../core/db.ts";
@@ -121,6 +121,7 @@ async function loadAll(sql: Sql, clinicId: string, h: Head): Promise<Cached> {
   const c = cache.get(clinicId);
   if (c && c.rev === rev && c.stamp === h.stamp) return c;
   const rows = await sql.query<{ key: string; value: unknown }>("SELECT key, value FROM clinic_data WHERE clinic_id = $1", [clinicId]);
+  for(const r of rows)if(r.key==="preRegistrations")r.value=readIntake(clinicId,r.value);
   const db = Object.fromEntries(rows.map((r) => [r.key, r.value])) as unknown as DemoDB;
   const json = new Map(rows.map((r) => [r.key, JSON.stringify(r.value)]));
   const out = { stamp: h.stamp, rev, db, json };
@@ -143,7 +144,7 @@ async function saveChanged(sql: Sql, clinicId: string, prev: Cached | undefined,
   for (const k of changed)
     await sql.query(
       "INSERT INTO clinic_data (clinic_id, key, rev, value) VALUES ($1,$2,$3,$4) ON CONFLICT (clinic_id, key) DO UPDATE SET rev = EXCLUDED.rev, value = EXCLUDED.value",
-      [clinicId, k, rev, json.get(k)!],
+      [clinicId, k, rev, k==="preRegistrations"&&process.env.CLIVA_INTAKE_CLINIC===clinicId?sealIntake(clinicId,json.get(k)!):json.get(k)!],
     );
   for (const k of removed) await sql.query("DELETE FROM clinic_data WHERE clinic_id = $1 AND key = $2", [clinicId, k]);
   const stamp = randomBytes(9).toString("base64url");
@@ -171,7 +172,8 @@ async function changesSince(sql: Sql, clinicId: string, since: number, role: str
   const out: Record<string, unknown> = {};
   for (const r of rows) {
     const allowed = RESTRICTED[r.key];
-    if (allowed && !allowed.includes(role)) out[r.key] = [];
+    if(r.key==="preRegistrations")out[r.key]=intakeAllowed(role)?readIntake(clinicId,r.value):[];
+    else if (allowed && !allowed.includes(role)) out[r.key] = [];
     else if (r.key === "users") out[r.key] = (r.value as User[]).map((u) => ({ ...u, demoPassword: "" }));
     else out[r.key] = r.value;
   }
@@ -187,6 +189,54 @@ const asString = (x: unknown, what: string, max = 200) => {
 };
 const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
 const localNow = () => new Date().toISOString().slice(0, 19);
+
+function portalConfig(){
+  const clinic=process.env.CLIVA_INTAKE_CLINIC,origin=process.env.CLIVA_INTAKE_ORIGIN;
+  const whatsapp=process.env.CLIVA_INTAKE_WHATSAPP;
+  if(!clinic||!origin||!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin)||!whatsapp||!/^\d{8,15}$/.test(whatsapp))throw new DomainError("Portail d’inscription indisponible.");
+  portalKey();
+  return {clinic,origin,whatsapp};
+}
+function portalKey(){
+  const raw=process.env.CLIVA_INTAKE_KEY||"";
+  if(!/^[a-f0-9]{64}$/i.test(raw))throw new DomainError("Clé du portail indisponible.");
+  return Buffer.from(raw,"hex");
+}
+function sealIntake(clinic:string,text:string){
+  const iv=randomBytes(12),cipher=createCipheriv("aes-256-gcm",portalKey(),iv);
+  cipher.setAAD(Buffer.from("intake:"+clinic));
+  const data=Buffer.concat([cipher.update(text,"utf8"),cipher.final()]);
+  return JSON.stringify({sealed:1,iv:iv.toString("base64"),tag:cipher.getAuthTag().toString("base64"),data:data.toString("base64")});
+}
+function readIntake(clinic:string,value:unknown){
+  if(Array.isArray(value))return value;
+  const box=value as {iv:string;data:string;tag:string;sealed:number};
+  if(box?.sealed!==1)throw new DomainError("Données d’inscription invalides.");
+  const decipher=createDecipheriv("aes-256-gcm",portalKey(),Buffer.from(box.iv,"base64"));
+  decipher.setAAD(Buffer.from("intake:"+clinic));
+  decipher.setAuthTag(Buffer.from(box.tag,"base64"));
+  return JSON.parse(Buffer.concat([decipher.update(Buffer.from(box.data,"base64")),decipher.final()]).toString("utf8"));
+}
+function intakeAllowed(role:string){return ["dg","vet","assistant","accueil","vet_consultant"].includes(role)}
+async function checkStaff(sql:Sql,clinic:string,user:string,role:string){
+  const staff=(await sql.query<{value:User[]}>("SELECT value FROM clinic_data WHERE clinic_id=$1 AND key='users'",[clinic]))[0]?.value;
+  if(!staff?.some(x=>x.id===user&&x.active&&x.roleId===role))throw new UnauthorizedError("Reconnectez-vous.");
+}
+export async function pruneIntake(sql:Sql){
+  const {clinic}=portalConfig();
+  await sql.query("DELETE FROM clinic_invites WHERE clinic_id=$1 AND expires_at<=now()",[clinic]);
+  const h=await head(sql,clinic,true);
+  if(!h)return;
+  const cur=await loadAll(sql,clinic,h);
+  const days=Number(process.env.CLIVA_INTAKE_DAYS||30);
+  if(!Number.isSafeInteger(days)||days<1)throw new DomainError("Durée invalide.");
+  const expired=new Set(cur.db.preRegistrations?.filter(x=>x.id.startsWith("PRE-")&&Date.parse(x.receivedAt)<Date.now()-days*86400000).map(x=>x.id));
+  if(!expired.size)return;
+  const next=structuredClone(cur.db);
+  next.preRegistrations=next.preRegistrations?.filter(x=>!expired.has(x.id));
+  next.notifications=next.notifications.filter(n=>!expired.has(n.id.slice(7))||!n.id.startsWith("intake:"));
+  await saveChanged(sql,clinic,cur,next,h.rev+1);
+}
 
 export const synchroModule: ModuleDef = {
   id: "synchro",
@@ -231,8 +281,104 @@ CREATE TABLE clinic_reset_requests (
 );
 ${rls("clinic_reset_codes")}${rls("clinic_reset_requests")}`,
     },
+    {name:"003_intake",sql:`CREATE TABLE clinic_invites(clinic_id text NOT NULL,digest text NOT NULL,expires_at timestamptz NOT NULL,tries int NOT NULL DEFAULT 0,PRIMARY KEY(clinic_id,digest)); ${rls("clinic_invites")}`},
   ],
   routes(r) {
+    // Envoi uniquement sur décision d’un membre de l’accueil connecté.
+    r.post("/verification",async ({body},t)=>{
+      const {clinic}=portalConfig();
+      if(clinic!==t.ctx.clinicId||!intakeAllowed(t.ctx.role))throw new ForbiddenError("Accès refusé.");
+      await checkStaff(t.sql,clinic,t.ctx.userId,t.ctx.role);
+      const sid=process.env.TWILIO_ACCOUNT_SID,service=process.env.TWILIO_VERIFY_SID,secret=process.env.TWILIO_AUTH_TOKEN;
+      if(!sid||!service||!secret||!/^VA[a-f0-9]{32}$/i.test(service))throw new DomainError("Vérification non configurée.");
+      const {id,code,action}=body as {id:string;code?:string;action:string};
+      if(!/^PRE-[a-f0-9]{24}$/.test(id)||!["send","check"].includes(action))throw new DomainError("Demande invalide.");
+      const h=await head(t.sql,clinic);
+      if(!h)throw new ForbiddenError("Accès refusé.");
+      const current=await loadAll(t.sql,clinic,h);
+      const item=current.db.preRegistrations?.find(x=>x.id===id&&x.status==="a_traiter");
+      if(!item)throw new DomainError("Demande absente ou déjà traitée.");
+      const raw=item.request.owner.phone, digits=raw.replace(/\D/g,"");
+      const to="+"+(digits.length===10&&!raw.startsWith("+")?"225":"")+digits;
+      if(!/^\+[1-9]\d{7,14}$/.test(to))throw new DomainError("Numéro international requis.");
+      const send=action==="send";
+      if(!send&&(!code||!/^\d{4,10}$/.test(code)))throw new DomainError("Code invalide.");
+      const bucket="sms:"+createHmac("sha256",portalKey()).update(to+"|"+action+"|"+Math.floor(Date.now()/600000)).digest("hex");
+      const rate=await t.sql.query<{tries:number}>("INSERT INTO clinic_invites(clinic_id,digest,expires_at,tries) VALUES($1,$2,now()+interval '20 minutes',1) ON CONFLICT(clinic_id,digest) DO UPDATE SET tries=clinic_invites.tries+1 RETURNING tries",[clinic,bucket]);
+      if(rate[0].tries>(send?2:5))return respond(429,{error:"Trop de tentatives."});
+      const url="https://verify.twilio.com/v2/Services/"+service+(send?"/Verifications":"/VerificationCheck");
+      try{
+        const params=new URLSearchParams({To:to});
+        params.set(send?"Channel":"Code",send?"sms":code!);
+        const result=await fetch(url,{method:"POST",headers:{Authorization:"Basic "+Buffer.from(sid+":"+secret).toString("base64")},body:params,signal:AbortSignal.timeout(8000),redirect:"error"});
+        const status=(await result.json() as {status?:string}).status;
+        if(!result.ok||status!==(send?"pending":"approved"))return respond(400,{error:"Vérification non confirmée."});
+      }catch{return respond(502,{error:"Service de vérification indisponible."})}
+      if(!send){
+        const locked=(await head(t.sql,clinic,true))!;
+        const cur=await loadAll(t.sql,clinic,locked),next=structuredClone(cur.db);
+        const row=next.preRegistrations?.find(x=>x.id===id&&x.status==="a_traiter"&&x.request.owner.phone===raw);
+        if(!row)throw new DomainError("Actualisez les demandes.");
+        row.verifiedAt=t.ctx.now.toISOString();
+        await saveChanged(t.sql,clinic,cur,next,locked.rev+1);
+      }
+      await t.audit(send?"Code SMS demandé":"Numéro confirmé",id);
+      return {verified:!send};
+    });
+    r.get("/portail-config",async (_i,t)=>{
+      const {clinic,origin,whatsapp}=portalConfig();
+      if(clinic!==t.ctx.clinicId||!intakeAllowed(t.ctx.role))throw new ForbiddenError("Accès refusé.");
+      await checkStaff(t.sql,clinic,t.ctx.userId,t.ctx.role);
+      await t.audit("Accès au portail des pré-inscriptions","Accueil");
+      return {link:origin+"/inscription",whatsapp,sms:!!(process.env.TWILIO_VERIFY_SID&&process.env.TWILIO_AUTH_TOKEN&&process.env.TWILIO_ACCOUNT_SID)};
+    });
+    r.post("/invitation",async (_i,t)=>{
+      const {clinic,origin}=portalConfig();
+      if(clinic!==t.ctx.clinicId||!intakeAllowed(t.ctx.role))throw new ForbiddenError("Accès refusé.");
+      await checkStaff(t.sql,clinic,t.ctx.userId,t.ctx.role);
+      const token=randomBytes(32).toString("hex");
+      await t.sql.query("INSERT INTO clinic_invites(clinic_id,digest,expires_at) VALUES($1,$2,now()+interval '24 hours')",[clinic,createHash("sha256").update(token).digest("hex")]);
+      await t.audit("Invitation individuelle","Pré-inscriptions");
+      return {link:origin+"/inscription#inv="+token};
+    });
+    r.post("/portail",async ({body,headers},t)=>{
+      const {clinic,origin,whatsapp}=portalConfig();
+      if(headers.origin!==origin||!String(headers["content-type"]).startsWith("application/json"))throw new ForbiddenError("Origine refusée.");
+      const data=body as {action?:string;inv?:string;nonce?:string;request?:Parameters<typeof app.cleanPreReg>[0];website?:string};
+      if(data.action==="info"){
+        const info=(await t.sql.query<{name:string}>("SELECT name FROM clinic_head WHERE clinic_id=$1",[clinic]))[0];
+        if(!info)throw new DomainError("Clinique indisponible.");
+        return {clinic:info.name,whatsapp,origin};
+      }
+      if(data.action!=="submit"||data.website||!data.request||data.request.consent!==true||!Array.isArray(data.request.animals)||data.request.animals.length>10||!data.request.animals.every(a=>a&&typeof a.species==="string")||typeof data.nonce!=="string"||!/^[a-f0-9-]{36}$/.test(data.nonce))throw new DomainError("Demande invalide.");
+      const now=t.ctx.now.toISOString();
+      const request=app.cleanPreReg({...data.request,id:"",createdAt:now},now);
+      if(typeof request==="string")throw new DomainError(request);
+      const phone=app.phoneKey(request.owner.phone);
+      if(!/^\d{8,15}$/.test(phone))throw new DomainError("Téléphone invalide.");
+      const locked=await head(t.sql,clinic,true);
+      if(!locked)throw new DomainError("Clinique indisponible.");
+      const cur=await loadAll(t.sql,clinic,locked);
+      const id="PRE-"+createHmac("sha256",portalKey()).update(JSON.stringify([clinic,data.nonce,request.owner,request.animals,request.reason,request.urgent,request.atHome,request.preferredDate,data.inv||""])).digest("hex").slice(0,24);
+      const receipt={id,origin,whatsapp};
+      if(cur.db.preRegistrations?.some(x=>x.id===id))return receipt;
+      const recent=(cur.db.preRegistrations||[]).filter(x=>Date.parse(x.receivedAt)>Date.now()-3600000);
+      if(recent.length>=250||recent.filter(x=>app.phoneKey(x.request.owner.phone)===phone).length>=6)return respond(429,{error:"Réessayez plus tard ou appelez la clinique."});
+      if(data.inv){
+        if(typeof data.inv!=="string"||!/^[a-f0-9]{64}$/.test(data.inv))throw new DomainError("Invitation invalide.");
+        const used=await t.sql.query("DELETE FROM clinic_invites WHERE clinic_id=$1 AND digest=$2 AND expires_at>now() RETURNING digest",[clinic,createHash("sha256").update(data.inv).digest("hex")]);
+        if(!used.length)throw new DomainError("Invitation expirée ou déjà utilisée.");
+      }
+      request.id=id;
+      const next=structuredClone(cur.db);
+      const matches=next.clients.filter(c=>!c.isWalkIn&&c.status==="actif"&&app.phoneKey(c.phone)===phone);
+      (next.preRegistrations??=[]).unshift({id,request,receivedAt:now,status:"a_traiter",knownClientId:matches.length===1?matches[0].id:undefined});
+      next.notifications.unshift({id:"intake:"+id,date:now,title:request.urgent?"Urgence déclarée à vérifier":"Nouvelle pré-inscription",body:"Demande reçue · "+id,link:"/clients/inscriptions?ref="+id,level:request.urgent?"alerte":"info",read:false,push:true,toRoles:["dg","accueil","vet","assistant"]});
+      await saveChanged(t.sql,clinic,cur,next,locked.rev+1);
+      await t.sql.query("INSERT INTO audit_log(clinic_id,user_id,module,action,target) VALUES ($1,'public','synchro','Pré-inscription reçue',$2)",[clinic,id]);
+      return receipt;
+    },{public:true});
+
     /**
      * Installation : le DG envoie les données de sa clinique (celles de son navigateur) et choisit son mot de passe.
      * Protégé par la clé d'installation du serveur ; une clinique déjà installée ne peut pas être écrasée.
@@ -288,7 +434,7 @@ ${rls("clinic_reset_codes")}${rls("clinic_reset_requests")}`,
       const h = await ensureCurrent(t.sql, t.ctx.clinicId);
       const since = Math.max(0, Number(query.depuis ?? 0) || 0);
       const users = (await t.sql.query<{ value: User[] }>("SELECT value FROM clinic_data WHERE clinic_id = $1 AND key = 'users'", [t.ctx.clinicId]))[0]?.value ?? [];
-      if (!users.some((u) => u.id === t.ctx.userId && u.active)) throw new UnauthorizedError("Ce compte est désactivé.");
+      if (!users.some((u) => u.id === t.ctx.userId && u.active && u.roleId===t.ctx.role)) throw new UnauthorizedError("Reconnectez-vous.");
       // Version du poste plus récente que le serveur (base remise à zéro) : on renvoie tout.
       const from = since > h.rev ? 0 : since;
       return { rev: h.rev, schemaVersion: h.schema_version, full: from === 0, data: from === h.rev ? {} : await changesSince(t.sql, t.ctx.clinicId, from, t.ctx.role) };
@@ -305,6 +451,8 @@ ${rls("clinic_reset_codes")}${rls("clinic_reset_requests")}`,
       const since = Math.max(0, Number(b.depuis ?? 0) || 0);
       await ensureCurrent(t.sql, t.ctx.clinicId);
       const locked = (await head(t.sql, t.ctx.clinicId, true))!;
+      await checkStaff(t.sql,t.ctx.clinicId,t.ctx.userId,t.ctx.role);
+      if(name.startsWith("preRegistrationService.")&&!intakeAllowed(t.ctx.role))throw new ForbiddenError("Accès aux demandes refusé.");
       const prev = (await t.sql.query<{ ok: boolean; error: string | null; message: string | null; data: unknown; rev: number }>("SELECT ok, error, message, data, rev::int AS rev FROM clinic_ops WHERE clinic_id = $1 AND op_key = $2", [t.ctx.clinicId, opKey]))[0];
       const reply = async (x: { ok: boolean; error?: string | null; message?: string | null; data?: unknown }, rev: number, replay = false) => ({
         ok: x.ok,
@@ -330,7 +478,7 @@ ${rls("clinic_reset_codes")}${rls("clinic_reset_requests")}`,
       let result: { ok: boolean; error?: string; message?: string; data?: unknown; db?: DemoDB };
       // Droits du compte connecté, avec les réglages de droits choisis par le DG de cette clinique.
       applyRoleSettings(cur.db.settings?.permissions, cur.db.settings?.roleLabels, cur.db.settings?.subRoles);
-      const refusal = guardOperation(user.roleId, name) ?? maintenanceRefusal(cur.db.settings, user.roleId, name);
+      const refusal = guardOperation(user.roleId, name, cur.db, user.id) ?? maintenanceRefusal(cur.db.settings, user.roleId, name);
       if (refusal) result = { ok: false, error: refusal };
       else {
         try {

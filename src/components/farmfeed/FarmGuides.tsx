@@ -53,12 +53,12 @@ export default function FarmGuides() {
             {rations.map((r) => {
               const f = db.farms.find((x) => x.id === r.farmId);
               const n = f?.managerPhone ? waNumber(undefined, f.managerPhone) : "";
-              const text = `${f ? `${f.name} — ` : ""}${r.title}\n${r.summary}`;
+              const text = `${f ? `${f.name} — ` : ""}${r.title}${r.groupLabel?" · "+r.groupLabel:""}\n${r.summary}`;
               return (
                 <li key={r.id} className="py-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="font-medium text-gray-900 dark:text-white">{r.title}</p>
+                      <p className="font-medium text-gray-900 dark:text-white">{r.title}{r.groupLabel?" · "+r.groupLabel:""}</p>
                       <p className="text-theme-xs text-gray-500">{r.kind === "ruminant" ? "Ration journalière" : r.kind === "cheval" ? "Ration du cheval" : r.kind === "journaliere" ? "Ration du jour et eau" : "Formule d'aliment"} · {r.target}{f ? ` · ${f.name}` : ""} · {formatDate(r.date.slice(0, 10))}, {userName(db, r.byId)}</p>
                       <p className="mt-1 text-theme-sm text-gray-700 dark:text-gray-300">{r.items.map((i) => `${i.name} ${i.qty.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} ${r.unit === "%" ? "%" : "kg"}`).join(" · ")}</p>
                     </div>

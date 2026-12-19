@@ -1,4 +1,7 @@
 "use client";
+import {necText} from "@/lib/condition";
+import { PatientBills, FamilyPanel } from "@/components/common/WorkTools";
+import { RecordActions } from "@/components/common/WorkTools";
 
 import LittersCard from "@/components/litters/LittersCard";
 import HeatCard from "@/components/litters/HeatCard";
@@ -82,6 +85,7 @@ export default function PatientDetail({ id }: { id: string }) {
 
   return (
     <div className="space-y-4 md:space-y-6">
+      <RecordActions recordKey={"patient:"+p.id} name={p.name}/>
       <PageBreadcrumb
         pageTitle={p.name}
         trail={[{ label: "Patients", href: "/patients" }]}
@@ -194,6 +198,7 @@ export default function PatientDetail({ id }: { id: string }) {
         onChange={setTab}
         tabs={[
           { key: "general", label: "Vue générale" },
+          ...(can("facturation","read")||can("facturation","create")?[{key:"billing",label:"Factures et paiements"}]:[]),
           { key: "carnet", label: "Carnet de santé" },
           { key: "consultations", label: "Consultations", count: consultations.length },
           { key: "prescriptions", label: "Prescriptions", count: prescriptions.length },
@@ -207,6 +212,8 @@ export default function PatientDetail({ id }: { id: string }) {
         ]}
       />
 
+      {tab==="billing"&&<PatientBills patient={p}/>}
+      {tab==="general"&&<FamilyPanel patient={p}/>}
       {tab === "general" && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
           <ComponentCard collapsible="open" foldKey="patientdetail-identification" title="Identification">
@@ -245,7 +252,7 @@ export default function PatientDetail({ id }: { id: string }) {
                 { key: "t", header: "T°", render: (v) => (v.temperature ? <VitalCell text={`${v.temperature} °C`} flag={vitalFlags(v, vnorm).find((f) => f.field === "temperature")?.label} /> : "—") },
                 { key: "fc", header: "FC", hideOnMobile: true, render: (v) => (v.heartRate ? <VitalCell text={String(v.heartRate)} flag={vitalFlags(v, vnorm).find((f) => f.field === "heartRate")?.label} /> : "—") },
                 { key: "fr", header: "FR", hideOnMobile: true, render: (v) => (v.respRate ? <VitalCell text={String(v.respRate)} flag={vitalFlags(v, vnorm).find((f) => f.field === "respRate")?.label} /> : "—") },
-                { key: "b", header: "NEC", render: (v) => (v.bcs ? `${v.bcs}/9` : "—") },
+                { key: "b", header: "NEC", render: (v) => (v.condition?necText(v.condition,v.weightKg):v.bcs ? `${v.bcs}/9` : "—") },
                 { key: "a", header: "Auteur", render: (v) => userName(db, v.authorId) },
               ]}
               emptyTitle="Aucune constante"

@@ -35,7 +35,7 @@ export default function ReminderModal({ reminder, onClose }: { reminder: AgendaR
       description={reminder.title}
       footer={
         <>
-          <Button size="sm" variant="outline" onClick={() => router.push(reminder.path)}>Ouvrir la fiche</Button>
+          <Button size="sm" variant="outline" onClick={() => router.push(reminder.path)}>{reminder.kind==="tache"?"Ouvrir la tâche":"Ouvrir la fiche"}</Button>
           {client && <Button size="sm" variant="outline" onClick={() => note("appel")}>J&apos;ai appelé</Button>}
           {client && <Button size="sm" onClick={() => note("whatsapp")}>Message envoyé</Button>}
         </>
@@ -59,7 +59,7 @@ export default function ReminderModal({ reminder, onClose }: { reminder: AgendaR
             <p className="text-theme-xs text-gray-500">Après l&apos;appel ou l&apos;envoi, notez-le : le contact s&apos;ajoute à l&apos;historique du client.</p>
           </>
         ) : (
-          <p className="text-sm text-gray-500">Aucun client rattaché.</p>
+          reminder.kind==="tache"?null:<p className="text-sm text-gray-500">Aucun client rattaché.</p>
         )}
       </div>
     </AppModal>

@@ -1,4 +1,5 @@
 "use client";
+import { hasDuty } from "@/lib/permissions";
 
 import AppModal from "@/components/common/AppModal";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -27,7 +28,7 @@ const toInput = (p: OrgPosition): PositionInput => ({ ...p });
 
 export default function OrganisationPage() {
   const { db, user, today } = useDemo();
-  const isDG = user?.roleId === "dg";
+  const canEditPositions = user?.roleId === "dg" || hasDuty(db,user,"positions");
   const [tab, setTab] = useState<Tab>("organigramme");
   const [open, setOpen] = useState<OrgPosition | null>(null);
   const [edit, setEdit] = useState<PositionInput | null>(null);
@@ -47,7 +48,7 @@ export default function OrganisationPage() {
           <>
             <Button size="sm" variant="outline" startIcon={<PrinterIcon />} onClick={() => setPrint(tab)}>Imprimer {TITLES[tab].toLowerCase()}</Button>
             <Link href="/partage" className="inline-flex h-9 items-center rounded-xl border border-gray-300 px-3 text-sm font-medium hover:bg-gray-50 dark:border-gray-700">Importer / exporter</Link>
-            {isDG && <Button size="sm" startIcon={<PlusIcon />} onClick={() => setEdit({ ...EMPTY_POSITION, parentId: positions.find((p) => !p.parentId)?.id })}>Ajouter un poste</Button>}
+            {canEditPositions && <Button size="sm" startIcon={<PlusIcon />} onClick={() => setEdit({ ...EMPTY_POSITION, parentId: positions.find((p) => !p.parentId)?.id })}>Ajouter un poste</Button>}
           </>
         }
       />
@@ -80,7 +81,7 @@ export default function OrganisationPage() {
                   </div>
                   <div className="flex gap-1.5">
                     <Button size="xs" variant="outline" onClick={() => { setOpen(p); setPrint("poste"); }}>Imprimer</Button>
-                    {isDG && <Button size="xs" variant="outline" onClick={() => setEdit(toInput(p))}>Modifier</Button>}
+                    {canEditPositions && <Button size="xs" variant="outline" onClick={() => setEdit(toInput(p))}>Modifier</Button>}
                   </div>
                 </div>
                 <PositionSheet p={p} />
@@ -119,7 +120,7 @@ export default function OrganisationPage() {
           footer={
             <>
               <Button variant="outline" startIcon={<PrinterIcon />} onClick={() => setPrint("poste")}>Imprimer la fiche</Button>
-              {isDG && <Button onClick={() => { setEdit(toInput(current)); setOpen(null); }}>Modifier</Button>}
+              {canEditPositions && <Button onClick={() => { setEdit(toInput(current)); setOpen(null); }}>Modifier</Button>}
             </>
           }
         >

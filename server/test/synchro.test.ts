@@ -194,4 +194,27 @@ describe("serveur d'opérations", () => {
     assert.ok(j.body.operations.length >= 4);
     assert.ok(j.body.operations.some((o: { ok: boolean }) => !o.ok), "les refus sont aussi notés");
   });
+  it("Portail · invitation, confidentialité, synchronisation, validation et rejeu",async()=>{
+    Object.assign(process.env,{CLIVA_INTAKE_CLINIC:"bircovet",CLIVA_INTAKE_ORIGIN:"https://clinique.test",CLIVA_INTAKE_WHATSAPP:"2250700000000",CLIVA_INTAKE_KEY:"31".repeat(32)});
+    const invite=await call("POST","/api/synchro/invitation",{},dgToken);
+    assert.equal(invite.status,200,JSON.stringify(invite.body));
+    const inv=invite.body.link.split("#inv=")[1];
+    const payload={action:"submit",nonce:crypto.randomUUID(),inv,request:{owner:{name:"Nom confidentiel",phone:"0700000072"},reason:"Examen test",animals:[{species:"Chat",name:"Felix"}],consent:true}};
+    const send=(body:object)=>k.app.inject({method:"POST",url:"/api/synchro/portail",payload:body,headers:{origin:"https://clinique.test"}});
+    const res=await send(payload);
+    assert.equal(res.statusCode,200,res.payload);
+    const id=res.json().id;
+    assert.match(id,/^PRE-[a-f0-9]{24}$/);
+    assert.ok(!res.payload.includes("confidentiel"));
+    assert.equal((await send(payload)).json().id,id);
+    assert.equal((await send({...payload,nonce:crypto.randomUUID()})).statusCode,400);
+    const data=(await call("GET","/api/synchro/etat?depuis=0",undefined,dgToken)).body.data;
+    assert.equal(data.preRegistrations.filter((x:any)=>x.id===id).length,1);
+    assert.ok(data.notifications.some((n:any)=>n.id==="intake:"+id&&n.push));
+    const rows=await db.query("SELECT value FROM clinic_data WHERE clinic_id='bircovet' AND key='preRegistrations'");
+    assert.equal(rows.length,1);assert.ok(!JSON.stringify(rows).includes("Nom confidentiel"));
+    assert.equal((await call("GET","/api/synchro/etat")).status,401);
+    const denied=await op(dgToken,"preRegistrationService.acceptPreRegAsClient",{id});
+    assert.equal(denied.body.ok,false);
+  });
 });

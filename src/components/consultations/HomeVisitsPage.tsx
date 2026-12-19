@@ -1,4 +1,5 @@
 "use client";
+import { VisitTeam } from "@/components/farms/HerdRound";
 
 import { addTravelFee, markTravelFeeCollected, travelFeesByUser } from "@/lib/services/travelFeesService";
 import QuickChips from "@/components/common/QuickChips";
@@ -23,7 +24,7 @@ import { useState } from "react";
 
 const FEE = { urgence: 10_000, demande: 5_000 };
 
-type Form = { clientId: string; patientId: string; practitionerId: string; start: string; durationMin: number; reason: string; kind: HomeVisit["reason"]; address: string; mapsUrl: string; phone: string; travelFee: number; feeTo: "clinique" | "intervenant" };
+type Form = { teamIds?: string[]; clientId: string; patientId: string; practitionerId: string; start: string; durationMin: number; reason: string; kind: HomeVisit["reason"]; address: string; mapsUrl: string; phone: string; travelFee: number; feeTo: "clinique" | "intervenant" };
 
 const mapsFor = (address: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${address}, Côte d'Ivoire`)}`;
 
@@ -49,7 +50,7 @@ function NewHomeVisit({ isOpen, onClose, now }: { isOpen: boolean; onClose: () =
         establishmentId: establishment.id,
         clientId: v.clientId,
         patientId: v.patientId || undefined,
-        practitionerId: v.practitionerId,
+        practitionerId: v.practitionerId, teamIds: v.teamIds,
         start: v.start,
         durationMin: v.durationMin,
         reason: `${v.kind === "urgence" ? "Urgence à domicile" : "Consultation à domicile"} — ${v.reason.trim()}`,
@@ -94,7 +95,8 @@ function NewHomeVisit({ isOpen, onClose, now }: { isOpen: boolean; onClose: () =
               </button>
             </div>
             <SelectField label="Patient" value={v.patientId} onChange={(x) => setV({ ...v, patientId: x })} options={opts.patientsOf(v.clientId)} allowEmpty placeholder={v.clientId ? "Choisir l'animal" : "Choisir d'abord le client"} disabled={!v.clientId} />
-            <SelectField label="Vétérinaire" required value={v.practitionerId} onChange={(x) => setV({ ...v, practitionerId: x })} options={opts.staff} />
+            <SelectField label="Intervenant principal" required value={v.practitionerId} onChange={(x) => setV({ ...v, practitionerId: x, teamIds:v.teamIds?.filter(id=>id!==x) })} options={opts.staff} />
+            <VisitTeam lead={v.practitionerId} value={v.teamIds} change={teamIds=>setV({...v,teamIds})} />
             <TextField label="Date et heure" required type="datetime-local" value={v.start} onChange={(x) => setV({ ...v, start: x })} />
             <NumberField label="Durée prévue" suffix="min" value={v.durationMin} onChange={(x) => setV({ ...v, durationMin: x })} min={15} step={15} />
             <TextField label="Motif" required value={v.reason} onChange={(x) => setV({ ...v, reason: x })} placeholder="Ex. : chienne en dystocie, vaccination de la portée…" className="sm:col-span-2" />
@@ -105,7 +107,7 @@ function NewHomeVisit({ isOpen, onClose, now }: { isOpen: boolean; onClose: () =
             <NumberField label="Frais de déplacement" suffix="FCFA" value={v.travelFee} onChange={(x) => setV({ ...v, travelFee: x })} min={0} step={1000} />
             <SelectField label="Les frais sont réglés…" value={v.feeTo} onChange={(x) => setV({ ...v, feeTo: x as Form["feeTo"] })} options={[{ value: "clinique", label: "À la clinique (sur la facture)" }, { value: "intervenant", label: "Directement à l'intervenant (registre à part)" }]} />
           </FormGrid>
-          {v.kind === "urgence" && <p className="text-theme-xs text-gray-500">Une urgence est planifiée même si le vétérinaire a déjà un rendez-vous sur ce créneau.</p>}
+          {v.kind === "urgence" && <p className="text-theme-xs text-gray-500">Une urgence est planifiée même si un membre de l’équipe a déjà un rendez-vous sur ce créneau.</p>}
         </div>
       </AppModal>
       <QuickRegisterModal
@@ -134,7 +136,7 @@ function VisitCard({ a, onStart }: { a: Appointment; onStart: () => void }) {
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className={cn("rounded-full px-1.5 py-0.5 text-[11px] font-medium", h.reason === "urgence" ? "bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-300" : "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300")}>{h.reason === "urgence" ? "Urgence" : "À la demande"}</span>
-            <span className="text-theme-xs text-gray-500">{formatDateTime(a.start)} · {userName(db, a.practitionerId)}</span>
+            <span className="text-theme-xs text-gray-500">{formatDateTime(a.start)} · {[a.practitionerId,...(a.teamIds??[])].map(id=>userName(db,id)).join(" · ")}</span>
             {done && <span className="rounded-full bg-success-50 px-1.5 py-0.5 text-[11px] font-medium text-success-700 dark:bg-success-500/15 dark:text-success-300">Consultation faite</span>}
             {cancelled && <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[11px] font-medium text-gray-600 dark:bg-white/10 dark:text-gray-400">Annulée</span>}
           </div>

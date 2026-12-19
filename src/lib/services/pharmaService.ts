@@ -3,7 +3,7 @@
  * composition des produits et journal des calculs de dose.
  */
 import { uid } from "../format";
-import { pharmaOf } from "../pharma/state";
+import { pharmaOf, referenceDraft } from "../pharma/state";
 import type { CalcLogEntry, DemoDB, DraftMolecule, MoleculeStatus, PharmaState } from "../types";
 import { audit, fail, must, produce, type Service } from "./core";
 
@@ -17,7 +17,7 @@ const LABEL: Record<MoleculeStatus, string> = { brouillon: "brouillon", a_valide
 export const setMoleculeStatus: Service<{ id: string; name: string; status: MoleculeStatus; note?: string }> = (db, ctx, input) =>
   produce(db, (d) => {
     const ph = ensure(d);
-    if ((input.status === "valide" || input.status === "retire") && !ph.referentIds.includes(ctx.user.id)) fail("Seul un vétérinaire référent peut valider ou retirer une fiche molécule.");
+    if ((input.status === "valide" || input.status === "retire") && ctx.user.roleId !== "dg" && !ph.referentIds.includes(ctx.user.id)) fail("Seul un vétérinaire référent peut valider ou retirer une fiche molécule.");
     const prev = ph.states[input.id];
     const st = prev ?? { status: "a_valider" as MoleculeStatus, version: 1, history: [] };
     st.status = input.status;
@@ -57,11 +57,18 @@ export const saveDraftMolecule: Service<DraftInput & { id?: string }, string> = 
     const ph = ensure(d);
     const clean = { ...input, name: input.name.trim(), posologies: input.posologies.map((p) => ({ ...p, id: p.id || uid("pos") })) };
     if (input.id) {
+      if (!input.id.startsWith("loc-")) {
+        if (ctx.user.roleId !== "dg") fail("Modification du référentiel réservée au DG.");
+        if (!ph.drafts.some(x => x.id === input.id)) {
+          const base = must(referenceDraft(input.id), "Fiche introuvable.");
+          ph.drafts.push({ ...base, createdById: ctx.user.id, createdAt: ctx.now });
+        }
+      }
       const ex = must(ph.drafts.find((x) => x.id === input.id), "Fiche introuvable.");
       Object.assign(ex, clean, { id: ex.id });
       const st = ph.states[ex.id] ?? { status: "brouillon" as MoleculeStatus, version: 1, history: [] };
       st.version += 1;
-      if (st.status === "valide") st.status = "a_valider";
+      if (st.status === "valide" || !input.id.startsWith("loc-")) st.status = "a_valider";
       st.history.unshift({ date: ctx.now, userId: ctx.user.id, action: `Version ${st.version} enregistrée` });
       ph.states[ex.id] = st;
       return { message: "Fiche modifiée : elle repasse « à valider ».", data: ex.id };

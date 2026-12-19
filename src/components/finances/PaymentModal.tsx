@@ -28,7 +28,7 @@ interface Props {
 
 /** Encaissement simulé (espèces, Mobile Money, carte, virement, chèque) — aucun mouvement d'argent réel. */
 export default function PaymentModal({ isOpen, onClose, clientId, invoiceId, defaultAmount, defaultKind = "reglement", title = "Enregistrer un encaissement", onDone }: Props) {
-  const { db, run, establishment } = useDemo();
+  const { db, run, establishment, can } = useDemo();
   const opts = useOptions();
   const [client, setClient] = useState("");
   const [amount, setAmount] = useState(NaN);
@@ -63,10 +63,11 @@ export default function PaymentModal({ isOpen, onClose, clientId, invoiceId, def
 
   const targets = useMemo(() => {
     if (!client) return [];
+    if (invoiceId) return db.invoices.filter(i => i.id === invoiceId).map(i => ({value: `inv:${i.id}`, label: `${i.code} — solde ${formatXOF(invoiceBalance(db, i))}`}));
     const invs = db.invoices.filter((i) => i.clientId === client && i.kind === "facture" && isActiveInvoice(i) && invoiceBalance(db, i) > 0).map((i) => ({ value: `inv:${i.id}`, label: `${i.code} — solde ${formatXOF(invoiceBalance(db, i))}` }));
     const recs = db.openingReceivables.filter((r) => r.clientId === client && r.amount - receivablePaid(db, r.id) > 0).map((r) => ({ value: `rec:${r.id}`, label: `${r.code} (créance antérieure) — reste ${formatXOF(r.amount - receivablePaid(db, r.id))}` }));
     return [...invs, ...recs];
-  }, [db, client]);
+  }, [db, client, invoiceId]);
 
   const targetBalance = (() => {
     if (target.startsWith("inv:")) {
@@ -133,7 +134,7 @@ export default function PaymentModal({ isOpen, onClose, clientId, invoiceId, def
           <Button size="sm" variant="outline" onClick={onClose}>
             Annuler
           </Button>
-          <Button size="sm" onClick={save} disabled={!client || !(amount > 0) || !account || (method === "mobile_money" && !operator) || (!!split && (!(split.amount > 0) || !split.account || (split.method === "mobile_money" && !split.operator)))}>
+          <Button size="sm" onClick={save} disabled={!can("encaissement", "create") || (!can("finances", "figures") && !!invoiceId && over > 0) || !client || !(amount > 0) || !account || (method === "mobile_money" && !operator) || (!!split && (!(split.amount > 0) || !split.account || (split.method === "mobile_money" && !split.operator)))}>
             Encaisser (simulation)
           </Button>
         </>
@@ -142,7 +143,7 @@ export default function PaymentModal({ isOpen, onClose, clientId, invoiceId, def
       <div className="space-y-4">
         <DemoNotice>Paiement enregistré localement à titre de démonstration. Aucun débit Mobile Money, carte ou virement n&apos;est effectué.</DemoNotice>
         <FormGrid>
-          <SelectField label="Client" required value={client} onChange={(x) => { setClient(x); setTarget(""); }} options={opts.clients} disabled={!!clientId || !!invoiceId} />
+          <SelectField label="Client" required value={client} onChange={(x) => { setClient(x); setTarget(""); }} options={invoiceId ? opts.clients.filter(o => o.value === client) : opts.clients} disabled={!!clientId || !!invoiceId} />
           <NumberField label="Montant" required suffix="FCFA" value={amount} onChange={setAmount} min={0} step={100} />
           <SelectField label="Moyen de paiement" value={method} onChange={(x) => setMethod(x as PaymentMethod)} options={optionsOf("paymentMethod")} />
           {method === "mobile_money" && <MobileOperatorPicker value={operator} onChange={setOperator} />}

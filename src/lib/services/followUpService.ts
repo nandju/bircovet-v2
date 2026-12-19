@@ -34,7 +34,7 @@ export function startPlanInDraft(d: DemoDB, ctx: ActionCtx, input: StartPlanInpu
   if (!d.followUps) d.followUps = [];
   const s = settingsOf(d);
   const patient = input.patientId ? d.patients.find((p) => p.id === input.patientId) : undefined;
-  const context = input.context ?? (input.farmId ? "rente" : contextForSpecies(patient?.species));
+  const context = input.context ?? (input.farmId ? "rente" : patient?.setting??contextForSpecies(patient?.species));
   for (const p of d.followUps) {
     if (p.status !== "actif" || p.clientId !== input.clientId) continue;
     const same = (input.patientId && p.patientId === input.patientId) || (input.farmId && p.farmId === input.farmId) || (!input.patientId && !input.farmId && !p.patientId && !p.farmId);

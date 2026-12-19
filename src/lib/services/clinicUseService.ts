@@ -35,7 +35,8 @@ export function drawClinical(d: DemoDB, ctx: ActionCtx, productId: string, qty: 
   let k = 0;
   while (need > EPS) {
     // D'abord le flacon déjà entamé, puis un flacon plein déjà mis en clinique, sinon un flacon pris à la pharmacie.
-    const inClinic = openContainersOf(d, productId, ctx.establishmentId);
+    const inClinic = openContainersOf(d, productId, ctx.establishmentId).filter(c=>
+      d.lots.some(l=>l.id===c.lotId&&l.productId===productId&&l.establishmentId===ctx.establishmentId&&l.status==="disponible"&&l.expiryDate>=today(ctx)));
     let c = inClinic.find((x) => !x.sealed && x.remaining > EPS) ?? inClinic.find((x) => x.sealed && x.remaining > EPS);
     if (c?.sealed) {
       c.sealed = false;

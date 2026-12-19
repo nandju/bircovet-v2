@@ -80,7 +80,16 @@ export async function createKernel(opts: KernelOptions): Promise<Kernel> {
   const maxAttempts = opts.maxAttempts ?? 8;
   const app = Fastify({ logger: opts.logger ?? false, genReqId: () => randomUUID(), bodyLimit: opts.bodyLimit ?? 40 * 1024 * 1024 });
   // Appels depuis l'application (autre adresse que l'API) : en-têtes CORS. Pas de cookie : le jeton voyage dans Authorization.
+  const intakeRates=new Map<string,{until:number;hits:number}>();
   app.addHook("onRequest", async (req, reply) => {
+    if(req.url.startsWith("/api/synchro/"))reply.header("cache-control","no-store");
+    if(req.method==="POST"&&req.url.split("?")[0]==="/api/synchro/portail"){
+      const now=Date.now();
+      for(const [k,x] of intakeRates)if(x.until<=now)intakeRates.delete(k);
+      const bucket=intakeRates.get(req.ip)||{until:now+60000,hits:0};
+      if(++bucket.hits>80||intakeRates.size>10000)return reply.code(429).send({error:"Patientez une minute."});
+      intakeRates.set(req.ip,bucket);
+    }
     const origin = req.headers.origin;
     if (origin && (!opts.origins?.length || opts.origins.includes(origin))) {
       reply.header("access-control-allow-origin", origin).header("vary", "origin");
@@ -290,7 +299,7 @@ export async function createKernel(opts: KernelOptions): Promise<Kernel> {
         }
         const r: ModuleRouter = {
           get: (p, h) => void scope.get(p, (req, reply) => handle(def, h, req, reply, false)),
-          post: (p, h, o) => void scope.post(p, (req, reply) => handle(def, h, req, reply, !!o?.idempotent, !!o?.public)),
+          post: (p, h, o) => void scope.post(p,p==="/portail"?{bodyLimit:16384}:{}, (req, reply) => handle(def, h, req, reply, !!o?.idempotent, !!o?.public)),
           patch: (p, h) => void scope.patch(p, (req, reply) => handle(def, h, req, reply, false)),
         };
         try {

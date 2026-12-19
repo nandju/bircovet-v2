@@ -7,7 +7,7 @@ export interface QuickInput {
   /** Client existant, ou nouveau client minimal. */
   clientId?: string;
   client?: { name: string; phone: string; city?: string; address?: string; acquisition?: string };
-  patient: { name: string; species: string; sex?: Patient["sex"]; ageYears?: number; birthDate?: string; breed?: string; avatar?: string; birthdayWish?: boolean; socialConsent?: boolean };
+  patient: { setting?:Patient["setting"]; name: string; species: string; sex?: Patient["sex"]; ageYears?: number; birthDate?: string; breed?: string; avatar?: string; birthdayWish?: boolean; socialConsent?: boolean };
 }
 
 /**
@@ -26,7 +26,7 @@ export const quickRegister: Service<QuickInput, { clientId: string; patientId: s
     const birth = exact || (input.patient.ageYears && input.patient.ageYears > 0 ? addDays(day, -Math.round(input.patient.ageYears * 365)) : "");
     const pid = uid("pat");
     d.patients.unshift({
-      id: pid, ...(input.patient.avatar?.startsWith("data:image/") ? { avatar: input.patient.avatar } : {}), code: nextCode(d, "patient", "PAT"), name: input.patient.name.trim(), species: input.patient.species, breed: input.patient.breed?.trim() ?? "", sex: input.patient.sex ?? "inconnu", birthDate: birth, birthDateEstimated: !!birth && !exact, ...(birth ? { birthPrecision: exact ? ("jour" as const) : ("age" as const) } : {}), birthdayWish: input.patient.birthdayWish || undefined, socialConsent: input.patient.socialConsent || undefined, chip: "", passport: "", insurance: "", color: "",
+      id: pid, ...(input.patient.avatar?.startsWith("data:image/") ? { avatar: input.patient.avatar } : {}), code: nextCode(d, "patient", "PAT"), name: input.patient.name.trim(), species: input.patient.species, setting:input.patient.setting, breed: input.patient.breed?.trim() ?? "", sex: input.patient.sex ?? "inconnu", birthDate: birth, birthDateEstimated: !!birth && !exact, ...(birth ? { birthPrecision: exact ? ("jour" as const) : ("age" as const) } : {}), birthdayWish: input.patient.birthdayWish || undefined, socialConsent: input.patient.socialConsent || undefined, chip: "", passport: "", insurance: "", color: "",
       ownerId: client.id, ownerHistory: [{ clientId: client.id, from: day, reason: "Enregistrement rapide" }], allergies: [], alerts: [], vitalStatus: "vivant", vitals: [], vaccinations: [], notes: [], photos: [], exams: [], archived: false, createdAt: day, incomplete: true,
     } as Patient);
     audit(d, ctx, { module: "Patients", action: "Enregistrement rapide", target: `${input.patient.name} — ${client.name}` });

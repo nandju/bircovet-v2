@@ -1,4 +1,5 @@
 "use client";
+import { Spotlight } from "@/components/common/WorkTools";
 
 import RecordNotFound from "@/components/common/RecordNotFound";
 import Can from "@/components/common/Can";
@@ -48,6 +49,7 @@ export default function ProductDetail({ id }: { id: string }) {
   const eco = economics(p);
   return (
     <div className="space-y-4 md:space-y-6">
+      <Spotlight product={p}/>
       <PageBreadcrumb
         pageTitle={p.name}
         subtitle={`${p.code} · ${p.form}`}
@@ -111,7 +113,7 @@ export default function ProductDetail({ id }: { id: string }) {
               { label: "Forme / présentation", value: p.form },
               { label: "Usage humain", value: p.humanUse ? "Oui — posologie non extrapolable" : undefined },
               { label: "Posologie (notice)", value: p.posologie, wide: true },
-              { label: "Posologies par espèce", wide: true, value: p.speciesDoses?.length ? p.speciesDoses.map((d) => `${speciesNames([d.species])} : ${String(d.min).replace(".", ",")}${d.max && d.max > d.min ? ` à ${String(d.max).replace(".", ",")}` : ""} ${d.unit}${d.route ? ` ${d.route}` : ""}${d.frequency ? `, ${d.frequency}` : ""}${d.note ? ` (${d.note})` : ""}`).join(" · ") : undefined },
+              { label: "Posologies par espèce", wide: true, value: p.speciesDoses?.length ? p.speciesDoses.map((d) => `${speciesNames([d.species])} · ${d.purpose === "prevention" ? "Prévention" : d.purpose === "traitement" ? "Traitement" : "Usage non précisé"} : ${String(d.min).replace(".", ",")}${d.max && d.max > d.min ? ` à ${String(d.max).replace(".", ",")}` : ""} ${d.unit}${d.route ? ` ${d.route}` : ""}${d.frequency ? `, ${d.frequency}` : ""}${d.note ? ` (${d.note})` : ""}`).join(" · ") : undefined },
               { label: "Enregistré par", value: p.createdById ? `${userName(db, p.createdById)}${p.createdAt ? `, le ${formatDateTime(p.createdAt)}` : ""}` : undefined },
               { label: "Contre-indications", value: p.contraIndications, wide: true },
               { label: "Conservation", value: p.conservation },

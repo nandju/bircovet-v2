@@ -1,3 +1,4 @@
+import {necError} from "../condition";
 import { isMapsUrl } from "../birthInput";
 import { uid } from "../format";
 import type { Patient, Vaccination, Vital } from "../types";
@@ -7,7 +8,7 @@ import { queueIfOffline } from "./syncService";
 export type PatientInput = Pick<
   Patient,
   "name" | "species" | "breed" | "sex" | "birthDate" | "birthDateEstimated" | "chip" | "passport" | "insurance" | "color" | "ownerId" | "allergies" | "alerts" | "avatar"
-> & Partial<Pick<Patient, "birthdayWish" | "socialConsent" | "birthPrecision" | "mapsUrl" | "nacKind" | "icon">> & { initialWeight?: number };
+> & Partial<Pick<Patient, "birthdayWish" | "socialConsent" | "birthPrecision" | "mapsUrl" | "nacKind" | "icon" | "setting" | "motherId">> & { initialWeight?: number };
 
 function validate(p: Pick<Patient, "name" | "species" | "ownerId" | "birthDate" | "mapsUrl">) {
   if (!p.name.trim()) fail("Le nom de l'animal est obligatoire.");
@@ -48,6 +49,16 @@ export const updatePatient: Service<{ id: string; patch: Partial<Omit<PatientInp
     if (p.vitalStatus === "decede") fail("Dossier d'un animal décédé : modification verrouillée dans la démonstration.");
     const { initialWeight: _w, ...rest } = patch;
     void _w;
+    if ("motherId" in rest && rest.motherId!==p.motherId){
+      if(p.litterId)fail("Lien géré par la portée.");
+      if(rest.motherId){
+        const mother=must(d.patients.find(x=>x.id===rest.motherId));
+        if(mother.ownerId!==p.ownerId||mother.species!==p.species||!mother.sex.startsWith("femelle")||(mother.birthDate&&p.birthDate&&mother.birthDate>=p.birthDate))fail("Vérifiez la mère, son espèce et son âge.");
+        const seen=new Set([p.id]);
+        let parent:Patient|undefined=mother;
+        while(parent){if(seen.has(parent.id))fail("Filiation circulaire.");seen.add(parent.id);const mid:string|undefined=parent.motherId;parent=d.patients.find(x=>x.id===mid)}
+      }
+    }
     Object.assign(p, rest);
     validate(p);
     p.incomplete = false;
@@ -59,6 +70,7 @@ export const addVital: Service<{ patientId: string; vital: Omit<Vital, "id" | "a
   produce(db, (d) => {
     const p = must(d.patients.find((x) => x.id === patientId));
     if (!(vital.weightKg > 0)) fail("Le poids doit être positif.");
+    const issue=necError(vital.condition,p.species);if(issue)fail(issue);
     if (vital.bcs !== undefined && !(vital.bcs >= 1 && vital.bcs <= 9)) fail("Note d'état corporel : de 1 à 9.");
     p.vitals.push({ ...vital, id: uid("vit"), date: vital.date || ctx.now, authorId: ctx.user.id });
     p.vitals.sort((a, b) => a.date.localeCompare(b.date));

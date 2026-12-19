@@ -1,7 +1,6 @@
 "use client";
 
 import { useDemo } from "@/context/DemoStoreContext";
-import { useToast } from "@/context/ToastContext";
 import { isRead, visibleTo } from "@/lib/notifications";
 import { runAlertScan } from "@/lib/services/alertsService";
 import { useEffect, useRef } from "react";
@@ -45,16 +44,9 @@ export function systemNotify(title: string, body: string, tag?: string) {
  */
 export default function AlertCenter() {
   const { db, run, user } = useDemo();
-  const toast = useToast();
   const runRef = useRef(run);
   const ready = useRef(false);
   const mountedAt = useRef(0);
-  const summary = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const pendingRef = useRef(0);
-  useEffect(() => () => clearTimeout(summary.current), []);
-  useEffect(() => {
-    pendingRef.current = user ? db.notifications.filter((n) => n.push && visibleTo(n, user) && !isRead(n, user.id)).length : 0;
-  }, [db.notifications, user]);
   useEffect(() => {
     runRef.current = run;
   }, [run]);
@@ -78,29 +70,18 @@ export default function AlertCenter() {
     const fresh = db.notifications.filter((n) => n.push && visibleTo(n, user) && !isRead(n, user.id) && !shown.has(n.id));
     const opening = !ready.current || Date.now() - mountedAt.current < 15_000;
     if (opening) {
-      // À l'ouverture : pas de rafale, un seul résumé après la vérification initiale.
-      if (!ready.current) {
-        mountedAt.current = Date.now();
-        summary.current = setTimeout(() => {
-          const n = pendingRef.current;
-          if (n) toast.show("info", `${n} alerte(s) non lue(s) — voir la cloche.`);
-        }, 3000);
-      }
+      if (!ready.current) mountedAt.current = Date.now();
       ready.current = true;
       fresh.forEach((n) => shown.add(n.id));
       saveShown(shown);
       return;
     }
     if (!fresh.length) return;
-    const top = fresh.slice(0, 3);
-    for (const n of top) {
-      const sys = systemNotify(n.title, n.body, n.id);
-      if (!sys || document.visibilityState === "visible") toast.show(n.level === "critique" || n.level === "alerte" ? "warning" : "info", `${n.title} — ${n.body}`);
-    }
-    if (fresh.length > 3) toast.show("info", `+ ${fresh.length - 3} autre(s) alerte(s).`);
+    // Une seule présentation dans Cliva. Garder les notifications système en arrière-plan.
+    if(document.visibilityState==="hidden") for(const n of fresh.slice(0,3))systemNotify(n.title,n.body,n.id);
     fresh.forEach((n) => shown.add(n.id));
     saveShown(shown);
-  }, [db.notifications, user, toast]);
+  }, [db.notifications, user]);
 
   return null;
 }

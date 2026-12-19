@@ -7,8 +7,8 @@
  * Pour chaque fichier de services : les modules dont il faut avoir un droit d'écriture
  * (création, modification, validation ou administration) sur au moins un. « * » : toute l'équipe.
  */
-import { can, type ModuleId } from "../permissions";
-import type { RoleId, Settings } from "../types";
+import { dutyAllows, can, type ModuleId } from "../permissions";
+import type { DemoDB, RoleId, Settings } from "../types";
 
 type Rule = ModuleId[] | "*";
 
@@ -127,8 +127,12 @@ const BY_SERVICE: Record<string, Rule> = {
 const WRITE = ["create", "update", "validate", "admin"] as const;
 
 /** Message de refus, ou null si l'opération est permise à ce rôle. */
-export function guardOperation(roleId: RoleId, name: string): string | null {
+export function guardOperation(roleId: RoleId, name: string, db?:DemoDB, userId?:string): string | null {
+  if(db&&userId&&dutyAllows(db,userId,roleId,name))return null;
   const file = name.split(".")[0] ?? "";
+  if (name === "paymentsService.recordPayment" || name === "paymentsService.recordSplitPayment")
+    return can(roleId, "encaissement", "create") ? null : "Encaissement non autorisé.";
+  if (file === "paymentsService" && !can(roleId, "finances", "create")) return "Action financière non autorisée.";
   const rule = BY_SERVICE[name] ?? BY_FILE[file];
   if (!rule) return "Opération non répertoriée : refusée par précaution.";
   if (rule === "*") return roleId === "confrere" || roleId === "editeur" ? "Votre profil ne peut pas modifier les données de la clinique." : null;

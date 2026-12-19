@@ -1,4 +1,5 @@
 "use client";
+import {productMatches} from "@/components/common/WorkTools";
 
 import { searchClinicalCases } from "@/lib/clinicalCases";
 import { useDemo } from "@/context/DemoStoreContext";
@@ -59,7 +60,7 @@ export default function GlobalSearch({ className }: { className?: string }) {
       const n = searchClinicalCases(db, q, { limit: 99 }).length;
       if (n) out.push({ group: "Cas cliniques", label: `« ${q.trim()} » : ${n} cas déjà traité(s)`, sub: "Voir ce qui a été fait et reprendre le traitement", href: `/consultations/cas-cliniques?q=${encodeURIComponent(q.trim())}` });
     }
-    if (can("stock")) db.products.filter((p) => has(p.name, p.code)).slice(0, 4).forEach((p) => out.push({ group: "Articles", label: p.name, sub: p.code, href: `/stock/articles/${p.id}` }));
+    if (can("stock")) db.products.filter((p) => !p.deleted&&(has(p.name, p.code)||productMatches(p,term))).slice(0, 4).forEach((p) => out.push({ group: "Articles", label: p.name, sub: p.code, href: `/stock/articles/${p.id}` }));
     if (can("exploitations")) db.farms.filter((f) => has(f.name, f.code, f.location)).slice(0, 3).forEach((f) => out.push({ group: "Exploitations", label: f.name, sub: `${f.code} · ${f.location}`, href: `/exploitations/${f.id}` }));
     return out;
   }, [q, db, can, user]);

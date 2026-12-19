@@ -1,3 +1,4 @@
+import {necError} from "../condition";
 /** v100 : relevés d'aliment, d'eau et de poids ; pesées du cheptel ; lots de reproduction (synchronisation, IA). */
 import { uid } from "../format";
 import type { FeedLog, HerdWeighing, ReproBatch, ReproFemale } from "../types";
@@ -61,10 +62,11 @@ export const saveHerdWeighing: Service<Omit<HerdWeighing, "id" | "byId" | "at">,
   produce(db, (d) => {
     if (!DAY.test(input.date) || input.date > today(ctx)) fail("Date de pesée invalide.");
     const groups = input.groups
-      .map((g) => ({ label: g.label.trim(), count: Math.round(g.count), sample: g.sample.filter((x) => Number.isFinite(x) && x > 0) }))
+      .map((g) => ({ label: g.label.trim(), count: Math.round(g.count), condition:g.condition,sample: g.sample.filter((x) => Number.isFinite(x) && x > 0) }))
       .filter((g) => g.label && g.count > 0);
     if (!groups.length) fail("Indiquez au moins une catégorie avec son effectif.");
     for (const g of groups) {
+      const issue=necError(g.condition,input.species,g.count);if(issue)fail(issue);
       if (!g.sample.length) fail(`${g.label} : pesez ou estimez au moins un animal.`);
       if (g.sample.length > g.count) fail(`${g.label} : plus d'animaux pesés que l'effectif.`);
       if (g.sample.some((x) => x > 2000)) fail(`${g.label} : un poids dépasse 2 000 kg.`);

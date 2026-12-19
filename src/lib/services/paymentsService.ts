@@ -1,5 +1,6 @@
 /** Encaissements SIMULÉS : aucun mouvement d'argent réel. */
 import { invoiceBalance, isActiveInvoice, paymentUnallocated, receivablePaid } from "../calc";
+import { can } from "../permissions";
 import { uid } from "../format";
 import type { Payment, PaymentMethod, MobileOperator } from "../types";
 import { audit, fail, must, nextCode, positive, produce, today, type Service } from "./core";
@@ -25,6 +26,13 @@ export interface PaymentInput {
 
 export const recordPayment: Service<PaymentInput, string> = (db, ctx, input) =>
   produce(db, (d) => {
+    if (!can(ctx.user.roleId, "encaissement", "create")) fail("Encaissement non autorisé.");
+    if (!can(ctx.user.roleId, "finances", "figures") && !can(ctx.user.roleId, "finances", "create")) {
+      const line = input.allocations[0];
+      const inv = d.invoices.find(i => i.id === line?.invoiceId);
+      if (!inv || inv.establishmentId !== ctx.establishmentId || input.allocations.length !== 1 || line.amount !== input.amount || line.receivableId)
+        fail("Sélectionnez une facture de cet établissement et respectez son solde.");
+    }
     const existing = d.payments.find((p) => p.opKey === input.opKey);
     if (existing) return { message: "Paiement déjà enregistré — aucun double comptage.", data: existing.id };
     positive(input.amount, "Le montant");

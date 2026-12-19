@@ -1,4 +1,5 @@
 "use client";
+import { ProductFilter, productMatches } from "@/components/common/WorkTools";
 
 import AppModal from "@/components/common/AppModal";
 import EmptyState from "@/components/common/EmptyState";
@@ -198,18 +199,21 @@ export default function KitsPage() {
 
 function KitContent({ kit, canUse, manager, onUse, onReturn }: { kit: Kit; canUse: boolean; manager: boolean; onUse: (p: string) => void; onReturn: (p: string) => void }) {
   const { db, today } = useDemo();
+  const [lookup,search]=useState("");
   const ids = [...new Set([...kit.lines.map((l) => l.productId), ...kit.standard.map((s) => s.productId)])];
   if (!ids.length) return <p className="py-6 text-center text-sm text-gray-500">Trousse vide. {manager ? "Dotez-la depuis le stock." : "Demandez un réapprovisionnement."}</p>;
   return (
     <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+      <li><ProductFilter value={lookup} change={search}/></li>
       {ids.map((id) => {
         const p = db.products.find((x) => x.id === id);
+        if(!productMatches(p,lookup))return null;
         const lines = kit.lines.filter((l) => l.productId === id).sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
         const qty = kitQty(kit, id);
         const std = kit.standard.find((s) => s.productId === id)?.qty;
         const low = std !== undefined && qty < std;
         return (
-          <li key={id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+          <li key={id} className="py-3"><details><summary className="cursor-pointer font-medium">{p?.name} · {qty} {p?.stockUnit}{low?" · À compléter":""}</summary><div className="flex flex-wrap items-center justify-between gap-3 py-3">
             <span className="min-w-0">
               <span className="font-medium text-gray-800 dark:text-white/90">{p?.name}</span>
               <span className="block text-theme-xs text-gray-500">
@@ -224,7 +228,7 @@ function KitContent({ kit, canUse, manager, onUse, onReturn }: { kit: Kit; canUs
               {canUse && qty > 0 && <Button size="xs" variant="outline" onClick={() => onUse(id)}>Utiliser</Button>}
               {manager && qty > 0 && <Button size="xs" variant="ghost" onClick={() => onReturn(id)}>Retour / perte</Button>}
             </span>
-          </li>
+          </div></details></li>
         );
       })}
     </ul>

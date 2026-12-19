@@ -43,7 +43,7 @@ export interface ClinicStock {
 export function clinicStock(db: DemoDB, p: Product, establishmentId: string, todayIso: string): ClinicStock {
   const cu = p.clinicUse ?? DEFAULT_CLINIC_USE;
   const open = openContainersOf(db, p.id, establishmentId);
-  const inOpen = open.reduce((s, c) => s + c.remaining, 0);
+  const inOpen = open.filter(c=>(!c.useBy||c.useBy>=todayIso)&&db.lots.some(l=>l.id===c.lotId&&l.status==="disponible"&&l.expiryDate>=todayIso&&l.establishmentId===establishmentId&&l.productId===p.id)).reduce((s, c) => s + c.remaining, 0);
   const fullUnits = db.lots.filter((l) => l.productId === p.id && l.establishmentId === establishmentId && l.status === "disponible" && l.expiryDate >= todayIso).reduce((s, l) => s + l.qtyAvailable, 0);
   const available = inOpen + fullUnits * cu.perStockUnit;
   const since = new Date(`${todayIso}T00:00:00`);
@@ -58,6 +58,10 @@ export function clinicStock(db: DemoDB, p: Product, establishmentId: string, tod
           used += a.qty;
           n++;
         }
+  for(const inv of db.invoices??[]) {
+    if(!inv.herdRoundId||inv.establishmentId!==establishmentId||!inv.validatedAt||inv.validatedAt.slice(0,10)<from)continue;
+    for(const u of inv.herdUsage??[]) if(u.productId===p.id&&u.draws?.length) used+=u.qty;
+  }
   // Soins d'hospitalisation : comptés en flacons entiers (sortis du stock), convertis en unités d'utilisation.
   for (const h of db.hospitalizations ?? [])
     if (h.establishmentId === establishmentId)

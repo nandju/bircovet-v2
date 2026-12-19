@@ -1,4 +1,6 @@
 "use client";
+import { BillActions } from "@/components/common/WorkTools";
+import { RecordActions } from "@/components/common/WorkTools";
 
 import RecordNotFound from "@/components/common/RecordNotFound";
 import { PatientLink } from "@/components/common/RecordLinks";
@@ -42,7 +44,7 @@ export default function ClientDetail({ id }: { id: string }) {
   const patients = db.patients.filter((p) => p.ownerId === c.id);
   const formerPatients = db.patients.filter((p) => p.ownerId !== c.id && p.ownerHistory.some((h) => h.clientId === c.id));
   const appts = db.appointments.filter((a) => a.clientId === c.id).sort((a, b) => b.start.localeCompare(a.start));
-  const invoices = db.invoices.filter((i) => i.clientId === c.id).sort((a, b) => b.date.localeCompare(a.date));
+  const invoices = db.invoices.filter((i) => !i.removedAt && i.clientId === c.id).sort((a, b) => b.date.localeCompare(a.date));
   const payments = db.payments.filter((p) => p.clientId === c.id).sort((a, b) => b.date.localeCompare(a.date));
   const receivables = db.openingReceivables.filter((r) => r.clientId === c.id);
   const farms = db.farms.filter((f) => f.clientId === c.id);
@@ -53,6 +55,7 @@ export default function ClientDetail({ id }: { id: string }) {
 
   return (
     <div className="space-y-4 md:space-y-6">
+      <RecordActions recordKey={"client:"+c.id} name={c.name}/>
       <PageBreadcrumb
         pageTitle={c.name}
         trail={[{ label: "Clients", href: "/clients" }]}
@@ -231,6 +234,7 @@ export default function ClientDetail({ id }: { id: string }) {
                 { key: "t", header: "Total", align: "end", render: (i) => (i.kind === "avoir" ? `− ${formatXOF(invoiceTotal(i))}` : formatXOF(invoiceTotal(i))) },
                 { key: "b", header: "Solde", align: "end", render: (i) => (i.kind === "avoir" ? "—" : formatXOF(invoiceBalance(db, i))) },
                 { key: "s", header: "Statut", render: (i) => <StatusBadge kind="invoice" value={i.status} /> },
+                {key:"correction",header:"Actions",render:i=><BillActions inv={i}/>},
               ]}
               emptyTitle="Aucune facture"
             />

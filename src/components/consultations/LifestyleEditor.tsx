@@ -1,4 +1,5 @@
 "use client";
+import { MealFields, speciesHabits } from "@/components/common/WorkTools";
 
 /**
  * Mode de vie, alimentation et comportement, tels que le propriétaire les rapporte :
@@ -76,6 +77,7 @@ export default function LifestyleEditor({ value, onChange, patient }: { value?: 
   const flags = lifestyleFlags(l);
   return (
     <div className="space-y-4">
+      <MealFields sp={patient?.species} value={l} change={set}/>
       {known && !lifestyleFilled(value) && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-brand-25 px-3 py-2 text-theme-xs text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">
           <span>Mode de vie noté le {formatDate(known.updatedAt ?? "")} : bains, aliment, comportement…</span>
@@ -116,11 +118,11 @@ export default function LifestyleEditor({ value, onChange, patient }: { value?: 
       <fieldset>
         <legend className="text-sm font-semibold text-gray-800 dark:text-white/90">Milieu de vie et comportement</legend>
         <p className="mt-2 text-theme-xs font-medium text-gray-600 dark:text-gray-400">Où et comment il vit</p>
-        <Chips options={HOUSING} value={l.housing ?? []} onChange={(housing) => set({ housing })} />
+        <Chips options={speciesHabits(patient?.species)?.[0]??HOUSING} value={l.housing ?? []} onChange={(housing) => set({ housing })} />
         <p className="mt-2 text-theme-xs font-medium text-gray-600 dark:text-gray-400">À la maison, il est…</p>
-        <Chips options={BEHAVIOR_HOME} value={l.behaviorHome ?? []} onChange={(behaviorHome) => set({ behaviorHome })} />
+        <Chips options={speciesHabits(patient?.species)?.[1]??BEHAVIOR_HOME} value={l.behaviorHome ?? []} onChange={(behaviorHome) => set({ behaviorHome })} />
         <p className="mt-2 text-theme-xs font-medium text-gray-600 dark:text-gray-400">Troubles observés par le propriétaire</p>
-        <Chips options={BEHAVIOR_ISSUES} value={l.behaviorIssues ?? []} onChange={(behaviorIssues) => set({ behaviorIssues })} />
+        <Chips options={speciesHabits(patient?.species)?.[2]??BEHAVIOR_ISSUES} value={l.behaviorIssues ?? []} onChange={(behaviorIssues) => set({ behaviorIssues })} />
         <p className="mt-2 text-theme-xs font-medium text-gray-600 dark:text-gray-400">Éducation ou dressage</p>
         <Chips options={Object.values(TRAINING_LABELS)} value={l.training ? [TRAINING_LABELS[l.training]] : []} onChange={(v) => set({ training: (Object.entries(TRAINING_LABELS).find(([, lab]) => lab === v[0])?.[0] as Lifestyle["training"]) ?? undefined })} single />
         <div className="mt-2"><TextAreaField label="Précisions sur le comportement" value={l.behaviorNotes ?? ""} onChange={(behaviorNotes) => set({ behaviorNotes })} rows={2} placeholder="Depuis quand, dans quelles situations, envers qui…" /></div>

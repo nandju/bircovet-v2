@@ -1,4 +1,5 @@
 "use client";
+import { PersonalActions } from "@/components/common/WorkTools";
 
 import ComponentCard from "@/components/common/ComponentCard";
 import EmptyState from "@/components/common/EmptyState";
@@ -187,25 +188,9 @@ const ACTIONS: { label: string; href: string; module: ModuleId; icon: React.Reac
   { label: "Nouveau client", href: "/clients/nouveau", module: "clients", icon: <UsersIcon /> },
   { label: "Consultation", href: "/consultations/nouvelle", module: "consultations", icon: <StethoscopeIcon /> },
   { label: "Admission", href: "/hospitalisation?nouveau=1", module: "hospitalisation", icon: <BedIcon /> },
-  { label: "Encaissement", href: "/finances/encaissements?nouveau=1", module: "finances", icon: <WalletIcon /> },
+  { label: "Encaissement", href: "/finances/encaissements?nouveau=1", module: "encaissement", icon: <WalletIcon /> },
   { label: "Devis", href: "/facturation/devis?nouveau=1", module: "facturation", icon: <ReceiptIcon /> },
   { label: "Commande", href: "/achats?nouveau=1", module: "achats", icon: <CartIcon /> },
 ];
 
-export function QuickActionsCard() {
-  const { can } = useDemo();
-  const items = ACTIONS.filter((a) => can(a.module, a.action ?? "create"));
-  if (!items.length) return null;
-  return (
-    <ComponentCard title="Actions rapides">
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-9">
-        {items.map((a) => (
-          <Link key={a.href} href={a.href} className="flex flex-col items-center gap-2 rounded-xl border border-gray-200 px-2 py-3 text-center text-theme-xs font-medium text-gray-700 transition hover:border-brand-300 hover:bg-brand-25 hover:text-brand-700 dark:border-gray-800 dark:text-gray-300 dark:hover:bg-white/5 [&_svg]:size-5">
-            <span className="text-brand-500">{a.icon}</span>
-            {a.label}
-          </Link>
-        ))}
-      </div>
-    </ComponentCard>
-  );
-}
+export function QuickActionsCard(){return <PersonalActions defaults={ACTIONS}/>;}

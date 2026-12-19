@@ -38,7 +38,7 @@ export const ALERT_STYLE = {
 function SpeciesPicker({ value, onChange, available }: { value: SpeciesCode; onChange: (s: SpeciesCode) => void; available?: SpeciesCode[] }) {
   return (
     <div role="radiogroup" aria-label="Espèce" className="flex flex-wrap gap-1.5">
-      {SPECIES.map((s) => {
+      {[...SPECIES, ...Array.from(new Set([...(available ?? []), value])).filter((c) => c.startsWith("x:")).map((c) => speciesOf(c)!)].map((s) => {
         const off = available && !available.includes(s.code);
         return (
           <button
@@ -82,7 +82,7 @@ function DoseTab() {
 
   const patient = qPatient ? db.patients.find((p) => p.id === qPatient) : undefined;
   const patientKg = patient ? [...patient.vitals].sort((a, b) => b.date.localeCompare(a.date))[0]?.weightKg : undefined;
-  const [species, setSpecies] = useState<SpeciesCode>(qSp ?? speciesFromPatient(patient?.species) ?? "ch");
+  const [species, setSpecies] = useState<SpeciesCode>(qSp ?? speciesFromPatient(patient?.species) ?? (patient?.species ? `x:${patient.species.trim()}` : "ch"));
   const [molId, setMolId] = useState(qMol ?? "");
   const [search, setSearch] = useState("");
   const [posoId, setPosoId] = useState(qPoso ?? "");
@@ -103,7 +103,7 @@ function DoseTab() {
 
   const mol = molecules.find((m) => m.id === molId);
   const posos = mol?.posologies.filter((p) => p.species === species) ?? [];
-  const poso = posos.find((p) => p.id === posoId) ?? posos[0];
+  const poso = posos.find((p) => p.id === posoId) ?? (posos.length > 1 && molId.startsWith("prd-") ? undefined : posos[0]);
   const molProductId = mol ? productIdOfMol(mol.id) : undefined;
   const products = mol ? (molProductId ? db.products.filter((p) => p.id === molProductId) : productsWith(db, mol.id)) : [];
   // Le produit en main peut être n'importe quel article du stock (ex. spécialité humaine à adapter).
@@ -151,7 +151,7 @@ function DoseTab() {
     setMilk(product?.withdrawalMilkDays != null ? String(product.withdrawalMilkDays) : "");
   }, [product]);
   useEffect(() => {
-    if (!kg && sp) setKg(String(sp.defaultKg));
+    if (!kg && sp?.defaultKg) setKg(String(sp.defaultKg));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [species]);
 
@@ -201,7 +201,7 @@ function DoseTab() {
       setMolId(`prd-${p.id}`);
       setProductId(p.id);
       setPosoId("");
-      if (!p.speciesDoses.some((d) => d.species === species)) {
+      if (!patient && !p.speciesDoses.some((d) => d.species === species)) {
         setSpecies(p.speciesDoses[0]!.species);
         setKg("");
       }
@@ -313,7 +313,7 @@ function DoseTab() {
 
         {posos.length > 0 && (
           <div>
-            <span className={labelCls}>Recommandation pour {sp?.name.toLowerCase()}</span>
+            <span className={labelCls}>{posos.length > 1 && molProductId ? "Choisissez la posologie" : "Recommandation"} pour {sp?.name.toLowerCase()}</span>
             <div className="flex flex-wrap gap-1.5">
               {posos.map((p) => (
                 <button key={p.id} type="button" onClick={() => setPosoId(p.id)} aria-pressed={poso?.id === p.id} className={cn("rounded-lg border px-3 py-1.5 text-start text-theme-xs", poso?.id === p.id ? "border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200" : "border-gray-200 text-gray-700 dark:border-gray-700 dark:text-gray-300")}>

@@ -12,3 +12,5 @@ export { guardOperation, GUARDED_FILES, maintenanceRefusal } from "./services/gu
 export { applyRoleSettings } from "./permissions";
 export { ASSISTANT_MESSAGES, ASSISTANT_STATUS, AssistantError, assistantChat, rateLimit, transcribeAudio, isConfigured as assistantConfigured } from "./assistant/server";
 export { resolveAction } from "./assistant/actions";
+export {cleanPreReg} from "./preRegistration";
+export {phoneKey} from "./clientActivity";

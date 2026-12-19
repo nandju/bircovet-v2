@@ -32,8 +32,8 @@ export default function ClientProfileCard({ client }: { client: Client }) {
   const { db, can } = useDemo();
   const money = useMoney("clients");
   const acts = activitiesOf(db, client);
-  const pets = db.patients.filter((p) => p.ownerId === client.id && p.vitalStatus === "vivant" && !RENTE_SPECIES.includes(p.species));
-  const farmAnimals = db.patients.filter((p) => p.ownerId === client.id && p.vitalStatus === "vivant" && RENTE_SPECIES.includes(p.species));
+  const pets = db.patients.filter((p) => p.ownerId === client.id && p.vitalStatus === "vivant" && !(p.setting ? p.setting==="rente" : RENTE_SPECIES.includes(p.species)));
+  const farmAnimals = db.patients.filter((p) => p.ownerId === client.id && p.vitalStatus === "vivant" && (p.setting ? p.setting==="rente" : RENTE_SPECIES.includes(p.species)));
   const farms = db.farms.filter((f) => f.clientId === client.id);
   const sales = db.invoices.filter((i) => i.clientId === client.id && i.channel === "comptoir" && i.status !== "annulee");
   const salesTotal = sales.reduce((s, i) => s + docTotal(i.lines), 0);

@@ -35,13 +35,13 @@ export default function MoleculeDetail({ id }: { id: string }) {
   const ph = pharmaOf(db);
   const state = ph.states[m.id];
   const status = statusOf(db, m.id);
-  const referent = !!user && ph.referentIds.includes(user.id);
+  const referent = !!user && (user.roleId === "dg" || ph.referentIds.includes(user.id));
   const products = productsWith(db, m.id);
   const posos = m.posologies.filter((p) => p.species === sp);
   const fiches = m.fiches.filter((f) => !sp || f.species.includes(sp));
   const rules = sp ? rulesFor(m, sp) : [];
   const family = FAMILIES.find((f) => f.code === m.family);
-  const isDraft = ph.drafts.some((d) => d.id === m.id);
+  const isDraft = user?.roleId === "dg" || (m.id.startsWith("loc-") && ph.drafts.some((d) => d.id === m.id));
 
   return (
     <div className="space-y-4 md:space-y-6">

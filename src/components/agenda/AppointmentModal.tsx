@@ -1,4 +1,5 @@
 "use client";
+import { VisitTeam } from "@/components/farms/HerdRound";
 import ActivityIcon from "@/components/common/ActivityIcon";
 import { ACTIVITY_KINDS, kindFromText } from "@/lib/activityKinds";
 import { cn } from "@/utils";
@@ -61,7 +62,7 @@ export default function AppointmentModal({ isOpen, onClose, appointment, default
     setSimple(!!appointment && !appointment.clientId);
     setV(
       appointment
-        ? { establishmentId: appointment.establishmentId, clientId: appointment.clientId, patientId: appointment.patientId, practitionerId: appointment.practitionerId, start: appointment.start, durationMin: appointment.durationMin, reason: appointment.reason, resource: appointment.resource, reminder: { ...appointment.reminder }, kind: appointment.kind, visitor: appointment.visitor }
+        ? { establishmentId: appointment.establishmentId, clientId: appointment.clientId, patientId: appointment.patientId, practitionerId: appointment.practitionerId, teamIds:appointment.teamIds, start: appointment.start, durationMin: appointment.durationMin, reason: appointment.reason, resource: appointment.resource, reminder: { ...appointment.reminder }, kind: appointment.kind, visitor: appointment.visitor }
         : {
             establishmentId: establishment.id,
             clientId: prefill?.clientId ?? "",
@@ -177,6 +178,7 @@ export default function AppointmentModal({ isOpen, onClose, appointment, default
             <SelectField label="Patient" value={v.patientId ?? ""} onChange={(x) => set("patientId", x)} options={opts.patientsOf(v.clientId)} disabled={!editable || !v.clientId} allowEmpty placeholder="(non précisé)" />
             </>}
             <SelectField label="Intervenant" required value={v.practitionerId} onChange={(x) => set("practitionerId", x)} options={opts.staff} disabled={!editable} />
+            {editable && (v.kind==="domicile" || v.kind==="visite" || !!appointment?.home || !!v.teamIds?.length) && <VisitTeam lead={v.practitionerId} value={v.teamIds} change={x=>set("teamIds",x)} />}
             <SelectField label="Établissement" value={v.establishmentId} onChange={(x) => set("establishmentId", x)} options={opts.establishments} disabled={!editable} />
             <TextField label="Date et heure" required type="datetime-local" value={v.start} onChange={(x) => set("start", x)} disabled={!editable} />
             <NumberField label="Durée du créneau" suffix="min" value={v.durationMin} onChange={(x) => set("durationMin", x)} min={5} step={5} disabled={!editable} hint={`Créneau par défaut de l'établissement : ${est?.slotMinutes ?? 30} min (paramétrable)`} />

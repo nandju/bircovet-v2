@@ -27,6 +27,14 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://cliva:${DB_PASSWORD}@db:5432/cliva
+      CLIVA_INTAKE_CLINIC: ${CLIVA_INTAKE_CLINIC:-}
+      CLIVA_INTAKE_ORIGIN: ${CLIVA_INTAKE_ORIGIN:-}
+      CLIVA_INTAKE_WHATSAPP: ${CLIVA_INTAKE_WHATSAPP:-}
+      CLIVA_INTAKE_KEY: ${CLIVA_INTAKE_KEY:-}
+      CLIVA_INTAKE_DAYS: ${CLIVA_INTAKE_DAYS:-}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_VERIFY_SID: ${TWILIO_VERIFY_SID:-}
       CLIVA_SECRET: ${CLIVA_SECRET:?secret requis}
       PORT: 4000
       # Adresse publique du serveur : les intégrateurs y envoient les notifications de paiement.

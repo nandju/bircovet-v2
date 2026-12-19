@@ -1,4 +1,5 @@
 "use client";
+import { PatientSetting } from "@/components/common/WorkTools";
 
 import PhotoInput from "@/components/common/PhotoInput";
 import { speciesEmoji } from "@/components/common/SpeciesIcon";
@@ -13,7 +14,7 @@ import type { Patient } from "@/lib/types";
 import { cn } from "@/utils";
 import { useMemo, useState } from "react";
 
-type Form = { mode: "nouveau" | "existant"; clientId: string; name: string; phone: string; city: string; pet: string; species: string; sex: Patient["sex"]; age: number; birth: string; breed: string; avatar?: string; wish: boolean; social: boolean };
+type Form = { setting?:Patient["setting"]; mode: "nouveau" | "existant"; clientId: string; name: string; phone: string; city: string; pet: string; species: string; sex: Patient["sex"]; age: number; birth: string; breed: string; avatar?: string; wish: boolean; social: boolean };
 const EMPTY: Form = { mode: "nouveau", clientId: "", name: "", phone: "", city: "", pet: "", species: "Chien", sex: "inconnu", age: 0, birth: "", breed: "", wish: false, social: false };
 
 /**
@@ -33,7 +34,7 @@ export default function QuickRegisterModal({ isOpen, onClose, onDone, submitLabe
     const input: QuickInput = {
       clientId: v.mode === "existant" ? v.clientId : undefined,
       client: v.mode === "nouveau" ? { name: v.name, phone: v.phone, city: v.city || undefined } : undefined,
-      patient: { name: v.pet, species: v.species, sex: v.sex, ageYears: v.age || undefined, birthDate: v.birth || undefined, breed: v.breed || undefined, avatar: v.avatar, birthdayWish: v.wish, socialConsent: v.social },
+      patient: { name: v.pet, setting:v.setting, species: v.species, sex: v.sex, ageYears: v.age || undefined, birthDate: v.birth || undefined, breed: v.breed || undefined, avatar: v.avatar, birthdayWish: v.wish, socialConsent: v.social },
     };
     const r = run(quickRegister, input);
     if (r.ok && r.data) {
@@ -82,7 +83,8 @@ export default function QuickRegisterModal({ isOpen, onClose, onDone, submitLabe
         <PhotoInput label="Photo de l'animal (facultatif)" value={v.avatar} onChange={(x) => setV({ ...v, avatar: x })} alt={v.pet || "Animal"} fallback={<span className="text-3xl">{speciesEmoji(v.species)}</span>} />
         <FormGrid cols={3}>
           <TextField label="Nom" value={v.pet} onChange={(x) => setV({ ...v, pet: x })} />
-          <SelectField label="Espèce" value={v.species} onChange={(x) => setV({ ...v, species: x })} options={SPECIES.map((s) => ({ value: s, label: s }))} />
+          <PatientSetting species={v.species} value={v.setting} change={setting=>setV({...v,setting})}/>
+          <SelectField label="Espèce" value={v.species} onChange={(x) => setV({ ...v, setting:undefined, species: x })} options={SPECIES.map((s) => ({ value: s, label: s }))} />
           <SelectField label="Sexe" value={v.sex} onChange={(x) => setV({ ...v, sex: x as Patient["sex"] })} options={optionsOf("sex")} />
           <NumberField label="Âge estimé" value={v.age} onChange={(x) => setV({ ...v, age: x })} min={0} max={40} step={0.5} suffix="an(s)" />
           <TextField label="Ou date de naissance" type="date" value={v.birth} onChange={(x) => setV({ ...v, birth: x })} />

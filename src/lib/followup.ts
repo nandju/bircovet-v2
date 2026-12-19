@@ -188,7 +188,7 @@ export function seedFollowUps(db: DemoDB, today: string): FollowUpPlan[] {
       id,
       clientId: c.clientId,
       patientId: c.patientId,
-      context: contextForSpecies(patient.species),
+      context: patient.setting??contextForSpecies(patient.species),
       source: "consultation",
       sourceId: c.id,
       label: `Consultation ${c.code} — ${patient.name}`,

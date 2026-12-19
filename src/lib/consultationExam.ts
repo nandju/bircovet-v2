@@ -24,6 +24,12 @@ export interface ExamModule {
 }
 
 export const EXAM_MODULES: ExamModule[] = [
+  {key:"dentaire",label:"Dentisterie · examen bucco-dentaire",words:["dent","bouche","bec","mastication","gingiv","halitose"],fields:[
+    {key:"site",label:"Structures examinées",chips:[]},
+    {key:"localisation",label:"Côté, arcade, numéro de dent ou zone du bec"},
+    {key:"constat",label:"Observations et limites de l’examen",chips:["Douleur","Asymétrie","Lésion","Saignement","Examen incomplet"]},
+    {key:"suite",label:"Schéma, soins envisagés et contrôle"}
+  ]},
   {
     key: "dermato",
     label: "Dermatologie",

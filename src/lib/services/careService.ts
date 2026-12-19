@@ -1,5 +1,6 @@
 import { careSummary, CARE_REASON, defaultNextCheck } from "../care";
 import { addDays, uid } from "../format";
+import {necError} from "../condition";
 import type { AttachedPhoto, CareCase, CareFollowUp, CareTreatment, FarmAnimal, FarmAnimalMeasure, FarmIntervention, InvoiceLine } from "../types";
 import { cleanPhotos } from "../photos";
 import { buildInvoice } from "./invoicesService";
@@ -71,6 +72,7 @@ export const addFarmAnimalMeasure: Service<{ farmId: string; animalId: string; m
     requireRole(ctx, [...ROLES], "mensurations");
     const f = must(d.farms.find((x) => x.id === farmId), "Exploitation introuvable.");
     const a = must((f.animals ?? []).find((x) => x.id === animalId), "Animal introuvable.");
+    const issue=necError(measure.condition,a.species);if(issue)fail(issue);
     const nums = [measure.weightKg, measure.chestCm, measure.lengthCm, measure.heightCm];
     if (!nums.some((n) => n && n > 0)) fail("Saisissez au moins un poids ou une mensuration.");
     if (nums.some((n) => n != null && !(n > 0))) fail("Les valeurs doivent être positives.");

@@ -245,29 +245,40 @@ export function newsMessage(db: DemoDB, clientId: ID, names: string[], pushes: P
   const client = db.clients.find((c) => c.id === clientId);
   const first = greetName(client);
   const who = names.length ? list(names) : "vos animaux";
-  const lines = pushes
-    .map((p) => {
-      const prod = db.products.find((x) => x.id === p.productId);
-      if (!prod) return "";
-      const forWho = p.targets.length && p.targets.length < names.length ? `Pour ${list(p.targets)} : ` : names.length > 1 ? "Pour tous : " : "";
-      return `- ${forWho}${prod.brandName ?? prod.name}${p.why.trim() ? ` — ${p.why.trim().replace(/\.$/, "")}` : ""}${showPrices && prod.salePrice ? ` (${formatXOF(prod.salePrice)} / ${prod.saleUnit.toLowerCase()})` : ""}.`;
-    })
-    .filter(Boolean);
-  const reco = lines.length ? `\n\nNous vous conseillons aussi :\n${lines.join("\n")}\nDisponible à la clinique ; dites-nous si vous voulez qu'on vous le prépare.` : "";
-  return `Bonjour ${first}, toute l'équipe prend des nouvelles de ${who}. Tout va bien ? Racontez-nous, même en deux mots.${reco}\n${signatureOf(db, vetName)}`;
+  const lines=productPitch(db,clientId,names,pushes,showPrices);
+  const intro="Bonjour "+first+", toute l’équipe prend des nouvelles de "+who+".";
+  const end=lines.length?"Répondez VISITE pour convenir d’un rendez-vous ou CONSEIL pour vérifier ensemble si cette option convient avant toute utilisation.":"Comment ça va à la maison ? Un petit mot nous fera plaisir. Nous pouvons aussi revoir ensemble les prochains contrôles et rappels.";
+  return [intro,...lines,end,signatureOf(db,vetName)].join("\n\n");
 }
 
-/** Phrase de départ pour expliquer l'intérêt d'un produit (à adapter). */
-export function defaultWhy(db: DemoDB, productId: ID): string {
-  const p = db.products.find((x) => x.id === productId);
-  if (!p) return "";
-  const n = `${p.name} ${p.category ?? ""} ${p.activeIngredient ?? ""}`.toLowerCase();
-  if (/pipette|nexgard|bravecto|frontline|simparica|fipronil|sarolaner|afoxolaner|fluralaner|collier/.test(n)) return "protège contre les puces et les tiques";
-  if (/vermifug|milbemax|drontal|praziquantel|fenbendazole|albendazole|pyrantel/.test(n)) return "vermifuge à donner régulièrement";
-  if (/antiparasit|deparasit|ivermectine|doramectine/.test(n)) return "antiparasitaire du programme de déparasitage";
-  if (/aliment|croquette|patee|ration/.test(n)) return "aliment adapté à son âge et à son activité";
-  if (/vitamine|complement|mineral|cmv|oligo/.test(n)) return "complément pour soutenir sa forme";
-  if (/shampo|bain|lotion|soin/.test(n)) return "soin adapté à sa peau, à utiliser au lieu d'un produit humain";
-  if (/vaccin/.test(n)) return "vaccin du programme de protection";
-  return "";
+export function productPitch(db:DemoDB,clientId:ID,names:string[],pushes:ProductPush[],showPrices:boolean){
+  const who=names.length?list(names):"vos animaux";
+  return pushes.map(item=>{
+    const product=db.products.find(p=>p.id===item.productId&&p.status==="actif");
+    const selected=item.targets.length?item.targets.filter(name=>names.includes(name)):names;
+    if(!product||(!selected.length&&item.targets.length))return "";
+    const namesText=selected.length?list(selected):who;
+    const context=selected.map(name=>{
+      const matches=db.patients.filter(p=>p.ownerId===clientId&&p.name===name&&!p.archived&&p.vitalStatus==="vivant");
+      if(matches.length!==1||db.farms.some(f=>f.clientId===clientId&&f.name===name))return "";
+      const last=db.consultations.filter(c=>c.clientId===clientId&&c.patientId===matches[0].id&&c.status==="valide").sort((a,b)=>b.date.localeCompare(a.date))[0];
+      if(!last)return "";
+      const topic=last.diagnosis+" "+last.reason;
+      const focus=/peau|dermat|prurit|gratt/i.test(topic)?"l’état de sa peau":/digest|vomiss|diarrh/i.test(topic)?"son confort digestif":/dent|bouche|gingiv/i.test(topic)?"son confort buccal":/poids|ration|aliment/i.test(topic)?"son alimentation":/vaccin|rappel/i.test(topic)?"son calendrier de vaccination":"son état général";
+      return "Depuis la visite du "+last.date.slice(0,10).split("-").reverse().join("/")+" de "+name+", comment évolue "+focus+" ?";
+    }).filter(Boolean);
+    const price=showPrices&&product.salePrice?" ("+formatXOF(product.salePrice)+" / "+product.saleUnit.toLowerCase()+")":"";
+    return [...context,"Pour "+namesText+", parlons de "+(product.brandName||product.name)+price+". "+(item.why.trim()||defaultWhy(db,product.id)).replace(/\.$/,"")+"."].join(" ");
+  }).filter(Boolean);
+}
+
+export function defaultWhy(db:DemoDB,productId:ID):string{
+ const p=db.products.find(x=>x.id===productId);
+ if(!p)return "";
+ const n=[p.category,p.name,p.indications].join(" ");
+ if(/vaccin/i.test(n))return "Vérifions le carnet ensemble pour savoir quelles protections restent à prévoir et fixer le bon moment pour le prochain rappel";
+ if(/vermifug|antiparasit|tiques|puces/i.test(n))return "Selon les sorties et les contacts avec d’autres animaux, faisons le point sur les parasites à prévenir et les dates déjà couvertes";
+ if(/aliment|ration|croquette/i.test(n))return "Comparer sa ration actuelle à son âge, son activité et son poids nous aidera à choisir une alimentation adaptée";
+ if(/dent|bucc/i.test(n))return "Un contrôle de la bouche nous permettra de choisir des soins d’entretien adaptés à sa mastication";
+ return p.indications?.trim()?"Usage indiqué sur la fiche du produit : "+p.indications.trim()+". Vérifions avec le vétérinaire si ce besoin est toujours présent":"Un bref échange sur les symptômes et les soins en cours permettra de vérifier son intérêt et d’éviter un achat inutile";
 }

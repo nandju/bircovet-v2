@@ -31,7 +31,7 @@ export default function FneInvoicesPage() {
     .filter((i) => i.kind === "facture" && isActiveInvoice(i) && i.date.slice(0, 10) >= from && i.date.slice(0, 10) <= to)
     .filter((i) => (fne === "avec" ? !!i.fneNumber : fne === "sans" ? !i.fneNumber : true))
     .filter((i) => (channel === "comptoir" ? i.channel === "comptoir" : channel === "autres" ? i.channel !== "comptoir" : true))
-    .filter((i) => !t || normalize(`${i.code} ${i.fneNumber ?? ""} ${clientName(db, i.clientId)}`).includes(t))
+    .filter((i) => !t || normalize(`${i.code} ${i.fneNumber ?? ""} ${(i.clientId?clientName(db, i.clientId):i.payerName)}`).includes(t))
     .sort((a, b) => b.date.localeCompare(a.date));
   const total = list.reduce((s, i) => s + invoiceTotal(i), 0);
   const withFne = list.filter((i) => i.fneNumber);
@@ -62,7 +62,7 @@ export default function FneInvoicesPage() {
               <tr key={i.id}>
                 <td className="px-3 py-2 whitespace-nowrap text-gray-600 dark:text-gray-400">{formatDate(i.date)}</td>
                 <td className="px-3 py-2"><Link href={`/facturation/factures/${i.id}`} className="font-medium text-gray-900 hover:underline dark:text-white">{i.code}</Link><span className={cn("block text-theme-xs", i.fneNumber ? "text-success-600" : "text-gray-500")}>{invoiceDocTitle(i)}</span></td>
-                <td className="px-3 py-2 text-gray-700 dark:text-gray-300">{clientName(db, i.clientId)}</td>
+                <td className="px-3 py-2 text-gray-700 dark:text-gray-300">{(i.clientId?clientName(db, i.clientId):i.payerName)}</td>
                 <td className="px-3 py-2 text-theme-xs text-gray-500">{i.channel === "comptoir" ? "Comptoir" : "Vente"}</td>
                 <td className="px-3 py-2 text-end font-medium tabular-nums">{formatXOF(invoiceTotal(i))}</td>
                 <td className="px-3 py-2"><FneInput key={`${i.id}-${i.fneNumber ?? ""}`} id={i.id} value={i.fneNumber} /></td>
@@ -76,7 +76,7 @@ export default function FneInvoicesPage() {
         <PrintHeader title={listTitle} sub={filters} />
         <table className="mt-4 w-full border-collapse text-[11px]">
           <thead><tr className="border-b-2 border-gray-800">{["Date", "Document", "Client", "Canal", "Montant (FCFA)", "N° FNE"].map((h) => <th key={h} className="px-1.5 py-1 text-start">{h}</th>)}</tr></thead>
-          <tbody>{list.map((i) => <tr key={i.id} className="border-b border-gray-200"><td className="px-1.5 py-1">{formatDate(i.date)}</td><td className="px-1.5 py-1">{invoiceDocTitle(i)} {i.code}</td><td className="px-1.5 py-1">{clientName(db, i.clientId)}</td><td className="px-1.5 py-1">{i.channel === "comptoir" ? "Comptoir" : "Facture"}</td><td className="px-1.5 py-1 text-end">{invoiceTotal(i).toLocaleString("fr-FR")}</td><td className="px-1.5 py-1">{i.fneNumber ?? "— à saisir"}</td></tr>)}</tbody>
+          <tbody>{list.map((i) => <tr key={i.id} className="border-b border-gray-200"><td className="px-1.5 py-1">{formatDate(i.date)}</td><td className="px-1.5 py-1">{invoiceDocTitle(i)} {i.code}</td><td className="px-1.5 py-1">{(i.clientId?clientName(db, i.clientId):i.payerName)}</td><td className="px-1.5 py-1">{i.channel === "comptoir" ? "Comptoir" : "Facture"}</td><td className="px-1.5 py-1 text-end">{invoiceTotal(i).toLocaleString("fr-FR")}</td><td className="px-1.5 py-1">{i.fneNumber ?? "— à saisir"}</td></tr>)}</tbody>
           <tfoot><tr className="border-t-2 border-gray-800 font-semibold"><td colSpan={4} className="px-1.5 py-1">{list.length} document(s) · {withFne.length} facture(s) FNE · {list.length - withFne.length} bon(s) de livraison</td><td className="px-1.5 py-1 text-end">{total.toLocaleString("fr-FR")}</td><td /></tr></tfoot>
         </table>
       </PrintFrame>
@@ -88,9 +88,9 @@ export default function FneInvoicesPage() {
               code={i.code}
               date={i.date}
               secondDate={{ label: "Échéance", value: i.dueDate }}
-              clientName={clientName(db, i.clientId)}
+              clientName={(i.clientId?clientName(db, i.clientId):i.payerName)}
               taxId={db.clients.find((c) => c.id === i.clientId)?.payerTaxId}
-              lines={i.lines}
+              lines={i.dispatchRefs?.length?i.lines.map(l=>({...l,label:l.label+" · lot de "+l.qty+" unité(s) à "+formatXOF(l.unitPrice),qty:1,unitPrice:l.qty*l.unitPrice})):i.lines}
               taxes={i.taxes}
               meta={i.fneNumber ? [{ label: "N° FNE", value: i.fneNumber }] : []}
               notes={i.notes}

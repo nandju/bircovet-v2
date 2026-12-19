@@ -13,7 +13,7 @@ export const AGENDA_COLORS: Record<AgendaCat, { label: string; block: string; do
 
 export function apptCategory(db: DemoDB, a: Appointment): AgendaCat {
   const p = a.patientId ? db.patients.find((x) => x.id === a.patientId) : undefined;
-  if (p) return RENTE_SPECIES.includes(p.species) ? "rente" : "compagnie";
+  if (p) return (p.setting ? p.setting==="rente" : RENTE_SPECIES.includes(p.species)) ? "rente" : "compagnie";
   return db.farms.some((f) => f.clientId === a.clientId) ? "rente" : "compagnie";
 }
 

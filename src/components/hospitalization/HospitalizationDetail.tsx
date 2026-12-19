@@ -310,7 +310,7 @@ export default function HospitalizationDetail({ id }: { id: string }) {
               <span>
                 Facture {inv.code} · <StatusBadge kind="invoice" value={inv.status} /> · solde {formatXOF(invoiceBalance(db, inv))}
               </span>
-              {invoiceBalance(db, inv) > 0 && (inv.status !== "brouillon" && inv.status !== "a_valider") && can("finances", "create") && (
+              {invoiceBalance(db, inv) > 0 && (inv.status !== "brouillon" && inv.status !== "a_valider") && can("encaissement", "create") && (
                 <Button size="xs" onClick={pay.openModal}>
                   Encaisser
                 </Button>

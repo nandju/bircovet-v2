@@ -13,21 +13,32 @@ const ctl = "h-9 w-full rounded-lg border border-gray-300 bg-transparent px-2 te
 const lbl = "mb-1 block text-[11px] font-medium text-gray-500";
 const num = (s: string) => (s.trim() === "" ? NaN : Number(s.replace(",", ".")));
 
-/** Posologies par espèce (notice) : une ligne par espèce, utilisées par le calculateur de dose. */
+/** Posologies par espèce (notice) : une ligne par espèce et par usage, utilisées par le calculateur de dose. */
 export function SpeciesDosesEditor({ value, onChange }: { value: ProductDose[]; onChange: (v: ProductDose[]) => void }) {
   const set = (i: number, patch: Partial<ProductDose>) => onChange(value.map((d, k) => (k === i ? { ...d, ...patch } : d)));
-  const free = SPECIES.find((s) => !value.some((d) => d.species === s.code));
+  const options: { code: ProductDose["species"]; name: string }[] = [
+    ...SPECIES.map(({ code, name }) => ({ code, name: code === "po" ? "Porc / Porcin" : name })),
+    ...["Volaille", "Poule", "Dinde", "Canard", "Oie", "Pintade", "Caille", "Pigeon", "Oiseau", "Perroquet", "Équidé", "Âne", "Mulet", "Dromadaire", "Buffle", "Aulacode", "Cobaye", "Hamster", "Rat", "Souris", "Furet", "NAC", "Tortue", "Lézard", "Serpent", "Poisson", "Tilapia", "Silure", "Crevette", "Abeille"].map((name) => ({ code: `x:${name}` as const, name })),
+  ];
+  const free = options.find((s) => !value.some((d) => d.species === s.code)) ?? options[0];
   return (
     <div className="space-y-2">
       {value.map((d, i) => (
         <div key={i} className="grid grid-cols-2 gap-2 rounded-xl border border-gray-200 p-2.5 sm:grid-cols-[8rem_5rem_5rem_6.5rem_1fr_1fr_auto] dark:border-gray-700">
           <label><span className={lbl}>Espèce</span>
-            <select className={ctl} value={d.species} onChange={(e) => set(i, { species: e.target.value as ProductDose["species"] })}>
-              {SPECIES.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
+            <select className={ctl} value={options.some((s) => s.code === d.species) ? d.species : "x:"} onChange={(e) => set(i, { species: e.target.value as ProductDose["species"] })}>
+              {options.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
+              <option value="x:">Autre espèce…</option>
+            </select>
+            {d.species.startsWith("x:") && !options.some((s) => s.code === d.species) && <input className={ctl} aria-label="Nom de l’espèce" placeholder="Précisez" value={d.species.slice(2)} onChange={(e) => set(i, { species: `x:${e.target.value}` })} />}
+            <select className={ctl} aria-label="Usage de la posologie" value={d.purpose ?? ""} onChange={(e) => set(i, { purpose: e.target.value as ProductDose["purpose"] })}>
+              {!d.purpose && <option value="">Non précisé</option>}
+              <option value="traitement">Traitement</option>
+              <option value="prevention">Prévention</option>
             </select>
           </label>
-          <label><span className={lbl}>Dose</span><DecimalInput className={ctl} inputMode="decimal" defaultValue={Number.isFinite(d.min) ? String(d.min).replace(".", ",") : ""} onChange={(e) => set(i, { min: num(e.target.value) })} /></label>
-          <label><span className={lbl}>à (max)</span><DecimalInput className={ctl} inputMode="decimal" defaultValue={d.max ? String(d.max).replace(".", ",") : ""} placeholder="—" onChange={(e) => set(i, { max: Number.isFinite(num(e.target.value)) ? num(e.target.value) : undefined })} /></label>
+          <label><span className={lbl}>Dose</span><DecimalInput className={ctl} inputMode="decimal" value={Number.isFinite(d.min) ? String(d.min).replace(".", ",") : ""} onChange={(e) => set(i, { min: num(e.target.value) })} /></label>
+          <label><span className={lbl}>à (max)</span><DecimalInput className={ctl} inputMode="decimal" value={d.max ? String(d.max).replace(".", ",") : ""} placeholder="—" onChange={(e) => set(i, { max: Number.isFinite(num(e.target.value)) ? num(e.target.value) : undefined })} /></label>
           <label><span className={lbl}>Unité</span>
             <select className={ctl} value={d.unit} onChange={(e) => set(i, { unit: e.target.value })}>
               {DOSE_UNITS_CALC.map((u) => <option key={u} value={u}>{u}</option>)}
@@ -35,15 +46,15 @@ export function SpeciesDosesEditor({ value, onChange }: { value: ProductDose[]; 
           </label>
           <label><span className={lbl}>Voie, fréquence</span><input className={ctl} value={[d.route, d.frequency].filter(Boolean).join(" · ")} placeholder="PO · 1 fois par jour" onChange={(e) => { const [route, ...rest] = e.target.value.split("·"); set(i, { route: route?.trim() || undefined, frequency: rest.join("·").trim() || undefined }); }} /></label>
           <label><span className={lbl}>Durée ou remarque</span><input className={ctl} value={d.note ?? ""} placeholder="Ex. 5 jours, chiot > 8 sem." onChange={(e) => set(i, { note: e.target.value || undefined })} /></label>
-          <button type="button" aria-label="Retirer cette espèce" className="h-9 self-end rounded-lg px-2 text-gray-400 hover:bg-error-50 hover:text-error-600" onClick={() => onChange(value.filter((_, k) => k !== i))}>✕</button>
+          <button type="button" aria-label="Retirer cette posologie" className="h-9 self-end rounded-lg px-2 text-gray-400 hover:bg-error-50 hover:text-error-600" onClick={() => onChange(value.filter((_, k) => k !== i))}>✕</button>
         </div>
       ))}
       {free && (
-        <Button size="xs" variant="outline" onClick={() => onChange([...value, { species: free.code, min: NaN, unit: "mg/kg" }])}>
-          Ajouter une espèce
+        <Button size="xs" variant="outline" onClick={() => onChange([...value, { species: free.code, purpose: "traitement", min: NaN, unit: "mg/kg" }])}>
+          Ajouter une posologie
         </Button>
       )}
-      <p className="text-[11px] text-gray-500">Une dose « par 10 kg » s&apos;écrit par kg : 1 mL pour 10 kg = 0,1 mL/kg. Pour l&apos;eau de boisson : mg/L ou g/L. Seules des valeurs de la notice : le calculateur n&apos;invente rien.</p>
+      <p className="text-[11px] text-gray-500">Ajoutez une ligne par usage pour la même espèce. Une dose « par 10 kg » s&apos;écrit par kg : 1 mL pour 10 kg = 0,1 mL/kg. Pour l&apos;eau de boisson : mg/L ou g/L. Seules des valeurs de la notice : le calculateur n&apos;invente rien.</p>
     </div>
   );
 }

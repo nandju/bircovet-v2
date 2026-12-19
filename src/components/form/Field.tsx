@@ -1,4 +1,5 @@
 "use client";
+import { FarmIcon } from "@/components/farms/FarmIcon";
 
 import Input from "@/components/form/input/InputField";
 import TextArea from "@/components/form/input/TextArea";
@@ -19,7 +20,7 @@ function Wrap({ label, required, hint, error, className, id, children }: BasePro
   return (
     <div className={cn("min-w-0", className)}>
       <Label htmlFor={id}>
-        {label} {required && <span className="text-error-500">*</span>}
+        <FarmIcon label={label} />{label} {required && <span className="text-error-500">*</span>}
       </Label>
       {children}
       {(error || hint) && <p className={cn("mt-1.5 text-xs", error ? "text-error-500" : "text-gray-500 dark:text-gray-400")}>{error || hint}</p>}

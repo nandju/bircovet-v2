@@ -8,7 +8,7 @@ import { pgliteDb, postgresDb } from "./core/db.ts";
 import { createKernel } from "./core/kernel.ts";
 import { MODULES } from "./modules/index.ts";
 import { configurePayments } from "./modules/paiements.ts";
-import { configureSynchro } from "./modules/synchro.ts";
+import { pruneIntake,configureSynchro } from "./modules/synchro.ts";
 
 const secret = process.env.CLIVA_SECRET;
 if (!secret && process.env.NODE_ENV === "production") throw new Error("CLIVA_SECRET est obligatoire en production.");
@@ -30,6 +30,11 @@ const kernel = await createKernel({ db, modules: MODULES, secret: secret ?? "dev
 process.on("unhandledRejection", (e) => void kernel.recordIncident("processus", "promesse_non_traitee", e));
 process.on("uncaughtException", (e) => void kernel.recordIncident("processus", "exception_non_traitee", e));
 
+if(process.env.CLIVA_INTAKE_CLINIC){
+  const purge=()=>db.tx(sql=>pruneIntake(sql)).catch(e=>kernel.recordIncident("synchro","purge_inscriptions",e));
+  void purge();
+  setInterval(purge,3600000).unref();
+}
 kernel.startWorker(Number(process.env.OUTBOX_INTERVAL_MS ?? 5000));
 await kernel.app.listen({ host: "0.0.0.0", port: Number(process.env.PORT ?? 4000) });
 

@@ -234,7 +234,7 @@ export function useServerSync(opts: { toast: Toast; refresh: (db: DemoDB, day: s
         reportIncident({ kind: "action", scope: "Synchronisation", message: "Opération absente du registre", where: svc.name || "service" });
         return { ok: false, error: "Cette action n'est pas encore disponible en mode serveur. Incident noté pour le développeur." };
       }
-      const refusal = guardOperation(ctx.user.roleId, name);
+      const refusal = guardOperation(ctx.user.roleId, name, current, ctx.user.id);
       if (refusal) return { ok: false, error: refusal };
       let snapshot: I;
       try {

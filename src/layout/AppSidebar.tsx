@@ -66,7 +66,7 @@ const AppSidebar: React.FC = () => {
           .filter((it) => !simple || SIMPLE_MENU.has(it.key))
           .filter((it) => !it.figures || can(it.module, "figures"))
           .filter((it) => !it.path || it.subItems || (!pageHidden(user?.roleId, it.path) && !pathNotInPlan(it.path)))
-          .map((it) => ({ ...it, subItems: it.subItems?.filter((s) => (can(s.module ?? it.module) || (!s.module && !!it.orModule && can(it.orModule))) && (!s.figures || can(s.module ?? it.module, "figures")) && (!simple || SIMPLE_MENU.has(s.key)) && !pageHidden(user?.roleId, s.path) && !pathNotInPlan(s.path)) }))
+          .map((it) => ({ ...it, subItems: it.subItems?.filter((s) => (can(s.module ?? it.module) || (s.key === "payments" && can("finances", "figures")) || (!s.module && !!it.orModule && can(it.orModule))) && (!s.figures || can(s.module ?? it.module, "figures")) && (!simple || SIMPLE_MENU.has(s.key)) && !pageHidden(user?.roleId, s.path) && !pathNotInPlan(s.path)) }))
           .filter((it) => !it.subItems || it.subItems.length > 0),
       })).filter((g) => g.items.length),
     [can, simple, db, user],
@@ -141,7 +141,7 @@ const AppSidebar: React.FC = () => {
     >
       <div className={cn("flex shrink-0 py-6", !showText ? "xl:justify-center" : "justify-start ps-2")}>
         <Link href="/" aria-label="Cliva — Vue d'ensemble">
-          <ClivaLogo compact={!showText} light />
+          <ClivaLogo compact={!showText} />
         </Link>
       </div>
       <div className="no-scrollbar flex flex-1 flex-col overflow-y-auto pb-6 duration-300 ease-linear">

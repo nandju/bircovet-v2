@@ -1,4 +1,7 @@
 "use client";
+import {CounterFarmLink} from "@/components/farms/FarmDossier";
+import type {CounterTarget} from "@/lib/types";
+import {productMatches} from "@/components/common/WorkTools";
 
 import MobileOperatorPicker from "@/components/finances/MobileOperatorPicker";
 import type { MobileOperator } from "@/lib/types";
@@ -75,14 +78,16 @@ export default function CounterSalePage() {
 
   const matches = useMemo(() => findClients(db, q), [db, q]);
   const dupOfNew = nc.phone.replace(/\D/g, "").length >= 8 ? db.clients.find((c) => !c.isWalkIn && phoneKey(c.phone) === phoneKey(nc.phone)) : undefined;
-  const clientFarm = client ? db.farms.find((f) => f.clientId === client.id) : undefined;
+  const [farmTarget,setFarmTarget]=useState<CounterTarget>();
+  useEffect(()=>setFarmTarget(undefined),[mode,client?.id]);
+  const clientFarm = client ? db.farms.find((f) => f.clientId === client.id&&(!farmTarget?.farmId||f.id===farmTarget.farmId)) : undefined;
   const latestHerd = clientFarm
     ? clientFarm.lots.filter((l) => l.status === "actif").map((l) => ({ species: l.species, count: [...clientFarm.headcounts].filter((h) => h.lotId === l.id).sort((a, b) => b.date.localeCompare(a.date))[0]?.count ?? 0 }))
     : [];
 
   const products = db.products.filter((p) => p.status === "actif" && p.salePrice > 0);
   const needle = pq.trim().toLowerCase();
-  const hits = needle.length >= 2 ? products.filter((p) => `${p.name} ${p.brandName ?? ""} ${p.activeIngredient ?? ""} ${p.code} ${shelfLabel(p.shelf, db.settings.shelves)}`.toLowerCase().includes(needle)).slice(0, 8) : [];
+  const hits = needle.length >= 2 ? products.filter((p) => productMatches(p,needle)||`${p.name} ${p.brandName ?? ""} ${p.activeIngredient ?? ""} ${p.code} ${shelfLabel(p.shelf, db.settings.shelves)}`.toLowerCase().includes(needle)).slice(0, 8) : [];
   const taxCatalogue = db.settings.tax?.taxes ?? [];
   const [taxIds, setTaxIds] = useState<string[]>(() => db.settings.tax?.defaultIds ?? []);
   const saleTaxes = taxCatalogue.filter((t) => taxIds.includes(t.id));
@@ -153,12 +158,12 @@ export default function CounterSalePage() {
     setFarm({ name: "", location: "" });
     setLines([]);
     setSpecies("");
-    setPurpose("");
+    setPurpose("");setFarmTarget(undefined);
     setReceived("");
     setSplit(null);
     setServed(null);
   };
-  const canSell = lines.length > 0 && (mode === "passage" || (mode === "existant" && client) || (mode === "nouveau" && nc.name.trim() && nc.phone.trim() && !dupOfNew)) && (mode !== "passage" || (split ? paidAll >= total : recv >= total)) && (!split || (!!splitAccount && splitAmt > 0 && (split.method !== "mobile_money" || !!split.operator)));
+  const canSell = can("encaissement", "create") && lines.length > 0 && (mode === "passage" || (mode === "existant" && client) || (mode === "nouveau" && nc.name.trim() && nc.phone.trim() && !dupOfNew)) && (mode !== "passage" || (split ? paidAll >= total : recv >= total)) && (!split || (!!splitAccount && splitAmt > 0 && (split.method !== "mobile_money" || !!split.operator)));
   const submit = () => {
     const r = run(counterSale, {
       clientId: mode === "existant" ? client?.id : undefined,
@@ -173,6 +178,7 @@ export default function CounterSalePage() {
       taxIds,
       species: species || undefined,
       purpose,
+      target:farmTarget&&mode!=="passage"?{...farmTarget,species:species||farmTarget.species,problem:purpose}:undefined,
       walkIn: mode === "passage" ? wk : undefined,
       opKey: uid("cs"),
     });
@@ -351,6 +357,7 @@ export default function CounterSalePage() {
         {/* Panier */}
         <section className="space-y-4 rounded-3xl border border-gray-200/70 bg-white shadow-cliva p-4 sm:p-5 xl:col-span-3 dark:border-gray-800 dark:bg-white/3">
           <h2 className="text-base font-semibold text-gray-800 dark:text-white/90">2. Produits</h2>
+          {can("stock","update")&&can("facturation","create")&&lines.some(l=>db.products.some(p=>p.id===l.productId&&p.repack))&&<p className="cr-panel text-sm">Ce panier sera facturé immédiatement. Pour cumuler les livraisons sans factures individuelles, utilisez <Link className="underline" href="/stock/reconditionnement">Reconditionnement → Livrer par BL</Link> avant de vendre.</p>}
           <div className="relative">
             <input value={pq} onChange={(e) => setPq(e.target.value)} placeholder="Produit, molécule, rayon (ex. : ivermectine, vaccin volaille)" aria-label="Rechercher un produit" className={input} />
             {hits.length > 0 && (
@@ -448,6 +455,7 @@ export default function CounterSalePage() {
             <input aria-label="Problème rencontré" placeholder="Problème rencontré (ex. : toux, diarrhée, vermifugation)" value={purpose} onChange={(e) => setPurpose(e.target.value)} className={input} />
           </div>
 
+          {mode!=="passage"&&<CounterFarmLink clientId={client?.id} newFarm={!!herdList.length} value={farmTarget} change={setFarmTarget} species={species} purpose={purpose}/>}
           <div className="space-y-3 rounded-xl bg-gray-50 p-3 dark:bg-white/5">
             {settleInv.length > 0 && (
               <div className="space-y-1 text-theme-sm">
@@ -513,7 +521,7 @@ export default function CounterSalePage() {
               </div>
             )}
             <Button className="w-full" disabled={!canSell || (method === "mobile_money" && !operator)} onClick={submit}>
-              Valider la vente
+              {can("encaissement", "create") ? "Valider la vente" : "Encaissement non autorisé"}
             </Button>
             {!account && <p className="text-theme-xs text-error-600">Aucun compte d&apos;encaissement pour ce moyen de paiement dans l&apos;établissement.</p>}
           </div>

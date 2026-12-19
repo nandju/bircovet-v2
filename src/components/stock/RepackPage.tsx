@@ -15,7 +15,7 @@ import { Link } from "@/i18n/navigation";
 import { BoxIcon, ChartBarIcon, DollarLineIcon, FlaskIcon } from "@/icons";
 import { userName } from "@/lib/calc";
 import { formatDate, formatDateTime, formatXOF, uid, formatExpiry } from "@/lib/format";
-import { allRepackStats, repackProjection, repackTotals, type RepackStats } from "@/lib/repack";
+import { allRepackStats, bottleSummary, repackProof,repackStats, repackProjection, repackTotals, type RepackStats } from "@/lib/repack";
 import { sendRepackSurplus } from "@/lib/services/kitService";
 import { createRepackItem, repackLot } from "@/lib/services/repackService";
 import { cn } from "@/utils";
@@ -80,11 +80,13 @@ function OpCard({ s, onSurplus }: { s: RepackStats; onSurplus: (lotId: string) =
           <>Encore <strong>{toGo} unité(s)</strong> à vendre pour retrouver le prix du conditionnement entier ({money(s.target)}). Gain attendu si tout se vend : <strong>{s.potentialGain >= 0 ? "+" : ""}{money(s.potentialGain)}</strong>.</>
         )}
       </p>
+      <DispatchPanel s={s}/>
+      <RepackLedger s={s}/>
       {s.reachedAt && <RepackThreshold s={s} />}
       {s.remaining > 0 && kits.length > 0 && (
         <Can module="stock" action="update">
           <div className="mt-2 flex justify-end">
-            <Button size="xs" variant="outline" onClick={() => onSurplus(s.op.childLotId)}>Envoyer le surplus vers une trousse ou caisse</Button>
+            <Button size="xs" variant="outline" onClick={() => onSurplus(s.op.childLotId)}>Transférer des unités physiques vers une trousse</Button>
           </div>
         </Can>
       )}
@@ -238,7 +240,7 @@ export default function RepackPage() {
         actions={<Can module="stock" action="update"><Button size="sm" onClick={() => setOpen(true)}>Reconditionner</Button></Can>}
       />
       <p className="rounded-2xl bg-blue-light-50 px-4 py-3 text-theme-sm text-blue-light-700 dark:bg-blue-light-500/10 dark:text-blue-light-300">
-        Les unités au détail sont des articles comme les autres : elles se vendent au comptoir et chaque vente est facturée normalement (FNE comprise). Cette page est un <strong>suivi interne de la marge</strong> ; elle ne change rien à la facturation.
+        Choisissez « Livrer par BL » pour cumuler les livraisons d’un même flacon, tous clients confondus. La vente directe au comptoir reste facturée immédiatement.
       </p>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -294,37 +296,176 @@ export default function RepackPage() {
   );
 }
 
-/**
- * Prix du flacon atteint : le DG le constate (le flacon entier est « vendu » en gestion), puis met le surplus de côté
- * dans la caisse de reconditionnement. Chaque vente au détail reste une vente facturée normalement (FNE).
- */
-function RepackThreshold({ s }: { s: RepackStats }) {
-  const { db, run, user } = useDemo();
-  const money = useMoney("stock");
-  const isDg = user?.roleId === "dg";
-  const cashes = db.accounts.filter((a) => a.type === "caisse" && a.name !== REPACK_FUND);
-  const [from, setFrom] = useState(cashes[0]?.id ?? "");
-  const toSetAside = Math.max(0, s.gainVsWhole) - (s.op.surplusSetAside ?? 0);
-  return (
-    <div data-testid="repack-threshold" className="mt-2 rounded-xl border border-accent-300 bg-accent-50 px-3 py-2 text-theme-sm text-brand-800">
-      {!s.op.thresholdValidatedAt ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <span>Le prix du conditionnement entier est atteint : à constater (comme la vente d&apos;un flacon entier).</span>
-          {isDg && <Button size="xs" variant="accent" onClick={() => run(validateRepackThreshold, { id: s.op.id })}>Constater</Button>}
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <span>Constaté le {formatDate(s.op.thresholdValidatedAt.slice(0, 10))}. Surplus mis de côté : <strong>{money(s.op.surplusSetAside ?? 0)}</strong>{toSetAside > 0 ? <> · <strong>{money(toSetAside)}</strong> à mettre de côté</> : null}.</span>
-          {isDg && toSetAside > 0 && (
-            <>
-              <select aria-label="Depuis la caisse" value={from} onChange={(e) => setFrom(e.target.value)} className="h-8 rounded-lg border border-gray-300 bg-white px-2 text-theme-xs dark:border-gray-700 dark:bg-gray-900">
-                {cashes.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-              </select>
-              <Button size="xs" variant="accent" onClick={() => run(setAsideRepackSurplus, { id: s.op.id, fromAccountId: from })}>Mettre de côté</Button>
-            </>
-          )}
-        </div>
-      )}
-    </div>
-  );
+function printRepack(title:string,rows:string[]){
+ const page=window.open("","_blank");
+ if(!page){window.alert("Autorisez la fenêtre d’impression pour ce document.");return}
+ page.opener=null;
+ const doc=page.document;
+ doc.title=title;
+ doc.body.style.cssText="max-width:750px;margin:36px auto;padding:18px;color:#162c38;font:16px/1.5 Arial";
+ for(const [index,text] of [title,...rows].entries()){
+   const el=doc.createElement(index?"p":"h2");
+   el.style.cssText="padding:6px 0;border-bottom:1px solid #ccd8df;overflow-wrap:anywhere";
+   el.textContent=text;doc.body.appendChild(el);
+ }
+ page.focus();page.print();
+}
+
+export function RepackOnInvoice({invoiceId}:{invoiceId:string}){
+ const {db,can}=useDemo();
+ const lots=new Set(db.movements.filter(m=>m.ref?.kind==="facture"&&m.ref.id===invoiceId).map(m=>m.lotId));
+ return <>{(db.repackagings??[]).filter(op=>lots.has(op.childLotId)).map(op=>{
+   const s=repackStats(db,op);
+   return s.deliveries.some(b=>b.invoiceId===invoiceId)?<div key={op.id} className="cr-panel print:hidden">
+   <RepackLedger s={s} invoiceId={invoiceId}/>
+   {can("stock","read")&&<Link className="underline" href="/stock/reconditionnement">Voir les équivalences en pharmacie · {op.code}</Link>}
+   </div>:null;
+ })}</>
+}
+
+function DispatchPanel({s}:{s:RepackStats}){
+ const {db,user,can,run}=useDemo();
+ const [clientId,select]=useState("");
+ const [qty,quantity]=useState(1);
+ const [key,reset]=useState(()=>uid("delivery"));
+ const [query,search]=useState("");
+ const op=s.op;
+ const [bottle,pickBottle]=useState(1);
+ const [payerId,pickPayer]=useState("");
+ const summary=bottleSummary(op,bottle);
+ const {slips,total,ref}=summary;
+ const unbilled=slips.filter(b=>!db.invoices.some(i=>i.id===b.invoiceId&&i.status!=="annulee"));
+ const payers=Array.from(new Set(unbilled.map(b=>b.payerId||b.clientId)));
+ const next=total+qty*op.childSalePrice;
+ const left=Math.min(s.remaining,summary.remaining);
+ const common=unbilled.length===slips.length;
+ const [cashId,setCash]=useState("");
+ const combined=summary.reached&&summary.parts.every(b=>unbilled.includes(b));
+ const cashier=can("encaissement","create");
+ const clients=db.clients.filter(c=>c.status==="actif"&&!c.isWalkIn&&(c.id===clientId||[c.code,c.name,c.phone].join(" ").toLowerCase().includes(query.trim().toLowerCase())));
+ const submit=(action:"deliver"|"bill"|"pay",billTo?:string,bl?:string)=>{
+   if(run(repackLot,{opId:op.id,action,bl,cashId:cashier&&action!=="bill"?cashId||undefined:undefined,clientId:billTo||clientId,payerId:billTo||payerId||undefined,bottle,quantity:qty,opKey:key}).ok){setCash("");reset(uid("delivery"));quantity(1);select("");search("");pickPayer("")}
+ };
+ if(!can("facturation","create")||!can("stock","update"))return null;
+ const groups=Array.from(new Set(slips.map(b=>b.invoiceId).filter(Boolean)));
+ return <div className="cr-panel mt-3 print:hidden">
+ {op.parentQty>1&&<label className="cr-form">Flacon ouvert<select value={bottle} onChange={e=>{pickBottle(Number(e.target.value));quantity(1);select("");pickPayer("")}}>{Array.from({length:op.parentQty},(_,i)=><option key={i} value={i+1}>Flacon {i+1}</option>)}</select></label>}
+ <strong>{ref} · {slips.length} BL · {formatXOF(total)} / {formatXOF(op.parentSalePrice)}</strong>
+ {summary.reached&&<div className="space-y-2"><p>Seuil atteint avec {summary.parts.length} BL de {new Set(summary.parts.map(b=>b.clientId)).size} client(s). Surplus livré {formatXOF(summary.extra)}.</p>
+ <Button size="xs" variant="outline" onClick={()=>printRepack("Récapitulatif interne · "+ref,[
+ db.settings.clinicName,"1 × "+s.parent?.name+" en valeur · "+formatXOF(op.parentSalePrice),
+ "Lot "+db.lots.find(l=>l.id===op.childLotId)?.ref+" · "+s.child?.name,
+ ...summary.parts.map(b=>b.code+" · "+formatDate(b.date.slice(0,10))+" · "+b.customer+" · "+b.qty+" × "+formatXOF(b.unitPrice)+" · "+formatXOF(b.qty*b.unitPrice)),
+ "Total des BL au franchissement du seuil · "+formatXOF(summary.parts.reduce((a,b)=>a+b.qty*b.unitPrice,0)),
+ "Document de rapprochement interne. Ne vaut pas facture."
+ ])}>Imprimer les {summary.parts.length} BL du seuil sur un relevé</Button></div>}
+ <details>
+ <summary className="cursor-pointer font-medium">Livrer par BL · facture groupée ({unbilled.length} BL en attente)</summary>
+ <div className="cr-form">
+ <p>Le cumul suit ce flacon, tous destinataires confondus. À chaque livraison, le stock diminue. Au seuil, Cliva crée une facture unique avec les références des BL, même si chacun paie sa part. Validez-la après encaissement, puis renseignez le numéro FNE obtenu.</p>
+ {cashier&&<label>Espèces reçues pour le BL à enregistrer ou à régler<select value={cashId} onChange={e=>setCash(e.target.value)}><option value="">Sans encaissement</option>{db.accounts.filter(a=>a.establishmentId===op.establishmentId&&a.type==="caisse").map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
+ {slips.map(b=>{
+ const inv=db.invoices.find(i=>i.id===b.invoiceId&&i.status!=="annulee");
+ if(inv&&!inv.dispatchPayers)return null;
+ return <div key={b.code} className="cr-line">{b.code} · {db.clients.find(c=>c.id===(b.payerId||b.clientId))?.name} · {formatXOF(b.qty*b.unitPrice)}
+ {b.paymentId?" · Réglé":cashier?<Button size="xs" disabled={!cashId} onClick={()=>submit("pay",b.clientId,b.code)}>Encaisser ce BL</Button>:" · À régler"}</div>
+ })}
+ <div className="cr-grid"><label>Rechercher un client<input type="search" value={query} onChange={e=>{search(e.target.value);select("");pickPayer("")}}/></label>
+ <label>Destinataire<select value={clientId} onChange={e=>{select(e.target.value);pickPayer("")}}><option value="">Choisir le destinataire</option>
+ {clients.map(c=><option key={c.id} value={c.id}>{c.name} · {c.code}</option>)}</select></label></div>
+ {clientId&&<><label>Qui règle cette livraison ?<select value={payerId} onChange={e=>pickPayer(e.target.value)}><option value="">Le destinataire</option>{db.clients.filter(c=>c.status==="actif"&&!c.isWalkIn&&c.id!==clientId).map(c=><option key={c.id} value={c.id}>{c.name} · {c.code}</option>)}</select></label>
+ {left>0&&<><label>Quantité à livrer · {formatXOF(op.childSalePrice)} par unité<input type="number" min={1} max={left} value={qty||""} onChange={e=>quantity(Number(e.target.value))}/></label>
+ <Button size="sm" disabled={!Number.isSafeInteger(qty)||qty<1||qty>left} onClick={()=>submit("deliver")}>{cashier&&cashId?"Livrer et encaisser":!summary.reached&&common&&next>=op.parentSalePrice?"Livrer et créer la facture groupée":"Enregistrer le BL"} · {formatXOF(qty*op.childSalePrice)}</Button></>}
+ </>}
+ {combined?<Button size="xs" onClick={()=>submit("bill",summary.parts[0].clientId)}>Regrouper les {summary.parts.length} BL du seuil</Button>:summary.reached&&payers.map(id=><Button key={id} size="xs" variant="outline" onClick={()=>submit("bill",id)}>Facturer {unbilled.filter(b=>(b.payerId||b.clientId)===id).length} BL · {db.clients.find(c=>c.id===id)?.name}</Button>)}
+ {slips.map(b=><div key={b.code} className="cr-line">
+ <button type="button" className="underline" onClick={()=>{search("");select(b.clientId);pickPayer("")}}>{b.code} · {b.customer} {b.payerId&&b.payerId!==b.clientId?" · payeur "+db.clients.find(c=>c.id===b.payerId)?.name:""} · {b.qty} × {formatXOF(b.unitPrice)}</button>
+ <Button size="xs" variant="outline" onClick={()=>printRepack("Bon de livraison · "+b.code,[db.settings.clinicName,b.customer+" · "+formatDate(b.date.slice(0,10)),b.qty+" × "+s.child?.name+" · "+formatXOF(b.qty*b.unitPrice),"Origine · "+s.parent?.name+" · "+op.code+" · lot "+db.lots.find(l=>l.id===op.childLotId)?.ref,(db.invoices.find(i=>i.id===b.invoiceId&&i.status!=="annulee")?.code||"En attente de facturation groupée")+" · Signature à la réception"]) }>Imprimer le BL</Button></div>)}
+ </div></details>
+ {groups.map(id=>{
+   const inv=db.invoices.find(i=>i.id===id);
+   if(!inv||inv.status==="annulee"||(!can("facturation","figures")&&inv.authorId!==user?.id))return null;
+   return <Link className="block underline mt-2" key={id} href={"/facturation/factures/"+id}>{inv.code} · {inv.payerName} · {inv.dispatchRefs?.length} BL · {inv.fneNumber||(["brouillon","a_valider"].includes(inv.status)?"Ouvrir et valider":"Saisir le numéro FNE")}</Link>
+ })}
+ </div>
+}
+
+function RepackLedger({s,invoiceId}:{s:RepackStats;invoiceId?:string}){
+ const {db,can,user}=useDemo(),money=useMoney("stock");
+ const op=s.op;
+ const parent=op.parentQty+" × "+(s.parent?.name??op.parentProductId);
+ const name=s.child?.name??op.childProductId;
+ const lot=db.lots.find(x=>x.id===op.childLotId);
+ const source=op.code+" · lot "+(lot?.ref??"—")+" · "+parent+" → "+op.units+" × "+name;
+ const rows=s.deliveries.filter(b=>!invoiceId||b.invoiceId===invoiceId);
+ const summary=s.equivalentUnits+" × "+name+" = "+parent+" en valeur · "+money(s.target);
+ const proof=op.equivalence??repackProof(s);
+ const changed=!!op.equivalence&&JSON.stringify(proof)!==JSON.stringify(repackProof(s));
+ const review=changed||s.needsReview;
+ const showMoney=can("stock","figures");
+ const pending=new Set(rows.filter(b=>!b.fne).map(b=>b.invoiceId)).size;
+ const [missing,filter]=useState(false);
+ const transfers=db.accountTransfers.filter(t=>t.note==="Surplus du reconditionnement "+op.code);
+ const cashier=(id:string)=>db.accounts.find(a=>a.id===id)?.name??id;
+ const canSee=(id:string)=>can("facturation","figures")||db.invoices.some(i=>i.id===id&&(i.authorId===user?.id||i.saleInfo?.sellerId===user?.id));
+ return <div className="mt-3 space-y-2 text-sm print:hidden">
+ {invoiceId?<strong>Bon de livraison · {source}</strong>:<>
+ <strong>{s.reachedAt?summary:"Équivalence en cours · "+money(s.revenue)+" / "+money(s.target)}</strong>
+ <p>{s.reachedAt?<>Seuil atteint après {s.equivalentUnits} unité(s) sur {op.units}. {s.soldUnits-s.equivalentUnits} unité(s) vendue(s) ensuite. </>:null}{s.remaining} en stock. Le conditionnement d’origine a été retiré à l’ouverture.</p>
+ {review&&<p role="alert">Avoir ou écart de rapprochement. Vérifiez les ventes avant tout transfert.</p>}
+ {op.thresholdValidatedAt&&showMoney&&<Button size="xs" variant="outline" onClick={()=>printRepack("Équivalence interne · "+op.code,[
+ db.settings.clinicName,source,"Constat du "+formatDate(op.thresholdValidatedAt!.slice(0,10)),
+ proof.qty+" × "+name+" correspondent en valeur à "+parent+" · "+money(proof.target),
+ ...proof.parts.map(part=>part.bl+" · "+(db.invoices.find(i=>i.id===part.invoiceId)?.code??part.invoiceId)+" · "+part.qty+" unité(s) · part retenue "+money(part.amount)),
+ review?"À rapprocher avant utilisation.":"Montant du seuil réparti sur les bons ci-dessus.",
+ "Suivi interne uniquement. Ce constat ne constitue ni une facture, ni un encaissement, ni une nouvelle sortie de stock."
+ ])}>Imprimer le justificatif d’équivalence</Button>}
+ </>}
+ <details open={invoiceId?true:undefined}>
+ <summary className="cursor-pointer font-medium">Bons de livraison ({rows.length}) · {pending} facture(s) sans numéro FNE</summary>
+ {!invoiceId&&<label className="flex items-center gap-2 py-2"><input type="checkbox" checked={missing} onChange={e=>filter(e.target.checked)}/>Numéros FNE à compléter</label>}
+ {rows.filter(b=>!missing||!b.fne).map(b=>{
+ const inv=db.invoices.find(i=>i.id===b.invoiceId)!;
+ return <div key={b.bl} className="border-t border-gray-200 py-2 dark:border-gray-700">
+ <p className="break-all font-medium">{b.bl} · {formatDate(b.date.slice(0,10))} · {b.qty} × {b.label}</p>
+ {!invoiceId&&<p>Vente {money(b.amount)} · sur le seuil {money(b.applied)} · surplus {money(b.extra)} · cumul {money(b.cumulative)}</p>}
+ {canSee(inv.id)&&<div className="flex flex-wrap items-center gap-2">
+ <Link className="underline" href={"/facturation/factures/"+inv.id}>{inv.code} · {b.fne?"FNE "+b.fne:"Renseigner le numéro FNE"}</Link>
+ <Button size="xs" variant="outline" onClick={()=>printRepack("Bon de livraison · "+b.bl,[
+ db.settings.clinicName,formatDate(b.date.slice(0,10))+" · "+(op.bons?.find(slip=>slip.code===b.bl)?.customer??inv.payerName),
+ "Facture "+inv.code+(inv.fneNumber?" · FNE "+inv.fneNumber:""),
+ "Article livré · "+b.qty+" × "+b.label,"Lot "+(lot?.ref??"—")+" · péremption "+formatDate(op.expiryDate),
+ "Origine · "+parent+" · "+op.code,"Livraison de cette ligne uniquement. Ce bon ne remplace pas la facture.",
+ "Signature à la réception"
+ ])}>Imprimer le BL</Button></div>}
+ </div>
+ })}
+ </details>
+ {!invoiceId&&user?.roleId==="dg"&&transfers.map(t=><p key={t.id}>{t.code} · {cashier(t.fromAccountId)} → {cashier(t.toAccountId)} · {money(t.amount)}</p>)}
+ </div>
+}
+
+function RepackThreshold({s}:{s:RepackStats}){
+ const {db,run,user}=useDemo(),money=useMoney("stock");
+ const cashes=db.accounts.filter(a=>a.type==="caisse"&&a.establishmentId===s.op.establishmentId);
+ const [from,setFrom]=useState(cashes.find(a=>a.name!==REPACK_FUND)?.id??"");
+ const [to,setTo]=useState("");
+ const available=Math.max(0,s.clearedSurplus-(s.op.surplusSetAside??0));
+ const review=s.needsReview||!!s.op.equivalence&&JSON.stringify(s.op.equivalence)!==JSON.stringify(repackProof(s));
+ if(user?.roleId!=="dg"||review)return null;
+ return <div data-testid="repack-threshold" className="cr-panel mt-2 print:hidden">
+ {!s.op.thresholdValidatedAt?<Button size="xs" variant="accent" onClick={()=>run(validateRepackThreshold,{id:s.op.id})}>Confirmer l’équivalence · {s.equivalentUnits} unités pour {s.op.parentQty} conditionnement(s)</Button>:
+ <div className="cr-form">
+ <p>Équivalence confirmée le {formatDate(s.op.thresholdValidatedAt.slice(0,10))}. Déjà transféré {money(s.op.surplusSetAside??0)} · disponible {money(available)}</p>
+ {s.gainVsWhole>s.clearedSurplus&&<p>Seules les factures entièrement réglées alimentent le surplus transférable.</p>}
+ {available>0&&<>
+ <div className="cr-grid"><label>Caisse de départ<select value={from} onChange={e=>{setFrom(e.target.value);setTo("")}}>
+ {cashes.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+ <label>Caisse de destination<select value={to} onChange={e=>setTo(e.target.value)}>
+ <option value="">{REPACK_FUND} · par défaut</option>
+ {cashes.filter(a=>a.id!==from&&a.name!==REPACK_FUND).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label></div>
+ <Button size="xs" variant="accent" disabled={!from||(!to&&cashes.find(a=>a.id===from)?.name===REPACK_FUND)} onClick={()=>run(setAsideRepackSurplus,{id:s.op.id,fromAccountId:from,toAccountId:to||undefined})}>Transférer {money(available)}</Button>
+ </>}
+ </div>}
+ </div>
 }
