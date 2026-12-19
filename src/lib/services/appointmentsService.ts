@@ -8,6 +8,7 @@ export interface AppointmentInput {
   clientId: string;
   patientId?: string;
   practitionerId: string;
+  teamIds?: string[];
   start: string;
   durationMin: number;
   reason: string;
@@ -27,25 +28,26 @@ export interface Conflict {
 }
 
 /** Détection des chevauchements de créneaux (praticien, ressource, indisponibilités). */
-export function findConflicts(db: DemoDB, a: Pick<AppointmentInput, "practitionerId" | "start" | "durationMin" | "resource" | "establishmentId">, ignoreId?: string): Conflict[] {
+export function findConflicts(db: DemoDB, a: Pick<AppointmentInput, "teamIds" | "practitionerId" | "start" | "durationMin" | "resource" | "establishmentId">, ignoreId?: string): Conflict[] {
   const s = toMs(a.start);
   const e = s + a.durationMin * 60000;
   const out: Conflict[] = [];
+  const crew = new Set([a.practitionerId, ...(a.teamIds ?? [])]);
   for (const x of db.appointments) {
     if (x.id === ignoreId || x.status === "annule") continue;
     const xs = toMs(x.start);
     const xe = xs + x.durationMin * 60000;
     if (xs < e && s < xe) {
-      if (x.practitionerId === a.practitionerId) out.push({ kind: "praticien", label: `Praticien déjà occupé (${formatDateTime(x.start)} — ${x.reason})` });
+      if ([x.practitionerId, ...(x.teamIds ?? [])].some(id=>crew.has(id))) out.push({ kind: "praticien", label: `Praticien déjà occupé (${formatDateTime(x.start)} — ${x.reason})` });
       else if (a.resource && x.resource === a.resource && x.establishmentId === a.establishmentId)
         out.push({ kind: "ressource", label: `Ressource « ${a.resource} » déjà réservée (${formatDateTime(x.start)})` });
     }
   }
   for (const u of db.unavailabilities) {
-    if (u.userId === a.practitionerId && toMs(u.start) < e && s < toMs(u.end)) out.push({ kind: "indisponibilite", label: `Indisponibilité : ${u.reason}` });
+    if (crew.has(u.userId) && toMs(u.start) < e && s < toMs(u.end)) out.push({ kind: "indisponibilite", label: `Indisponibilité : ${u.reason}` });
   }
   // Événements de l'agenda personnel marqués « bloque les rendez-vous » : signalés sans en dévoiler le contenu.
-  for (const ev of busyEvents(db, a.practitionerId, s, e)) out.push({ kind: "indisponibilite", label: `Occupé dans son agenda (${formatDateTime(ev.start)} → ${ev.end.slice(11, 16)})` });
+  for (const person of crew) for (const ev of busyEvents(db, person, s, e)) out.push({ kind: "indisponibilite", label: `Occupé dans son agenda (${formatDateTime(ev.start)} → ${ev.end.slice(11, 16)})` });
   return out;
 }
 
@@ -68,6 +70,10 @@ export function needsApproval(db: DemoDB, practitionerId: string, byUserId: stri
 export const createAppointment: Service<{ input: AppointmentInput; force?: boolean; note?: string; offlineReplay?: boolean }, string> = (db, ctx, { input, force, note, offlineReplay }) =>
   produce(db, (d) => {
     validate(input);
+    if (input.teamIds) {
+      input = {...input, teamIds:[...new Set(input.teamIds)].filter(id=>id!==input.practitionerId)};
+      if (!input.teamIds!.every(id=>d.users.some(u=>u.id===id && u.active))) fail("Intervenant indisponible.");
+    }
     const conflicts = findConflicts(d, input);
     const ask = needsApproval(d, input.practitionerId, ctx.user.id, ctx.user.roleId);
     // Une demande n'est pas bloquée par un conflit : c'est justement au praticien de trancher.
@@ -130,6 +136,10 @@ export const decideAppointmentRequest: Service<{ id: string; decision: "accepte"
 export const updateAppointment: Service<{ id: string; input: AppointmentInput; reason?: string; force?: boolean }> = (db, ctx, { id, input, reason, force }) =>
   produce(db, (d) => {
     validate(input);
+    if (input.teamIds) {
+      input = {...input, teamIds:[...new Set(input.teamIds)].filter(id=>id!==input.practitionerId)};
+      if (!input.teamIds!.every(id=>d.users.some(u=>u.id===id && u.active))) fail("Intervenant indisponible.");
+    }
     const a = must(d.appointments.find((x) => x.id === id));
     if (a.status === "annule" || a.status === "honore") fail("Ce rendez-vous ne peut plus être modifié.");
     const conflicts = findConflicts(d, input, id);

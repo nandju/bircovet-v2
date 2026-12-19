@@ -20,7 +20,7 @@ const KINDS: { k: Kind; label: string }[] = [
   { k: "evenements", label: "Événements de l'équipe" },
   { k: "journees", label: "Journées mondiales et fêtes" },
   { k: "journees_clinique", label: "Journées ajoutées par la clinique" },
-  { k: "rappels", label: "Rappels (anniversaires, prophylaxie, vaccins)" },
+  { k: "rappels", label: "Rappels (anniversaires, prophylaxie, vaccins, troupeaux)" },
   { k: "missions", label: "Missions et visites" },
   { k: "maladies", label: "Maladies diagnostiquées ou suspectées" },
 ];
@@ -28,7 +28,7 @@ interface Row { date: string; end?: string; type: string; title: string; detail:
 
 /** Export de l'agenda : on choisit la période et ce qu'on veut (rendez-vous, journées, maladies…), en Excel (CSV) ou en PDF. */
 export default function AgendaExportModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { db, user, today } = useDemo();
+  const { db, user, today, can } = useDemo();
   const [from, setFrom] = useState(today.slice(0, 8) + "01");
   const [to, setTo] = useState(addDays(today, 30));
   const [kinds, setKinds] = useState<Set<Kind>>(new Set(["rdv", "evenements", "journees", "journees_clinique"]));
@@ -45,14 +45,14 @@ export default function AgendaExportModal({ open, onClose }: { open: boolean; on
         out.push({ date: w.date, end: w.end !== w.date ? w.end : undefined, type: w.own ? CLINIC_DAY_KINDS[w.kind ?? "evenement"] : "Journée mondiale ou fête", title: w.title, detail: `${WORLD_DAY_CATS[w.cat].label}${w.idea ? ` · ${w.idea}` : ""}`, who: "" });
       }
     }
-    if (kinds.has("rappels")) for (const r of agendaReminders(db, from, to, today)) out.push({ date: r.date, type: REMINDER_KINDS[r.kind].label, title: r.title, detail: r.detail, who: "" });
+    if (kinds.has("rappels")) for (const r of agendaReminders(db, from, to, today)) if(r.kind!=="troupeau"||can("exploitations","read")) out.push({ date: r.date, type: REMINDER_KINDS[r.kind].label, title: r.title, detail: r.detail, who: "" });
     if (kinds.has("missions")) for (const m of db.missions.filter((x) => inR(x.date) || inR(x.endDate))) out.push({ date: m.date, end: m.endDate, type: "Mission", title: m.objective, detail: m.code, who: userName(db, m.leaderId) });
     if (kinds.has("maladies")) for (const c of db.consultations.filter((x) => !x.legacy && inR(x.date) && (x.diagnosis?.trim() || x.hypotheses?.trim()))) {
       const p = db.patients.find((x) => x.id === c.patientId);
       out.push({ date: c.date, type: c.diagnosis?.trim() ? "Maladie diagnostiquée" : "Maladie suspectée", title: (c.diagnosis?.trim() || c.hypotheses).slice(0, 120), detail: `${p?.species ?? ""}${p?.breed ? `, ${p.breed}` : ""} · ${c.code}`, who: userName(db, c.vetId) });
     }
     return out.sort((a, b) => a.date.localeCompare(b.date));
-  }, [db, user, from, to, kinds, today]);
+  }, [db, user, from, to, kinds, today, can]);
   const fmt = (d: string) => (d.length > 10 ? `${formatDate(d.slice(0, 10))} ${d.slice(11, 16)}` : formatDate(d));
   const csv = () => exportCsv(`agenda-${from}-au-${to}`, ["Date", "Fin", "Type", "Intitulé", "Détail", "Personne"], rows.map((r) => [fmt(r.date), r.end ? fmt(r.end) : "", r.type, r.title, r.detail, r.who]));
   return (

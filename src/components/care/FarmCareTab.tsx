@@ -1,4 +1,6 @@
 "use client";
+import { FarmIcon } from "@/components/farms/FarmIcon";
+import { HerdRound } from "@/components/farms/HerdRound";
 
 import ComponentCard from "@/components/common/ComponentCard";
 import SpeciesIcon from "@/components/common/SpeciesIcon";
@@ -22,6 +24,7 @@ export default function FarmCareTab({ farm: f, onNew, onOpen }: { farm: Farm; on
   const [sheet, setSheet] = useState<string | null>(null);
   return (
     <div className="space-y-4">
+      <HerdRound farm={f} onOpen={onOpen} />
       {edit && (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
           {[
@@ -31,7 +34,7 @@ export default function FarmCareTab({ farm: f, onNew, onOpen }: { farm: Farm; on
             { p: { farmId: f.id, reason: "pathologie" as const, scope: "cheptel" as const }, e: "🚨", t: "Prise en charge du cheptel", h: "Après un diagnostic" },
           ].map((x) => (
             <button key={x.t} type="button" onClick={() => onNew(x.p)} className="cliva-press flex items-center gap-3 rounded-2xl border border-orange-200 bg-white px-3 py-3 text-start shadow-cliva hover:border-orange-400 dark:border-orange-500/30 dark:bg-white/3">
-              <span aria-hidden className="text-2xl">{x.e}</span>
+              <span aria-hidden className="text-xl"><FarmIcon label={x.t} /></span>
               <span><span className="block text-sm font-semibold text-gray-800 dark:text-white/90">{x.t}</span><span className="block text-theme-xs text-gray-500">{x.h}</span></span>
             </button>
           ))}

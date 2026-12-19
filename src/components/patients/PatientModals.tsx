@@ -1,4 +1,5 @@
 "use client";
+import {ConditionField} from "@/components/common/ConditionField";
 
 import VitalField, { useVitalNorm } from "@/components/common/VitalField";
 import AppModal from "@/components/common/AppModal";
@@ -42,13 +43,13 @@ export const BCS_OPTIONS = [
 
 export function VitalModal({ patient, isOpen, onClose }: { patient: Patient; isOpen: boolean; onClose: () => void }) {
   const { run } = useDemo();
-  const [v, setV] = useState({ date: "", weightKg: NaN, temperature: NaN, heartRate: NaN, respRate: NaN, bcs: NaN });
+  const [v, setV] = useState({ condition:undefined as import("@/lib/condition").Condition|undefined,date: "", weightKg: NaN, temperature: NaN, heartRate: NaN, respRate: NaN, bcs: NaN });
   useEffect(() => {
-    if (isOpen) setV({ date: isoLocal(), weightKg: NaN, temperature: NaN, heartRate: NaN, respRate: NaN, bcs: NaN });
+    if (isOpen) setV({ condition:undefined,date: isoLocal(), weightKg: NaN, temperature: NaN, heartRate: NaN, respRate: NaN, bcs: NaN });
   }, [isOpen]);
   const opt = (n: number) => (Number.isFinite(n) ? n : undefined);
   const vnorm = useVitalNorm(patient.species, patient.birthDate);
-  const save = () => run(addVital, { patientId: patient.id, vital: { date: v.date, weightKg: v.weightKg, temperature: opt(v.temperature), heartRate: opt(v.heartRate), respRate: opt(v.respRate), bcs: opt(v.bcs) } }).ok && onClose();
+  const save = () => run(addVital, { patientId: patient.id, vital: { date: v.date, weightKg: v.weightKg, temperature: opt(v.temperature), heartRate: opt(v.heartRate), respRate: opt(v.respRate), bcs: opt(v.bcs),condition:v.condition } }).ok && onClose();
   return (
     <AppModal isOpen={isOpen} onClose={onClose} title="Enregistrer des constantes" description="Les constantes sont datées et attribuées à l'utilisateur connecté." footer={<Footer onClose={onClose} onSave={save} disabled={!(v.weightKg > 0)} />}>
       <FormGrid>
@@ -57,7 +58,7 @@ export function VitalModal({ patient, isOpen, onClose }: { patient: Patient; isO
         <VitalField field="temperature" norm={vnorm} value={opt(v.temperature)} onChange={(x) => setV({ ...v, temperature: x ?? NaN })} />
         <VitalField field="heartRate" norm={vnorm} value={opt(v.heartRate)} onChange={(x) => setV({ ...v, heartRate: x ?? NaN })} />
         <VitalField field="respRate" norm={vnorm} value={opt(v.respRate)} onChange={(x) => setV({ ...v, respRate: x ?? NaN })} />
-        <SelectField label="Note d'état corporel" value={Number.isFinite(v.bcs) ? String(v.bcs) : ""} onChange={(x) => setV({ ...v, bcs: x ? Number(x) : NaN })} options={BCS_OPTIONS} allowEmpty placeholder="—" hint="Sur 9 : 4–5 idéal, 6 surpoids léger, 7 et plus surpoids" />
+        <ConditionField species={patient.species} kg={v.weightKg} previous={patient.vitals.at(-1)?.weightKg} value={v.condition} legacy={v.bcs} change={(condition,bcs)=>setV({...v,condition,bcs:bcs??NaN})}/>
       </FormGrid>
     </AppModal>
   );

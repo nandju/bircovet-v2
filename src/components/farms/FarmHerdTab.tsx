@@ -1,4 +1,6 @@
 "use client";
+import { FarmIcon } from "./FarmIcon";
+import { HerdEditor } from "@/components/common/WorkTools";
 
 /**
  * v104 : le cheptel en un seul endroit, espèce par espèce. Lots et effectifs, animaux identifiés (catégorie, sexe,
@@ -57,16 +59,17 @@ export default function FarmHerdTab({ farm: f, onTreat, onAddLot, onCount }: { f
           <ComponentCard key={h.species} collapsible="open" foldKey={`herd-${h.species}`} title={h.species} desc={`${h.total.toLocaleString("fr-FR")} animal(aux) : ${h.lots.length} lot(s), ${h.animals.length} identifié(s)`}
             actions={edit ? <div className="flex flex-wrap gap-2"><Button size="xs" variant="outline" onClick={() => onTreat({ farmId: f.id, species: h.species })}>Traiter un groupe</Button><Button size="xs" variant="outline" onClick={() => onAddLot(h.species)}>+ Lot</Button></div> : undefined}>
             <div className="space-y-4">
+              <HerdEditor farm={f} species={h.species}/>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-5" data-testid="herd-figures">
                 {[
                   ["Effectif total", h.total.toLocaleString("fr-FR")],
-                  ["Femelles reproductrices", String(repro)],
+                  ["Reproductrices identifiées", String(repro)],
                   ["Jeunes identifiés", String(young)],
                   ["Animaux identifiés", String(h.animals.length)],
                   ["Poids moyen", h.avgKg !== undefined ? fmtKg(h.avgKg) : "—"],
                 ].map(([l, val]) => (
                   <div key={l} className="rounded-xl bg-gray-50 p-3 dark:bg-white/3">
-                    <p className="text-theme-xs text-gray-500">{l}</p>
+                    <p className="text-theme-xs text-gray-500"><FarmIcon label={l} />{l}</p>
                     <p className="text-lg font-semibold tabular-nums text-gray-800 dark:text-white/90">{val}</p>
                   </div>
                 ))}

@@ -6,7 +6,7 @@ import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useRouter } from "@/i18n/navigation";
 import { FAMILIES, SPECIES } from "@/lib/pharma/model";
-import { pharmaOf } from "@/lib/pharma/state";
+import { pharmaOf, referenceDraft } from "@/lib/pharma/state";
 import { saveDraftMolecule, type DraftInput } from "@/lib/services/pharmaService";
 import { useEffect, useState } from "react";
 import DecimalInput from "@/components/form/input/DecimalInput";
@@ -24,7 +24,7 @@ export default function MoleculeFormModal({ isOpen, onClose, draftId }: { isOpen
   const [syn, setSyn] = useState("");
   useEffect(() => {
     if (!isOpen) return;
-    const d = draftId ? pharmaOf(db).drafts.find((x) => x.id === draftId) : undefined;
+    const d = draftId ? pharmaOf(db).drafts.find((x) => x.id === draftId) ?? referenceDraft(draftId) : undefined;
     setV(d ? { name: d.name, synonyms: d.synonyms, family: d.family, indications: d.indications, contraindications: d.contraindications, posologies: d.posologies } : { name: "", synonyms: [], family: "atb", indications: "", contraindications: "", posologies: [emptyPoso()] });
     setSyn(d ? d.synonyms.join(", ") : "");
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -1,3 +1,4 @@
+import { completeTeamTask } from "./teamTasksService";
 import { uid } from "../format";
 import type { Interaction, MessageTemplate, Task, TaskStatus } from "../types";
 import { audit, fail, must, produce, type Service } from "./core";
@@ -23,8 +24,10 @@ export const updateTask: Service<{ id: string; patch: Partial<TaskInput> }> = (d
   });
 
 export const setTaskStatus: Service<{ id: string; status: TaskStatus; result?: string }> = (db, ctx, { id, status, result }) =>
+  status==="termine"&&db.tasks.some(t=>t.id===id&&t.assignedById)?completeTeamTask(db,ctx,{id,note:result??""}):
   produce(db, (d) => {
     const t = must(d.tasks.find((x) => x.id === id));
+    if(t.assignedById&&(t.status==="termine"||t.assigneeId!==ctx.user.id))fail("Utilisez le suivi des tâches d’équipe.");
     if (status === "termine" && !result?.trim()) fail("Indiquez le résultat pour terminer la tâche.");
     t.status = status;
     if (result) t.result = result;

@@ -16,8 +16,8 @@ export const ACTIVITY_META: Record<Activity, { label: string; short: string; cls
 
 export function activitiesOf(db: DemoDB, c: Client): Activity[] {
   const out: Activity[] = [];
-  const pets = db.patients.filter((p) => p.ownerId === c.id && !RENTE_SPECIES.includes(p.species));
-  const farmAnimals = db.patients.filter((p) => p.ownerId === c.id && RENTE_SPECIES.includes(p.species));
+  const pets = db.patients.filter((p) => p.ownerId === c.id && !(p.setting ? p.setting==="rente" : RENTE_SPECIES.includes(p.species)));
+  const farmAnimals = db.patients.filter((p) => p.ownerId === c.id && (p.setting ? p.setting==="rente" : RENTE_SPECIES.includes(p.species)));
   if (pets.length) out.push("compagnie");
   if (farmAnimals.length || db.farms.some((f) => f.clientId === c.id) || c.segment === "eleveur") out.push("rente");
   if (db.invoices.some((i) => i.clientId === c.id && i.channel === "comptoir")) out.push("pharmacie");

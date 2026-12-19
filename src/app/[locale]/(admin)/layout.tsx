@@ -30,7 +30,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   // Protection de navigation côté client (simulation — pas une sécurité réelle).
   useEffect(() => {
-    if (!user) router.replace("/signin");
+    if (!user) {
+      const ref=new URLSearchParams(window.location.search).get("ref");
+      if(pathname.endsWith("/clients/inscriptions")&&ref&&/^PRE-[a-f0-9]{24}$/.test(ref))sessionStorage.setItem("cliva.intake.return",ref);
+      router.replace("/signin");
+    }
     // L'éditeur n'a pas d'accès aux écrans d'une clinique : il travaille dans sa console, à part.
     else if (user.roleId === "editeur") router.replace("/signin");
   }, [user, router, pathname]);

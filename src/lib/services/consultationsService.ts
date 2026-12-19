@@ -1,10 +1,11 @@
+import {necError} from "../condition";
 import { checkVaccinesChange, syncVaccines } from "./vaccinationService";
 import { syncAdministered } from "./clinicUseService";
 import { settingsOf } from "../followup";
 import { startPlanInDraft } from "./followUpService";
-import { CLINICAL_VALIDATORS, RESPONSIBLE_VET_ROLES, roleIn } from "../permissions";
+import { can, CLINICAL_VALIDATORS, RESPONSIBLE_VET_ROLES, roleIn } from "../permissions";
 import { addDays, uid } from "../format";
-import type { AdviceNote, BillableAct, Consultation, ConsultationPhoto, DemoDB, ExamFile, RoleId } from "../types";
+import type { ActionCtx, AdviceNote, BillableAct, Consultation, ConsultationPhoto, DemoDB, ExamFile, RoleId } from "../types";
 import { cleanAdvice } from "./adviceService";
 import { canReceive, seenByOf } from "../consultationTeam";
 import { createTask } from "./tasksService";
@@ -103,12 +104,30 @@ function syncLifestyle(d: DemoDB, c: Consultation) {
 /** La personne qui a reçu l'animal doit être un membre actif de l'équipe soignante. */
 function checkSeenBy(db: { users: { id: string; roleId: RoleId; active: boolean }[] }, id: string) {
   const u = must(db.users.find((x) => x.id === id), "Personne qui a reçu l'animal introuvable.");
-  if (!canReceive(u)) fail("« Reçu par » : choisissez un vétérinaire ou un assistant actif de l'équipe.");
+  if (!canReceive(u)) fail("« Reçu par » : choisissez un membre actif habilité de l'équipe.");
 }
 
 function checkVet(db: { users: { id: string; roleId: RoleId }[] }, vetId: string) {
   const vet = must(db.users.find((u) => u.id === vetId), "Vétérinaire responsable requis.");
   if (!roleIn(vet.roleId, RESPONSIBLE_VET_ROLES)) fail("Le responsable clinique doit être un vétérinaire habilité (un assistant ne peut pas être responsable).");
+}
+
+function createCompanions(d:DemoDB,ctx:ActionCtx,first:Consultation,ids?:string[]){
+  delete first.groupIds;
+  if(!ids?.length)return;
+  const primary=must(d.patients.find(p=>p.id===first.patientId));
+  if(primary.ownerId!==first.clientId)fail("Vérifiez le propriétaire du groupe.");
+  first.visitGroup=first.id;
+  for(const patientId of new Set(ids)){
+    const p=must(d.patients.find(x=>x.id===patientId));
+    if(p.id===primary.id||p.archived||p.ownerId!==first.clientId||p.species!==primary.species||p.vitalStatus!=="vivant")fail("Groupe incompatible. Vérifiez les patients.");
+    const code=nextCode(d,"consultation","CONS");
+    d.consultations.push({id:uid("con"),code,patientId,visitGroup:first.id,clientId:first.clientId,establishmentId:first.establishmentId,
+      vetId:first.vetId,seenById:first.seenById,authorId:first.authorId,status:"brouillon",date:first.date,context:first.context,
+      reason:first.reason,anamnesis:"",exam:"",hypotheses:"",diagnosis:"",complementaryExams:"",carePlan:"",observations:"",
+      financialStatus:"non_regle",acts:[],syncStatus:first.syncStatus});
+    audit(d,ctx,{module:"Consultations",action:"Consultation groupée",target:code,newValue:first.code});
+  }
 }
 
 export const createConsultation: Service<ConsultationInput, string> = (db, ctx, input) =>
@@ -122,6 +141,7 @@ export const createConsultation: Service<ConsultationInput, string> = (db, ctx, 
     const seenById = input.seenById || (me && canReceive(me) ? me.id : input.vetId);
     checkSeenBy(d, seenById);
     const patient = must(d.patients.find((p) => p.id === input.patientId));
+    const issue=necError(input.condition,patient.species);if(issue)fail(issue);
     if (patient.vitalStatus === "decede") fail("Impossible d'ouvrir une consultation pour un animal décédé.");
     const id = uid("con");
     const code = nextCode(d, "consultation", "CONS");
@@ -134,9 +154,10 @@ export const createConsultation: Service<ConsultationInput, string> = (db, ctx, 
       seenById,
       authorId: ctx.user.id,
       status: "brouillon",
-      acts: input.acts.length || input.vaccines?.length ? input.acts : [{ id: uid("act"), label: "Consultation", qty: 1, unitPrice: 15000 }],
+      acts: input.acts,
       syncStatus: ctx.offline ? "en_attente" : undefined,
     });
+    createCompanions(d,ctx,d.consultations[0],input.groupIds);
     if (input.administered?.length) {
       if (ctx.offline) fail("Soins administrés : le prélèvement dans les flacons demande d'être en ligne.");
       syncAdministered(d, ctx, d.consultations[0], []);
@@ -163,6 +184,7 @@ export const updateConsultation: Service<{ id: string; patch: Partial<Consultati
     if (patch.vetId) checkVet(d, patch.vetId);
     if (patch.seenById) checkSeenBy(d, patch.seenById);
     checkPhotos(patch.photos);
+    if(patch.condition){const issue=necError(patch.condition,must(d.patients.find(p=>p.id===(patch.patientId||c.patientId))).species);if(issue)fail(issue)}
     if (patch.seenById && patch.seenById !== seenByOf(c)) audit(d, ctx, { module: "Consultations", action: "Reçu par modifié", target: c.code, oldValue: d.users.find((u) => u.id === seenByOf(c))?.name, newValue: d.users.find((u) => u.id === patch.seenById)?.name });
     if (c.invoiceId && patch.administered) fail("Consultation déjà facturée : les soins administrés ne peuvent plus changer.");
     const before = (c.administered ?? []).map((x) => ({ ...x }));
@@ -285,7 +307,9 @@ export const setActs: Service<{ id: string; acts: BillableAct[] }> = (db, ctx, {
   produce(db, (d) => {
     const c = must(d.consultations.find((x) => x.id === id));
     if (c.invoiceId) fail("Actes déjà facturés : utilisez un avoir pour corriger.");
-    if (acts.some((a) => !a.label.trim() || a.qty <= 0 || a.unitPrice < 0)) fail("Ligne d'acte invalide.");
+    if(c.legacy||(!can(ctx.user.roleId,"consultations","create")&&!can(ctx.user.roleId,"facturation","create")))fail("Correction non autorisée.");
+    if(acts.some(a=>!a.label.trim()||!Number.isFinite(a.qty)||a.qty<=0||!Number.isFinite(a.unitPrice)||a.unitPrice<0))fail("Acte ou prix invalide.");
+    audit(d,ctx,{module:"Consultations",action:"Correction des actes",target:c.code,oldValue:JSON.stringify(c.acts),newValue:JSON.stringify(acts)});
     c.acts = acts;
     return { message: "Actes facturables mis à jour." };
   });

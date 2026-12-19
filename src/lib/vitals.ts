@@ -1,6 +1,7 @@
+import {necText} from "./condition";
 import type { Consultation } from "./types";
 
-type V = Pick<Consultation, "weightKg" | "temperature" | "heartRate" | "respRate" | "mucous" | "crtSec" | "dehydrationPct" | "bodyCondition" | "painScore" | "pulse" | "glycemia">;
+type V = Pick<Consultation, "weightKg" | "temperature" | "heartRate" | "respRate" | "mucous" | "crtSec" | "dehydrationPct" | "condition" | "bodyCondition" | "painScore" | "pulse" | "glycemia">;
 
 /** Constantes sur une ligne. */
 export function vitalsText(c: V) {
@@ -13,7 +14,7 @@ export function vitalsText(c: V) {
     c.mucous && `muqueuses ${c.mucous.toLowerCase()}`,
     c.crtSec !== undefined && `TRC ${c.crtSec} s`,
     c.dehydrationPct !== undefined && `déshydratation ${c.dehydrationPct} %`,
-    c.bodyCondition && `NEC ${c.bodyCondition}/9`,
+    c.condition?necText(c.condition,c.weightKg):c.bodyCondition && `NEC ${c.bodyCondition}/9`,
     c.painScore !== undefined && `douleur ${c.painScore}/10`,
     c.glycemia && `glycémie ${c.glycemia} g/L`,
   ]

@@ -8,7 +8,7 @@ import type { Molecule, Posology, SpeciesCode } from "./model";
 
 const CODE: Record<string, SpeciesCode> = { cheval: "eq", equide: "eq", equides: "eq", chien: "ch", chat: "ca", bovin: "bo", ovin: "ov", caprin: "cp", porcin: "po", porc: "po", lapin: "la" };
 export const speciesCodeOf = (name: string): SpeciesCode | undefined => CODE[normText(name)];
-const NAME: Record<SpeciesCode, string> = { eq: "Cheval", ch: "Chien", ca: "Chat", bo: "Bovin", ov: "Ovin", cp: "Caprin", po: "Porcin", la: "Lapin" };
+const NAME: Record<string, string> = { eq: "Cheval", ch: "Chien", ca: "Chat", bo: "Bovin", ov: "Ovin", cp: "Caprin", po: "Porcin", la: "Lapin" };
 export const indexSpeciesName = (c: SpeciesCode) => NAME[c];
 
 const PER_DAY: Record<string, number> = { sid: 1, bid: 2, tid: 3, qid: 4 };

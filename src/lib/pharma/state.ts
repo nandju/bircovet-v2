@@ -67,10 +67,37 @@ export function draftToMolecule(d: DraftMolecule): Molecule {
   };
 }
 
+/** Copie de travail locale. La source et ses alertes restent consultables. */
+export function referenceDraft(id: string) {
+  const m = baseMolecules().find(x => x.id === id);
+  if (!m) return undefined;
+  return {
+    id, name: m.name, synonyms: m.synonyms, family: m.family,
+    indications: m.fiches.map(f => f.indications).filter(Boolean).join("\n"),
+    contraindications: m.fiches.map(f => f.contraindications).filter(Boolean).join("\n"),
+    posologies: m.posologies.map(p => ({ ...p, concValue: p.conc?.value, concUnit: p.conc?.unit })),
+  };
+}
+
+function mergeReference(m: Molecule, original?: Molecule) {
+  if (!original) return m;
+  return {
+    ...m, anecdotal: original.anecdotal,
+    synonyms: Array.from(new Set([...m.synonyms, original.name, ...original.synonyms])),
+    fiches: [...m.fiches, ...original.fiches],
+    posologies: m.posologies.map(p => {
+      const prev = original.posologies.find(x => x.id === p.id);
+      return { ...p, maxSiteMl: prev?.maxSiteMl, alert: prev?.alert ?? p.alert };
+    }),
+  };
+}
+
 /** Toutes les molécules : base fournie + fiches créées par la clinique. */
 export function allMolecules(db: DemoDB): Molecule[] {
   const drafts = pharmaOf(db).drafts.map(draftToMolecule);
-  return [...baseMolecules(), ...drafts].sort((a, b) => a.name.localeCompare(b.name, "fr"));
+  const base = baseMolecules();
+  const local = new Set(drafts.map(d => d.id));
+  return [...base.filter(m => !local.has(m.id)), ...drafts.map(d => mergeReference(d, base.find(m => m.id === d.id)))].sort((a, b) => a.name.localeCompare(b.name, "fr"));
 }
 
 export function findMolecule(db: DemoDB, id: string): Molecule | undefined {

@@ -175,7 +175,7 @@ export const markProphyStepDone: Service<{ planId: string; stepId: string; date:
       const f = must(d.farms.find((x) => x.id === p.farmId), "Exploitation introuvable.");
       f.interventions = f.interventions ?? [];
       s.logId = uid("fint");
-      f.interventions.unshift({ id: s.logId, date: input.date, kind: PROPHY_KIND[s.kind].farmKind, species: p.species, lotId: p.lotId, count: p.count ?? 1, product: used, productId: s.productId ?? s.products?.find((l) => l.role === "principal")?.productId, note: `${p.code} · ${s.label}${s.dose ? ` · ${s.dose}` : ""}${s.route ? ` · ${s.route}` : ""}${s.doneNote ? ` · ${s.doneNote}` : ""}`, byId: ctx.user.id });
+      f.interventions.unshift({ id: s.logId, date: input.date, kind: PROPHY_KIND[s.kind].farmKind, species: p.species, lotId: p.lotId, count: Math.max(1,(p.count??1)-(s.fieldCount??0)),animalId:p.animalId,missionId:p.missionId,group:p.groupLabel, product: used, productId: s.productId ?? s.products?.find((l) => l.role === "principal")?.productId, note: `${p.code} · ${s.label}${s.dose ? ` · ${s.dose}` : ""}${s.route ? ` · ${s.route}` : ""}${s.doneNote ? ` · ${s.doneNote}` : ""}`, byId: ctx.user.id });
     }
     autoClose(p, ctx.now.slice(0, 10));
     audit(d, ctx, { module: "exploitations", action: "update", target: `${p.code} : ${s.label} fait le ${input.date}` });
@@ -192,6 +192,7 @@ export const undoProphyStep: Service<{ planId: string; stepId: string }> = (db, 
       const vac = d.patients.find((x) => x.id === p.patientId)?.vaccinations.find((v) => v.id === s.logId);
       if (vac?.consultationId) fail(`Ce vaccin a été enregistré sur la fiche ${d.consultations.find((c) => c.id === vac.consultationId)?.code ?? ""} : retirez-le de cette fiche (la dose revient en stock), puis remettez l'action à faire.`);
       const fi = d.farms.find((x) => x.id === p.farmId)?.interventions?.find((i) => i.id === s.logId);
+      if(fi?.roundToken)fail("Intervention liée à une visite. Corrigez son dossier pour conserver la traçabilité.");
       for (const o of fi?.stockOut ?? []) if (o.lotId) applyMovement(d, ctx, { lotId: o.lotId, type: "correction", qty: o.qty, ref: { kind: "exploitation", id: p.farmId! }, note: `Séance annulée : ${s.label}`, opKey: `ppxback-${s.logId}-${o.lotId}` });
       const pt = d.patients.find((x) => x.id === p.patientId);
       if (pt) pt.vaccinations = pt.vaccinations.filter((v) => v.id !== s.logId);

@@ -11,9 +11,9 @@
  * Accepte les noms « domaine.action » (référence) et « fichier.fonction »
  * (compatibilité du code serveur du client).
  */
-import { can, type ModuleId, type PermAction } from "../permissions";
+import { can, hasDuty, type ModuleId, type PermAction } from "../permissions";
 import { OPERATIONS, SERVICE_FILES, serviceByName, type OperationDef } from "./registry";
-import type { RoleId, Settings } from "../types";
+import type { DemoDB, RoleId, Settings } from "../types";
 
 const WRITE: PermAction[] = ["create", "update", "validate", "admin"];
 
@@ -28,9 +28,10 @@ function defOf(name: string): OperationDef | null {
 
 
 /** Message de refus, ou null si l'opération est permise à ce rôle. */
-export function guardOperation(roleId: RoleId, name: string): string | null {
+export function guardOperation(roleId: RoleId, name: string, db?: DemoDB, userId?: string): string | null {
   const def = defOf(name);
   if (!def) return "Opération non répertoriée : refusée par précaution.";
+  if (def.duty && db && userId && hasDuty(db, { id: userId, roleId }, def.duty)) return null;
   if (def.teamOnly)
     return roleId === "confrere" || roleId === "editeur"
       ? "Votre profil ne peut pas modifier les données de la clinique."
@@ -38,7 +39,7 @@ export function guardOperation(roleId: RoleId, name: string): string | null {
   const pairs: [ModuleId, PermAction][] = def.writeOn
     ? def.writeOn.flatMap((m) => WRITE.map((a) => [m, a] as [ModuleId, PermAction]))
     : [[def.module, def.action] as [ModuleId, PermAction], ...(def.or ?? [])];
-  return pairs.some(([m, a]) => can(roleId, m, a)) ? null : "Action non autorisée pour votre profil.";
+  return pairs.some(([m, a]) => can(roleId, m, a)) ? null : name.includes("recordPayment") || name.includes("recordSplitPayment") || def.module === "encaissement" ? "Encaissement non autorisé." : "Action non autorisée pour votre profil.";
 }
 
 /** Chaque fichier de services est couvert par le registre (la garde suit OPERATIONS). */

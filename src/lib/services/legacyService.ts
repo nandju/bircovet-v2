@@ -7,7 +7,7 @@ import { uid } from "../format";
 import type { Consultation, Invoice, Patient, Payment } from "../types";
 import { applyMovement } from "./inventoryService";
 import { docTotal } from "../calc";
-import { audit, checkOpenPeriod, fail, must, nextCode, produce, requireRole, type Service } from "./core";
+import { billingOperator, audit, checkOpenPeriod, fail, must, nextCode, produce, requireRole, type Service } from "./core";
 import { addMinimalClient } from "./quickRegisterService";
 
 export interface LegacyAnimal {
@@ -102,7 +102,7 @@ export const setArchiveLink: Service<{ kind: "client" | "patient"; id: string; u
  */
 export const markBilledBeforeCliva: Service<{ id: string; amount?: number; note?: string; date?: string }> = (db, ctx, input) =>
   produce(db, (d) => {
-    requireRole(ctx, ["dg", "gerant", "associe", "vet", "comptable"], "marquer une consultation comme facturée avant Cliva");
+    if (!billingOperator(ctx)) requireRole(ctx, ["dg", "gerant", "associe", "vet", "comptable"], "marquer une consultation comme facturée avant Cliva");
     const c = must(d.consultations.find((x) => x.id === input.id), "Consultation introuvable.");
     if (c.invoiceId) fail("Cette consultation a déjà une facture dans Cliva : utilisez un avoir pour l'annuler d'abord.");
     if (c.legacy) fail("Déjà marquée hors comptabilité.");
@@ -131,8 +131,9 @@ function checkLegacyDate(ctx: { now: string }, date?: string) {
  */
 export const classifyInvoiceLegacy: Service<{ id: string; date: string; note?: string; /** Vente déjà validée : remettre en stock les produits sortis par Cliva. */ restock?: boolean }> = (db, ctx, input) =>
   produce(db, (d) => {
-    requireRole(ctx, ["dg", "gerant", "associe", "vet", "comptable"], "classer une facture dans l'ancien dossier");
+    if (!billingOperator(ctx)) requireRole(ctx, ["dg", "gerant", "associe", "vet", "comptable"], "classer une facture dans l'ancien dossier");
     const inv = must(d.invoices.find((x) => x.id === input.id), "Facture introuvable.");
+    if (billingOperator(ctx, inv) && !["brouillon", "a_valider"].includes(inv.status)) fail("Classement limité aux brouillons pour ce profil.");
     if (inv.kind !== "facture") fail("Seule une facture peut passer dans l'ancien dossier.");
     if (inv.status === "ancien") fail("Cette facture est déjà dans l'ancien dossier.");
     if (inv.status === "annulee") fail("Facture annulée.");
@@ -186,9 +187,10 @@ export const classifyInvoiceLegacy: Service<{ id: string; date: string; note?: s
 /** Annule le classement (erreur) : la facture redevient un brouillon, ses visites redeviennent à facturer. */
 export const unclassifyInvoiceLegacy: Service<{ id: string }> = (db, ctx, { id }) =>
   produce(db, (d) => {
-    requireRole(ctx, ["dg", "gerant", "associe", "vet", "comptable"], "annuler le classement");
+    if (!billingOperator(ctx)) requireRole(ctx, ["dg", "gerant", "associe", "vet", "comptable"], "annuler le classement");
     const inv = must(d.invoices.find((x) => x.id === id), "Facture introuvable.");
     if (inv.status !== "ancien") fail("Cette facture n'est pas dans l'ancien dossier.");
+    if (billingOperator(ctx, inv) && inv.legacy?.prevStatus) fail("Annulation réservée à la direction pour cette vente.");
     const lg = inv.legacy;
     // Vente validée dans Cliva : encaissements et sorties de stock reviennent tels qu'ils étaient.
     for (const p of lg?.payments ?? []) {
@@ -212,7 +214,7 @@ export const unclassifyInvoiceLegacy: Service<{ id: string }> = (db, ctx, { id }
 /** Annule le marquage « facturée avant Cliva » (erreur de saisie) : la consultation redevient à facturer. */
 export const unmarkBilledBeforeCliva: Service<{ id: string }> = (db, ctx, { id }) =>
   produce(db, (d) => {
-    requireRole(ctx, ["dg", "gerant", "associe", "vet", "comptable"], "annuler le marquage");
+    if (!billingOperator(ctx)) requireRole(ctx, ["dg", "gerant", "associe", "vet", "comptable"], "annuler le marquage");
     const c = must(d.consultations.find((x) => x.id === id), "Consultation introuvable.");
     if (!c.legacy || c.legacyPrevStatus === undefined) fail("Seule une consultation marquée depuis Cliva peut revenir à facturer (pas une visite reprise d'un dossier papier).");
     c.financialStatus = c.legacyPrevStatus;

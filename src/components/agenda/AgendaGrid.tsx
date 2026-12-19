@@ -79,10 +79,10 @@ export default function AgendaGrid({ days, appointments, unavailabilities, confl
   const columns: { key: string; day: string; label: React.ReactNode; userId?: string }[] = dayMode
     ? (() => {
         const dayAppts = appointments.filter((a) => a.start.slice(0, 10) === dayKey);
-        const ids = [...new Set([...dayAppts.map((a) => a.practitionerId), ...unavailabilities.filter((u) => u.start.slice(0, 10) <= dayKey && u.end.slice(0, 10) >= dayKey).map((u) => u.userId)])];
+        const ids = [...new Set([...dayAppts.flatMap(a=>[a.practitionerId,...(a.teamIds??[])]), ...unavailabilities.filter((u) => u.start.slice(0, 10) <= dayKey && u.end.slice(0, 10) >= dayKey).map((u) => u.userId)])];
         const list = ids.length ? ids : [""];
         return list.map((uid) => {
-          const n = dayAppts.filter((a) => a.practitionerId === uid && a.status !== "annule").length;
+          const n = dayAppts.filter((a) => (a.practitionerId === uid || a.teamIds?.includes(uid)) && a.status !== "annule").length;
           const name = uid ? userName(db, uid) : "Tous les intervenants";
           const initials = name.replace(/^Dr\.?\s+/, "").split(" ").map((x) => x[0]).slice(0, 2).join("").toUpperCase();
           return {
@@ -184,7 +184,7 @@ export default function AgendaGrid({ days, appointments, unavailabilities, confl
           {columns.map((c) => {
             const key = c.day;
             const inCol = (who: string | undefined) => !dayMode || !c.userId || who === c.userId;
-            const dayAppts = appointments.filter((a) => a.start.slice(0, 10) === key && inCol(a.practitionerId));
+            const dayAppts = appointments.filter((a) => a.start.slice(0, 10) === key && (inCol(a.practitionerId) || a.teamIds?.some(inCol)));
             const dayUna = unavailabilities.filter((u) => u.start.slice(0, 10) <= key && u.end.slice(0, 10) >= key && inCol(u.userId));
             const dayEvents = events.filter(({ ev }) => ev.start.slice(0, 10) <= key && ev.end.slice(0, 10) >= key && (!dayMode || !c.userId || ev.ownerId === c.userId || (ev.participantIds ?? []).includes(c.userId)));
             const isToday = key === today;

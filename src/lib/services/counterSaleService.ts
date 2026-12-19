@@ -13,7 +13,10 @@ import { applyMovement } from "./inventoryService";
 
 export const HERD_SPECIES = ["Volaille", "Bovin", "Ovin", "Caprin", "Porcin", "Lapin", "Poisson", "Équidé"] as const;
 
+import {attachFarmSale} from "../farmDossier";
+import type {CounterTarget} from "../types";
 export interface CounterSaleInput {
+  target?:CounterTarget;
   /** Client existant, ou nouveau client, ou client de passage (aucun des deux). */
   clientId?: string;
   newClient?: { name: string; phone: string; city: string; referredBy?: string; acquisition?: string };
@@ -79,7 +82,7 @@ export const counterSale: Service<CounterSaleInput, { invoiceId: string; clientI
     // 2. Profil éleveur → exploitation rattachée au client (créée ou mise à jour).
     const herd = (input.herd ?? []).filter((h) => h.count > 0);
     if (herd.length && !client.isWalkIn) {
-      let farm = d.farms.find((f) => f.clientId === client.id);
+      let farm = d.farms.find((f) => f.clientId === client.id&&(!input.target?.farmId||input.target.farmId===f.id));
       if (!farm) {
         const fid = uid("farm");
         farm = { id: fid, code: nextCode(d, "farm", "EXP"), name: input.farm?.name?.trim() || `Ferme de ${client.name}`, clientId: client.id, type: farmTypeOf(herd), location: input.farm?.location ?? client.city, region: "", gps: "", access: "", managerName: client.name, managerPhone: client.phone, contacts: [], status: "actif", buildings: [], lots: [], headcounts: [], movements: [], visits: [], createdAt: today(ctx) } as Farm;
@@ -101,7 +104,8 @@ export const counterSale: Service<CounterSaleInput, { invoiceId: string; clientI
     const invId = uid("inv");
     const code = nextCode(d, "invoice", d.settings.invoicePrefix);
     const review: string[] = [];
-    const lines = input.lines.map((l) => {
+    const lines = input.lines.map((l,index) => {
+      const lineId=uid("il");
       const p = must(d.products.find((x) => x.id === l.productId), "Article introuvable.");
       positive(l.qty, `Quantité de ${p.name}`);
       if (l.unitPrice < 0) fail("Prix invalide.");
@@ -110,8 +114,8 @@ export const counterSale: Service<CounterSaleInput, { invoiceId: string; clientI
       if (l.discountPct > d.settings.discountDelegationPct && ctx.user.roleId !== "dg") review.push(`Remise de ${l.discountPct} % sur ${p.name} (délégation ${d.settings.discountDelegationPct} %)`);
       const pick = pickLotsFEFO(d, p.id, ctx.establishmentId, l.qty, today(ctx));
       if (!pick.ok) fail(`${p.name} : ${pick.error}`);
-      for (const a of pick.allocations) applyMovement(d, ctx, { lotId: a.lotId, type: "delivrance", qty: -a.qty, ref: { kind: "facture", id: invId }, note: `Vente comptoir ${code}`, opKey: `${input.opKey}-${p.id}-${a.lotId}` });
-      return { id: uid("il"), label: p.brandName ?? p.name, kind: "produit" as const, productId: p.id, qty: l.qty, unitPrice: l.unitPrice, discountPct: l.discountPct, source: { kind: "vente" as const, id: invId, label: "Comptoir" } };
+      for (const a of pick.allocations) applyMovement(d, ctx, { lotId: a.lotId, type: "delivrance", qty: -a.qty, ref: { kind: "facture", id: invId,lineId }, note: `Vente comptoir ${code}`, opKey: `${input.opKey}-${p.id}-${a.lotId}-${index}` });
+      return { id: lineId, label: p.brandName ?? p.name, kind: "produit" as const, productId: p.id, qty: l.qty, unitPrice: l.unitPrice, discountPct: l.discountPct, source: { kind: "vente" as const, id: invId, label: "Comptoir" } };
     });
     const taxes = (d.settings.tax?.taxes ?? []).filter((t) => (input.taxIds ?? []).includes(t.id)).map((t) => ({ ...t }));
     const total = invoiceTotal({ lines, taxes });
@@ -184,6 +188,10 @@ export const counterSale: Service<CounterSaleInput, { invoiceId: string; clientI
       d.payments.unshift({ id: uid("pay"), code: nextCode(d, "payment", "DEMO-ENC"), date: today(ctx), clientId: client.id, amount: amt, method: part.method, operator: part.method === "mobile_money" ? part.operator : undefined, accountId: acc.id, kind: "reglement", allocations, reference: part.reference ?? "", userId: ctx.user.id, opKey: k === 0 ? `${input.opKey}-pay` : `${input.opKey}-pay${k}`, note: `Vente comptoir ${code}${parts.length > 1 ? ` (part ${k + 1} sur ${parts.length})` : ""}` });
     }
     if (paid <= 0 && client.isWalkIn) fail("Un client de passage règle la totalité au comptoir.");
+    if(input.target){
+      const f=must(d.farms.find(f=>f.clientId===client.id&&(input.target!.farmId?f.id===input.target!.farmId:herd.length>0)),"Sélectionnez une exploitation ou créez son cheptel.");
+      attachFarmSale(d,ctx,must(d.invoices.find(i=>i.id===invId)),{...input.target,farmId:f.id});
+    }
     client.lastActivityAt = today(ctx);
     audit(d, ctx, { module: "Pharmacie", action: "Vente comptoir", target: `${code} — ${client.name}`, newValue: `${total} F (${paid} encaissés)` });
     const other = paid - Math.min(paid, total);

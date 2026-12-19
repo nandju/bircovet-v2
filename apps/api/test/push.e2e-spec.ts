@@ -215,7 +215,9 @@ describe("Push (e2e)", () => {
     expect(res.body.ok).toBe(true);
     expect(await waitFor(() => delivered.length > 0)).toBe(true);
     expect(delivered.map((d) => d.endpoint)).toEqual([asstDevice.endpoint]);
-    expect(delivered[0].payload).toMatchObject({ title: "Nouvelle tâche", url: "/equipe/taches" });
+    // v106-2 : le lien ouvre directement la tâche (« ?tache=… »).
+    expect(delivered[0].payload).toMatchObject({ title: "Nouvelle tâche" });
+    expect(delivered[0].payload.url).toMatch(/^\/equipe\/taches(\?tache=[\w-]+)?$/);
   });
 
   it("réglages par personne : types désactivés = plus de push de ce type", async () => {

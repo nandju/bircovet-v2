@@ -64,7 +64,7 @@ export function ClinicView({ data, editing = false }: { data: Data; editing?: bo
   const from = addDays(today, -29);
   const isPet = (patientId: string) => !RENTE_SPECIES.includes(db.patients.find((p) => p.id === patientId)?.species ?? "");
   const cons30 = db.consultations.filter((c) => !c.legacy && c.date.slice(0, 10) >= from && isPet(c.patientId)).length;
-  const pets = db.patients.filter((p) => p.vitalStatus === "vivant" && !p.archived && !RENTE_SPECIES.includes(p.species)).length;
+  const pets = db.patients.filter((p) => p.vitalStatus === "vivant" && !p.archived && !(p.setting ? p.setting==="rente" : RENTE_SPECIES.includes(p.species))).length;
   const touches = useTouchesDone("compagnie");
   const now = useNow();
   const blocks: BlockDef[] = [
@@ -216,7 +216,7 @@ export function GestionView({ data, est, editing = false }: { data: Data; est?: 
       render: () => (
         <Shortcuts
           items={[
-            { label: "Encaissement", href: "/finances/encaissements?nouveau=1", module: "finances", icon: <PlusIcon />, primary: true },
+            { label: "Encaissement", href: "/finances/encaissements?nouveau=1", module: "encaissement", icon: <PlusIcon />, primary: true },
             { label: "Devis", href: "/facturation/devis?nouveau=1", module: "facturation", icon: <TaskIcon /> },
             { label: "Commande fournisseur", href: "/achats?nouveau=1", module: "achats", icon: <TruckIcon /> },
             { label: "Nouveau client", href: "/clients/nouveau", module: "clients", icon: <UsersIcon /> },

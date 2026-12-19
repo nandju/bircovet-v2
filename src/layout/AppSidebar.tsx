@@ -60,7 +60,7 @@ const AppSidebar: React.FC = () => {
   const groups = useMemo(() => {
     // Sous-entrée avec règle propre (Préférences : tous ; Sauvegardes : DG / Associé autorisé).
     const subAllowed = (s: NavSubItem, it: NavItem) =>
-      (s.dgOnly ? user?.roleId === "dg" : s.access === "all" ? true : s.access === "backups" ? canDownloadBackup(user?.roleId, db.settings.permissions) : can(s.module ?? it.module) || (!s.module && !!it.orModule && can(it.orModule)));
+      (s.dgOnly ? user?.roleId === "dg" : s.access === "all" ? true : s.access === "backups" ? canDownloadBackup(user?.roleId, db.settings.permissions) : can(s.module ?? it.module) || (s.key === "payments" && can("finances", "figures")) || (!s.module && !!it.orModule && can(it.orModule)));
     return NAV_GROUPS.map((g) => ({
       ...g,
       items: g.items
@@ -149,7 +149,7 @@ const AppSidebar: React.FC = () => {
     >
       <div className={cn("flex shrink-0 py-6", !showText ? "xl:justify-center" : "justify-start ps-2")}>
         <Link href="/" aria-label="Cliva — Vue d'ensemble">
-          <ClivaLogo compact={!showText} light />
+          <ClivaLogo compact={!showText} />
         </Link>
       </div>
       <div className="no-scrollbar flex flex-1 flex-col overflow-y-auto pb-6 duration-300 ease-linear">

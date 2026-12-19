@@ -1,4 +1,6 @@
 "use client";
+import {ConditionField} from "@/components/common/ConditionField";
+import {necText} from "@/lib/condition";
 
 import AppModal from "@/components/common/AppModal";
 import PhotoInput from "@/components/common/PhotoInput";
@@ -30,7 +32,7 @@ export default function FarmAnimalModal({ farm, animalId, onClose }: { farm: Far
   const [birth, setBirth] = useState(a?.birthDate ?? "");
   const [cat, setCat] = useState<string>(a?.category ?? "");
   const [mother, setMother] = useState(a?.motherId ?? "");
-  const [m, setM] = useState({ date: today, weight: "", chest: "", length: "", height: "", note: "" });
+  const [m, setM] = useState({ condition:undefined as import("@/lib/condition").Condition|undefined,date: today, weight: "", chest: "", length: "", height: "", note: "" });
   if (!a) return null;
   const measures = { chestCm: num(m.chest), lengthCm: num(m.length) };
   const est = estimateWeight(a.species, measures);
@@ -75,7 +77,8 @@ export default function FarmAnimalModal({ farm, animalId, onClose }: { farm: Far
               <DecimalInput aria-label="Tour de poitrine (cm)" placeholder="Poitrine (cm)" value={m.chest} onChange={(e) => setM({ ...m, chest: e.target.value })} className={inp} />
               <DecimalInput aria-label="Longueur du corps (cm)" placeholder="Longueur (cm)" value={m.length} onChange={(e) => setM({ ...m, length: e.target.value })} className={inp} />
               <DecimalInput aria-label="Hauteur au garrot (cm)" placeholder="Garrot (cm)" value={m.height} onChange={(e) => setM({ ...m, height: e.target.value })} className={inp} />
-              <Button size="sm" onClick={() => { if (run(addFarmAnimalMeasure, { farmId: f.id, animalId: a.id, measure: { date: m.date, weightKg: num(m.weight), estimatedKg: est[0]?.kg, chestCm: measures.chestCm, lengthCm: measures.lengthCm, heightCm: num(m.height), note: m.note.trim() || undefined } }).ok) setM({ ...m, weight: "", chest: "", length: "", height: "", note: "" }); }}>Ajouter</Button>
+              <ConditionField species={a.species} kg={num(m.weight)??est[0]?.kg} value={m.condition} previous={a.measures?.[0]?.weightKg} change={condition=>setM({...m,condition})}/>
+              <Button size="sm" onClick={() => { if (run(addFarmAnimalMeasure, { farmId: f.id, animalId: a.id, measure: { date: m.date,condition:m.condition, weightKg: num(m.weight), estimatedKg: est[0]?.kg, chestCm: measures.chestCm, lengthCm: measures.lengthCm, heightCm: num(m.height), note: m.note.trim() || undefined } }).ok) setM({ ...m,condition:undefined, weight: "", chest: "", length: "", height: "", note: "" }); }}>Ajouter</Button>
             </div>
           )}
           {est.length > 0 && (
@@ -92,7 +95,7 @@ export default function FarmAnimalModal({ farm, animalId, onClose }: { farm: Far
               <tbody>
                 {(a.measures ?? []).map((x) => (
                   <tr key={x.id} className="border-t border-gray-100 dark:border-gray-800">
-                    <td className="py-1">{formatDate(x.date)}</td><td>{x.weightKg ? `${x.weightKg} kg` : "—"}</td><td>{x.estimatedKg ? `≈ ${x.estimatedKg} kg` : "—"}</td>
+                    <td className="py-1">{formatDate(x.date)}</td><td>{x.weightKg ? `${x.weightKg} kg` : "—"}{x.condition&&" · "+necText(x.condition,x.weightKg??x.estimatedKg)}</td><td>{x.estimatedKg ? `≈ ${x.estimatedKg} kg` : "—"}</td>
                     <td>{x.chestCm ? `${x.chestCm} cm` : "—"}</td><td>{x.lengthCm ? `${x.lengthCm} cm` : "—"}</td><td>{x.heightCm ? `${x.heightCm} cm` : "—"}</td>
                   </tr>
                 ))}

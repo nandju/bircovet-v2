@@ -259,7 +259,7 @@ export function compute(input: CalcInput): CalcResult | null {
   const blocked = alerts.some((a) => a.block);
 
   const routeTxt = pi?.routes?.length && routeMismatch(c.route, pi.routes) ? pi.routes.join(", ") : c.route;
-  const copy = `${label}\n${fmt(dose, 3)} ${c.unit} ${routeTxt} ${c.frequency}\n${perL ? "" : `→ ${U.num === "mL" ? "" : `${fmt(amount, 3)} ${U.num} `}`}${prodLine}${daTxt}`.trim();
+  const copy = `${label}${c.id?.startsWith("prd-") ? " · " + c.scheme : ""}\n${fmt(dose, 3)} ${c.unit} ${routeTxt} ${c.frequency}\n${perL ? "" : `→ ${U.num === "mL" ? "" : `${fmt(amount, 3)} ${U.num} `}`}${prodLine}${daTxt}`.trim();
   return { label, main, mainUnit, sub, status, rows, alerts, copy: blocked ? "" : copy, blocked, amount, volumeMl: vol };
 }
 

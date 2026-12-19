@@ -61,12 +61,6 @@ export default function AlertCenter() {
   const runRef = useRef(run);
   const ready = useRef(false);
   const mountedAt = useRef(0);
-  const summary = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const pendingRef = useRef(0);
-  useEffect(() => () => clearTimeout(summary.current), []);
-  useEffect(() => {
-    pendingRef.current = user ? db.notifications.filter((n) => n.push && visibleTo(n, user) && !isRead(n, user.id)).length : 0;
-  }, [db.notifications, user]);
   useEffect(() => {
     runRef.current = run;
   }, [run]);
@@ -101,14 +95,7 @@ export default function AlertCenter() {
     const fresh = db.notifications.filter((n) => visibleTo(n, user) && !isRead(n, user.id) && !shown.has(n.id) && prefsRef.current.types[notificationCategory(n)]);
     const opening = !ready.current || Date.now() - mountedAt.current < 15_000;
     if (opening) {
-      // À l'ouverture : pas de rafale, un seul résumé après la vérification initiale.
-      if (!ready.current) {
-        mountedAt.current = Date.now();
-        summary.current = setTimeout(() => {
-          const n = pendingRef.current;
-          if (n) toast.show("info", `${n} alerte(s) non lue(s) — voir la cloche.`);
-        }, 3000);
-      }
+      if (!ready.current) mountedAt.current = Date.now();
       ready.current = true;
       fresh.forEach((n) => shown.add(n.id));
       saveShown(shown);

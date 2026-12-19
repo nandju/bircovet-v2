@@ -1,6 +1,6 @@
 "use client";
 
-import { cleanPreReg, decodeLinkInfo, HERD_LIKE, PREREG_SPECIES, preRegMessage, waNumber, type PreRegAnimal, type PreRegLinkInfo, type PreRegRequest } from "@/lib/preRegistration";
+import { cleanPreReg, HERD_LIKE, PREREG_SPECIES, preRegMessage, waNumber, type PreRegAnimal, type PreRegLinkInfo, type PreRegRequest } from "@/lib/preRegistration";
 import { useEffect, useState } from "react";
 
 const field = "h-11 w-full rounded-xl border border-gray-300 bg-white px-3 text-[15px] text-gray-800 focus:border-[#0E1822] focus:outline-hidden";
@@ -22,33 +22,65 @@ export default function PreRegForm() {
   const [consent, setConsent] = useState(false);
   const [err, setErr] = useState("");
   const [done, setDone] = useState<PreRegRequest | null>(null);
-  useEffect(() => setInfo(decodeLinkInfo(new URLSearchParams(location.search).get("c"))), []);
+  const [msg, setMsg] = useState("");
+  const [busy,pending]=useState(false);
+  const [nonce]=useState(()=>globalThis.crypto?.randomUUID?.()||"");
+  const [website,trap]=useState("");
+  async function post(body:unknown):Promise<Record<string,unknown>>{
+    if(location.protocol!=="https:"&&location.hostname!=="localhost"&&location.hostname!=="127.0.0.1")throw Error("HTTPS requis");
+    let response:Response;
+    try{
+      response=await fetch((process.env.NEXT_PUBLIC_API_URL||"/api").replace(/\/$/,"")+"/intake/portail",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(20000)});
+    }catch{
+      throw Error("Le portail ne répond pas. Vérifiez votre connexion.");
+    }
+    if(!response.ok)throw Error(response.status===429?"Attendez avant de réessayer.":"Demande non confirmée. Vérifiez votre lien ou appelez la clinique.");
+    try{
+      return await response.json() as Record<string,unknown>;
+    }catch{
+      throw Error("Réponse de la clinique illisible.");
+    }
+  }
+  useEffect(()=>{post({action:"info"}).then(x=>setInfo(x.origin===location.origin&&typeof x.whatsapp==="string"?x as unknown as PreRegLinkInfo:null),()=>setInfo(null))},[]);
   if (info === undefined) return null;
   if (info === null)
     return (
       <Shell>
-        <h1 className="text-xl font-semibold text-[#0E1822]">Lien incomplet</h1>
-        <p className="mt-2 text-sm text-gray-600">Ce lien d&apos;inscription n&apos;est pas complet. Demandez à la clinique de vous le renvoyer, ou scannez son QR code.</p>
+        <h1 className="text-xl font-semibold text-[#0E1822]">Pré-inscription indisponible</h1>
+        <p className="mt-2 text-sm text-gray-600">Le portail sécurisé ne répond pas. Vérifiez votre connexion ou contactez la clinique.</p>
       </Shell>
     );
   const setA = (i: number, p: Partial<PreRegAnimal>) => setAnimals((xs) => xs.map((a, j) => (j === i ? { ...a, ...p } : a)));
-  const submit = () => {
+  const submit = async () => {
+    if(busy)return;
     const r = cleanPreReg({ owner, animals, reason, urgent, preferredDate: date || undefined, atHome, consent }, new Date().toISOString());
     if (typeof r === "string") return setErr(r);
     setErr("");
-    setDone(r);
+    pending(true);
+    try{
+      const inv=new URLSearchParams(location.hash.slice(1)).get("inv")||undefined;
+      const result=await post({action:"submit",inv,nonce,website,request:r});
+      const rid=String(result.id??"");
+      if(!/^PRE-[a-f0-9]{24}$/.test(rid)||result.origin!==location.origin)throw Error("Référence invalide");
+      const next={...info!,whatsapp:String(result.whatsapp??"")};
+      // Le message WhatsApp est fabriqué ICI (dans le try) : une référence ou une
+      // origine refusée devient un message d'erreur dans le formulaire, jamais
+      // une exception non gérée au rendu.
+      setMsg(preRegMessage({...r,id:rid},next));
+      setInfo(next);
+      setDone({...r,id:rid});
+    }catch(e){setErr(((e as Error).message||"Erreur inattendue.")+" En cas d’urgence, appelez la clinique.")}
+    finally{pending(false)}
   };
   if (done) {
-    const msg = preRegMessage(done, info);
     return (
       <Shell clinic={info.clinic}>
-        <h1 className="text-xl font-semibold text-[#0E1822]">Dernière étape : envoyez votre demande</h1>
-        <p className="mt-2 text-sm text-gray-600">Appuyez sur le bouton : WhatsApp s&apos;ouvre avec votre message déjà écrit pour {info.clinic}. Il suffit de l&apos;envoyer. La clinique vous recontacte pour confirmer.</p>
+        <h1 className="text-xl font-semibold text-[#0E1822]">Demande transmise</h1>
+        <p className="mt-2 text-sm text-gray-600">Référence {done.id}. Le rendez-vous reste à confirmer. Vous pouvez aussi prévenir la clinique sur WhatsApp, sans y joindre votre dossier.</p>
         <a href={`https://wa.me/${waNumber(info.whatsapp)}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noopener noreferrer" className="mt-5 flex h-12 w-full items-center justify-center rounded-xl bg-[#25D366] text-[15px] font-semibold text-white" data-testid="prereg-send">
           Envoyer à {info.clinic} par WhatsApp
         </a>
         {done.urgent && <p className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">Urgence : appelez aussi directement la clinique au {info.whatsapp}.</p>}
-        <button type="button" onClick={() => setDone(null)} className="mt-4 text-sm text-[#0E1822] underline">Modifier ma demande</button>
       </Shell>
     );
   }
@@ -112,8 +144,10 @@ export default function PreRegForm() {
 
       <label className="mt-5 flex items-start gap-2 text-sm text-gray-700"><input type="checkbox" className="mt-1" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> J&apos;accepte que {info.clinic} enregistre ces informations pour me recontacter et suivre mes animaux.</label>
       {err && <p className="mt-3 text-sm text-red-600" role="alert">{err}</p>}
-      <button type="button" onClick={submit} className="mt-5 h-12 w-full rounded-xl bg-[#DEDF69] text-[15px] font-semibold text-[#0E1822]">Continuer</button>
-      <p className="mt-3 text-center text-[11px] text-gray-500">Rien n&apos;est enregistré sur ce téléphone : votre demande est envoyée à la clinique, qui la valide.</p>
+      <input aria-hidden="true" tabIndex={-1} autoComplete="off" style={{display:"none"}} value={website} onChange={e=>trap(e.target.value)}/>
+      {urgent&&<p>Urgence déclarée · appelez immédiatement le {info.whatsapp} sans attendre la validation du formulaire.</p>}
+      <button type="button" disabled={busy} onClick={submit} className="mt-5 h-12 w-full rounded-xl bg-[#DEDF69] text-[15px] font-semibold text-[#0E1822]">{busy?"Transmission…":"Envoyer ma demande"}</button>
+      <p className="mt-3 text-center text-[11px] text-gray-500">Votre demande est transmise à la clinique pour vérification. Aucun rendez-vous n’est confirmé automatiquement.</p>
     </Shell>
   );
 }

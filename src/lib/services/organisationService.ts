@@ -1,3 +1,4 @@
+import { hasDuty } from "../permissions";
 /**
  * Organigramme (postes et fiches de poste) et fiches de process.
  * Le DG construit l'organigramme et valide les process ; chacun peut proposer un process en brouillon.
@@ -13,7 +14,7 @@ export type PositionInput = Omit<OrgPosition, "id" | "updatedAt" | "order"> & { 
 
 export const savePosition: Service<PositionInput, string> = (db, ctx, input) =>
   produce(db, (d) => {
-    if (!isDG(ctx.user.roleId)) fail("Seul le DG modifie l'organigramme.");
+    if (!isDG(ctx.user.roleId)&&!hasDuty(d,ctx.user,"positions")) fail("Modification réservée au DG ou à son délégué.");
     if (!input.title.trim()) fail("Intitulé du poste requis.");
     d.orgPositions = d.orgPositions ?? [];
     if (input.parentId && !d.orgPositions.some((p) => p.id === input.parentId)) fail("Poste de rattachement introuvable.");
@@ -100,8 +101,8 @@ export const saveProcess: Service<ProcessInput, string> = (db, ctx, input) =>
 
 export const setProcessStatus: Service<{ id: string; status: ProcessSheet["status"] }> = (db, ctx, input) =>
   produce(db, (d) => {
-    if (!isDG(ctx.user.roleId)) fail("Seul le DG valide ou archive une fiche de process.");
     const p = must((d.processes ?? []).find((x) => x.id === input.id));
+    if (!isDG(ctx.user.roleId)&&!(hasDuty(d,ctx.user,"processes")&&p.scope==="interne"&&["valide","archive"].includes(input.status))) fail("Validation réservée au DG ou à son délégué pour les procédures internes.");
     p.status = input.status;
     p.validatedById = input.status === "valide" ? ctx.user.id : input.status === "brouillon" ? undefined : p.validatedById;
     p.updatedAt = ctx.now;

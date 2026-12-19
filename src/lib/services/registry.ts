@@ -17,8 +17,8 @@
  *    de la démo hors ligne — remplacés par le vrai offline en production) ;
  *  - restoreBackup, simulateReminder (outils de démonstration locale).
  */
-import { canWith, type ModuleId, type PermAction } from "../permissions";
-import type { RoleId, SubRole } from "../types";
+import { canWith, hasDuty, type ModuleId, type PermAction } from "../permissions";
+import type { DemoDB, InternalDuty, RoleId, SubRole } from "../types";
 import { saveAdminFile, setAdminFileStatus, setDirectoryLink, toggleObligation } from "./adminFilesService";
 import { askAssistant, deleteConversation, setDraftStatus } from "./aiService";
 import { answerApproval, decideApproval, requestApproval } from "./approvalsService";
@@ -273,6 +273,7 @@ import { classifyExpenseLegacy, classifyInvoiceLegacy, unclassifyExpenseLegacy, 
 import { recordSplitPayment } from "./paymentsService";
 import { closeRequest, createRequest, forwardRequest, linkRequest, markRequestSeen, reopenRequest, replyRequest, takeRequest } from "./requestsService";
 import { deleteTravelFee } from "./travelFeesService";
+import { saveHerdRound } from "./farmsService";
 import { recordBankFees } from "./treasuryService";
 import { farmGroupTreatment } from "./vaccinationService";
 import { saveShelfSettings } from "./adminService";
@@ -297,6 +298,8 @@ export interface OperationDef {
   writeOn?: ModuleId[];
   /** Règle « * » de la garde : toute l'équipe, sauf confrère et éditeur. */
   teamOnly?: boolean;
+  /** v106-2 : délégation interne (DG) qui autorise aussi l'opération à un profil d'administration (accueil). */
+  duty?: InternalDuty;
 }
 
 const op = (fn: AnyService, module: ModuleId, action: PermAction, or?: [ModuleId, PermAction][]): OperationDef => (or ? { fn, module, action, or } : { fn, module, action });
@@ -313,8 +316,11 @@ export function canRunOperation(
   roleId: RoleId | undefined,
   def: OperationDef,
   subRoles?: readonly SubRole[],
+  /** État et personne du jeton : applique les délégations internes (dutyAllows). */
+  actor?: { db: DemoDB; userId: string },
 ): boolean {
   if (!roleId) return false;
+  if (def.duty && actor && hasDuty(actor.db, { id: actor.userId, roleId }, def.duty)) return true;
   // Règle « * » de la garde : toute l'équipe interne (ni confrère référent ni éditeur).
   if (def.teamOnly) return roleId !== "confrere" && roleId !== "editeur";
   // Garde « écriture sur l'un des modules » (port de guard.ts).
@@ -571,7 +577,7 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "factures.convertirProforma": op(convertProforma, "facturation", "create"),
   "factures.fne.statut": op(setFneStatus, "facturation", "update"),
   "factures.fne.numero": op(setFneNumber, "facturation", "update"),
-  "paiements.encaisser": op(recordPayment, "finances", "create"),
+  "paiements.encaisser": op(recordPayment, "encaissement", "create"),
   "paiements.affecter": op(allocatePayment, "finances", "update"),
   "depenses.creer": op(createExpense, "finances", "create"),
   "depenses.decider": op(decideExpense, "finances", "validate"),
@@ -669,7 +675,7 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "equipe.tache.faite": opT(completeTeamTask),
   "equipe.tache.verifier": opT(reviewTeamTask),
   "personnel.absence.demander": opT(requestLeave),
-  "personnel.absence.decider": op(decideLeave, "dashboard", "read"),
+  "personnel.absence.decider": { ...op(decideLeave, "admin", "admin"), duty: "leaves" },
   "personnel.absence.annuler": opT(cancelLeave),
   "personnel.objectif.enregistrer": op(saveObjective, "dashboard", "read"),
   "personnel.objectif.pointEtape": opT(reviewObjective),
@@ -696,16 +702,16 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "admin.categories": op(saveCategories, "admin", "admin"),
   "admin.famillesRecettes": op(saveRevenueFamilies, "admin", "admin"),
   "admin.licence.paiement": op(recordLicencePayment, "admin", "admin"),
-  "annonces.enregistrer": op(saveAnnouncement, "admin", "admin"),
+  "annonces.enregistrer": { ...op(saveAnnouncement, "admin", "admin"), duty: "announcements" },
   "annonces.deplacer": op(moveAnnouncement, "admin", "admin"),
   "annonces.supprimer": op(deleteAnnouncement, "admin", "admin"),
   "annonces.suivi": opT(trackAnnouncement),
   /* Organisation et processus (contrôles DG / auteur dans le service). */
-  "organisation.poste.enregistrer": op(savePosition, "dashboard", "read"),
+  "organisation.poste.enregistrer": { ...op(savePosition, "admin", "admin"), duty: "positions" },
   "organisation.poste.supprimer": op(deletePosition, "dashboard", "read"),
   "organisation.process.enregistrer": op(saveProcess, "dashboard", "read"),
   "organisation.process.supprimer": op(deleteProcess, "dashboard", "read"),
-  "organisation.process.statut": op(setProcessStatus, "dashboard", "read"),
+  "organisation.process.statut": { ...op(setProcessStatus, "admin", "admin"), duty: "processes" },
   /* Santé du logiciel : activation / coupure d'un module (DG). */
   "admin.sante.module": op(setModuleDisabled, "admin", "admin"),
 
@@ -889,7 +895,7 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "demandes.lier": opT(linkRequest),
   "demandes.vue": opT(markRequestSeen),
   /* Paiement scindé, frais bancaires, frais de déplacement supprimés. */
-  "paiements.scinde": opW(recordSplitPayment, ["facturation", "finances"]),
+  "paiements.scinde": op(recordSplitPayment, "encaissement", "create"),
   "finances.banque.frais": op(recordBankFees, "finances", "create"),
   "domicile.frais.supprimer": op(deleteTravelFee, "consultations", "update"),
   /* Reprise : factures et dépenses classées dans l'ancien dossier. */
@@ -897,6 +903,8 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "reprise.facture.declasser": op(unclassifyInvoiceLegacy, "facturation", "create"),
   "reprise.depense.classer": op(classifyExpenseLegacy, "finances", "create"),
   "reprise.depense.declasser": op(unclassifyExpenseLegacy, "finances", "create"),
+  /* v106-2 : dossier d'élevage, tournées, composition des lots, forfaits (droits précisés dans le service). */
+  "exploitations.tournee.enregistrer": op(saveHerdRound, "exploitations", "update"),
   /* v106 : rayons de la pharmacie (DG et gérant : contrôlé dans le service, comme les rayons du stock). */
   "stock.rayons.enregistrer": op(saveShelfSettings, "stock", "update"),
 };

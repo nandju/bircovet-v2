@@ -1,4 +1,5 @@
 "use client";
+import { BillActions, VisitActs } from "@/components/common/WorkTools";
 import ConsultationDriveCard from "./ConsultationDriveCard";
 import TravelFeeCard from "@/components/common/TravelFeeCard";
 
@@ -189,7 +190,7 @@ export default function ConsultationDetail({ id }: { id: string }) {
         }}
       >
         <p className="text-sm text-gray-700 dark:text-gray-300">
-          Reçue par {userName(db, seenByOf(c))}, saisie par {userName(db, c.authorId)}{c.status === "valide" ? `, validée par ${userName(db, c.validatedById ?? c.vetId)}` : ""}. Une consultation facturée ou dont une ordonnance a été délivrée ne peut pas être supprimée.
+          Reçue par {userName(db, seenByOf(c))}{c.teamIds?.length ? " avec "+c.teamIds.map(id=>userName(db,id)).join(", ") : ""}, saisie par {userName(db, c.authorId)}{c.status === "valide" ? `, validée par ${userName(db, c.validatedById ?? c.vetId)}` : ""}. Une consultation facturée ou dont une ordonnance a été délivrée ne peut pas être supprimée.
           {prescriptions.length > 0 && ` Ses ${prescriptions.length} ordonnance(s) non délivrée(s) seront retirées avec elle.`}
         </p>
       </DeleteWithReason>
@@ -209,15 +210,15 @@ export default function ConsultationDetail({ id }: { id: string }) {
             return (
               <span className="flex flex-wrap gap-2" data-testid="quick-billing">
                 <Button size="xs" variant="outline" onClick={() => { const r = run(createGroupedInvoice, { clientId: c.clientId, consultationIds: [c.id] }); if (r.ok && r.data) router.push(`/facturation/factures/${r.data}`); }}>Facturer</Button>
-                <Button size="xs" variant="accent" onClick={() => {
+                {canValidate && can("encaissement", "create") && <Button size="xs" variant="accent" onClick={() => {
                   const r = run(createGroupedInvoice, { clientId: c.clientId, consultationIds: [c.id] }, { silent: true });
                   if (!r.ok || !r.data) return;
                   if (canValidate && run(validateInvoice, { id: r.data }, { silent: true }).ok) setPayInvoice(r.data);
                   else router.push(`/facturation/factures/${r.data}`);
-                }}>Facturer et encaisser ({formatXOF(total)})</Button>
+                }}>Facturer et encaisser ({formatXOF(total)})</Button>}
               </span>
             );
-          if (inv && bal > 0 && can("finances", "create"))
+          if (inv && bal > 0 && can("encaissement", "create"))
             return (
               <span className="flex flex-wrap gap-2" data-testid="quick-billing">
                 <Button size="xs" variant="accent" onClick={() => setPayInvoice(inv.id)}>Encaisser {formatXOF(bal)}</Button>
@@ -320,6 +321,8 @@ export default function ConsultationDetail({ id }: { id: string }) {
             </ComponentCard>
           </div>
           <ComponentCard title="Actes">
+            <VisitActs visit={c}/>
+            {db.invoices.filter(inv=>inv.id===c.invoiceId).map(inv=><div className="print:hidden" key={inv.id}><p>Corriger les lignes sur la facture {inv.code}</p><BillActions inv={inv}/></div>)}
             {c.acts.map((a) => (
               <div key={a.id} className="flex justify-between text-sm">
                 <span>

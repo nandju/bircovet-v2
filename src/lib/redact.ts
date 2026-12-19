@@ -37,7 +37,7 @@
  *    (sharedPatientIds).
  */
 import { visibleTo } from "./notifications";
-import { canWith, coreRole, FIGURE_MODULES, withRoleSettings, type ModuleId } from "./permissions";
+import { canWith, coreRole, FIGURE_MODULES, INTAKE_ROLES, roleIn, withRoleSettings, type ModuleId } from "./permissions";
 import type { AgendaEvent, DemoDB, Expense, RoleId, User } from "./types";
 
 /** Supprime récursivement toutes les clés `demoPassword` d'une valeur JSON. */
@@ -106,6 +106,9 @@ export function redactFigures(db: DemoDB, user: User): DemoDB {
       invoices: out.invoices.filter(mine), quotes: out.quotes.filter((q) => q.authorId === user.id),
       ...(out.missions ? { missions: out.missions.map((m) => (m.estimate ? { ...m, estimate: { ...m.estimate, lines: m.estimate.lines.map((l) => ({ ...l, unitPrice: 0 })) } } : m)) } : {}),
       ...(docT ? { settings: { ...out.settings, docTemplate: docT } } : {}),
+      // v106-2 : prix des forfaits d'élevage, bons et parts de reconditionnement.
+      ...(out.herdTemplates ? { herdTemplates: out.herdTemplates.map((t) => ({ ...t, unitPrice: 0 })) } : {}),
+      ...(out.repackagings ? { repackagings: out.repackagings.map((r) => ({ ...r, ...(r.bons ? { bons: r.bons.map((b) => ({ ...b, unitPrice: 0 })) } : {}), ...(r.equivalence ? { equivalence: { ...r.equivalence, parts: r.equivalence.parts.map((p) => ({ ...p, amount: 0 })) } } : {}) })) } : {}),
     });
   }
   if (noFig("finances")) {
@@ -161,6 +164,9 @@ function redactForRoleScoped(db: DemoDB, user: User): DemoDB {
 
   // Droit « Chiffres » : montants retirés là où le rôle n'a pas le droit f.
   out = redactFigures(out, user);
+
+  // Pré-inscriptions du portail public (PRE-…) : coordonnées de personnes extérieures, réservées à l'accueil et aux soignants.
+  if (out.preRegistrations && !roleIn(user.roleId, INTAKE_ROLES)) out = { ...out, preRegistrations: out.preRegistrations.filter((x) => !x.id.startsWith("PRE-")) };
 
   // Corbeille : copies complètes d'éléments supprimés — réservée à l'administration.
   if (out.trash && !canWith(db.settings?.permissions, user.roleId, "admin", "read", db.settings?.subRoles)) out = { ...out, trash: [] };

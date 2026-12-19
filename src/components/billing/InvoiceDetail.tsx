@@ -1,4 +1,6 @@
 "use client";
+import { RepackOnInvoice } from "../stock/RepackPage";
+import { InvoiceRecords } from "@/components/common/WorkTools";
 
 import RecordNotFound from "@/components/common/RecordNotFound";
 import { invoiceDocTitle } from "@/lib/invoiceTitle";
@@ -71,6 +73,7 @@ export default function InvoiceDetail({ id }: { id: string }) {
   const total = invoiceTotal(inv);
   const discountOver = maxDiscount(inv.lines) > db.settings.discountDelegationPct;
   const canBill = can("facturation", "create");
+  const draftArchiveOnly = user?.roleId === "accueil" || baseRole(user?.roleId) === "assistant";
   const canValidate = user?.roleId === "dg" || baseRole(user?.roleId) === "accueil";
 
   const SRC_HREF: Record<string, string> = { consultation: "/consultations/", hospitalisation: "/hospitalisation/", mission: "/missions/" };
@@ -84,9 +87,11 @@ export default function InvoiceDetail({ id }: { id: string }) {
 
   return (
     <div className="space-y-4 md:space-y-6">
+      <InvoiceRecords inv={inv}/>
+      <RepackOnInvoice invoiceId={inv.id}/>
       <PageBreadcrumb
         pageTitle={`${invoiceDocTitle(inv)} ${inv.code}`}
-        subtitle={`${clientName(db, inv.clientId)} · ${isProforma ? "Document non engageant" : labelOf("invoice", inv.status)}`}
+        subtitle={`${inv.clientId?clientName(db, inv.clientId):inv.payerName} · ${isProforma ? "Document non engageant" : labelOf("invoice", inv.status)}`}
         trail={[{ label: isAvoir ? "Avoirs" : isProforma ? "Devis / pro forma" : "Factures", href: isAvoir ? "/facturation/avoirs" : isProforma ? "/facturation/devis" : "/facturation" }]}
         records={{ clientId: inv.clientId, patientId: db.consultations.find((c) => c.invoiceId === inv.id)?.patientId ?? db.hospitalizations.find((h) => h.invoiceId === inv.id)?.patientId }}
         actions={
@@ -99,12 +104,12 @@ export default function InvoiceDetail({ id }: { id: string }) {
                 Convertir en facture
               </Button>
             )}
-            {!isProforma && draft && canBill && (
+            {!isProforma && draft && canBill && !inv.dispatchRefs?.length && !inv.herdUsage?.length && (
               <Button size="sm" variant="outline" onClick={edit.openModal}>
                 Modifier le brouillon
               </Button>
             )}
-            {!isProforma && !isAvoir && draft && canBill && !inv.pairId && inv.lines.some((l) => l.kind === "produit") && inv.lines.some((l) => l.kind !== "produit") && (
+            {!isProforma && !isAvoir && draft && canBill && !inv.linkedRecords?.length && !inv.herdRoundId && !inv.pairId && inv.lines.some((l) => l.kind === "produit") && inv.lines.some((l) => l.kind !== "produit") && (
               <Button size="sm" variant="outline" onClick={() => run(splitInvoice, { id: inv.id })}>
                 Séparer : actes / pharmacie
               </Button>
@@ -119,17 +124,17 @@ export default function InvoiceDetail({ id }: { id: string }) {
                 Soumettre
               </Button>
             )}
-            {draft && canValidate && (
+            {draft && (canValidate || (canBill && can("facturation", "validate") && baseRole(user?.roleId) === "assistant" && inv.authorId === user?.id)) && (
               <Button size="sm" onClick={() => run(validateInvoice, { id: inv.id })}>
-                Valider
+                {inv.herdRoundId && (inv.herdUsage?.length || inv.lines.some(l=>l.productId)) ? "Valider et déduire du stock" : "Valider"}
               </Button>
             )}
-            {canBill && !isProforma && !isAvoir && inv.kind === "facture" && (draft || (isActiveInvoice(inv) && !inv.fneNumber && inv.fneStatus !== "fne" && !inv.creditNoteIds.length)) && (
+            {canBill && !isProforma && !isAvoir && inv.kind === "facture" && (draft || (!draftArchiveOnly && isActiveInvoice(inv) && !inv.fneNumber && inv.fneStatus !== "fne" && !inv.creditNoteIds.length)) && (
               <Button size="sm" variant="outline" onClick={() => { setOldDate(inv.date.slice(0, 10)); setRestock(soldMoves > 0); old.openModal(); }}>
                 {draft ? "Facturée avant Cliva (ancien dossier)" : "Vente faite avant Cliva (cahier)"}
               </Button>
             )}
-            {inv.status === "ancien" && canBill && (
+            {inv.status === "ancien" && canBill && !(draftArchiveOnly && inv.legacy?.prevStatus) && (
               <Button size="sm" variant="ghost" onClick={() => run(unclassifyInvoiceLegacy, { id: inv.id })}>
                 Annuler le classement
               </Button>
@@ -139,7 +144,7 @@ export default function InvoiceDetail({ id }: { id: string }) {
                 Annuler le brouillon
               </Button>
             )}
-            {!isAvoir && !isProforma && isActiveInvoice(inv) && invoiceBalance(db, inv) > 0 && can("finances", "create") && (
+            {!isAvoir && !isProforma && isActiveInvoice(inv) && invoiceBalance(db, inv) > 0 && can("encaissement", "create") && (
               <Button size="sm" onClick={pay.openModal}>
                 Enregistrer un paiement
               </Button>
@@ -179,6 +184,10 @@ export default function InvoiceDetail({ id }: { id: string }) {
           {!inv.review.doneAt && user?.roleId === "dg" && <Button size="sm" variant="outline" onClick={() => run(markInvoiceReviewed, { id: inv.id })}>Marquer vérifiée</Button>}
         </div>
       )}
+      {!!inv.herdUsage?.length && <div className="cr-panel"><strong>Flacons du bilan</strong>
+        {inv.herdUsage.map(u=><p key={u.productId}>{u.name} · {u.qty} {u.unit} · {u.draws? "Reste après prélèvement "+u.left+" "+u.unit+" · Perte "+u.wasted+" "+u.unit : u.remainder==="keep"?"Reste à conserver":"Reste à écarter"}</p>)}
+        {draft&&<p>Pour corriger les doses, annulez ce brouillon et reprenez la facturation depuis le bilan.</p>}
+      </div>}
       {inv.status === "ancien" && (
         <p className="rounded-2xl border border-blue-light-200 bg-blue-light-50 px-4 py-2.5 text-theme-sm text-blue-light-800 dark:border-blue-light-500/30 dark:bg-blue-light-500/10 dark:text-blue-light-300" data-testid="invoice-legacy">
           <strong>Ancien dossier — facturée et encaissée avant Cliva</strong>, le {formatDate(inv.date)}. Hors comptabilité : ni chiffre d&apos;affaires, ni caisse, ni impayé. Ses actes et produits comptent dans l&apos;historique et le panier moyen du client.{inv.legacy?.note ? ` Note : ${inv.legacy.note}` : ""}
@@ -195,9 +204,9 @@ export default function InvoiceDetail({ id }: { id: string }) {
             code={inv.code}
             date={inv.date}
             secondDate={isAvoir ? undefined : { label: "Échéance", value: inv.dueDate }}
-            clientName={clientName(db, inv.clientId)}
+            clientName={inv.clientId?clientName(db, inv.clientId):inv.payerName}
             taxId={db.clients.find((c) => c.id === inv.clientId)?.payerTaxId}
-            lines={inv.lines}
+            lines={inv.dispatchRefs?.length ? inv.lines.map(l=>({...l,label:l.label+" · lot de "+l.qty+" unité(s) à "+formatXOF(l.unitPrice),qty:1,unitPrice:l.qty*l.unitPrice})) : inv.lines}
             taxes={inv.taxes}
             meta={[...(inv.fneNumber ? [{ label: "N° FNE", value: inv.fneNumber }] : []), ...(inv.part ? [{ label: "Objet", value: `${PART_LABEL[inv.part]}${pair ? ` (voir aussi ${pair.code})` : ""}` }] : [])]}
             notes={[inv.notes, isAvoir && original ? `Avoir lié à la facture ${original.code}. Motif : ${inv.correctionReason}` : ""].filter(Boolean).join(" — ")}

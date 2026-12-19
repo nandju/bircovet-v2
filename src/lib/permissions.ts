@@ -1,10 +1,33 @@
-import type { CoreRoleId, RoleId, SubRole } from "./types";
+import type { CoreRoleId, RoleId, SubRole, Settings, DemoDB, User, InternalDuty } from "./types";
 
 /**
  * Matrice de permissions SIMULÉE côté frontend.
  * ⚠️ Ne constitue en aucun cas une protection des données : les contrôles
  * d'autorisation réels seront implémentés côté serveur (phase backend).
  */
+
+export const dutyLabels:Record<InternalDuty,string>={
+  positions:"Créer et modifier les fiches de poste",
+  processes:"Valider et archiver les procédures internes",
+  leaves:"Voir les demandes de congé et d’absence de l’équipe, les approuver ou les refuser",
+  announcements:"Publier et gérer les annonces du bandeau interne",
+  tasks:"Vérifier les tâches confiées par d’autres responsables"
+};
+export function adminProfile(settings:Settings,role:RoleId){
+  return role==="accueil"||!!settings.subRoles?.some(x=>x.id===role&&x.parent==="accueil");
+}
+export function hasDuty(db:DemoDB,user:Pick<User,"id"|"roleId">|null|undefined,duty:InternalDuty){
+  if(!user||!adminProfile(db.settings,user.roleId))return false;
+  const entry=db.settings.internalDuties?.[user.id];
+  return entry?.role===user.roleId && entry.duties.includes(duty)&&db.users.some(u=>u.id===user.id&&u.active&&u.roleId===user.roleId);
+}
+export function mayDecideLeave(db:DemoDB,user:User|null|undefined,owner:string){
+  return user?.roleId==="dg" || (hasDuty(db,user,"leaves")&&owner!==user?.id&&db.users.some(u=>u.id===owner&&u.roleId!=="dg"));
+}
+export function dutyAllows(db:DemoDB,userId:string,roleId:RoleId,name:string){
+  const duty=name==="adminService.saveAnnouncement"?"announcements":name==="organisationService.savePosition"?"positions":name==="organisationService.setProcessStatus"?"processes":name==="staffService.decideLeave"?"leaves":undefined;
+  return !!duty&&hasDuty(db,{id:userId,roleId},duty);
+}
 
 export type ModuleId =
   | "dashboard"
@@ -19,6 +42,7 @@ export type ModuleId =
   | "stock"
   | "achats"
   | "facturation"
+  | "encaissement"
   | "finances"
   | "salaires"
   | "relation"
@@ -44,6 +68,7 @@ export const MODULE_LABELS: Record<ModuleId, string> = {
   stock: "Pharmacie et stock",
   achats: "Achats et fournisseurs",
   facturation: "Devis et facturation",
+  encaissement: "Encaisser une facture",
   finances: "Caisse et finances",
   salaires: "Salaires et résultats confidentiels",
   relation: "Relation client",
@@ -469,6 +494,7 @@ export function defaultLetters(role: RoleId, module: ModuleId): string {
     const parent = SUBS[role]?.parent;
     return parent ? letters(parent, module) : "";
   }
+  if (module === "encaissement") return can(role, "finances", "create") ? "rc" : "";
   return MATRIX[role as CoreRoleId]?.[module] ?? "";
 }
 
@@ -486,17 +512,20 @@ export function resolveLetters(
   // Cloison éditeur / clinique : l'éditeur ne voit que la plateforme, les cliniques jamais la console.
   if (module === "plateforme") return role === "editeur" ? ALL : "";
   if (role === "editeur") return "";
-  // Le DG garde toujours l'administration (pas de verrouillage possible).
-  if (role === "dg" && module === "admin") return ALL;
+  // Le DG conserve tous les droits de la clinique.
+  if (role === "dg") return ALL;
+  const explicit = perms?.[role]?.[module];
+  // « Encaisser une facture » (v106-2) : jamais enregistré dans les rôles de production, déduit de Caisse et finances / créer.
+  const derived = () => (module === "encaissement" && resolveLetters(perms, subs, role, "finances").includes("c") ? "rc" : "");
   if (isSubRole(role)) {
     // Sous-rôle inconnu (supprimé) : aucun droit.
     const parent = subs?.[role]?.parent;
     if (!parent) return "";
     const cap = resolveLetters(perms, subs, parent, module);
-    const own = perms?.[role]?.[module] ?? cap;
+    const own = explicit ?? (module === "encaissement" ? derived() : cap);
     return LETTER_ORDER.split("").filter((c) => own.includes(c) && cap.includes(c)).join("");
   }
-  return perms?.[role]?.[module] ?? MATRIX[role]?.[module] ?? "";
+  return explicit ?? (module === "encaissement" ? derived() : (MATRIX[role]?.[module] ?? ""));
 }
 
 export function letters(role: RoleId, module: ModuleId): string {
@@ -555,5 +584,7 @@ export function roleIn(role: RoleId | undefined, list: readonly RoleId[]): boole
 
 /** Rôles autorisés à valider un acte clinique. */
 export const CLINICAL_VALIDATORS: RoleId[] = ["dg", "vet", "vet_consultant"];
+/** Profils qui voient et gèrent les pré-inscriptions du portail public (liens, demandes PRE-…). */
+export const INTAKE_ROLES: RoleId[] = ["dg", "vet", "assistant", "accueil", "vet_consultant"];
 /** Rôles pouvant être désignés vétérinaire responsable. */
 export const RESPONSIBLE_VET_ROLES: RoleId[] = ["dg", "vet", "vet_consultant"];

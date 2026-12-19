@@ -8,7 +8,7 @@ import ajouts from "./formulaire-ajouts.json";
 // Molécules ajoutées le 14/12/2026 depuis la transcription d'un dictionnaire de thérapeutique fournie par la clinique (non validée).
 import dictionnaire from "./formulaire-dictionnaire.json";
 
-export type SpeciesCode = "ch" | "ca" | "la" | "bo" | "ov" | "cp" | "eq" | "po";
+export type SpeciesCode = "ch" | "ca" | "la" | "bo" | "ov" | "cp" | "eq" | "po" | `x:${string}`;
 export type MoleculeStatus = "brouillon" | "a_valider" | "valide" | "retire";
 export type AlertLevel = "info" | "warn" | "danger";
 
@@ -31,7 +31,11 @@ export const SPECIES: SpeciesInfo[] = [
   { code: "eq", name: "Cheval", rente: true, defaultKg: 450, maxSiteMl: 20 },
   { code: "po", name: "Porc", rente: true, defaultKg: 100, maxSiteMl: 5 },
 ];
-export const speciesOf = (c: string) => SPECIES.find((s) => s.code === c);
+export const productSpecies = (code: SpeciesCode): SpeciesInfo => ({
+  code, name: code.slice(2), defaultKg: 0, rente: !["Oiseau", "Perroquet", "Hamster", "Rat", "Souris", "Furet", "NAC", "Tortue", "Lézard", "Serpent"].includes(code.slice(2)),
+});
+export const speciesOf = (c: string) => SPECIES.find((s) => s.code === c) ??
+  (c.startsWith("x:") ? productSpecies(c as SpeciesCode) : undefined);
 
 /** Correspondance espèce du dossier patient → code du formulaire. */
 export function speciesFromPatient(species?: string): SpeciesCode | undefined {

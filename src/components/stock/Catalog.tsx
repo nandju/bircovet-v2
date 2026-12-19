@@ -1,4 +1,5 @@
 "use client";
+import { productMatches } from "@/components/common/WorkTools";
 
 import Thumb from "@/components/common/Thumb";
 import { PillIcon } from "@/icons";
@@ -50,7 +51,7 @@ export default function Catalog() {
     const t = normalize(q);
     const mols = allMolecules(db);
     const molText = (p: (typeof db.products)[number]) => (p.composition ?? []).map((c) => mols.find((m) => m.id === c.moleculeId)?.name ?? "").join(" ");
-    return db.products.filter((p) => !p.deleted && (!f.category || p.category === f.category) && (!f.supplier || p.supplierId === f.supplier) && (!f.status || p.status === f.status) && usageOk(p) && (!t || normalize(`${p.name} ${p.code} ${p.description} ${p.brandName ?? ""} ${p.laboratory ?? ""} ${p.activeIngredient ?? ""} ${p.indications ?? ""} ${molText(p)}`).includes(t)));
+    return db.products.filter((p) => !p.deleted && (!f.category || p.category === f.category) && (!f.supplier || p.supplierId === f.supplier) && (!f.status || p.status === f.status) && usageOk(p) && (!t || productMatches(p,q,molText(p)) || normalize(`${p.name} ${p.code} ${p.description} ${p.brandName ?? ""} ${p.laboratory ?? ""} ${p.activeIngredient ?? ""} ${p.indications ?? ""} ${molText(p)}`).includes(t)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [db, q, f, clinic]);
   return (
@@ -78,7 +79,7 @@ export default function Catalog() {
         <FilterBar
           search={q}
           onSearch={setQ}
-          searchPlaceholder="Nom, molécule, indication, laboratoire…"
+          searchPlaceholder="Nom, molécule, utilité, laboratoire…"
           values={f}
           onChange={(k, v) => setF((s) => ({ ...s, [k]: v }))}
           filters={[

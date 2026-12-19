@@ -1,4 +1,7 @@
 "use client";
+import {useQueryParam} from "@/hooks/useQueryFlag";
+import { RecordJump } from "@/components/common/WorkTools";
+import { hasDuty } from "@/lib/permissions";
 
 import AppModal from "@/components/common/AppModal";
 import AvatarInitials from "@/components/common/AvatarInitials";
@@ -24,7 +27,7 @@ function TaskCard({ t, mine }: { t: Task; mine: boolean }) {
   const [url, setUrl] = useState("");
   const [fix, setFix] = useState("");
   const late = t.status !== "termine" && t.dueDate < today;
-  const reviewer = t.review?.status === "a_verifier" && (t.assignedById === user?.id || user?.roleId === "dg");
+  const reviewer = t.assigneeId!==user?.id && t.review?.status === "a_verifier" && (t.assignedById === user?.id || user?.roleId === "dg" || (t.assigneeId!==user?.id&&hasDuty(db,user,"tasks")));
   return (
     <li className={cn("rounded-2xl border bg-white p-4 shadow-cliva dark:bg-white/3", late ? "border-error-200 dark:border-error-500/30" : t.review?.status === "a_reprendre" ? "border-warning-300 dark:border-warning-500/30" : "border-gray-200/70 dark:border-gray-800")}>
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -37,6 +40,7 @@ function TaskCard({ t, mine }: { t: Task; mine: boolean }) {
             {t.review?.status === "a_reprendre" && <span className="rounded-full bg-warning-500 px-1.5 py-0.5 text-[11px] font-semibold text-white">À reprendre</span>}
           </p>
           <p className="mt-0.5 font-semibold text-gray-800 dark:text-white/90">{t.title}</p>
+          {t.recordKey&&<RecordJump value={t.recordKey}/>}
           {t.description && <p className="text-theme-sm text-gray-600 dark:text-gray-400">{t.description}</p>}
           <p className={cn("text-theme-xs", late ? "font-medium text-error-600" : "text-gray-500")}>Pour le {formatDate(t.dueDate)}{late && " · en retard"} · {mine ? `confiée par ${userName(db, t.assignedById)}` : userName(db, t.assigneeId)}</p>
           {t.review?.status === "a_reprendre" && t.review.note && <p className="mt-1 rounded-lg bg-warning-50 px-2 py-1 text-theme-sm text-warning-800 dark:bg-warning-500/10 dark:text-warning-300">À reprendre : {t.review.note}</p>}
@@ -70,18 +74,22 @@ function TaskCard({ t, mine }: { t: Task; mine: boolean }) {
 
 export default function TeamTasksPage() {
   const { db, run, user, today } = useDemo();
+  const focusId=useQueryParam("tache");
+  const [dismissed,dismiss]=useState("");
   const [tab, setTab] = useState<"miennes" | "equipe" | "verifier">("miennes");
   const [form, setForm] = useState<TeamTaskInput | null>(null);
   const [who, setWho] = useState("");
-  const team = db.users.filter((u) => u.active && u.roleId !== "confrere");
+  const team = db.users.filter((u) => u.active && u.roleId !== "confrere" && u.roleId!=="editeur");
   const teamTasks = db.tasks.filter((t) => t.category === "equipe" || t.category === "document" || !!t.assignedById);
+  const focused=focusId&&focusId!==dismissed?teamTasks.find(t=>t.id===focusId&&(t.assigneeId===user?.id||t.assignedById===user?.id||user?.roleId==="dg"||hasDuty(db,user,"tasks"))):undefined;
   const mine = teamTasks.filter((t) => t.assigneeId === user?.id && (t.status !== "termine" || t.review?.status === "a_verifier")).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  const toCheck = teamTasks.filter((t) => t.review?.status === "a_verifier" && (t.assignedById === user?.id || user?.roleId === "dg"));
+  const toCheck = teamTasks.filter((t) => t.assigneeId!==user?.id && t.review?.status === "a_verifier" && (t.assignedById === user?.id || user?.roleId === "dg" || (t.assigneeId!==user?.id&&hasDuty(db,user,"tasks"))));
   const shown = teamTasks.filter((t) => (!who || t.assigneeId === who) && (t.status !== "termine" || (t.review?.at ?? "") >= addDays(today, -30) || t.review?.status === "a_verifier")).sort((a, b) => Number(a.status === "termine") - Number(b.status === "termine") || a.dueDate.localeCompare(b.dueDate));
   const blank = (): TeamTaskInput => ({ title: "", description: "", assigneeId: "", priority: "normale", dueDate: addDays(today, 3), category: "equipe" });
   return (
     <div className="space-y-4 md:space-y-6">
       <PageBreadcrumb pageTitle="Tâches de l'équipe" subtitle="Confier, suivre et vérifier le travail de chacun" trail={[{ label: "Équipe", href: "/equipe" }]} actions={<Button size="sm" startIcon={<PlusIcon />} onClick={() => setForm(blank())}>Confier une tâche</Button>} />
+      {focused&&<section className="cr-panel"><div className="cr-line"><strong>Tâche sélectionnée</strong><button type="button" className="underline" onClick={()=>dismiss(focused.id)}>Fermer</button></div><ul><TaskCard key={focused.id} t={focused} mine={focused.assigneeId===user?.id}/></ul></section>}
       <div className="inline-flex rounded-xl bg-gray-100 p-1 dark:bg-white/5" role="tablist">
         {([["miennes", `Mes tâches (${mine.length})`], ["equipe", "Suivi de l'équipe"], ["verifier", `À vérifier (${toCheck.length})`]] as const).map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("rounded-lg px-3 py-1.5 text-sm font-medium", tab === k ? "bg-white text-gray-900 shadow-theme-xs dark:bg-gray-800 dark:text-white" : "text-gray-500")}>{l}</button>
@@ -105,9 +113,9 @@ export default function TeamTasksPage() {
         </ul>
       )}
       <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        {(tab === "miennes" ? mine : tab === "verifier" ? toCheck : shown).map((t) => <TaskCard key={t.id} t={t} mine={t.assigneeId === user?.id} />)}
+        {(tab === "miennes" ? mine : tab === "verifier" ? toCheck : shown).filter(x=>x.id!==focused?.id).map((t) => <TaskCard key={t.id} t={t} mine={t.assigneeId === user?.id} />)}
       </ul>
-      {(tab === "miennes" ? mine : tab === "verifier" ? toCheck : shown).length === 0 && <p className="rounded-2xl border border-dashed border-gray-200 px-5 py-10 text-center text-sm text-gray-500 dark:border-gray-700">{tab === "miennes" ? "Rien à faire pour le moment." : tab === "verifier" ? "Rien à vérifier." : "Aucune tâche."}</p>}
+      {!focused&&(tab === "miennes" ? mine : tab === "verifier" ? toCheck : shown).length === 0 && <p className="rounded-2xl border border-dashed border-gray-200 px-5 py-10 text-center text-sm text-gray-500 dark:border-gray-700">{tab === "miennes" ? "Rien à faire pour le moment." : tab === "verifier" ? "Rien à vérifier." : "Aucune tâche."}</p>}
       {form && (
         <AppModal isOpen onClose={() => setForm(null)} title="Confier une tâche" footer={<><Button size="sm" variant="outline" onClick={() => setForm(null)}>Annuler</Button><Button size="sm" onClick={() => run(assignTeamTask, form).ok && setForm(null)} disabled={!form.title.trim() || !form.assigneeId}>Confier</Button></>}>
           <div className="space-y-4">

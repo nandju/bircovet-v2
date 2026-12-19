@@ -245,7 +245,7 @@ export const NAV_GROUPS: NavGroup[] = [
         module: "finances",
         subItems: [
           { key: "financeOverview", path: "/finances", figures: true },
-          { key: "payments", path: "/finances/encaissements" },
+          { key: "payments", path: "/finances/encaissements", module: "encaissement" },
           { key: "expenses", path: "/finances/depenses" },
           { key: "fixedCharges", path: "/finances/charges-fixes", figures: true },
           { key: "projects", path: "/finances/projets", figures: true },
@@ -335,6 +335,7 @@ export const NAV_GROUPS: NavGroup[] = [
 
 /** Second module qui ouvre aussi une route (entrée partagée entre compagnie et rente). */
 export function altModuleForPath(pathname: string): ModuleId | null {
+  if (pathname === "/finances/encaissements") return "encaissement";
   for (const g of NAV_GROUPS)
     for (const it of g.items)
       if (it.orModule && it.path && (pathname === it.path || pathname.startsWith(`${it.path}/`))) return it.orModule;

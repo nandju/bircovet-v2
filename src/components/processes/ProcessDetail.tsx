@@ -1,4 +1,5 @@
 "use client";
+import { hasDuty } from "@/lib/permissions";
 
 import RecordNotFound from "@/components/common/RecordNotFound";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -33,8 +34,8 @@ export default function ProcessDetail({ id }: { id: string }) {
           <>
             <Button size="sm" variant="outline" startIcon={<PrinterIcon />} onClick={() => setPrint(true)}>Imprimer</Button>
             {canEdit && <Button size="sm" variant="outline" onClick={() => setEdit({ ...p })}>Modifier</Button>}
-            {isDG && p.status !== "valide" && <Button size="sm" onClick={() => run(setProcessStatus, { id: p.id, status: "valide" })}>Valider</Button>}
-            {isDG && p.status === "valide" && <Button size="sm" variant="ghost" onClick={() => run(setProcessStatus, { id: p.id, status: "archive" })}>Archiver</Button>}
+            {(isDG || (p.scope==="interne"&&hasDuty(db,user,"processes"))) && p.status !== "valide" && <Button size="sm" onClick={() => run(setProcessStatus, { id: p.id, status: "valide" })}>Valider</Button>}
+            {(isDG || (p.scope==="interne"&&hasDuty(db,user,"processes"))) && p.status === "valide" && <Button size="sm" variant="ghost" onClick={() => run(setProcessStatus, { id: p.id, status: "archive" })}>Archiver</Button>}
             {p.status === "brouillon" && (isDG || p.authorId === user?.id) && <Button size="sm" variant="ghost" onClick={() => { if (run(deleteProcess, { id: p.id }).ok) router.push("/processus"); }}>Supprimer</Button>}
           </>
         }

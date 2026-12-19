@@ -241,7 +241,7 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
               {panel.mode === "done" && panel.step.kind === "vaccination" && p.target !== "patient" && p.farmId && (
                 <div className="flex flex-wrap items-center gap-2 rounded-xl bg-white px-3 py-2 text-theme-sm dark:bg-white/5">
                   <span className="text-gray-700 dark:text-gray-300">Le vaccin vient du stock du cabinet ?</span>
-                  <Button size="xs" onClick={() => setVacc({ farmId: p.farmId!, lotId: p.lotId, species: p.species, count: p.count, productId: panel.step.productId ?? panel.step.products?.find((l) => l.role === "principal")?.productId, planId: p.id, stepId: panel.step.id, title: `Séance : ${panel.step.label}` })}>Séance avec sortie de stock</Button>
+                  <Button size="xs" onClick={() => setVacc({ farmId: p.farmId!, lotId: p.lotId, species: p.species, count: p.count?Math.max(1,p.count-(panel.step.fieldCount??0)):undefined, productId: panel.step.productId ?? panel.step.products?.find((l) => l.role === "principal")?.productId, planId: p.id, stepId: panel.step.id, title: `Séance : ${panel.step.label}` })}>Séance avec sortie de stock</Button>
                 </div>
               )}
               {panel.mode === "done" && panel.step.kind === "vaccination" && p.target === "patient" && ptn && (

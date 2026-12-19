@@ -1,3 +1,4 @@
+import { mayDecideLeave } from "../permissions";
 import { uid } from "../format";
 import { LEAVE_META, leaveBalance, leaveDays } from "../staff";
 import type { LeaveRequest, StaffEvaluation, StaffObjective } from "../types";
@@ -30,8 +31,8 @@ export const requestLeave: Service<LeaveInput, string> = (db, ctx, input) =>
 
 export const decideLeave: Service<{ id: string; approve: boolean; note?: string }> = (db, ctx, input) =>
   produce(db, (d) => {
-    if (!isDG(ctx.user.roleId)) fail("Seul le DG valide les congés et permissions.");
     const l = must((d.leaves ?? []).find((x) => x.id === input.id));
+    if (!mayDecideLeave(d,ctx.user,l.userId)) fail("Décision réservée au DG ou à un délégué non concerné.");
     if (l.status !== "en_attente") fail("Demande déjà traitée.");
     if (!input.approve && !input.note?.trim()) fail("Motif du refus requis.");
     l.status = input.approve ? "approuvee" : "refusee";

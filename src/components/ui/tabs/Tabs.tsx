@@ -1,4 +1,5 @@
 "use client";
+import { FarmIcon } from "@/components/farms/FarmIcon";
 
 import { cn } from "@/utils";
 import { useEffect, useRef, useState } from "react";
@@ -54,7 +55,7 @@ export default function Tabs({ tabs, active, onChange, className }: TabsProps) {
               active === t.key ? "bg-linear-to-br from-brand-500 to-brand-600 text-white shadow-theme-xs" : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white/90",
             )}
           >
-            {t.label}
+            <FarmIcon label={t.label} tabKey={t.key} />{t.label}
             {t.count !== undefined && <span className={cn("rounded-full px-1.5 text-theme-xs", active === t.key ? "bg-white/25" : "bg-gray-200/70 dark:bg-white/10")}>{t.count}</span>}
           </button>
         ))}

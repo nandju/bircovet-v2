@@ -20,6 +20,10 @@ export default function SignInForm() {
   const t = useTranslations("auth");
   const { db, user, login, apiMode, bootNotice } = useDemo();
   const router = useRouter();
+  function destination(){
+    const ref=sessionStorage.getItem("cliva.intake.return");
+    return ref&&/^PRE-[a-f0-9]{24}$/.test(ref)?"/clients/inscriptions?ref="+ref:"/";
+  }
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -31,7 +35,7 @@ export default function SignInForm() {
   const [code, setCode] = useState("");
 
   useEffect(() => {
-    if (user) router.replace("/");
+    if (user) router.replace(destination());
   }, [user, router]);
 
   // L'éditeur a sa propre console (application à part) : il n'a pas de profil dans Cliva.
@@ -56,7 +60,7 @@ export default function SignInForm() {
           setErrors(needCode ? { form: "Code incorrect. Réessayez ou utilisez un code de secours." } : {});
           setCode("");
         } else if (!r.ok) setErrors({ form: r.error });
-        else router.replace(r.mustEnableTwoFactor ? "/profil" : "/");
+        else router.replace(r.mustEnableTwoFactor ? "/profil" : destination());
       });
     }, 600);
   };

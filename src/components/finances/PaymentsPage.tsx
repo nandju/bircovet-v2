@@ -28,7 +28,35 @@ import TrainingPaymentModal from "@/components/trainings/TrainingPaymentModal";
 import { useState as useStateT } from "react";
 
 export default function PaymentsPage() {
-  const { db, run, today, user } = useDemo();
+  const { can } = useDemo();
+  return can("finances", "figures") ? <PaymentJournal /> : <InvoiceCollection />;
+}
+
+function InvoiceCollection() {
+  const { db, establishment, can } = useDemo();
+  const [code, setCode] = useState("");
+  const [lookup, setLookup] = useState("");
+  const [open, setOpen] = useState(false);
+  const invoice = lookup && db.invoices.find(i => i.establishmentId === establishment?.id && i.kind === "facture" && i.code.toUpperCase() === lookup && isActiveInvoice(i) && invoiceBalance(db, i) > 0);
+  if (!can("encaissement", "create")) return <p>Encaissement non autorisé.</p>;
+  return <div>
+    <PageBreadcrumb pageTitle="Encaissements" subtitle="Recherchez une facture à régler avec son numéro complet." />
+    <Panel className="px-4">
+      <form className="flex flex-wrap items-center gap-3" onSubmit={e => { e.preventDefault(); setLookup(code.trim().toUpperCase()); }}>
+        <input className="h-10 rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white" aria-label="Numéro de facture" placeholder="Numéro de facture" value={code} onChange={e => { setCode(e.target.value); setLookup(""); }} />
+        <Button size="sm" type="submit" disabled={!code.trim()}>Rechercher</Button>
+      </form>
+      {lookup && (invoice ? <div className="mt-4 flex flex-wrap items-center gap-3">
+        <span>{invoice.code} · {clientName(db, invoice.clientId)} · Reste à payer {formatXOF(invoiceBalance(db, invoice))}</span>
+        <Button size="sm" onClick={() => setOpen(true)}>Encaisser</Button>
+        <PaymentModal isOpen={open} invoiceId={invoice.id} onClose={() => { setOpen(false); setLookup(""); setCode(""); }} />
+      </div> : <p className="mt-4 text-sm">Aucune facture à régler pour ce numéro.</p>)}
+    </Panel>
+  </div>;
+}
+
+function PaymentJournal() {
+  const { db, run, today, user, can } = useDemo();
   const fig = useFigures("finances");
   const create = useModal();
   const [trainingPay, setTrainingPay] = useStateT(false);
@@ -60,7 +88,7 @@ export default function PaymentsPage() {
             <Button size="sm" variant="outline" startIcon={<DownloadIcon />} onClick={() => exportCsv("cliva-encaissements-demo", ["Réf.", "Date", "Client", "Montant", "Moyen", "Compte", "Nature", "Non affecté", "Référence"], rows.map((p) => [p.code, formatDate(p.date), clientName(db, p.clientId), p.amount, paymentMethodLabel(p), accountName(db, p.accountId), labelOf("paymentKind", p.kind), paymentUnallocated(p), p.reference]))}>
               Export CSV
             </Button>
-            <Can module="finances" action="create">
+            <Can module="encaissement" action="create">
               <Button size="sm" variant="outline" onClick={() => setTrainingPay(true)}>Paiement de formation</Button>
               <Button size="sm" startIcon={<PlusIcon />} onClick={create.openModal}>
                 Encaisser
@@ -116,7 +144,7 @@ export default function PaymentsPage() {
           emptyTitle="Aucun encaissement"
         />
       </Panel>
-      <PaymentModal isOpen={create.isOpen} onClose={create.closeModal} />
+      <PaymentModal isOpen={can("encaissement", "create") && create.isOpen} onClose={create.closeModal} />
       <TrainingPaymentModal isOpen={trainingPay} onClose={() => setTrainingPay(false)} />
       <AppModal
         isOpen={!!alloc}

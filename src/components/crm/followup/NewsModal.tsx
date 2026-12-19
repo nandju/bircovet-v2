@@ -52,7 +52,7 @@ export default function NewsModal({ isOpen, onClose, clientId: preset }: { isOpe
     if (!edited) setText(auto);
   }, [auto, edited]);
 
-  const found = q.trim().length >= 2 ? db.products.filter((p) => p.status === "actif" && p.salePrice > 0 && normalize(`${p.name} ${p.brandName ?? ""} ${p.activeIngredient ?? ""} ${p.category ?? ""}`).includes(normalize(q))).slice(0, 8) : [];
+  const found = q.trim().length >= 2 ? db.products.filter((p) => p.status === "actif" && p.salePrice > 0 && normalize(`${p.name} ${p.brandName ?? ""} ${p.activeIngredient ?? ""} ${p.category ?? ""} ${p.indications??""}`).includes(normalize(q))).slice(0, 8) : [];
   const client = db.clients.find((c) => c.id === clientId);
   const n = client?.phone ? waNumber(client.phoneCode, client.phone) : "";
   const save = () => {
@@ -75,7 +75,7 @@ export default function NewsModal({ isOpen, onClose, clientId: preset }: { isOpe
       }
     >
       <div className="space-y-4">
-        {!preset && <SelectField label="Client" required value={clientId} onChange={setClientId} options={opts.clients} />}
+        {!preset && <SelectField label="Client" required value={clientId} onChange={id=>{setClientId(id);setPushes([]);setEdited(false);setText("");setQ("")}} options={opts.clients} />}
         {clientId && (
           <>
             <div>

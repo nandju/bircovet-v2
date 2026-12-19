@@ -94,7 +94,7 @@ export function clientsReport(db: DemoDB, p: RPeriod) {
 }
 
 export function clinicReport(db: DemoDB, p: RPeriod, est?: string) {
-  const isPet = (patientId: string) => !RENTE_SPECIES.includes(db.patients.find((x) => x.id === patientId)?.species ?? "");
+  const isPet = (patientId: string) => db.patients.some(p=>p.id===patientId && (p.setting ? p.setting==="compagnie" : !RENTE_SPECIES.includes(p.species)));
   const cons = db.consultations.filter((c) => !c.legacy && inP(c.date, p) && (!est || c.establishmentId === est) && isPet(c.patientId));
   const appts = db.appointments.filter((a) => inP(a.start, p) && (!est || a.establishmentId === est));
   const hosp = db.hospitalizations.filter((h) => inP(h.admittedAt, p) && (!est || h.establishmentId === est));

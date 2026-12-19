@@ -27,7 +27,8 @@ export default function NewConsultation() {
   const rdvParam = useQueryParam("rdv");
   const contextParam = useQueryParam("cadre") as ConsultationContext | null;
   const suiteParam = useQueryParam("suite");
-  const motifParam = useQueryParam("motif");
+  const intakeRef=useQueryParam("inscription");
+  const motifParam = useQueryParam("motif")??db.preRegistrations?.find(x=>x.id===intakeRef&&x.status==="client")?.request.reason??null;
   const [rx, setRx] = useState<RxDraft>(emptyRx);
   // Reçu par : la personne connectée si elle fait partie de l'équipe soignante (vétérinaire ou assistant).
   const [v, setV] = useState<ConsultationInput>(() => emptyConsultation("", "", user && ["dg", "vet"].includes(baseRole(user.roleId)) ? user.id : "", user && canReceive(user) ? user.id : ""));
@@ -43,13 +44,14 @@ export default function NewConsultation() {
         patientId: patient?.id ?? "",
         reason: appt?.reason ?? (prevCons ? `Contrôle — ${prevCons.reason}` : motifParam || s.reason),
         followsId: prevCons?.id ?? s.followsId,
-        appointmentId: appt?.id,
+        appointmentId: appt?.id, teamIds:appt?.teamIds,
         vetId: appt && db.users.find((u) => u.id === appt.practitionerId && ["dg", "vet"].includes(baseRole(u.roleId))) ? appt.practitionerId : s.vetId,
         // Rendez-vous pris avec un assistant : c'est lui qui reçoit l'animal.
         seenById: appt && db.users.find((u) => u.id === appt.practitionerId && canReceive(u)) ? appt.practitionerId : s.seenById,
         financialStatus: appt?.queueStatus === "regle" || appt?.queueStatus === "en_consultation" ? "regle_avance" : "non_regle",
         ...(appt?.home
           ? {
+              context: "domicile" as const,
               reason: `${appt.home.reason === "urgence" ? "Urgence à domicile" : "Consultation à domicile"} — ${appt.reason}`,
               acts: [
                 { id: uid("act"), label: appt.home.reason === "urgence" ? "Consultation d'urgence à domicile" : "Consultation à domicile", qty: 1, unitPrice: appt.home.reason === "urgence" ? 25000 : 20000 },

@@ -143,6 +143,7 @@ model Clinic {
   dataFeedLog DataFeedLog[]
   dataHerdWeighing DataHerdWeighing[]
   dataReproBatch DataReproBatch[]
+  dataHerdTemplate DataHerdTemplate[]
   dataClinicSettings DataClinicSettings?
   dataPharmaState DataPharmaState?
   dataGcalState DataGcalState?
@@ -153,6 +154,7 @@ model Clinic {
   // ==== FIN RELATIONS TABLES D'ÉTAT ====
 
   @@map("clinics")
+  intakeInvites IntakeInvite[]
 }
 
 // Compte de connexion d'un utilisateur d'une clinique.
@@ -409,6 +411,21 @@ model GoogleEvent {
   @@unique([clinicId, userId, ref])
   @@index([status, nextAttemptAt])
   @@map("google_events")
+}
+
+// Invitations individuelles du portail de pré-inscription : seul le SHA-256 du jeton est gardé,
+// valable 24 h, à usage unique (supprimée à l'utilisation).
+model IntakeInvite {
+  clinicId  String   @map("clinic_id") @db.Uuid
+  digest    String
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+  tries     Int      @default(0)
+
+  clinic    Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@id([clinicId, digest])
+  @@index([expiresAt])
+  @@map("intake_invites")
 }
 
 // ==== TABLES D'ÉTAT (généré — ne pas éditer à la main) ====
@@ -3422,6 +3439,27 @@ model DataReproBatch {
   @@index([clinicId, day])
   @@index([clinicId, farmId])
   @@map("repro_batches")
+}
+
+model DataHerdTemplate {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  name             String?       @map("name")
+  archived         Boolean?       @map("archived")
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@index([clinicId, name])
+  @@map("herd_templates")
 }
 
 model DataClinicSettings {

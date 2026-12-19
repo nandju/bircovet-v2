@@ -1,14 +1,18 @@
+import { can } from "../permissions";
 import { rxUnitPrice } from "./prescriptionsService";
 import { addMinimalClient } from "./quickRegisterService";
-import { docTotal, invoiceCredited, invoiceTotal, isActiveInvoice } from "../calc";
+import { drawClinical } from "./clinicUseService";
+import { applyMovement } from "./inventoryService";
+import { pickLotsFEFO, docTotal, invoiceCredited, invoiceTotal, isActiveInvoice } from "../calc";
 import { addDays, formatXOF, uid } from "../format";
 import { belowFloor, effectiveUnit } from "../tariffs";
 import type { ActionCtx, DemoDB, Invoice, InvoiceLine, InvoiceTax, Patient, Quote, TaxSettings } from "../types";
-import { audit, fail, must, nextCode, produce, requireOnline, requireRole, today, type Service, checkOpenPeriod } from "./core";
+import { billingOperator, audit, fail, must, nextCode, produce, requireOnline, requireRole, today, type Service, checkOpenPeriod } from "./core";
 
 function checkLines(lines: InvoiceLine[]) {
   if (!lines.length) fail("Au moins une ligne est requise.");
   for (const l of lines) {
+    if (![l.qty,l.unitPrice,l.discountPct??0].every(Number.isFinite)) fail("Vérifiez la quantité, le prix et la remise.");
     if (!l.label.trim()) fail("Chaque ligne doit avoir un libellé.");
     if (!(l.qty > 0)) fail(`Quantité invalide sur « ${l.label} ».`);
     if (l.unitPrice < 0) fail(`Prix invalide sur « ${l.label} ».`);
@@ -151,18 +155,49 @@ export const convertQuote: Service<{ id: string; clientId?: string; phone?: stri
 
 export const createInvoice: Service<{ clientId: string; lines: InvoiceLine[]; notes: string }, string> = (db, ctx, input) =>
   produce(db, (d) => {
-    requireRole(ctx, ["dg", "vet", "accueil"], "facturation");
+    if (!billingOperator(ctx)) requireRole(ctx, ["dg", "vet", "accueil"], "facturation");
     const id = buildInvoice(d, ctx, input);
     return { message: "Facture brouillon créée.", data: id };
   });
 
-export const updateInvoiceDraft: Service<{ id: string; lines: InvoiceLine[]; notes: string; dueDate: string }> = (db, ctx, input) =>
+export function recordChoices(d:DemoDB,inv:Invoice){
+  const client=inv.clientId;
+  const patient=(id:string)=>d.patients.find(x=>x.id===id)?.name??"";
+  return [
+    ...d.consultations.filter(c=>c.clientId===client&&!c.legacy).map(c=>({key:"consultations:"+c.id,label:"Consultation · "+c.code+" · "+patient(c.patientId)+" · "+c.date.slice(0,10),invoice:c.invoiceId,link:(id:string)=>{c.invoiceId=id;c.financialStatus="facture"}})),
+    ...d.prescriptions.filter(r=>r.clientId===client&&r.status!=="annulee"&&!r.external).map(r=>({key:"prescriptions:"+r.id,label:"Ordonnance · "+(r.orderCode||r.code)+" · "+patient(r.patientId)+" · "+(d.products.find(p=>p.id===r.productId)?.name??r.form)+" · "+r.date.slice(0,10),invoice:r.billedInvoiceId||r.saleInvoiceId,link:(id:string)=>{r.billedInvoiceId=id}})),
+    ...d.hospitalizations.filter(h=>h.clientId===client).map(h=>({key:"hospitalisation:"+h.id,label:"Soins hospitaliers · "+h.code+" · "+patient(h.patientId)+" · "+h.admittedAt.slice(0,10),invoice:h.invoiceId,link:(id:string)=>{h.invoiceId=id}})),
+    ...(d.careCases??[]).filter(c=>d.farms.some(f=>f.id===c.farmId&&f.clientId===client)).map(c=>({key:"exploitations:"+c.id,label:"Soin d’élevage · "+c.code+" · "+c.species+" · "+(c.fieldMark||c.complaint),invoice:c.invoiceId,link:(id:string)=>{c.invoiceId=id}}))
+  ];
+}
+function attachRecords(d:DemoDB,ctx:ActionCtx,inv:Invoice,keys:string[]){
+  const role=ctx.user.roleId;
+  if(!can(role,"facturation","create")||(!can(role,"facturation","figures")&&inv.authorId!==ctx.user.id&&inv.saleInfo?.sellerId!==ctx.user.id))fail("Facture non autorisée.");
+  if(inv.kind!=="facture"||["annulee","ancien"].includes(inv.status)||inv.pairId||!keys.length)fail("Liaison indisponible.");
+  const choices=recordChoices(d,inv);
+  for(const key of new Set(keys)){
+    const item=must(choices.find(x=>x.key===key),"Dossier introuvable pour ce client.");
+    if(!can(role,key.split(":")[0] as import("../permissions").ModuleId,"read"))fail("Accès au dossier requis.");
+    if(item.invoice)fail("Ce dossier est déjà lié à une facture.");
+    item.link(inv.id);
+    (inv.linkedRecords??=[]).push(key);
+    audit(d,ctx,{module:"Facturation",action:"Dossier lié",target:inv.code,newValue:item.label});
+  }
+  return {message:"Dossiers liés sans changer les montants ni le stock."};
+}
+
+export const updateInvoiceDraft: Service<{id:string;attach:string[]}|{ id: string; lines: InvoiceLine[]; notes: string; dueDate: string }> = (db, ctx, input) =>
   produce(db, (d) => {
     const inv = must(d.invoices.find((x) => x.id === input.id));
+    if(inv.dispatchRefs?.length)fail("Facture liée aux bons de livraison. Annulez le brouillon pour regrouper à nouveau.");
+    if("attach" in input)return attachRecords(d,ctx,inv,input.attach);
     if (inv.status !== "brouillon" && inv.status !== "a_valider") fail("Facture validée : aucune modification silencieuse. Créez un avoir lié.");
+    if(inv.herdUsage?.length)fail("Annulez le brouillon et reprenez la facturation depuis le bilan pour corriger les doses.");
     checkLines(input.lines);
     checkFloors(ctx, input.lines);
     assertSourcesFree(d, input.lines, inv.id);
+    if(!can(ctx.user.roleId,"facturation","create")||(!can(ctx.user.roleId,"facturation","figures")&&inv.authorId!==ctx.user.id&&inv.saleInfo?.sellerId!==ctx.user.id))fail("Modification non autorisée.");
+    audit(d,ctx,{module:"Facturation",action:"Correction de brouillon",target:inv.code,oldValue:JSON.stringify(inv.lines),newValue:JSON.stringify(input.lines)});
     inv.lines = input.lines;
     inv.notes = input.notes;
     inv.dueDate = input.dueDate;
@@ -178,9 +213,69 @@ export const submitInvoice: Service<{ id: string }> = (db, ctx, { id }) =>
     return { message: "Facture soumise à validation." };
   });
 
+function issueHerdStock(d:DemoDB,ctx:ActionCtx,inv:Invoice) {
+  if (!inv.herdRoundId) return;
+  const m=inv.ruralMission?must(d.missions.find(m=>m.id===inv.ruralMission&&m.establishmentId===inv.establishmentId&&m.status!=="annulee"),"Mission indisponible."):undefined;
+  const fromField=(id:string,qty:number,unit?:string,capacity?:number)=>{
+    const lines=m?.stock.filter(l=>l.productId===id)??[];
+    if(!lines.length)return false;
+    let remaining=qty;
+    for(const l of lines){
+      if(l.reconciled||!!l.vol!==!!unit||l.vol&&(l.vol.unit!==unit||l.vol.capacity!==capacity))continue;
+      const lot=must(d.lots.find(x=>x.id===l.lotId));
+      if(lot.expiryDate<today(ctx)||["quarantaine","perime"].includes(lot.status))continue;
+      const free=l.vol?l.vol.out-l.vol.used-l.vol.lost-l.vol.back-l.vol.billed:l.transferred-l.consumed-l.delivered-l.lost-l.returned;
+      const take=Math.min(remaining,Math.round(free*1000)/1000);
+      if(take<=0)continue;
+      if(l.vol)l.vol.billed=Math.round((l.vol.billed+take)*1000)/1000;
+      else{l.billed=(l.billed??0)+take;l.delivered+=take}
+      (inv.terrainDraws??=[]).push({lineId:l.id,lotId:l.lotId,qty:take,unit:unit||"unité"});
+      remaining=Math.round((remaining-take)*1000)/1000;
+      if(!remaining)return true;
+    }
+    fail("Stock emporté insuffisant ou incompatible. Vérifiez le conditionnement et les quantités déjà déclarées. Aucune nouvelle sortie pharmacie.");
+  };
+
+  for(const u of inv.herdUsage??[]){
+    const p=must(d.products.find(x=>x.id===u.productId&&x.status==="actif"),"Produit indisponible.");
+    if(!p.clinicUse||p.clinicUse.unit!==u.unit||p.clinicUse.perStockUnit!==u.capacity)fail("Conditionnement modifié. Reprenez le bilan.");
+    if(fromField(p.id,u.qty,u.unit,u.capacity)){
+      u.left=m!.stock.filter(s=>!s.reconciled&&s.productId===p.id&&s.vol).reduce((sum,s)=>sum+s.vol!.out-s.vol!.used-s.vol!.lost-s.vol!.back-s.vol!.billed,0);
+      u.wasted=0;
+      continue;
+    }
+    const site={...ctx,establishmentId:inv.establishmentId};
+    u.draws=drawClinical(d,site,p.id,u.qty,{kind:"facture",id:inv.id},"round-"+inv.id+"-"+p.id);
+    u.left=0;
+    u.wasted=0;
+    for(const draw of u.draws){
+      const c=must(d.openContainers?.find(x=>x.id===draw.containerId));
+      if(c.capacity!==u.capacity)fail("Capacité du flacon entamé différente. Vérifiez le conditionnement.");
+      if(c.remaining>0 && u.remainder==="discard"){
+        u.wasted+=c.remaining;
+        c.wasted=c.remaining;
+        c.remaining=0;
+        c.closedAt=ctx.now;
+        c.closeReason="Reste écarté · "+inv.code;
+      }
+      u.left+=c.remaining;
+    }
+  }
+  for (const [index,line] of inv.lines.entries()) {
+    if (line.kind==="service" && !line.productId) continue;
+    const p=must(d.products.find(x=>x.id===line.productId && x.status==="actif"),"Sélectionnez un produit actif du stock.");
+    if (line.kind!=="produit" || !Number.isSafeInteger(line.qty) || line.qty<=0) fail("Vérifiez la quantité en unités de stock.");
+    if(fromField(p.id,line.qty))continue;
+    const pick=pickLotsFEFO(d,p.id,inv.establishmentId,line.qty,today(ctx));
+    if (!pick.ok) fail(p.name+" : "+pick.error);
+    for (const a of pick.allocations) applyMovement(d,ctx,{lotId:a.lotId,type:"delivrance",qty:-a.qty,
+      ref:{kind:"facture",id:inv.id},note:"Bilan du troupeau · "+inv.code,opKey:["herd",inv.id,index,a.lotId].join("-")});
+  }
+}
+
 export const validateInvoice: Service<{ id: string }> = (db, ctx, { id }) =>
   produce(db, (d) => {
-    requireRole(ctx, ["dg", "accueil"], "validation de facture");
+    if (!billingOperator(ctx, db.invoices.find((i) => i.id === id), true)) requireRole(ctx, ["dg", "accueil"], "validation de facture");
     requireOnline(ctx, "Validation de facture");
     const inv = must(d.invoices.find((x) => x.id === id));
     if (inv.status !== "brouillon" && inv.status !== "a_valider") fail("Facture déjà validée.");
@@ -190,6 +285,17 @@ export const validateInvoice: Service<{ id: string }> = (db, ctx, { id }) =>
       if (ctx.user.roleId !== "dg") fail(`Remise de ${disc} % hors délégation (${d.settings.discountDelegationPct} %) : validation DG requise.`);
       inv.discountApprovedById = ctx.user.id;
     }
+    if(inv.dispatchPayers){
+      const rows=inv.dispatchPayers;
+      if(new Set(rows.map(r=>r.bl)).size!==inv.dispatchRefs?.length||rows.reduce((a,r)=>a+r.amount,0)!==invoiceTotal(inv))
+        fail("Le total de la facture doit correspondre aux BL, taxes comprises.");
+      for(const row of rows){
+        const payment=d.payments.find(p=>p.clientId===row.clientId&&p.amount===row.amount&&p.allocations.length===1&&p.allocations[0].dispatchRef===row.bl);
+        if(!payment||payment.allocations[0].invoiceId||payment.allocations[0].amount!==row.amount)fail("Enregistrez le règlement de "+row.bl+" dans Reconditionnement avant de valider.");
+        payment.allocations[0].invoiceId=inv.id;
+      }
+    }
+    issueHerdStock(d,ctx,inv);
     inv.status = "validee";
     inv.validatedById = ctx.user.id;
     inv.validatedAt = ctx.now;
@@ -197,13 +303,19 @@ export const validateInvoice: Service<{ id: string }> = (db, ctx, { id }) =>
     return { message: `Facture ${inv.code} validée. Toute correction passera désormais par un avoir.` };
   });
 
-export const cancelInvoice: Service<{ id: string; reason: string }> = (db, ctx, { id, reason }) =>
+export const cancelInvoice: Service<{ id: string; reason: string;remove?:boolean }> = (db, ctx, { id, reason, remove }) =>
   produce(db, (d) => {
     const inv = must(d.invoices.find((x) => x.id === id));
     if (!reason.trim()) fail("Motif requis.");
     if (inv.status !== "brouillon" && inv.status !== "a_valider") fail("Une facture validée ne s'annule pas : créez un avoir lié.");
     checkOpenPeriod(d, ctx, inv.date, "Annulation de facture");
+    if(remove){
+      if(inv.kind!=="facture"||!can(ctx.user.roleId,"facturation","create")||(!can(ctx.user.roleId,"facturation","figures")&&inv.authorId!==ctx.user.id&&inv.saleInfo?.sellerId!==ctx.user.id))fail("Suppression non autorisée.");
+      inv.removedAt=ctx.now;
+    }
     inv.status = "annulee";
+    for(const rx of d.prescriptions)if(rx.billedInvoiceId===inv.id)rx.billedInvoiceId=undefined;
+    for(const c of d.careCases??[]) if(c.invoiceId===inv.id)c.invoiceId=undefined;
     inv.correctionReason = reason;
     d.consultations.forEach((c) => {
       if (c.invoiceId === inv.id) {
@@ -275,7 +387,7 @@ export const clinicRxToBill = (db: Pick<DemoDB, "prescriptions" | "products">, c
 
 export const createGroupedInvoice: Service<{ clientId: string; consultationIds: string[]; split?: boolean }, string> = (db, ctx, { clientId, consultationIds, split }) =>
   produce(db, (d) => {
-    requireRole(ctx, ["dg", "vet", "accueil"], "facturation");
+    if (!billingOperator(ctx)) requireRole(ctx, ["dg", "vet", "accueil"], "facturation");
     if (!consultationIds.length) fail("Sélectionnez au moins une visite.");
     const unique = Array.from(new Set(consultationIds));
     if (unique.length !== consultationIds.length) fail("Une visite a été sélectionnée deux fois.");
@@ -376,6 +488,7 @@ export const setFneStatus: Service<{ id: string; fne: NonNullable<Invoice["fneSt
 export const setFneNumber: Service<{ id: string; number: string }> = (db, ctx, { id, number }) =>
   produce(db, (d) => {
     const inv = must(d.invoices.find((x) => x.id === id));
+    if(inv.dispatchRefs?.length&&!isActiveInvoice(inv))fail("Validez la facture groupée avant la saisie FNE.");
     if (inv.kind !== "facture") fail("Le numéro FNE concerne les factures.");
     const n = number.trim().toUpperCase();
     if (n && d.invoices.some((x) => x.id !== id && x.fneNumber === n)) fail(`Ce numéro FNE est déjà utilisé par la facture ${d.invoices.find((x) => x.fneNumber === n)?.code}.`);
@@ -447,6 +560,8 @@ export const PART_LABEL: Record<NonNullable<Invoice["part"]>, string> = { actes:
 /** Sépare un brouillon : les lignes de produits (pharmacie, stock) passent dans un second document lié. Renvoie l'id du second. */
 export function splitDraft(d: DemoDB, ctx: ActionCtx, id: string): string {
   const inv = must(d.invoices.find((x) => x.id === id), "Document introuvable.");
+  if(inv.linkedRecords?.length)fail("Facture liée à des dossiers. Conservez le document unique.");
+  if (inv.herdRoundId) fail("Conservez une facture unique pour ce bilan.");
   if (inv.kind !== "facture") fail("Seul un document de vente se sépare.");
   if (inv.status !== "brouillon" && inv.status !== "a_valider") fail("Document validé : il ne se sépare plus (avoir si besoin).");
   if (inv.pairId) fail("Ce document est déjà séparé.");

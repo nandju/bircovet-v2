@@ -4,7 +4,7 @@ import { startPlanInDraft } from "./followUpService";
 import { lotBlockReason, pickLotsFEFO } from "../calc";
 import { uid } from "../format";
 import type { ActionCtx, DemoDB, InvoiceLine, Mission, MissionEstimate, MissionEstimateLine, MissionStatus, MissionStockLine } from "../types";
-import { audit, fail, must, nextCode, positive, produce, today, type Service } from "./core";
+import { notify, audit, fail, must, nextCode, positive, produce, today, type Service } from "./core";
 import { applyMovement } from "./inventoryService";
 import { buildInvoice, splitDraft } from "./invoicesService";
 import { queueIfOffline } from "./syncService";
@@ -15,6 +15,13 @@ export type MissionInput = Pick<
 > &
   Partial<Pick<Mission, "departAt" | "returnAt" | "meetingPoint" | "farmerDirectives" | "teamDirectives" | "equipment">>;
 
+export function fieldNotice(d:DemoDB,ctx:ActionCtx,m:Mission,status:MissionStatus){
+  if(status==="terminee"&&m.fieldWorkflow&&m.validation!=="approved")fail("Soumettez le rapport terrain au DG avant la clôture.");
+  if(status==="planifiee"||status==="en_cours"){
+    const people=[...new Set([m.leaderId,...m.teamIds])].filter(id=>id!==ctx.user.id);
+    if(people.length)notify(d,ctx,{title:(m.ruralType==="urgence"?"Urgence":status==="planifiee"?"Mission planifiée":"Mission démarrée")+" · "+m.code,body:m.date+" · "+m.objective,level:m.ruralType==="urgence"?"alerte":"info",toUserIds:people,link:"/missions/"+m.id,push:true});
+  }
+}
 export const createMission: Service<MissionInput, string> = (db, ctx, input) =>
   produce(db, (d) => {
     if (!input.objective.trim()) fail("Objectif requis.");
@@ -26,6 +33,7 @@ export const createMission: Service<MissionInput, string> = (db, ctx, input) =>
     if (urgent && !input.emergency?.reason.trim()) fail("Indiquez le motif de l'appel d'urgence.");
     if (urgent && !input.farmIds.length && !input.location.trim()) fail("Indiquez l'exploitation ou le lieu de l'urgence.");
     d.missions.unshift({ ...input, id, code, establishmentId: ctx.establishmentId, interventionsDone: [], stock: [], observedHeadcounts: [], report: "", actionItems: [], status: urgent ? "en_cours" : "brouillon" });
+    if(urgent)fieldNotice(d,ctx,d.missions[0],"en_cours");
     audit(d, ctx, { module: "Missions", action: urgent ? "Urgence ouverte" : "Création", target: code });
     return { message: urgent ? `Urgence ${code} ouverte : départ à enregistrer, puis rapport et facture.` : `${input.ruralType === "visite" ? "Visite" : "Mission"} ${code} créée en brouillon.`, data: id };
   });
@@ -73,13 +81,14 @@ export const setMissionStatus: Service<{ id: string; status: MissionStatus; reas
       if (m.stock.some((s) => !s.reconciled)) fail("Du stock a été transféré : effectuez le rapprochement (retours) avant annulation.");
     }
     if (status === "terminee" && !m.report.trim()) fail("Le rapport de mission est requis pour terminer.");
+    fieldNotice(d,ctx,m,status);
     m.status = status;
     audit(d, ctx, { module: "Missions", action: `Statut : ${status}`, target: m.code, reason });
     if (status === "terminee") {
       // Historique de l'exploitation : chaque visite ou urgence clôturée y laisse une trace.
       for (const farmId of m.farmIds) {
         const farm = d.farms.find((f) => f.id === farmId);
-        if (farm && !farm.visits.some((v) => v.missionId === m.id)) farm.visits.unshift({ id: uid("fv"), date: m.endDate || m.date, vetId: m.leaderId, purpose: `${RURAL_LABEL[ruralTypeOf(m)]} — ${m.objective}`, report: m.report.slice(0, 600), missionId: m.id });
+        if (farm && !farm.visits.some((v) => v.missionId === m.id)) farm.visits.unshift({ id: uid("fv"), date: m.endDate || m.date, vetId: m.leaderId, teamIds:[...new Set([m.leaderId,...m.teamIds])], purpose: `${RURAL_LABEL[ruralTypeOf(m)]} — ${m.objective}`, report: m.report.slice(0, 600), missionId: m.id });
       }
     }
     if (status === "terminee" && settingsOf(d).autoStart.mission) {
@@ -121,6 +130,7 @@ export const recordMissionUsage: Service<{ id: string; lineId: string; consumed:
     if (vals.some((v) => v < 0 || !Number.isFinite(v))) fail("Quantités invalides.");
     const sum = vals.reduce((s, v) => s + v, 0);
     if (sum > l.transferred) fail(`Total (${sum}) supérieur à la quantité transférée (${l.transferred}).`);
+    if(input.delivered<(l.billed??0))fail("Conservez les unités déjà facturées dans les délivrances.");
     Object.assign(l, { consumed: input.consumed, delivered: input.delivered, lost: input.lost, returned: input.returned });
     return { message: "Utilisation enregistrée." };
   });
@@ -161,6 +171,8 @@ export const saveMissionReport: Service<{ id: string; report: string; interventi
   produce(db, (d) => {
     const m = must(d.missions.find((x) => x.id === input.id));
     if (m.status === "annulee") fail("Mission annulée.");
+    if(m.fieldWorkflow&&m.status==="terminee")fail("Rapport validé et clôturé.");
+    if(m.validation==="pending")m.validation=undefined;
     if (input.sections) {
       m.reportSections = input.sections;
       m.report = composeReport(ruralTypeOf(m), input.sections);
@@ -180,7 +192,7 @@ export const invoiceMission: Service<{ id: string; clientId: string; serviceAmou
     const type = ruralTypeOf(m);
     // Une urgence se facture dès la prise en charge (paiement souvent sur place) ; le reste après clôture.
     if (type === "urgence" ? m.status !== "en_cours" && m.status !== "terminee" : m.status !== "terminee") fail(type === "urgence" ? "L'urgence doit être en cours ou terminée." : "La mission doit être terminée.");
-    if (d.invoices.some((i) => i.status !== "annulee" && i.clientId === input.clientId && i.lines.some((l) => l.source?.kind === "mission" && l.source.id === m.id))) fail("Cette mission est déjà facturée pour ce client.");
+    if (d.invoices.some((i) => i.status !== "annulee" && i.clientId === input.clientId && (i.ruralMission===m.id||i.lines.some((l) => l.source?.kind === "mission" && l.source.id === m.id)))) fail("Cette mission est déjà facturée pour ce client.");
     const src = { kind: "mission" as const, id: m.id, label: m.code };
     const head = type === "urgence" ? "Prise en charge d'urgence" : type === "visite" ? "Visite de ferme" : "Intervention terrain";
     const lines: InvoiceLine[] = [];
@@ -347,7 +359,7 @@ export const invoiceField: Service<{ clientId: string; missionId?: string; farmI
       const type = ruralTypeOf(m);
       if (m.status === "annulee" || m.status === "brouillon") fail("La mission doit être planifiée, en cours ou terminée.");
       if (type !== "urgence" && m.status === "planifiee") fail("Facturez la mission une fois démarrée.");
-      if (d.invoices.some((i) => i.status !== "annulee" && i.clientId === input.clientId && i.lines.some((l) => l.source?.kind === "mission" && l.source.id === m.id))) fail("Cette mission est déjà facturée pour ce client : modifiez le document existant.");
+      if (d.invoices.some((i) => i.status !== "annulee" && i.clientId === input.clientId && (i.ruralMission===m.id||i.lines.some((l) => l.source?.kind === "mission" && l.source.id === m.id)))) fail("Cette mission est déjà facturée pour ce client : modifiez le document existant.");
     }
     const src = m ? { kind: "mission" as const, id: m.id, label: m.code } : undefined;
     const lines: InvoiceLine[] = [];

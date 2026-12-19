@@ -1,4 +1,5 @@
 "use client";
+import { mayDecideLeave } from "@/lib/permissions";
 
 import AppModal from "@/components/common/AppModal";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -81,7 +82,7 @@ export default function StaffPage() {
   const isDG = user?.roleId === "dg";
   const year = today.slice(0, 4);
   const staff = db.users.filter((u) => u.active && u.roleId !== "confrere");
-  const leaves = [...(db.leaves ?? [])].filter((l) => isDG || l.userId === user?.id).sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
+  const leaves = [...(db.leaves ?? [])].filter((l) => mayDecideLeave(db,user,l.userId) || l.userId === user?.id).sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
   const pending = leaves.filter((l) => l.status === "en_attente");
   const objectives = [...(db.objectives ?? [])].filter((o) => (isDG || o.userId === user?.id) && (!filter || o.userId === filter)).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const upcoming = (db.leaves ?? []).filter((l) => l.status === "approuvee" && l.end >= today && l.start <= addDays(today, 60)).sort((a, b) => a.start.localeCompare(b.start));
@@ -103,7 +104,7 @@ export default function StaffPage() {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {[
           { l: "Absents aujourd'hui", v: absentOn(db, today).length, h: absentOn(db, today).map((x) => userName(db, x.userId)).join(", ") || "Toute l'équipe est là" },
-          { l: "Demandes en attente", v: pending.length, h: isDG ? "à valider par vous" : "vos demandes" },
+          { l: "Demandes en attente", v: pending.length, h: isDG ? "à valider par vous" : "demandes visibles" },
           { l: "Absences à venir · 60 j", v: upcoming.length, h: "approuvées" },
           { l: "Objectifs en cours", v: objectives.filter((o) => o.status === "en_cours").length, h: `${objectives.filter((o) => ["en_retard", "a_risque"].includes(objectiveState(o, today))).length} en retard ou à risque` },
         ].map((k) => (
@@ -160,8 +161,8 @@ export default function StaffPage() {
               header: "",
               render: (l) => (
                 <span className="flex flex-wrap gap-1">
-                  {isDG && l.status === "en_attente" && <Button size="xs" onClick={() => setDecide({ l, approve: true, note: "" })}>Approuver</Button>}
-                  {isDG && l.status === "en_attente" && <Button size="xs" variant="outline" onClick={() => setDecide({ l, approve: false, note: "" })}>Refuser</Button>}
+                  {mayDecideLeave(db,user,l.userId) && l.status === "en_attente" && <Button size="xs" onClick={() => setDecide({ l, approve: true, note: "" })}>Approuver</Button>}
+                  {mayDecideLeave(db,user,l.userId) && l.status === "en_attente" && <Button size="xs" variant="outline" onClick={() => setDecide({ l, approve: false, note: "" })}>Refuser</Button>}
                   {(l.status === "en_attente" || (l.status === "approuvee" && l.start > today)) && (isDG || l.userId === user?.id) && <Button size="xs" variant="ghost" onClick={() => run(cancelLeave, { id: l.id })}>Annuler</Button>}
                 </span>
               ),

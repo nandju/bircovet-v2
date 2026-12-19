@@ -18,7 +18,7 @@ import { fitImage } from "@/utils/image";
 import { useEffect, useState } from "react";
 
 const MAX_GIF = 1_500_000;
-const EMPTY: AnnouncementInput = { kind: "pub", sponsor: "", title: "", text: "", imageDataUrl: undefined, link: "", placements: ["dashboard"], from: undefined, to: undefined, active: true };
+const EMPTY: AnnouncementInput = { kind: "actualite", sponsor: "", title: "", text: "", imageDataUrl: undefined, link: "", placements: ["bandeau"], from: undefined, to: undefined, active: true };
 
 function Editor({ value, onClose }: { value: AnnouncementInput | null; onClose: () => void }) {
   const { run } = useDemo();

@@ -13,3 +13,5 @@ export { applyRoleSettings } from "./permissions";
 export { AssistantError, assistantChat, rateLimit, transcribeAudio, isConfigured as assistantConfigured } from "./assistant/server";
 export { ASSISTANT_MESSAGES, ASSISTANT_STATUS } from "./assistant/errors";
 export { resolveAction } from "./assistant/actions";
+export {cleanPreReg} from "./preRegistration";
+export {phoneKey} from "./clientActivity";

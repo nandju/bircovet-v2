@@ -9,9 +9,9 @@ import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import Tabs from "@/components/ui/tabs/Tabs";
 import { useDemo } from "@/context/DemoStoreContext";
-import { ACTION_LABELS, ACTION_LETTER, defaultLetters, FIGURE_MODULES, isSubRole, letters, MODULE_LABELS, ROLE_LABELS, roleDescription, roleLabel, sortLetters, subRole, SUBROLE_PARENTS, subRoles, type ModuleId, type PermAction } from "@/lib/permissions";
+import { adminProfile, dutyLabels, hasDuty, ACTION_LABELS, ACTION_LETTER, defaultLetters, FIGURE_MODULES, isSubRole, letters, MODULE_LABELS, ROLE_LABELS, roleDescription, roleLabel, sortLetters, subRole, SUBROLE_PARENTS, subRoles, type ModuleId, type PermAction } from "@/lib/permissions";
 import { createSubRole, deleteSubRole, resetRolePermissions, setRoleLabel, setRolePermission, setUserRole } from "@/lib/services/adminService";
-import type { CoreRoleId, RoleId } from "@/lib/types";
+import type { InternalDuty, CoreRoleId, RoleId } from "@/lib/types";
 import { cn } from "@/utils";
 import { useEffect, useState } from "react";
 import RolePagesCard from "./RolePagesCard";
@@ -25,6 +25,27 @@ const CORE_ROLES = (Object.keys(ROLE_LABELS) as CoreRoleId[]).filter((r) => r !=
  * Colonne « Chiffres » : voir les chiffres du cabinet dans le module (ventes, coûts, marges, soldes). Sans elle, la personne
  * travaille dans le module sans les voir. Un sous-rôle part d'un rôle de base et en ajuste les droits pour une partie de l'équipe.
  */
+function DelegationPanel({role}:{role:RoleId}){
+  const {db,run,user}=useDemo();
+  if(user?.roleId!=="dg"||!adminProfile(db.settings,role))return null;
+  const people=db.users.filter(u=>u.active&&u.roleId===role);
+  return <section className="cr-panel mb-4">
+    <h3 className="font-semibold">Délégations individuelles</h3>
+    <p className="mt-1 text-sm text-gray-500">Cochez les responsabilités confiées à chaque personne. Décochez pour les retirer. Ces choix restent distincts des droits du profil et ne donnent accès ni aux salaires ni à la gestion des autorisations.</p>
+    {!people.length&&<p className="mt-3 text-sm">Affectez un membre actif à ce profil pour lui déléguer des responsabilités.</p>}
+    {people.map(u=><fieldset key={u.id} className="mt-4">
+      <legend className="mb-2 text-sm font-semibold">{u.name} · {u.email}</legend>
+      <div className="grid gap-2 md:grid-cols-2">
+        {(Object.keys(dutyLabels) as InternalDuty[]).map(duty=><label className="flex items-start gap-2 text-sm" key={duty}>
+          <input className="mt-1" type="checkbox" checked={hasDuty(db,u,duty)} onChange={e=>run(setRolePermission,{role,module:"admin",letters:"",delegation:{userId:u.id,duty,enabled:e.target.checked}})}/>
+          {dutyLabels[duty]}
+        </label>)}
+      </div>
+    </fieldset>)}
+    <p className="mt-3 text-sm text-gray-500">Les décisions sur ses propres absences et celles du DG restent à la direction. La suppression de postes reste réservée au DG.</p>
+  </section>;
+}
+
 export default function RolesPage() {
   const { db, run, user } = useDemo();
   const isDG = user?.roleId === "dg";
@@ -45,7 +66,7 @@ export default function RolesPage() {
     const cur = letters(current, m);
     const l = ACTION_LETTER[a];
     let next = cur.includes(l) ? cur.replace(l, "") : cur + l;
-    if (a === "read" && cur.includes("r")) next = ""; // retirer la lecture retire tout
+    if ((a === "read" && cur.includes("r")) || (m === "encaissement" && cur.includes("c"))) next = ""; // retirer la lecture retire tout
     run(setRolePermission, { role: current, module: m, letters: sortLetters(next) }, { silent: true });
   };
   const changed = MODULES.filter((m) => letters(current, m) !== defaultLetters(current, m)).length;
@@ -80,6 +101,11 @@ export default function RolesPage() {
           desc={sub ? `Sous-rôle de ${roleLabel(sub.parent)} : il en garde les règles (ce qu'il peut valider), seuls les droits ci-dessous changent.${changed ? ` ${changed} module(s) diffèrent du rôle parent (surlignés).` : ""}` : changed ? `${changed} module(s) modifié(s) par rapport aux droits par défaut (surlignés).` : "Droits par défaut."}
           actions={isDG && changed > 0 && <Button size="sm" variant="outline" onClick={() => run(resetRolePermissions, { role: current })}>{sub ? "Reprendre les droits du parent" : "Rétablir les droits par défaut"}</Button>}
         >
+          {isDG&&<DelegationPanel role={current}/> }
+          {isDG && current !== "dg" && <Button size="sm" variant="outline" onClick={() => {
+            if (window.confirm(`Autoriser le profil ${roleLabel(current)} à encaisser et masquer les chiffres de tous les modules ainsi que les salaires pour ce profil ?`))
+              run(setRolePermission, {role: current, module: "encaissement", letters: "rc", hideFigures: true});
+          }}>Encaisser sans chiffres</Button>}
           <div className="custom-scrollbar overflow-x-auto">
             <table className="min-w-full text-sm">
               <thead>
@@ -95,13 +121,13 @@ export default function RolesPage() {
               <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                 {MODULES.map((m) => {
                   const mod = letters(current, m) !== defaultLetters(current, m);
-                  const locked = current === "dg" && m === "admin";
+                  const locked = current === "dg";
                   return (
                     <tr key={m} className={mod ? "bg-warning-25 dark:bg-warning-500/5" : ""}>
-                      <td className="py-1.5 pe-3 text-gray-800 dark:text-white/90">{MODULE_LABELS[m]}</td>
+                      <td className="py-1.5 pe-3 text-gray-800 dark:text-white/90">{MODULE_LABELS[m]}{m === "encaissement" && <small className="block text-gray-500">Création seule pour encaisser. Laissez Chiffres décoché dans Caisse et finances pour masquer le journal.</small>}</td>
                       {ACTIONS.map((a) => {
                         // « Chiffres » n'a de sens que dans les modules chiffrés.
-                        if (a === "figures" && !FIGURE_MODULES[m]) return <td key={a} className="px-1 py-1 text-center text-gray-300 dark:text-gray-700" aria-hidden>·</td>;
+                        if ((m === "encaissement" && a !== "create") || (a === "figures" && !FIGURE_MODULES[m])) return <td key={a} className="px-1 py-1 text-center text-gray-300 dark:text-gray-700" aria-hidden>·</td>;
                         const on = letters(current, m).includes(ACTION_LETTER[a]);
                         return (
                           <td key={a} className="px-1 py-1 text-center">

@@ -15,7 +15,7 @@ export const NOTIF_CATEGORIES: { key: NotifCategory; label: string; desc: string
   { key: "stock", label: "Stock et péremption", desc: "Stock sous le seuil, lots proches de la péremption." },
   { key: "prophylaxie", label: "Prophylaxie du jour", desc: "Étapes de prophylaxie prévues aujourd'hui." },
   { key: "taches", label: "Tâches", desc: "Tâche assignée, à vérifier ou à reprendre." },
-  { key: "demandes", label: "Appels et demandes", desc: "Demande reçue d'un collègue, prise en charge, réponse, demande traitée." },
+  { key: "demandes", label: "Appels, demandes et pré-inscriptions", desc: "Demande reçue d'un collègue, prise en charge, réponse, demande traitée ; nouvelle pré-inscription du portail." },
   { key: "autres", label: "Autres notifications", desc: "Budgets, finances, personnel, modules…" },
 ];
 
@@ -41,7 +41,7 @@ export function notificationCategory(n: Pick<AppNotification, "rule" | "link" | 
   if (rule === "prophylaxie_jour" || link.startsWith("/prophylaxie")) return "prophylaxie";
   if (link.startsWith("/agenda/demandes") || /demande de (rdv|rendez-vous)/i.test(n.title)) return "rdv";
   if (link.startsWith("/equipe/taches")) return "taches";
-  if (link.startsWith("/demandes")) return "demandes";
+  if (link.startsWith("/demandes") || link.startsWith("/clients/inscriptions")) return "demandes";
   if (/^stock faible/i.test(n.title)) return "stock";
   return "autres";
 }

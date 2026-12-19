@@ -73,3 +73,8 @@ export {
   makeEnvelope,
 } from "../../../src/lib/backup";
 export type { BackupEnvelope } from "../../../src/lib/backup";
+
+// Portail public de pré-inscription (module « intake » de l'API).
+export { cleanPreReg } from "../../../src/lib/preRegistration";
+export type { PreRegRequest } from "../../../src/lib/preRegistration";
+export { phoneKey } from "../../../src/lib/clientActivity";

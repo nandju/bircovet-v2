@@ -2,9 +2,9 @@ import { SHELVES, shelvesFor, type ShelfSettings } from "../pharma/shelves";
 import { migrateDbWithRoles } from "../migrations";
 import { SCHEMA_VERSION } from "../seed";
 import { normalize, uid } from "../format";
-import { isSubRole, letters, MODULE_LABELS, resolveLetters, ROLE_LABELS, roleLabel, SUBROLE_PARENTS, type ModuleId } from "../permissions";
+import { adminProfile, hasDuty, dutyLabels, FIGURE_MODULES, isSubRole, letters, MODULE_LABELS, resolveLetters, ROLE_LABELS, roleLabel, SUBROLE_PARENTS, type ModuleId } from "../permissions";
 import { DEMO_PASSWORD } from "../seed/base";
-import type { Announcement, CoreRoleId, DemoDB, Establishment, RoleId, Settings, User } from "../types";
+import type { InternalDuty, Announcement, CoreRoleId, DemoDB, Establishment, RoleId, Settings, User } from "../types";
 import { audit, fail, must, produce, requireOnline, requireRole, type Service } from "./core";
 
 export type UserInput = Pick<User, "name" | "email" | "roleId" | "establishmentId" | "title" | "phone">;
@@ -116,9 +116,22 @@ export const recordLicencePayment: Service<{ id: string; amount: number; note: s
 
 export type AnnouncementInput = Omit<Announcement, "id" | "createdAt" | "views" | "clicks" | "order"> & { id?: string };
 
+function checkBandPublication(d:DemoDB,user:User,input:AnnouncementInput){
+  const old=input.id?d.announcements?.find(a=>a.id===input.id):undefined;
+  if(old?.platform||input.platform)fail("Les annonces de l’éditeur sont protégées.");
+  if(user.roleId!=="dg"){
+    const onlyBand=(a:AnnouncementInput)=>a.kind==="actualite"&&a.placements.length===1&&a.placements[0]==="bandeau";
+    if(!hasDuty(d,user,"announcements")||!onlyBand(input)||old&&!onlyBand(old))fail("Publication réservée au DG ou à son délégué pour le bandeau interne.");
+  }
+  if(input.placements.includes("bandeau")){
+    if(!input.title.trim())fail("Ajoutez un titre court pour le bandeau.");
+    if(input.link&&(!/^(?:https?:\/\/[^/]|\/(?!\/))/i.test(input.link)||/[\\\s]/.test(input.link)))fail("Lien du bandeau invalide.");
+  }
+}
+
 export const saveAnnouncement: Service<AnnouncementInput, string> = (db, ctx, input) =>
   produce(db, (d) => {
-    requireRole(ctx, ["dg"], "annonces");
+    checkBandPublication(d,ctx.user,input);
     if (!input.title.trim() && !input.imageDataUrl) fail("Ajoutez au moins un titre ou une image.");
     if (!input.placements.length) fail("Choisissez où afficher l'annonce.");
     if (input.from && input.to && input.to < input.from) fail("La date de fin précède la date de début.");
@@ -174,12 +187,32 @@ export const trackAnnouncement: Service<{ id: string; kind: "view" | "click" }> 
 
 /* ---------- Rôles, autorisations, catégories (réglages du DG) ---------- */
 
-export const setRolePermission: Service<{ role: RoleId; module: string; letters: string }> = (db, ctx, input) =>
+export const setRolePermission: Service<{ role: RoleId; module: string; letters: string; hideFigures?: boolean; delegation?:{userId:string;duty:InternalDuty;enabled:boolean} }> = (db, ctx, input) =>
   produce(db, (d) => {
     if (ctx.user.roleId !== "dg") fail("Seul le DG modifie les autorisations.");
-    if (input.role === "dg" && input.module === "admin") fail("Le DG conserve toujours l'administration.");
+    if (input.role === "dg") fail("Le DG conserve tous les droits d’administration.");
     if (!/^[rfcuvdea]*$/.test(input.letters)) fail("Droits invalides.");
     if (isSubRole(input.role) && !(d.settings.subRoles ?? []).some((x) => x.id === input.role)) fail("Sous-rôle introuvable.");
+    if(input.delegation){
+      const {userId,duty,enabled}=input.delegation;
+      if(!adminProfile(d.settings,input.role)||typeof enabled!=="boolean"||!Object.prototype.hasOwnProperty.call(dutyLabels,duty))fail("Délégation invalide.");
+      const target=must(d.users.find(u=>u.id===userId&&u.active&&u.roleId===input.role),"Membre actif du profil requis.");
+      const map=d.settings.internalDuties??={};
+      const duties=new Set(map[userId]?.role===input.role?map[userId].duties:[]);
+      if(enabled)duties.add(duty);else duties.delete(duty);
+      if(duties.size)map[userId]={role:input.role,duties:[...duties]};else delete map[userId];
+      audit(d,ctx,{module:"Administration",action:enabled?"Délégation accordée":"Délégation retirée",target:target.name,newValue:dutyLabels[duty]});
+      return {message:enabled?"Délégation accordée à "+target.name:"Délégation retirée à "+target.name};
+    }
+    if (input.module === "encaissement" && input.hideFigures) {
+      const profile = { ...d.settings.permissions?.[input.role], encaissement: "rc", salaires: "" };
+      for (const m of Object.keys(FIGURE_MODULES) as ModuleId[]) {
+        Object.assign(profile, { [m]: letters(input.role, m).replace("f", "") });
+      }
+      d.settings.permissions = { ...d.settings.permissions, [input.role]: profile };
+      audit(d, ctx, { module: "Administration", action: "Encaisser sans chiffres", target: roleLabel(input.role) });
+      return { message: "Encaissement autorisé, chiffres et salaires masqués." };
+    }
     // Toute action suppose la lecture.
     const l = input.letters && !input.letters.includes("r") ? `r${input.letters}` : input.letters;
     // Un sous-rôle ne peut rien faire que son rôle de base ne puisse pas faire (appliqué aussi à l'usage, côté serveur).
@@ -237,6 +270,7 @@ export const setUserRole: Service<{ userId: string; roleId: RoleId; title?: stri
     if (u.id === ctx.user.id && input.roleId !== "dg") fail("Vous ne pouvez pas retirer votre propre rôle de DG.");
     if (input.roleId === "editeur") fail("Rôle réservé à l'éditeur de Cliva.");
     if (isSubRole(input.roleId) && !(d.settings.subRoles ?? []).some((x) => x.id === input.roleId)) fail("Sous-rôle introuvable.");
+    if(u.roleId!==input.roleId&&d.settings.internalDuties)delete d.settings.internalDuties[u.id];
     u.roleId = input.roleId;
     if (input.title?.trim()) u.title = input.title.trim();
     audit(d, ctx, { module: "Administration", action: "Changement de rôle", target: `${u.name} → ${roleLabel(input.roleId)}` });

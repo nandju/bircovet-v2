@@ -1,4 +1,5 @@
 "use client";
+import {RuralReports} from "@/components/farms/HerdRound";
 
 import EmptyState from "@/components/common/EmptyState";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -47,6 +48,7 @@ export default function RuralReportsPage() {
     <div className="space-y-4 md:space-y-6">
       <PageBreadcrumb pageTitle="Rapports et actions à mener" subtitle="Rural · animaux de rente" trail={[{ label: "Visites, urgences et missions", href: "/missions" }]} />
 
+      <RuralReports/>
       <section aria-labelledby="to-write" className="rounded-3xl border border-gray-200/70 bg-white shadow-cliva dark:border-gray-800 dark:bg-white/3">
         <h2 id="to-write" className="px-4 py-3 text-base font-semibold text-gray-800 sm:px-5 dark:text-white/90">
           Rapports à rédiger <span className="font-normal text-gray-400">· {toWrite.length}</span>

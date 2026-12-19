@@ -1,4 +1,7 @@
 "use client";
+import {ConditionField} from "@/components/common/ConditionField";
+import { oralFields, GroupVisit, examAct } from "@/components/common/WorkTools";
+import { VisitTeam } from "@/components/farms/HerdRound";
 import NacChecklist from "./NacChecklist";
 import WeightByMeasures from "./WeightByMeasures";
 
@@ -127,7 +130,10 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
     const parts = cur.split(",").map((x) => x.trim()).filter(Boolean);
     setModule(key, field, (parts.includes(chip) ? parts.filter((x) => x !== chip) : [...parts, chip]).join(", "));
   };
-  const addExam = (label: string, type: ExamRequest["type"], key?: string) => set("examRequests", [...requests, { id: uid("exr"), key, label, type, requestedAt: isoLocal(), status: "demande" }]);
+  const addExam = (label: string, type: ExamRequest["type"], key?: string) => {
+    const id=uid("exr"), act=examAct(db,v,id,label);
+    onChange({...v,examRequests:[...requests,{id,key,label,type,requestedAt:isoLocal(),status:"demande"}],acts:actsLocked||!act?v.acts:[...v.acts,act]});
+  };
   const [freeExam, setFreeExam] = useState("");
   const canRx = can("prescriptions", "create");
   const vitalsFilled = [v.weightKg, v.temperature, v.heartRate, v.respRate].filter((x) => x !== undefined).length;
@@ -135,14 +141,16 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-3 xl:gap-6">
       <div className="space-y-4 xl:col-span-2 xl:space-y-6">
-        <ComponentCard title="Patient et prise en charge">
+        <ComponentCard collapsible="closed" title="Patient et prise en charge">
           <FormGrid>
-            <SelectField label="Client" required value={v.clientId} onChange={(x) => onChange({ ...v, clientId: x, patientId: "" })} options={opts.clients} disabled={lockParties} />
-            <SelectField label="Patient" required value={v.patientId} onChange={(x) => set("patientId", x)} options={opts.patientsOf(v.clientId)} disabled={lockParties || !v.clientId} />
+            <SelectField label="Client" required value={v.clientId} onChange={(x) => onChange({ ...v, clientId: x, patientId: "",groupIds:[] })} options={opts.clients} disabled={lockParties} />
+            <SelectField label="Patient" required value={v.patientId} onChange={(x) => onChange({...v,patientId:x,groupIds:[]})} options={opts.patientsOf(v.clientId)} disabled={lockParties || !v.clientId} />
             <TextField label="Date et heure" type="datetime-local" value={v.date.slice(0, 16)} onChange={(x) => set("date", x)} />
+            {!selfId && patient && <GroupVisit key={patient.id} patient={patient} ids={v.groupIds??[]} change={x=>set("groupIds",x)} />}
             <SelectField label="Cadre" value={v.context ?? "clinique"} onChange={(x) => set("context", x as ConsultationContext)} options={Object.entries(CONTEXT_LABELS).map(([value, label]) => ({ value, label }))} />
             <div className="sm:col-span-2"><TextField label="Motif" required value={v.reason} onChange={(x) => set("reason", x)} /><QuickChips kind="motif" value={v.reason} onChange={(x) => set("reason", x)} limit={8} /></div>
-            <SelectField label="Reçu par" required value={v.seenById ?? v.vetId} onChange={(x) => set("seenById", x || undefined)} options={receivers} hint="Qui a reçu et examiné l'animal : c'est la personne à interroger pour le suivi." />
+            <SelectField label="Reçu par" required value={v.seenById ?? v.vetId} onChange={(x) => onChange({...v,seenById:x||undefined,teamIds:v.teamIds?.filter(id=>id!==x)})} options={receivers} hint="Qui a reçu et examiné l'animal : c'est la personne à interroger pour le suivi." />
+            {v.context==="domicile" && <VisitTeam lead={v.seenById ?? v.vetId} value={v.teamIds} change={x=>set("teamIds",x)} />}
             <SelectField label="Vétérinaire responsable" required value={v.vetId} onChange={(x) => set("vetId", x)} options={opts.vets} hint={delegated ? "L'assistant agit sous sa responsabilité : le vétérinaire relit et valide." : "Un assistant ne peut pas être désigné responsable."} />
           </FormGrid>
         </ComponentCard>
@@ -160,7 +168,7 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
             <NumberField label="TRC" suffix="s" value={v.crtSec ?? NaN} onChange={(x) => set("crtSec", Number.isFinite(x) ? x : undefined)} step={0.5} min={0} />
             <SelectField label="Pouls" value={v.pulse ?? ""} onChange={(x) => set("pulse", x || undefined)} options={["Fort et régulier", "Faible", "Filant", "Irrégulier", "Bondissant"].map((m) => ({ value: m, label: m }))} allowEmpty placeholder="—" />
             <NumberField label="Déshydratation" suffix="%" value={v.dehydrationPct ?? NaN} onChange={(x) => set("dehydrationPct", Number.isFinite(x) ? x : undefined)} min={0} max={15} />
-            <NumberField label="État corporel (1-9)" value={v.bodyCondition ?? NaN} onChange={(x) => set("bodyCondition", Number.isFinite(x) ? x : undefined)} min={1} max={9} />
+            <ConditionField species={patient?.species||""} kg={v.weightKg} previous={patient?.vitals.at(-1)?.weightKg} value={v.condition} legacy={v.bodyCondition} change={(condition,bodyCondition)=>onChange({...v,condition,bodyCondition})}/>
             <NumberField label="Douleur (0-10)" value={v.painScore ?? NaN} onChange={(x) => set("painScore", Number.isFinite(x) ? x : undefined)} min={0} max={10} />
             <NumberField label="Glycémie" suffix="g/L" value={v.glycemia ?? NaN} onChange={(x) => set("glycemia", Number.isFinite(x) ? x : undefined)} step={0.1} min={0} />
           </FormGrid>
@@ -197,7 +205,7 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
                   <button type="button" onClick={() => set("examModules", modules.filter((x) => x.key !== m.key))} className="rounded-full px-2 py-1 text-theme-xs text-gray-500 hover:bg-white hover:text-error-600 dark:hover:bg-white/10">Retirer le volet</button>
                 </div>
                 <div className="space-y-3">
-                  {def.fields.map((f) => (
+                  {oralFields(def.fields,def.key,patient?.nacKind||patient?.species).map((f) => (
                     <div key={f.key}>
                       <TextField label={f.label} value={m.values[f.key] ?? ""} onChange={(x) => setModule(m.key, f.key, x)} placeholder={f.placeholder} />
                       {f.chips && (
@@ -263,9 +271,10 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
                     <p className="text-sm font-medium text-gray-800 dark:text-white/90">{r.label}</p>
                     <span className="flex items-center gap-2">
                       <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", r.result?.trim() || r.files?.length ? "bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-300" : "bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-300")}>{r.result?.trim() || r.files?.length ? "Résultat saisi" : "En attente du résultat"}</span>
-                      {!r.patientExamId && <button type="button" onClick={() => set("examRequests", requests.filter((_, j) => j !== i))} className="text-theme-xs text-gray-500 hover:text-error-600">Retirer</button>}
+                      {!r.patientExamId && <button type="button" onClick={() => onChange({...v,examRequests:requests.filter((_,j)=>j!==i),acts:actsLocked?v.acts:v.acts.filter(a=>a.id!==r.id)})} className="text-theme-xs text-gray-500 hover:text-error-600">Retirer</button>}
                     </span>
                   </div>
+                  <NumberField label="Montant facturé (FCFA) · 0 si inclus" min={0} disabled={actsLocked} value={v.acts.find(a=>a.id===r.id)?.unitPrice??0} onChange={x=>onChange({...v,acts:[...v.acts.filter(a=>a.id!==r.id),...(x>0?[{...(examAct(db,v,r.id,r.label)??{id:r.id,label:r.label,qty:1}),unitPrice:x}]:[])]})} />
                   <TextAreaField label="Résultat (si disponible)" value={r.result ?? ""} onChange={(x) => set("examRequests", requests.map((y, j) => (j === i ? { ...y, result: x } : y)))} rows={2} placeholder="Ex. Test parvovirose positif · Hématocrite 28 %" className="mt-2" />
                   <ExamFilesEditor files={r.files ?? []} onChange={(files) => set("examRequests", requests.map((y, j) => (j === i ? { ...y, files } : y)))} />
                 </li>
@@ -343,7 +352,7 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
       </div>
       <div className="space-y-4 xl:space-y-6">
         <ComponentCard
-          title="Actes facturables"
+          collapsible="closed" title="Actes facturables"
           desc="Statut financier distinct du statut clinique"
           actions={
             !actsLocked && (

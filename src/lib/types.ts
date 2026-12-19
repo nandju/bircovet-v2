@@ -40,6 +40,7 @@ export interface SubRole {
 export type SyncStatus = "synchronise" | "en_attente" | "conflit";
 
 export interface EntityRef {
+  lineId?: ID;
   kind:
     | "client"
     | "patient"
@@ -167,6 +168,7 @@ export interface Client {
 }
 
 export interface Vital {
+  condition?:import("./condition").Condition;
   id: ID;
   date: ISODate;
   weightKg: number;
@@ -245,6 +247,7 @@ export interface PatientPhoto {
 }
 
 export interface Patient {
+  setting?:"compagnie"|"rente";
   id: ID;
   code: string;
   name: string;
@@ -473,6 +476,7 @@ export interface AnimalMovement {
 
 /** Intervention du cabinet sur l'exploitation (vaccination, traitement, prélèvement…). */
 export interface FarmIntervention {
+  roundToken?:ID;caseId?:ID;male?:number;female?:number;age?:string;group?:string;animalId?:ID;
   id: ID;
   date: ISODate;
   kind: "vaccination" | "traitement" | "deparasitage" | "prelevement" | "analyse" | "autopsie" | "conseil" | "autre";
@@ -485,7 +489,7 @@ export interface FarmIntervention {
   /** Problème / motif observé (ex. « coccidiose », « boiterie »). */
   problem?: string;
   /** Analyse de laboratoire / autopsie : laboratoire, examen, résultat, lien du compte rendu. */
-  lab?: { name?: string; test?: string; result?: string; status?: "envoye" | "resultat"; reportUrl?: string };
+  lab?: { reviewer?:ID; reviewedAt?:string; name?: string; test?: string; result?: string; status?: "envoye" | "resultat"; reportUrl?: string };
   note: string;
   byId: ID;
   missionId?: ID;
@@ -497,7 +501,23 @@ export interface FarmIntervention {
   doseUnit?: string;
 }
 
+export type FarmReview = {
+  previousId:string;
+  checks:{key:string;status:"todo"|"partial"|"done";note:string}[];
+  cases:{caseId:string;state:CareFollowUp["state"];note:string;next:string}[];
+};
 export interface FarmVisit {
+  lotId?:ID;
+  minutes?:number;
+  review?:FarmReview;
+  fieldVisit?: {
+    clinic:string; farmName:string; location:string; client:string; vet:string; team:string[];
+    sections:Record<string,string>; photos:AttachedPhoto[]; taskIds:string[]; appointmentId?:string;
+    orders:{code:string;subject:string;body:string;review:string}[];
+  };
+  examined?: number;
+  teamIds?: ID[];
+  roundId?: ID;
   id: ID;
   date: ISODate;
   vetId: ID;
@@ -544,6 +564,7 @@ export interface FarmNote {
 }
 
 export interface FarmAnimalMeasure {
+  condition?:import("./condition").Condition;
   id: ID;
   date: ISODate;
   /** Poids pesé à la bascule, s'il y en a un. */
@@ -560,6 +581,7 @@ export interface FarmAnimalMeasure {
 
 /** v100 : relevé périodique d'un lot ou d'un animal (aliment, eau, poids), saisi au cabinet ou transmis par l'éleveur. */
 export interface FeedLog {
+  recipient?:{species:string;lotId?:string;animalId?:string;category?:string;sex?:string};
   id: ID;
   farmId?: ID;
   lotId?: ID;
@@ -582,6 +604,7 @@ export interface FeedLog {
 }
 
 export interface HerdWeighingGroup {
+  condition?:import("./condition").Condition;
   label: string;
   count: number;
   /** Poids pesés ou estimés d'un échantillon, kg. */
@@ -680,6 +703,9 @@ export interface CareFollowUp {
 
 /** Consultation et prise en charge en élevage : un animal, une bande ou tout le cheptel. */
 export interface CareCase {
+  roundId?: ID;
+  fieldMark?: string;
+  deferred?: {performedRoundId?:ID;kind:"vaccination"|"deparasitage"; status:"review"|"plan"|"done"|"cancel"; date:string; note?:string; byId?:ID}[];
   id: ID;
   code: string;
   farmId: ID;
@@ -812,6 +838,7 @@ export type ProphyTarget = "cheptel" | "lot" | "animal" | "patient";
 
 /** Action planifiée d'un programme appliqué, avec sa date prévue. */
 export interface ProphyPlanStep extends ProphyStepTemplate {
+  fieldCount?:number;fieldLogs?:ID[];
   dueDate: ISODate;
   status: "a_faire" | "fait" | "annule";
   doneDate?: ISODate;
@@ -824,6 +851,7 @@ export interface ProphyPlanStep extends ProphyStepTemplate {
 
 /** Programme appliqué à un cheptel, une bande, un animal identifié ou un animal de compagnie. */
 export interface ProphylaxisPlan {
+  missionId?:ID;groupLabel?:string;
   id: ID;
   code: string;
   programId?: ID;
@@ -857,7 +885,14 @@ export interface FarmScaleSettings {
   labels: { petit: string; moyen: string; gros: string };
 }
 
+export type HerdSlice={label:string;sex:"M"|"F"|"?";count:number;age:string;kg?:number};
+export type CounterTarget={farmId:string;lotId?:string;animalId?:string;caseId?:string;species:string;group:string;problem:string;count:number;present:boolean;due?:string;owner?:string;taskId?:string;at?:string;by?:string};
+export type FeedProgram={id:string;lotId?:string;name:string;target:string;count:number;start:string;end:string;stage:string;water?:number;note:string;rationId?:string;by?:string;foods:{name:string;qty:number;frequency:string;price?:number}[];checks:{date:string;state:string;note:string;by:string}[]};
+export type DocumentLine={section:string;key:string;title:string;value:string;date?:string};
+export type FarmDocument={id:string;kind:string;from:string;to:string;scope:string;lotId?:string;date:string;findings:string;conclusion:string;limits:string;lines:DocumentLine[];code?:string;by?:string;vetId?:string;signer?:string;validatedAt?:string;status?:"draft"|"valid"|"void";reason?:string;clinic?:string;owner?:string;farm?:string};
 export interface Farm {
+  dossier?:{programs:FeedProgram[];documents:FarmDocument[];templates:{name:string;by:string;fields:string[]}[];texts:{name:string;body:string}[]};
+  composition?:{species:string;lotId:string;rows:HerdSlice[];at:string;byId:string}[];
   /** v101 : lien du dossier Drive de l'exploitation (20_ELEVAGES / EXP-xxxx_Nom). */
   driveUrl?: string;
   id: ID;
@@ -916,6 +951,7 @@ export interface Reminder {
 }
 
 export interface Appointment {
+  teamIds?: ID[];
   id: ID;
   establishmentId: ID;
   clientId: ID;
@@ -1433,6 +1469,8 @@ export interface FeedIngredient {
 
 /** Ration ou formule d'aliment conseillée à un éleveur. */
 export interface FarmRation {
+  recipient?:{species:string;lotId?:string;animalId?:string;category?:string;sex?:string};
+  groupLabel?:string;
   id: ID;
   kind: "ruminant" | "melange" | "cheval" | "journaliere";
   title: string;
@@ -1496,6 +1534,10 @@ export interface NutritionPlan {
 }
 
 export interface Consultation {
+  condition?:import("./condition").Condition;
+  groupIds?: string[];
+  visitGroup?: string;
+  teamIds?: ID[];
   /** v103 : mensurations prises (tour de poitrine, longueurs, poids en grammes des NAC…) et origine du poids. */
   measures?: Record<string, number>;
   /** Poids estimé (méthode) plutôt que pesé. */
@@ -1600,6 +1642,8 @@ export interface Consultation {
 
 /** Ce que le propriétaire rapporte de la vie de l'animal : bains, produits, alimentation, comportement, avec photos. */
 export interface Lifestyle {
+  meals?:{food:string;amount:string;frequency:string}[];
+  waterIntake?:string;
   /** Bains : fréquence et produits utilisés (shampooing, savon, antiparasitaire…). */
   bathFrequency?: string;
   bathProducts?: string;
@@ -1873,6 +1917,7 @@ export interface MissionAction {
 }
 
 export interface Mission {
+  validation?:"pending"|"changes"|"approved";reviewNote?:string;fieldWorkflow?:boolean;
   id: ID;
   code: string;
   objective: string;
@@ -2119,6 +2164,7 @@ export interface Product {
 
 /** Opération de reconditionnement : un ou plusieurs conditionnements d'origine ouverts et répartis au détail. */
 export interface Repackaging {
+  bons?:{code:string;clientId:ID;payerId?:ID;bottle?:number;customer:string;date:string;qty:number;unitPrice:number;move:ID;key:string;invoiceId?:ID;billKey?:string;paymentId?:ID}[];
   id: ID;
   code: string;
   date: ISODate;
@@ -2137,6 +2183,7 @@ export interface Repackaging {
   userId: ID;
   note?: string;
   /** Prix du conditionnement entier atteint par les ventes au détail : constaté par le DG. */
+  equivalence?: {qty:number;target:number;parts:{bl:string;invoiceId:ID;qty:number;amount:number}[]};
   thresholdValidatedAt?: ISODate;
   thresholdValidatedById?: ID;
   /** Surplus (au-delà du prix du conditionnement entier) déjà mis de côté dans la caisse de reconditionnement. */
@@ -2473,6 +2520,20 @@ export type InvoiceStatus =
   | "ancien";
 
 export interface Invoice {
+  counterTarget?:CounterTarget;
+  ruralMission?:ID;ruralFarm?:ID;ruralVisit?:ID;terrainDraws?:{lineId:ID;lotId:ID;qty:number;unit:string}[];
+  dispatchRefs?:string[];
+  dispatchPayers?:{bl:string;clientId:ID;amount:number}[];
+  removedAt?:string;
+  linkedRecords?:string[];
+  herdRoundId?: ID;
+  herdUsage?: {
+    productId: ID; name: string; unit: string; capacity: number; qty: number;
+    groups: {label:string; count:number; dose:number}[];
+    remainder:"keep"|"discard";
+    draws?: AdministeredItem["draws"];
+    left?: number; wasted?: number;
+  }[];
   /** Vente faite sans attendre un accord (remise hors délégation…) : à vérifier par le DG. */
   review?: { reasons: string[]; at: ISODate; byId: ID; doneAt?: ISODate; doneById?: ID };
   id: ID;
@@ -2591,7 +2652,7 @@ export interface Payment {
   operator?: MobileOperator;
   accountId: ID;
   kind: "reglement" | "acompte" | "ancienne_creance";
-  allocations: { invoiceId?: ID; receivableId?: ID; amount: number }[];
+  allocations: { dispatchRef?:string; invoiceId?: ID; receivableId?: ID; amount: number }[];
   reference: string;
   userId: ID;
   opKey: string;
@@ -2844,6 +2905,8 @@ export type TaskCategory =
   | "document";
 
 export interface Task {
+  spotlight?:boolean;
+  recordKey?:string;
   id: ID;
   title: string;
   description: string;
@@ -2939,6 +3002,7 @@ export type ProspectStage = "nouveau" | "contacte" | "besoin_identifie" | "propo
 export type ProspectSource = "appel" | "whatsapp" | "recommandation" | "reseaux" | "passage" | "terrain";
 
 export interface PreRegistration {
+  verifiedAt?:string;
   id: ID;
   request: import("./preRegistration").PreRegRequest;
   receivedAt: ISODate;
@@ -2981,6 +3045,7 @@ export interface Prospect {
 }
 
 export interface Interaction {
+  farmId?:ID;missionId?:ID;urgent?:boolean;quoteId?:ID;
   id: ID;
   clientId: ID;
   /** Relance de suivi à l'origine du contact, le cas échéant. */
@@ -3211,7 +3276,7 @@ export interface Announcement {
   imageDataUrl?: string;
   /** Route interne (/stock) ou adresse web (https://…). */
   link?: string;
-  placements: ("dashboard" | "connexion" | "pharmacie")[];
+  placements: ("dashboard" | "connexion" | "pharmacie" | "bandeau")[];
   from?: ISODate;
   to?: ISODate;
   active: boolean;
@@ -3426,7 +3491,8 @@ export interface LabelDose {
 }
 
 export interface ProductDose {
-  species: "ch" | "ca" | "la" | "bo" | "ov" | "cp" | "eq" | "po";
+  species: import("./pharma/model").SpeciesCode;
+  purpose?: "traitement" | "prevention";
   min: number;
   max?: number;
   /** mg/kg, µg/kg, g/kg, mL/kg, UI/kg, mg/L, g/L */
@@ -3538,7 +3604,9 @@ export interface Watermark {
   mode?: "texte" | "logo" | "les_deux";
 }
 
+export type InternalDuty = "positions"|"processes"|"leaves"|"tasks"|"announcements";
 export interface Settings {
+  internalDuties?:Record<string,{role:RoleId;duties:InternalDuty[]}>;
   /** v101 : liens des dossiers du Google Drive de la clinique (un par type de document), pour ouvrir le bon dossier en un clic. */
   driveFolders?: Partial<Record<string, string>>;
   /** v106 : rayons de la pharmacie propres à la clinique (ajoutés, renommés, masqués). */
@@ -3644,7 +3712,17 @@ export interface Settings {
   roleLabels?: Partial<Record<RoleId, { label?: string; description?: string }>>;
 }
 
+export interface HerdTemplate {
+  id:string;
+  label:string;
+  unitPrice:number;
+  categories:string[];
+  items:{productId:string;name:string;unit:string;capacity:number;doses:number[]}[];
+  archived:boolean;
+}
+
 export interface DemoDB {
+  herdTemplates?:HerdTemplate[];
   /** Frais de déplacement remis aux intervenants (hors comptabilité). */
   travelFees?: TravelFee[];
   /** v105 : appels et demandes reçus (client ou interne), envoyés aux collègues choisis. */

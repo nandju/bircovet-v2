@@ -1,4 +1,5 @@
 "use client";
+import { Spotlight } from "@/components/common/WorkTools";
 
 import EmptyState from "@/components/common/EmptyState";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -44,6 +45,7 @@ export default function TariffsPage() {
 
   return (
     <div className="space-y-4">
+      <Spotlight/>
       <PageBreadcrumb
         pageTitle="Tarifs des actes et forfaits"
         subtitle="Le prix de chaque acte, la limite de négociation, et des forfaits complets (avant, pendant, après) pour répondre en un instant à un client"

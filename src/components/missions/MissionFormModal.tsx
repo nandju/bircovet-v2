@@ -126,7 +126,7 @@ export default function MissionFormModal({ isOpen, onClose, mission, onCreated, 
           {v.serviceType === "autre" && <TextField label="Prestation personnalisée" value={v.serviceLabel ?? ""} onChange={(serviceLabel) => setV({ ...v, serviceLabel })} />}
           <TextField label="Début" type="date" value={v.date} onChange={(date) => setV({ ...v, date, endDate: v.endDate < date ? date : v.endDate })} />
           <TextField label="Fin" type="date" value={v.endDate} onChange={(endDate) => setV({ ...v, endDate })} />
-          <SelectField label="Responsable" required value={v.leaderId} onChange={(leaderId) => setV({ ...v, leaderId })} options={opts.vets} />
+          <SelectField label="Responsable" required value={v.leaderId} onChange={(leaderId) => setV({ ...v, leaderId, teamIds:v.teamIds.filter(id=>id!==leaderId) })} options={opts.staff} />
           <TextField label="Lieu (si différent des exploitations)" value={v.location} onChange={(location) => setV({ ...v, location })} />
         </FormGrid>
         <div>

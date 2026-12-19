@@ -6,6 +6,7 @@ import { platformAnnouncements } from "./platform";
 import type { Announcement, DemoDB } from "./types";
 
 export const PLACEMENTS: { key: Announcement["placements"][number]; label: string }[] = [
+  { key: "bandeau", label: "Bandeau en haut de toutes les pages" },
   { key: "dashboard", label: "Tableau de bord" },
   { key: "connexion", label: "Page de connexion" },
   { key: "pharmacie", label: "Vente pharmacie" },

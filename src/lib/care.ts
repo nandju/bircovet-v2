@@ -35,6 +35,7 @@ export const defaultNextCheck = (reason: CareReason, from: string) => addDays(fr
 
 /** Libellé court de ce qui est pris en charge. */
 export function careTarget(db: DemoDB, c: CareCase) {
+  if (c.fieldMark) return c.fieldMark+" · "+c.count+" "+c.species;
   const f = db.farms.find((x) => x.id === c.farmId);
   if (c.scope === "animal") {
     const a = f?.animals?.find((x) => x.id === c.animalId);

@@ -214,6 +214,8 @@ export const COLLECTIONS: CollectionSpec[] = [
   { key: "feedLogs", model: "DataFeedLog", table: "feed_logs", index: ["day", "farm_id"], scalars: [dateCol, S("species", "species"), S("lot_id", "lotId")], fks: [F("farm_id", "farmId", "farms"), F("patient_id", "patientId", "patients"), F("user_id", "byId", "users")] },
   { key: "herdWeighings", model: "DataHerdWeighing", table: "herd_weighings", index: ["day", "farm_id"], scalars: [dateCol, S("species", "species")], fks: [F("farm_id", "farmId", "farms"), F("user_id", "byId", "users")] },
   { key: "reproBatches", model: "DataReproBatch", table: "repro_batches", index: ["day", "farm_id"], scalars: [S("day", "startDate", "date"), S("species", "species"), S("closed", "closed", "bool")], fks: [F("farm_id", "farmId", "farms")] },
+  // Nouveautés v106-2 : forfaits d'élevage (modèles de tournées).
+  { key: "herdTemplates", model: "DataHerdTemplate", table: "herd_templates", index: ["name"], scalars: [S("name", "label"), S("archived", "archived", "bool")], fks: [] },
 ];
 
 /** Tables singleton (une ligne par clinique ; contenu intégral en jsonb). */

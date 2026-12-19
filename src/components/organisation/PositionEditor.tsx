@@ -17,7 +17,7 @@ const inp = "h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 t
 const lines = (s: string) => s.split("\n");
 
 export default function PositionEditor({ value, onClose }: { value: PositionInput | null; onClose: () => void }) {
-  const { db, run } = useDemo();
+  const { db, run, user } = useDemo();
   const [v, setV] = useState<PositionInput | null>(value);
   const [seen, setSeen] = useState(value);
   if (value !== seen) {
@@ -42,7 +42,7 @@ export default function PositionEditor({ value, onClose }: { value: PositionInpu
       description="La fiche de poste : rattachement, titulaires, remplaçant, mission, tâches et interactions."
       footer={
         <>
-          {v.id && <Button variant="outline" className="me-auto text-error-600" onClick={() => { if (run(deletePosition, { id: v.id! }).ok) onClose(); }}>Supprimer le poste</Button>}
+          {v.id && user?.roleId==="dg" && <Button variant="outline" className="me-auto text-error-600" onClick={() => { if (run(deletePosition, { id: v.id! }).ok) onClose(); }}>Supprimer le poste</Button>}
           <Button variant="outline" onClick={onClose}>Annuler</Button>
           <Button onClick={save}>Enregistrer</Button>
         </>

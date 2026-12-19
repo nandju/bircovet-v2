@@ -1,4 +1,5 @@
 "use client";
+import { AdviceInsert } from "@/components/common/WorkTools";
 
 import { waText } from "@/lib/humanText";
 import { ScheduleEditor } from "./ScheduleEditor";
@@ -187,6 +188,7 @@ export function TouchContactModal({ target, onClose }: { target: TouchTarget | n
           </div>
           {channel !== "appel" && channel !== "visite" && (
             <>
+              <AdviceInsert key={target.plan.id} clientId={target.plan.clientId} patientId={target.plan.patientId} farmId={target.plan.farmId} append={part=>setText(old=>[old,part].filter(Boolean).join("\n\n"))}/>
               <TextAreaField label="Message (modifiable avant envoi)" value={text} onChange={setText} rows={4} />
               <div className="flex flex-wrap items-center gap-2">
                 {channel === "whatsapp" && link && (

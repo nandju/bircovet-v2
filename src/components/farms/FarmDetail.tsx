@@ -1,4 +1,8 @@
 "use client";
+import {FarmDossier} from "./FarmDossier";
+import { RecordActions, HerdEditor } from "@/components/common/WorkTools";
+import { FarmIcon } from "./FarmIcon";
+import { VisitTeam,HerdRound,VisitReport,RuralHub } from "@/components/farms/HerdRound";
 import { DriveFolderLink, DriveLinkField } from "@/components/common/DriveLink";
 import TravelFeeCard from "@/components/common/TravelFeeCard";
 import FarmSurfacesCard from "./FarmSurfacesCard";
@@ -49,15 +53,19 @@ import { FarmFormModal } from "./FarmsList";
 
 type ModalKind = null | "edit" | "intervention" | "lot" | "count" | "scale" | "visit";
 
+import { useQueryParam } from "@/hooks/useQueryFlag";
 export default function FarmDetail({ id }: { id: string }) {
   const { db, run, today, can } = useDemo();
   const opts = useOptions();
-  const [tab, setTab] = useState("general");
+  const follow=useQueryParam("suivi");
+  const initial=db.careCases?.find(c=>c.farmId===id&&c.id===follow)?.id??null;
+  const [focusHerd,focus]=useState("");
+  const [tab, setTab] = useState(initial?"care":"general");
   const [modal, setModal] = useState<ModalKind>(null);
   const [form, setForm] = useState<Record<string, string | number>>({});
   const [care, setCare] = useState<CarePrefill | null>(null);
   const [vacc, setVacc] = useState<FarmVaccinationPreset | null>(null);
-  const [careOpen, setCareOpen] = useState<string | null>(null);
+  const [careOpen, setCareOpen] = useState<string | null>(initial);
   const [brood, setBrood] = useState<string | null>(null);
   const [treat, setTreat] = useState<GroupTreatmentPreset | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
@@ -82,13 +90,14 @@ export default function FarmDetail({ id }: { id: string }) {
     if (modal === "intervention") ok = run(addFarmIntervention, { farmId: f.id, it: { date: s("date"), kind: (s("kind") || "vaccination") as FarmIntervention["kind"], species: s("species"), lotId: s("lotId") || undefined, count: n("count") || 0, product: s("product") || undefined, problem: s("problem") || undefined, note: s("note"), lab: ["analyse", "autopsie", "prelevement"].includes(s("kind")) ? { name: s("labName") || undefined, test: s("labTest") || undefined, result: s("labResult") || undefined, status: (s("labStatus") || (s("labResult") ? "resultat" : "envoye")) as "envoye" | "resultat", reportUrl: s("labUrl") || undefined } : undefined } }).ok;
     if (modal === "count") ok = run(setLotCount, { farmId: f.id, lotId: s("lotId"), count: n("count"), status: (s("status") || "actif") as "actif" | "cloture" }).ok;
     if (modal === "scale") ok = run(setFarmScale, { farmId: f.id, scale: s("scale") ? (s("scale") as "petit" | "moyen" | "gros") : null, reason: s("reason") }).ok;
-    if (modal === "visit") ok = run(addFarmVisit, { farmId: f.id, visit: { date: s("date"), vetId: s("vetId"), purpose: s("purpose"), report: s("report") } }).ok;
+    if (modal === "visit") ok = run(addFarmVisit, { farmId: f.id, visit: { date: s("date"), vetId: s("vetId"), teamIds:[s("vetId"),...s("team").split(",")].filter(Boolean), purpose: s("purpose"), report: s("report") } }).ok;
     if (ok) close();
   };
   const lotOptions = f.lots.map((l) => ({ value: l.id, label: `${l.name} (${speciesOf(l.species)})` }));
 
   return (
     <div className="space-y-4 md:space-y-6">
+      <RecordActions recordKey={"farm:"+f.id} name={f.name}/>
       <PageBreadcrumb
         pageTitle={f.name}
         subtitle={`${f.code} · ${f.location} (${f.region})`}
@@ -96,12 +105,13 @@ export default function FarmDetail({ id }: { id: string }) {
         records={{ clientId: f.clientId }}
         actions={
           <Can module="exploitations" action="update">
+            <HerdRound farm={f} quick onOpen={setCareOpen}/>
             {maps && <a href={maps} target="_blank" rel="noopener noreferrer" className="cliva-press inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-300 px-3 text-sm font-medium text-gray-700 dark:border-gray-700 dark:text-gray-300"><MapPinIcon className="size-4 text-tertiary-500" />Itinéraire</a>}
             <Button size="sm" variant="outline" startIcon={<PencilIcon />} onClick={() => setModal("edit")}>
               Modifier
             </Button>
             <Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => open("visit")}>
-              Visite
+              Visite simple
             </Button>
             <Link href={`/consultations/autopsies?farm=${f.id}`} className="inline-flex items-center rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300">Autopsie</Link>
             <Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => setVacc({ farmId: f.id })}>
@@ -121,15 +131,17 @@ export default function FarmDetail({ id }: { id: string }) {
             { e: "🐔", t: "Vacciner une bande", h: "Volailles : doses par flacon", go: () => setVacc({ farmId: f.id }) },
             { e: "🩺", t: "Un animal ne va pas", h: "Consultation, prise en charge", go: () => setCare({ farmId: f.id }) },
             { e: "📝", t: "Ajouter une note", h: "Observation, consigne", go: () => setNoteOpen(true) },
-            { e: "📋", t: "Visite", h: "Rapport de visite", go: () => open("visit") },
+            { e: "📋", t: "Suivi du troupeau", h: "Bilan et actes reportés", go: () => setTab("care") },
           ].map((x) => (
             <button key={x.t} type="button" onClick={x.go} className="cliva-press flex items-center gap-2.5 rounded-2xl border border-gray-200 bg-white px-3 py-2.5 text-start shadow-cliva hover:border-brand-300 dark:border-gray-800 dark:bg-white/3">
-              <span aria-hidden className="text-xl">{x.e}</span>
+              <span aria-hidden className="text-xl"><FarmIcon label={x.t} /></span>
               <span className="min-w-0"><span className="block text-sm leading-tight font-semibold text-gray-800 dark:text-white/90">{x.t}</span><span className="block text-[11px] leading-snug text-gray-500">{x.h}</span></span>
             </button>
           ))}
         </div>
       </Can>
+      <RuralHub farm={f}/>
+      <FarmDossier key={f.id} farm={f}/>
       <Tabs
         active={tab}
         onChange={setTab}
@@ -176,9 +188,10 @@ export default function FarmDetail({ id }: { id: string }) {
             />
           </ComponentCard>
           <ComponentCard collapsible="open" foldKey="farmdetail-cheptel-par-espece" title="Cheptel par espèce" className="lg:col-span-2">
+            {focusHerd&&<HerdEditor key={focusHerd} farm={f} species={focusHerd}/>}
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {prof.herd.map((h) => (
-                <li key={h.species} className="rounded-xl border border-orange-200 bg-orange-25 p-3 dark:border-orange-500/20 dark:bg-orange-500/5">
+                <li key={h.species} role="button" tabIndex={0} onClick={()=>focus(h.species)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();focus(h.species)}}} className="cursor-pointer rounded-xl border border-orange-200 bg-orange-25 p-3 dark:border-orange-500/20 dark:bg-orange-500/5">
                   <p className="flex items-center gap-1.5 text-theme-xs font-medium text-orange-700 dark:text-orange-300"><SpeciesIcon species={h.species} className="text-lg" />{h.species}</p>
                   <p className="text-xl font-semibold text-gray-900 tabular-nums dark:text-white">{h.count.toLocaleString("fr-FR")}</p>
                   <p className="text-theme-xs text-gray-500">{h.lots} lot(s)</p>
@@ -207,7 +220,7 @@ export default function FarmDetail({ id }: { id: string }) {
               <ul className="divide-y divide-gray-100 text-sm dark:divide-gray-800">
                 {(db.farmRations ?? []).filter((r) => r.farmId === f.id).slice(0, 6).map((r) => (
                   <li key={r.id} className="py-2">
-                    <p className="font-medium text-gray-900 dark:text-white">{r.title} <span className="text-theme-xs font-normal text-gray-500">· {r.target} · {r.date.slice(0, 10).split("-").reverse().join("/")}</span></p>
+                    <p className="font-medium text-gray-900 dark:text-white">{r.title} {r.groupLabel&&" · "+r.groupLabel} <span className="text-theme-xs font-normal text-gray-500">· {r.target} · {r.date.slice(0, 10).split("-").reverse().join("/")}</span></p>
                     <p className="text-theme-xs text-gray-600 dark:text-gray-400">{r.items.map((i) => `${i.name} ${i.qty.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} ${r.unit === "%" ? "%" : "kg/j"}`).join(" · ")}</p>
                   </li>
                 ))}
@@ -226,7 +239,7 @@ export default function FarmDetail({ id }: { id: string }) {
       {tab === "visits" && (
         <div className="space-y-4">
           <ComponentCard collapsible="open" foldKey="farmdetail-historique-des-visites" title="Historique des visites">
-            <DataTable rows={[...f.visits].sort((a, b) => b.date.localeCompare(a.date))} rowKey={(v) => v.id} columns={[{ key: "d", header: "Date", primary: true, render: (v) => formatDate(v.date) }, { key: "p", header: "Objet", render: (v) => v.purpose }, { key: "v", header: "Vétérinaire", render: (v) => userName(db, v.vetId) }, { key: "r", header: "Rapport", render: (v) => <span className="line-clamp-2">{v.report}</span> }]} emptyTitle="Aucune visite" />
+            <DataTable rows={[...f.visits].sort((a, b) => b.date.localeCompare(a.date))} rowKey={(v) => v.id} columns={[{ key: "d", header: "Date", primary: true, render: (v) => formatDate(v.date) }, { key: "p", header: "Objet", render: (v) => v.purpose }, { key: "v", header: "Équipe sur place", render: (v) => (v.teamIds?.length?v.teamIds:[v.vetId]).map(id=>userName(db,id)).join(" · ") }, { key: "r", header: "Rapport", render: (v) => <VisitReport visit={v}/> }]} emptyTitle="Aucune visite" />
           </ComponentCard>
           <ComponentCard collapsible="open" foldKey="farmdetail-missions-terrain-associees" title="Missions terrain associées">
             <DataTable rows={missions} rowKey={(m) => m.id} columns={[{ key: "c", header: "Mission", primary: true, render: (m) => <Link href={`/missions/${m.id}`} className="font-medium text-brand-600 hover:underline">{m.code}</Link> }, { key: "o", header: "Objectif", render: (m) => m.objective }, { key: "d", header: "Date", render: (m) => formatDate(m.date) }, { key: "s", header: "Statut", render: (m) => <StatusBadge kind="mission" value={m.status} /> }]} emptyTitle="Aucune mission" />
@@ -339,7 +352,8 @@ export default function FarmDetail({ id }: { id: string }) {
           {modal === "visit" && (
             <>
               <TextField label="Date" type="date" value={s("date")} onChange={set("date")} />
-              <SelectField label="Vétérinaire" required value={s("vetId")} onChange={set("vetId")} options={opts.vets} />
+              <SelectField label="Intervenant principal" required value={s("vetId")} onChange={set("vetId")} options={opts.staff} />
+              <VisitTeam lead={s("vetId")} value={s("team").split(",").filter(Boolean)} change={ids=>set("team")(ids.join(","))} />
               <TextField label="Objet" required value={s("purpose")} onChange={set("purpose")} className="sm:col-span-2" />
               <TextAreaField label={apiMode ? "Rapport" : "Rapport (fictif)"} value={s("report")} onChange={set("report")} rows={4} className="sm:col-span-2" />
             </>

@@ -125,19 +125,15 @@ export function speciesLine(a: PreRegAnimal) {
   return `${a.count && a.count > 1 ? `${a.count} × ` : ""}${a.species}${a.name ? ` « ${a.name} »` : ""}${a.breed ? `, ${a.breed}` : ""}${a.age ? `, ${a.age}` : ""}${a.sex ? `, ${a.sex}` : ""}`;
 }
 
+/** Origine de confiance pour le lien de retour : https toujours ; http://localhost et http://127.0.0.1 seulement hors production (développement local). */
+export function intakeOriginOk(origin: string | undefined): boolean {
+  if (!origin) return false;
+  if (/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin)) return true;
+  return process.env.NODE_ENV !== "production" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+}
+
 /** Message envoyé par le propriétaire à la clinique : lisible, avec le lien qui range la demande dans Cliva. */
-export function preRegMessage(r: PreRegRequest, info: PreRegLinkInfo) {
-  const code = preRegCode(r);
-  const open = info.origin ? `${info.origin.replace(/\/$/, "")}/clients/inscriptions?code=${encodeURIComponent(code)}` : "";
-  return [
-    `Bonjour ${info.clinic}, je souhaite m'enregistrer.`,
-    `Nom : ${r.owner.name} · ${r.owner.phone}${r.owner.city ? ` · ${r.owner.city}` : ""}`,
-    `Animal(aux) : ${r.animals.map(speciesLine).join(" ; ")}`,
-    `Motif : ${r.reason}${r.urgent ? " (URGENT)" : ""}`,
-    r.preferredDate ? `Date souhaitée : ${r.preferredDate.split("-").reverse().join("/")}${r.atHome ? " (à domicile / à la ferme)" : ""}` : r.atHome ? "À domicile / à la ferme" : "",
-    "",
-    open ? `Pour la clinique (ouvre la fiche dans Cliva) : ${open}` : `Code pour Cliva : ${code}`,
-  ]
-    .filter((x) => x !== "")
-    .join("\n");
+export function preRegMessage(r:PreRegRequest,info:PreRegLinkInfo){
+  if(!/^PRE-[a-f0-9]{24}$/.test(r.id)||!intakeOriginOk(info.origin))throw new Error("Référence indisponible.");
+  return "Bonjour, ma demande a été déposée. Référence "+r.id+"\nAccès réservé à la clinique · "+info.origin+"/clients/inscriptions?ref="+r.id;
 }

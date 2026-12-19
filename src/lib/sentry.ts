@@ -10,6 +10,13 @@ import type { Breadcrumb, ErrorEvent } from "@sentry/nextjs";
 
 export const sentryDsn = (process.env.NEXT_PUBLIC_SENTRY_DSN ?? "").trim() || undefined;
 
+// Environnement signalé à Sentry : « production » seulement quand
+// NEXT_PUBLIC_SENTRY_ENV le dit (Vercel prod). En local, les événements sont
+// marqués « development » ; NEXT_PUBLIC_SENTRY_ENV=off coupe les envois sans
+// retirer le DSN.
+export const sentryEnvironment = (process.env.NEXT_PUBLIC_SENTRY_ENV ?? "").trim() || "development";
+export const sentryEnabled = sentryEnvironment !== "off";
+
 const stripQuery = (url: string): string => url.split("?")[0];
 
 export const sentryPrivacy = {

@@ -30,7 +30,7 @@ import { ACTIVITY_KINDS, apptKind, kindMeta } from "@/lib/activityKinds";
 import ClinicDaysModal from "./ClinicDaysModal";
 import AgendaExportModal from "./AgendaExportModal";
 import { WORLD_DAY_CATS, worldDaysBetween, worldDaysOn, type WorldDay } from "@/lib/worldDays";
-import { agendaReminders, REMINDER_KINDS, remindersOn, type AgendaReminder } from "@/lib/agendaReminders";
+import { personalReminders, REMINDER_KINDS, remindersOn, type AgendaReminder } from "@/lib/agendaReminders";
 import ReminderModal from "./ReminderModal";
 import AgendaGrid from "./AgendaGrid";
 import AgendaEventModal from "./AgendaEventModal";
@@ -55,7 +55,8 @@ export default function AgendaView() {
   const nouveau = useQueryParam("nouveau");
   const qClient = useQueryParam("client");
   const qPatient = useQueryParam("patient");
-  const qMotif = useQueryParam("motif");
+  const intakeRef=useQueryParam("inscription");
+  const qMotif = useQueryParam("motif")??db.preRegistrations?.find(x=>x.id===intakeRef&&x.status==="client")?.request.reason??null;
   const qDate = useQueryParam("date");
   const [view, setView] = useState<View>("semaine");
   const [cursor, setCursor] = useState(() => new Date());
@@ -118,8 +119,8 @@ export default function AgendaView() {
     if (!seesClinicalAgenda(user)) return [];
     return db.appointments.filter(
       (a) =>
-        (scope === "equipe" || a.practitionerId === user?.id) &&
-        (!filters.practitioner || a.practitionerId === filters.practitioner) &&
+        (scope === "equipe" || a.practitionerId === user?.id || a.teamIds?.includes(user?.id ?? "")) &&
+        (!filters.practitioner || a.practitionerId === filters.practitioner || a.teamIds?.includes(filters.practitioner)) &&
         (!filters.est || a.establishmentId === filters.est) &&
         (!filters.status || a.status === filters.status) &&
         (cat === "all" || apptCategory(db, a) === cat) &&
@@ -172,8 +173,8 @@ export default function AgendaView() {
     return [isoDay(days[0]), isoDay(days[days.length - 1])] as const;
   }, [view, cursor, days]);
   const worldDays = useMemo(() => (showDays ? worldDaysBetween(range[0], range[1], undefined, db.clinicDays ?? []) : []), [showDays, range, db.clinicDays]);
-  const canReminders = can("patients", "read") || can("exploitations", "read");
-  const reminders = useMemo(() => (showReminders && canReminders ? agendaReminders(db, range[0], range[1], today) : []), [showReminders, canReminders, db, range, today]);
+  const canReminders = !!user || can("patients", "read") || can("exploitations", "read");
+  const reminders = useMemo(() => (showReminders && canReminders ? personalReminders(db, range[0], range[1], today,user?.id,can("patients","read"),can("exploitations","read")) : []), [showReminders, canReminders, db, range, today, can,user?.id]);
 
   const title = view === "jour" ? formatDateLong(cursor) : view === "semaine" ? `Semaine du ${formatDate(days[0])} au ${formatDate(days[6])}` : cursor.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
   const visibleUna = db.unavailabilities.filter((u) => seesClinicalAgenda(user) && (!filters.practitioner || u.userId === filters.practitioner) && (scope === "equipe" || u.userId === user?.id));
@@ -238,7 +239,7 @@ export default function AgendaView() {
           {canReminders && (
             <label className="flex cursor-pointer items-center gap-1.5 text-theme-xs text-gray-600 dark:text-gray-400">
               <input type="checkbox" checked={showReminders} onChange={(e) => setShowReminders(e.target.checked)} className="size-3.5 accent-pink-500" />
-              Rappels : anniversaires, prophylaxie, vaccins
+              Rappels et tâches personnelles
             </label>
           )}
           <details className="group relative">
@@ -314,7 +315,7 @@ export default function AgendaView() {
           <div className="px-4 pt-4">
             <p className="mb-2 text-sm font-semibold text-gray-800 dark:text-white/90">Rappels des 30 prochains jours</p>
             <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-              {agendaReminders(db, today, addDays(today, 30), today).map((r) => (
+              {personalReminders(db, today, addDays(today, 30), today,user?.id,can("patients","read"),can("exploitations","read")).map((r) => (
                 <li key={r.id}>
                   <button type="button" onClick={() => setReminder(r)} className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2 text-start text-sm hover:bg-gray-50 dark:hover:bg-white/3">
                     <span className="w-24 shrink-0 tabular-nums text-gray-500">{formatDate(r.date)}</span>
@@ -437,7 +438,7 @@ function MonthGrid({ cursor, appointments, missions, worldDays, reminders, onDay
                   return n ? (
                     <span key={k} title={remindersOn(reminders, key).filter((r) => r.kind === k).map((r) => r.title).join(", ")} className={cn("flex items-center gap-1 truncate rounded-md px-1 py-0.5 text-[10px]", REMINDER_KINDS[k].chip)}>
                       <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", REMINDER_KINDS[k].dot)} />
-                      {n}<span className="hidden truncate sm:inline"> {k === "anniversaire" ? "anniv." : k === "prophylaxie" ? "prophylaxie" : "vaccin(s)"}</span>
+                      {n}<span className="hidden truncate sm:inline"> {k === "anniversaire" ? "anniv." : k === "prophylaxie" ? "prophylaxie" : k === "tache" ? "tâche(s)" : k === "troupeau" ? "suivi" : "vaccin(s)"}</span>
                     </span>
                   ) : null;
                 })}

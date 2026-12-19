@@ -4,7 +4,7 @@
  * Point d'intégration futur : remplacer l'implémentation par des appels API
  * en conservant les mêmes signatures côté composants.
  */
-import { roleLabel, withRoleSettings } from "../permissions";
+import { can, coreRole, roleLabel, withRoleSettings } from "../permissions";
 import { deriveInvoiceStatus, mutationEnd, mutationStart } from "../calc";
 import { setUidFactory, uid } from "../format";
 import { roleAllows } from "../permissions";
@@ -62,6 +62,19 @@ export function must<T>(v: T | undefined | null, msg = "Élément introuvable.")
 /** Contrôle de rôle des services ; les nouveaux rôles passent par la correspondance ROLE_BASE. */
 export function requireRole(ctx: ActionCtx, roles: readonly RoleId[], what: string) {
   if (!roleAllows(ctx.user.roleId, roles, what)) fail(`Action réservée (${what}). Profil actuel non autorisé dans la simulation.`);
+}
+
+/** Droits de saisie par profil, sans étendre les accès aux stagiaires ou consultants. */
+export function billingOperator(ctx: ActionCtx, invoice?: { authorId?: string }, validate = false) {
+  const role = ctx.user.roleId;
+  const profile = coreRole(role);
+  if (profile !== "assistant" && profile !== "accueil") return false;
+  if (!can(role, "facturation", "create")) fail("Création de factures non autorisée.");
+  if (profile === "assistant") {
+    if (invoice && invoice.authorId !== ctx.user.id) fail("Cette facture appartient à un autre utilisateur.");
+    if (validate && !can(role, "facturation", "validate")) fail("Validation de facture non autorisée.");
+  }
+  return true;
 }
 
 export function requireOnline(ctx: ActionCtx, what: string) {

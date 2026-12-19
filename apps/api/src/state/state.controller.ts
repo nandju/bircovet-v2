@@ -4,6 +4,7 @@
 import { Controller, ForbiddenException, Get, Inject, NotFoundException } from "@nestjs/common";
 import { redactForRole, type User } from "@cliva/core";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
+import { IntakePruneService } from "../intake/intake-prune.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { ClinicStateCache } from "./clinic-state-cache.service";
 import { SchemaMigrationService } from "./schema-migration.service";
@@ -14,6 +15,7 @@ export class StateController {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(ClinicStateCache) private readonly cache: ClinicStateCache,
     @Inject(SchemaMigrationService) private readonly migration: SchemaMigrationService,
+    @Inject(IntakePruneService) private readonly intakePrune: IntakePruneService,
   ) {}
 
   // GET /api/state : état complet, filtré selon le rôle (jamais de salaires,
@@ -28,6 +30,8 @@ export class StateController {
     const { version, data } = await this.cache.forRead(this.prisma, auth.clinicId);
     const user = data.users.find((u: User) => u.id === auth.userId);
     if (!user) throw new ForbiddenException("Utilisateur absent de l'état de la clinique");
+    // Effacement des anciennes pré-inscriptions du portail : au chargement par le DG (pas de tâche planifiée).
+    if (user.roleId === "dg") this.intakePrune.pruneIfDue(auth.clinicId);
     return { version, data: redactForRole(data, user) };
   }
 

@@ -9,7 +9,7 @@ import type { DemoDB, ID } from "./types";
  * à faire et rappels de vaccins. Ce ne sont pas des rendez-vous : ils servent à rappeler le client.
  */
 
-export type ReminderKind = "anniversaire" | "prophylaxie" | "vaccin";
+export type ReminderKind = "tache" | "troupeau" | "anniversaire" | "prophylaxie" | "vaccin";
 
 export interface AgendaReminder {
   id: string;
@@ -26,16 +26,44 @@ export interface AgendaReminder {
 }
 
 export const REMINDER_KINDS: Record<ReminderKind, { label: string; chip: string; dot: string }> = {
+  tache: { label: "Tâche", chip: "bg-warning-50 text-warning-800 dark:bg-warning-500/15 dark:text-warning-300", dot: "bg-warning-500" },
+  troupeau: { label: "Suivi du troupeau", chip: "bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-300", dot: "bg-success-500" },
   anniversaire: { label: "Anniversaire", chip: "bg-pink-50 text-pink-700 dark:bg-pink-500/10 dark:text-pink-300", dot: "bg-pink-500" },
   prophylaxie: { label: "Prophylaxie", chip: "bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-300", dot: "bg-success-500" },
   vaccin: { label: "Rappel de vaccin", chip: "bg-blue-light-50 text-blue-light-700 dark:bg-blue-light-500/10 dark:text-blue-light-300", dot: "bg-blue-light-500" },
 };
 
+function herdReminders(db:DemoDB,from:string,to:string,today:string):AgendaReminder[] {
+  const items:AgendaReminder[]=[];
+  for(const c of db.careCases??[]){
+    if(!c.roundId || c.status==="deces")continue;
+    const farm=db.farms.find(f=>f.id===c.farmId);
+    if(!farm)continue;
+    const dates=new Map<string,string[]>();
+    const add=(date:string,label:string)=>dates.set(date,[...(dates.get(date)??[]),label]);
+    if(c.status==="en_cours" && c.nextCheck)add(c.nextCheck,"Contrôle");
+    for(const p of c.deferred??[]){
+      const act=p.kind==="vaccination"?"Vaccination":"Déparasitage";
+      if(p.status==="plan")add(p.date,act+" programmé"+(p.kind==="vaccination"?"e":""));
+      if(p.status==="review" && c.status!=="cloture")add(c.status==="gueri"?(c.closedAt?.slice(0,10)||today):c.status==="en_cours"&&c.nextCheck||p.date,(c.status==="gueri"?"Après guérison · ":"")+act+" à réévaluer");
+    }
+    for(const [due,labels] of dates){
+      const date=due<today?today:due;
+      if(date<from||date>to)continue;
+      const title=farm.name+" · "+c.fieldMark+" · "+c.count+" "+c.species;
+      const detail=labels.join(" · ")+" · "+due.split("-").reverse().join("/")+" · "+c.code;
+      items.push({id:"herd:"+c.id+":"+due,kind:"troupeau",date,title,detail,late:due<today,clientId:farm.clientId,
+        path:"/exploitations/"+farm.id+"?suivi="+encodeURIComponent(c.id),message:"Bonjour, merci de nous contacter pour le suivi de "+title+". "+detail+"."});
+    }
+  }
+  return items;
+}
+
 const fr = (d: string) => formatDate(d);
 
 /** Rappels compris entre deux dates (incluses). */
 export function agendaReminders(db: DemoDB, from: string, to: string, today: string): AgendaReminder[] {
-  const out: AgendaReminder[] = [];
+  const out: AgendaReminder[] = herdReminders(db,from,to,today);
   const sign = clinicSignature(db);
   const clientName = (id?: ID) => greetName(db.clients.find((c) => c.id === id));
 
@@ -117,6 +145,26 @@ export function agendaReminders(db: DemoDB, from: string, to: string, today: str
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind));
+}
+
+/** Rappels privés de la personne connectée, hors des exports collectifs. */
+export function personalReminders(db:DemoDB,from:string,to:string,today:string,viewer:string|undefined,patients:boolean,farms:boolean){
+  const out:AgendaReminder[]=(patients||farms)?agendaReminders(db,from,to,today).filter(r=>r.kind==="troupeau"?farms:r.kind==="anniversaire"?patients:true):[];
+  if(!viewer)return out;
+  for(const task of db.tasks??[]){
+    if(!task.assignedById)continue;
+    const review=task.status==="termine"&&task.review?.status==="a_verifier"&&task.assignedById===viewer;
+    if(!review&&(task.assigneeId!==viewer||task.status==="termine"))continue;
+    const due=task.dueDate.slice(0,10);
+    const date=review||due<today?today:due;
+    if(date<from||date>to)continue;
+    const who=db.users.find(u=>u.id===(review?task.assigneeId:task.assignedById))?.name??"Équipe";
+    const action=review?"À valider":task.review?.status==="a_reprendre"?"À reprendre":"À faire";
+    out.push({id:"task:"+task.id,kind:"tache",date,late:!review&&due<today,
+      title:action+" · "+task.title,detail:[(review?"Terminée par ":"Confiée par ")+who,"Échéance du "+due.split("-").reverse().join("/"),review?task.result:task.review?.note].filter(Boolean).join(" · "),
+      path:"/equipe/taches?tache="+encodeURIComponent(task.id),message:""});
+  }
+  return out.sort((a,b)=>a.date.localeCompare(b.date));
 }
 
 export const remindersOn = (list: AgendaReminder[], day: string) => list.filter((r) => r.date === day);
