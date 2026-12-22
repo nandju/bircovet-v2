@@ -6,6 +6,7 @@ import { Controller, ForbiddenException, Get, Inject, ServiceUnavailableExceptio
 import { SCHEMA_VERSION } from "@cliva/core";
 import { Public } from "../auth/public.decorator";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
+import { BriefsCloseService } from "../briefs/briefs-close.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { ClinicStateCache } from "../state/clinic-state-cache.service";
 
@@ -14,14 +15,19 @@ export class HealthController {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(ClinicStateCache) private readonly cache: ClinicStateCache,
+    @Inject(BriefsCloseService) private readonly briefs: BriefsCloseService,
   ) {}
 
   // GET /api/health/live : sonde « liveness » légère — NE TOUCHE PAS la
   // base. À utiliser pour garder le service éveillé (Render s'endort après
   // 15 min) sans réveiller Neon. /api/health garde le vrai test de base.
+  // Effet de bord : cron-job.org l'appelle toutes les 10 min — c'est aussi le
+  // déclencheur des fiches du soir (contrôle en mémoire, une tentative par
+  // jour et par cabinet ; aucune requête lourde si déjà fait).
   @Public()
   @Get("live")
   live(): { status: string } {
+    this.briefs.tickAll();
     return { status: "ok" };
   }
 

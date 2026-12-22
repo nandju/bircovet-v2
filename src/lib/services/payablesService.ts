@@ -64,13 +64,31 @@ export const cancelBill: Service<{ id: string; reason: string }> = (db, ctx, inp
   produce(db, (d) => {
     if (ctx.user.roleId !== "dg") fail("Seul le DG annule une dette.");
     const b = must((d.bills ?? []).find((x) => x.id === input.id));
+    if(b.status!=="ouverte")fail("Cette dette est déjà clôturée.");
     if (b.payments.length) fail("Des paiements existent : annulation impossible.");
     if (!input.reason.trim()) fail("Motif requis.");
+    audit(d,ctx,{module:"Dettes",action:"Annulation",target:b.code+" · "+b.amount+" F · "+input.reason.trim()});
     b.status = "annulee";
     b.notes = `${b.notes ? `${b.notes}\n` : ""}Annulée : ${input.reason.trim()}`;
     return { message: "Dette annulée." };
   });
 
+export const correctSupplierBill:Service<{id:string;reason:string;label:string;ref:string;amount:number;dueDate:string}>=(db,ctx,input)=>
+ produce(db,d=>{
+  if(ctx.user.roleId!=="dg")fail("Seul le DG corrige une dette.");
+  const b=must(d.bills?.find(x=>x.id===input.id));
+  if(b.status!=="ouverte"||b.payments.length)fail("Dette clôturée ou déjà réglée en partie.");
+  const label=input.label.trim(),ref=input.ref.trim(),reason=input.reason.trim();
+  const {amount,dueDate}=input;
+  if(!label||!reason||!Number.isFinite(amount)||amount<=0)fail("Libellé, montant positif et motif requis.");
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)||!Number.isFinite(Date.parse(dueDate))||new Date(dueDate).toISOString().slice(0,10)!==dueDate||dueDate<b.date)fail("Échéance incorrecte.");
+  if(amount!==b.amount&&(b.receptionId||b.lines.length||b.kind==="depot_vente"||!Number.isSafeInteger(amount)))fail("Montant non modifiable ou incorrect.");
+  if(ref&&d.bills?.some(x=>x.id!==b.id&&x.status!=="annulee"&&x.supplierId===b.supplierId&&x.ref===ref))fail("Référence déjà enregistrée.");
+  const before=[b.label,b.ref,b.amount,b.dueDate].join(" · ");
+  audit(d,ctx,{module:"Dettes",action:"Correction",target:b.code+" · "+before+" → "+[label,ref,amount,dueDate,reason].join(" · ")});
+  Object.assign(b,{label,ref,amount,dueDate});
+  return {message:"Dette corrigée."};
+ });
 export const setPayAsSold: Service<{ id: string; on: boolean }> = (db, _ctx, input) =>
   produce(db, (d) => {
     const b = must((d.bills ?? []).find((x) => x.id === input.id));

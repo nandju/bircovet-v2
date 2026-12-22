@@ -1,4 +1,5 @@
 "use client";
+import { ClMap } from "@/components/common/DailyTools";
 
 import AppModal from "@/components/common/AppModal";
 import { FormGrid, SelectField, TextAreaField, TextField } from "@/components/form/Field";
@@ -127,6 +128,7 @@ export default function MissionFormModal({ isOpen, onClose, mission, onCreated, 
           <TextField label="Début" type="date" value={v.date} onChange={(date) => setV({ ...v, date, endDate: v.endDate < date ? date : v.endDate })} />
           <TextField label="Fin" type="date" value={v.endDate} onChange={(endDate) => setV({ ...v, endDate })} />
           <SelectField label="Responsable" required value={v.leaderId} onChange={(leaderId) => setV({ ...v, leaderId, teamIds:v.teamIds.filter(id=>id!==leaderId) })} options={opts.staff} />
+          <ClMap query={v.location} set={(_,gps)=>gps&&setV(s=>({...s,location:gps}))}/>
           <TextField label="Lieu (si différent des exploitations)" value={v.location} onChange={(location) => setV({ ...v, location })} />
         </FormGrid>
         <div>

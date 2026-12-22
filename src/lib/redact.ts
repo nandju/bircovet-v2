@@ -85,6 +85,8 @@ export function redactFigures(db: DemoDB, user: User): DemoDB {
       lots: out.lots.map((l) => ({ ...l, unitCost: 0 })),
       // v100-v105 : prix au kg des matières premières (rations chiffrées).
       ...(out.feedIngredients ? { feedIngredients: out.feedIngredients.map((i) => (i.price ? { ...i, price: undefined } : i)) } : {}),
+      // v106-3 : sorties de stock des autres — sans elles, les valeurs par famille de produits ne sont pas calculables.
+      movements: out.movements.filter((m) => m.userId === user.id),
     });
   }
   if (noFig("achats")) {
@@ -97,6 +99,10 @@ export function redactFigures(db: DemoDB, user: User): DemoDB {
       receptions: out.receptions.map((r) => ({ ...r, lines: r.lines.map((l) => ({ ...l, unitCost: 0 })) })),
       ...(out.bills ? { bills: [] } : {}),
     });
+  }
+  // v106-3 : les dettes fournisseurs sont aussi des montants financiers — retirées sans « f » finances.
+  if (!noFig("achats") && noFig("finances") && out.bills) {
+    set({ bills: [] });
   }
   if (noFig("facturation")) {
     const mine = (x: { authorId: string; saleInfo?: { sellerId?: string } }) => x.authorId === user.id || x.saleInfo?.sellerId === user.id;
@@ -170,6 +176,8 @@ function redactForRoleScoped(db: DemoDB, user: User): DemoDB {
 
   // Corbeille : copies complètes d'éléments supprimés — réservée à l'administration.
   if (out.trash && !canWith(db.settings?.permissions, user.roleId, "admin", "read", db.settings?.subRoles)) out = { ...out, trash: [] };
+  // Fiches du soir (v106-3) : activité et montants encaissés de chacun — réservées à la direction (écran « Rapports › Journée »).
+  if (out.staffBriefs && user.roleId !== "dg") out = { ...out, staffBriefs: [] };
   // Disposition de l'accueil : celle de la personne seulement.
   if (out.dashboardPrefs) out = { ...out, dashboardPrefs: out.dashboardPrefs.filter((d) => d.userId === user.id) };
   // Charges fixes « Salaires » : même confidentialité que les salaires.

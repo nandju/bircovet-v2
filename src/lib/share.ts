@@ -10,6 +10,7 @@ import { LEXICON_CATS, type LexiconCat } from "./lexicon";
 import type { AdviceCategory, ClinicDay, DemoDB, MessageTemplate, OrgPosition, ProcessSheet, ProphylaxisProgram, ProphyKind, ProphyQtyBasis, Protocol, ProtocolCategory } from "./types";
 import { WORLD_DAY_CATS } from "./worldDays";
 
+import {bdClean,type BandDose} from "./bandDose";
 export type ShareKind = "protocol" | "process" | "orgchart" | "advice" | "prophylaxis" | "message" | "lexicon" | "clinicDay";
 export const SHARE_KINDS: Record<ShareKind, string> = {
   protocol: "Protocole ou fiche",
@@ -42,7 +43,7 @@ export function exportOrgchart(db: DemoDB) {
 
 /** Programme de prophylaxie : actions, produits et quantités ; sans prix ni article du stock (propres à chaque cabinet). */
 export function exportProphylaxis(p: ProphylaxisProgram) {
-  return { name: p.name, species: p.species, category: p.category, startLabel: p.startLabel, description: p.description, steps: p.steps.map((s) => ({ day: s.day, kind: s.kind, label: s.label, product: s.product, dose: s.dose, route: s.route, note: s.note, products: (s.products ?? []).map((x) => ({ name: x.name, role: x.role, basis: x.basis, qty: x.qty, per: x.per, unit: x.unit, note: x.note })) })) };
+  return { name: p.name, species: p.species, category: p.category, startLabel: p.startLabel, description: p.description, steps: p.steps.map((s) => ({ day: s.day, kind: s.kind, label: s.label, product: s.product, dose: s.dose, route: s.route, note: s.note, products: (s.products ?? []).map((x) => ({ name: x.name, measure:x.measure?{...x.measure,buy:undefined,shot:undefined}:undefined, role: x.role, basis: x.basis, qty: x.qty, per: x.per, unit: x.unit, note: x.note })) })) };
 }
 export function exportMessage(m: MessageTemplate) {
   return { name: m.name, channel: m.channel, body: m.body, stage: m.stage, context: m.context };
@@ -61,7 +62,7 @@ const strs = (x: unknown, max = 50, n = 300) => (Array.isArray(x) ? x.map((v) =>
 const obj = (x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : {});
 const arr = (x: unknown, max = 100) => (Array.isArray(x) ? x.slice(0, max).map(obj) : []);
 const https = (u: string) => /^https:\/\//i.test(u);
-const PROPHY_KINDS: ProphyKind[] = ["vaccination", "deparasitage", "vitamines", "anticoccidien", "antibiotique", "desinfection", "pesee", "autre"];
+const PROPHY_KINDS: ProphyKind[] = ["vaccination", "deparasitage", "vitamines", "complement_alimentaire", "anticoccidien", "antibiotique", "desinfection", "pesee", "autre"];
 const BASES: ProphyQtyBasis[] = ["par_sujet", "pour_n", "forfait"];
 const pnum = (x: unknown, hi: number) => (typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= hi ? x : undefined);
 
@@ -101,7 +102,7 @@ function clean(kind: ShareKind, d0: unknown): { data: Record<string, unknown>; t
       const steps = arr(d.steps, 120).map((s) => ({
         day: Math.round(pnum(s.day, 3650) ?? -1), kind: PROPHY_KINDS.includes(s.kind as ProphyKind) ? (s.kind as ProphyKind) : "autre", label: str(s.label, 200),
         product: str(s.product, 150) || undefined, dose: str(s.dose, 120) || undefined, route: str(s.route, 80) || undefined, note: str(s.note, 500) || undefined,
-        products: arr(s.products, 12).map((x) => ({ name: str(x.name, 150), role: x.role === "equivalent" ? "equivalent" : "principal", basis: BASES.includes(x.basis as ProphyQtyBasis) ? x.basis : "par_sujet", qty: pnum(x.qty, 1e6) ?? 0, per: pnum(x.per, 1e6), unit: str(x.unit, 30) || undefined, note: str(x.note, 300) || undefined })).filter((x) => x.name && x.qty > 0),
+        products: arr(s.products, 12).map((x) => ({ name: str(x.name, 150), measure:x.measure?bdClean(x.measure as BandDose,true):undefined, role: x.role === "equivalent" ? "equivalent" : "principal", basis: BASES.includes(x.basis as ProphyQtyBasis) ? x.basis : "par_sujet", qty: pnum(x.qty, 1e6) ?? 0, per: pnum(x.per, 1e6), unit: str(x.unit, 30) || undefined, note: str(x.note, 300) || undefined })).filter((x) => x.name && x.qty > 0),
       })).filter((s) => s.label && s.day >= 0);
       if (!name || !species || !steps.length) return "Programme sans nom, sans espèce ou sans action.";
       return { title: `${name} (${species})`, data: { name, species, category: str(d.category, 80) || undefined, startLabel: str(d.startLabel, 120) || "Début du programme (J0)", description: str(d.description, 1500) || undefined, steps } };
@@ -151,7 +152,8 @@ export function parseShareFile(text: string): { from?: string; items: ParsedItem
   list.forEach((it, i) => {
     const kind = it?.kind as ShareKind;
     if (!SHARE_KINDS[kind]) return void errors.push(`Élément ${i + 1} : type « ${String(it?.kind)} » inconnu.`);
-    const r = clean(kind, it.data);
+    let r;
+    try{r=clean(kind,it.data)}catch{errors.push("Élément "+(i+1)+" · données ou paramètres de dosage invalides.");return}
     if (typeof r === "string") errors.push(`Élément ${i + 1} : ${r}`);
     else items.push({ kind, data: r.data, title: r.title });
   });

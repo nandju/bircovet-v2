@@ -21,7 +21,7 @@ import { canWith, hasDuty, type ModuleId, type PermAction } from "../permissions
 import type { DemoDB, InternalDuty, RoleId, SubRole } from "../types";
 import { saveAdminFile, setAdminFileStatus, setDirectoryLink, toggleObligation } from "./adminFilesService";
 import { askAssistant, deleteConversation, setDraftStatus } from "./aiService";
-import { answerApproval, decideApproval, requestApproval } from "./approvalsService";
+import { answerApproval, decideApproval, requestApproval, requestRemoval, setRemovalMode } from "./approvalsService";
 import { decideBudget, saveBudget, setPOBudgetLine, submitBudget } from "./budgetsService";
 import { createConsignment, setConsignmentStatus } from "./consignmentsService";
 import { addDocument, newDocumentVersion, setDocumentArchived } from "./documentsService";
@@ -39,7 +39,7 @@ import {
   addMissionAction, toggleMissionAction, addMissionPhoto, updateMissionPhoto, transferToMission, reconcileMission,
   invoiceMission, saveMissionEstimate, takeContainerToMission, recordMissionVolume, invoiceField,
 } from "./missionsService";
-import { createBill, payBill, setPayAsSold } from "./payablesService";
+import { createBill, payBill, setPayAsSold, cancelBill, correctSupplierBill } from "./payablesService";
 import { addExpenseProof, removeExpenseProof, saveProject, setExpenseProject } from "./projectsService";
 import { addExternalLink, removeExternalLink, saveProtocol, setProtocolStatus, importProtocolModels } from "./protocolsService";
 import { cancelLeave, decideLeave, requestLeave, reviewObjective, saveEvaluation, saveObjective, saveObjectives } from "./staffService";
@@ -614,7 +614,12 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "materiel.enregistrer": op(saveEquipment, "dashboard", "read"),
   "materiel.supprimer": op(deleteEquipment, "dashboard", "read"),
   "avals.demander": opT(requestApproval),
-  "avals.decider": opW(decideApproval, ["admin"]),
+  "avals.decider": opW(decideApproval, ["admin"]),
+  /* v106-3 : suppressions soumises au DG. La demande est ouverte à tous (le service vérifie le droit de suppression de la personne, selon la catégorie) ; réglage des autorisations et annulation/correction de dette réservés au DG (contrôlés dans le service). */
+  "avals.suppression.demander": op(requestRemoval, "dashboard", "read"),
+  "avals.suppression.regler": op(setRemovalMode, "admin", "admin"),
+  "dettes.annuler": op(cancelBill, "admin", "admin"),
+  "dettes.corriger": op(correctSupplierBill, "admin", "admin"),
   "avals.completer": op(answerApproval, "dashboard", "read"),
 
   /* ---- Relation client : tâches, interactions, suivis, prospects, modèles ---- */

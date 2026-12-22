@@ -15,3 +15,5 @@ export { ASSISTANT_MESSAGES, ASSISTANT_STATUS } from "./assistant/errors";
 export { resolveAction } from "./assistant/actions";
 export {cleanPreReg} from "./preRegistration";
 export {phoneKey} from "./clientActivity";
+
+export {clCloseDay} from "./dailyOps";

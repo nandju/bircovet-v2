@@ -20,12 +20,13 @@ interface ComponentCardProps {
 
 const ComponentCard: React.FC<ComponentCardProps> = ({ title, children, className = "", desc = "", actions, bodyClassName, collapsible, foldKey, summary }) => {
   const [open,setOpen]=useState(false);
+  const [compact,foldCard]=useState(false);
   const toggle=()=>setOpen(v=>!v);
   const printable=title==="Compte rendu de consultation"||title==="Actes";
   const fold=collapsible||printable||["Statut financier","Suivi et contrôle","Prescriptions","Examens et documents","Examens complémentaires","Papiers et fichiers sur le Drive","Prescrit mais non pris au comptoir","Vaccins faits","Ordonnance remise au propriétaire"].includes(title);
   const shown = !fold || open;
   return (
-    <div className={cn("min-w-0 rounded-3xl border border-gray-200/70 bg-white shadow-cliva dark:border-gray-800 dark:bg-white/3", className)}>
+    <div className={cn("cv-card min-w-0 rounded-3xl border border-gray-200/70 bg-white shadow-cliva dark:border-gray-800 dark:bg-white/3", className)}>
       {/* Card Header */}
       <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-4 sm:px-5">
         {fold ? (
@@ -43,12 +44,13 @@ const ComponentCard: React.FC<ComponentCardProps> = ({ title, children, classNam
             {desc && <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">{desc}</p>}
           </div>
         )}
+        {!fold&&title&&<button className="cv-toggle print:hidden" type="button" aria-expanded={!compact} aria-label={(compact?"Déplier ":"Replier ")+title} onClick={()=>foldCard(!compact)}>{compact?"+":"−"}</button>}
         {actions && shown && <div className="flex flex-wrap items-center gap-2 print:hidden">{actions}</div>}
       </div>
 
       {/* Card Body */}
       {(shown||printable) && (
-        <div className={cn(!shown&&"hidden print:block","border-t border-gray-100 p-4 sm:p-5 dark:border-gray-800", bodyClassName)}>
+        <div className={cn(!fold&&compact&&"cv-card-folded",!shown&&"hidden print:block","border-t border-gray-100 p-4 sm:p-5 dark:border-gray-800", bodyClassName)}>
           <div className="space-y-5">{children}</div>
         </div>
       )}

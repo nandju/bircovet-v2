@@ -2,6 +2,7 @@
  * Indicateurs des rapports de réunion, par catégorie.
  * Tout est recalculé à partir des données locales sur la période choisie.
  */
+import {clFamily} from "./dailyOps";
 import { docTotal, invoiceBalance, isActiveInvoice, lineTotal, productStock } from "./calc";
 import { activitiesOf, type Activity } from "./clientActivity";
 import { RENTE_SPECIES } from "./followup";
@@ -46,7 +47,7 @@ export function pharmacyReport(db: DemoDB, p: RPeriod, est?: string) {
     x.amount += lineTotal(l);
     byProduct.set(l.productId, x);
   }
-  const top = Array.from(byProduct.entries()).sort((a, b) => b[1].amount - a[1].amount).slice(0, 10).map(([id, v]) => ({ name: db.products.find((x) => x.id === id)?.name ?? id, ...v }));
+  const top = Array.from(byProduct.entries()).sort((a, b) => b[1].amount - a[1].amount).map(([id,v])=>{const p=db.products.find(x=>x.id===id);return {name:p?.name??id,family:clFamily(p),...v}}).sort((a,b)=>a.family.localeCompare(b.family,"fr"));
   const newClients = db.clients.filter((c) => c.acquisition === "Comptoir pharmacie" && inP(c.createdAt, p));
   const herdsCaptured = db.farms.filter((f) => inP(f.createdAt, p) && newClients.some((c) => c.id === f.clientId));
   const alerts = stockAlerts(db, p.to, est);
@@ -60,7 +61,7 @@ export function pharmacyReport(db: DemoDB, p: RPeriod, est?: string) {
     byPurpose: count(sales.filter((s) => s.saleInfo?.purpose), (s) => s.saleInfo!.purpose!.toLowerCase()).slice(0, 8),
     newClients: newClients.length,
     herdsCaptured: herdsCaptured.length,
-    lowStock: alerts.low.map((x) => ({ name: x.name, stock: productStock(db, x.id, est, p.to), threshold: x.alertThreshold })),
+    lowStock: [...alerts.low].sort((a,b)=>clFamily(a).localeCompare(clFamily(b),"fr")).map((x) => ({ name: clFamily(x)+" · "+x.name, stock: productStock(db, x.id, est, p.to), threshold: x.alertThreshold })),
     expiring: alerts.expiring.length,
     expired: alerts.expired.length,
   };

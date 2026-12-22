@@ -1,4 +1,5 @@
 "use client";
+import {SupplierView} from "@/components/common/FieldTools";
 
 import { fundingTotals } from "@/lib/services/fundingService";
 import RevenueFamiliesCard from "@/components/revenue/RevenueFamiliesCard";
@@ -72,6 +73,7 @@ export default function FinanceOverview() {
           <span title="Trésorerie + impayés clients − dettes fournisseurs">Trésorerie potentielle : {formatXOF(potential)} (trésorerie + impayés clients {formatXOF(unpaid)} − dettes fournisseurs {formatXOF(owedSuppliers)})</span>
         </p>
       </section>
+      <SupplierView />
       <RevenueFamiliesCard />
       {!isDG && <DemoNotice>Les salaires et le résultat confidentiel sont réservés au profil DG. Les totaux affichés excluent les dépenses confidentielles.</DemoNotice>}
       <div className="grid grid-cols-1 gap-3 2xsm:grid-cols-2 lg:grid-cols-3">

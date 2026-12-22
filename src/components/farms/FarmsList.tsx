@@ -1,4 +1,5 @@
 "use client";
+import { ClMap } from "@/components/common/DailyTools";
 
 import { ClientLink } from "@/components/common/RecordLinks";
 import SpeciesIcon from "@/components/common/SpeciesIcon";
@@ -97,6 +98,7 @@ export function FarmFormModal({ isOpen, onClose, initial, onSave }: { isOpen: bo
         <TextField label="Responsable sur site" value={v.managerName} onChange={(x) => set("managerName", x)} />
         <TextField label="Téléphone du responsable" value={v.managerPhone} onChange={(x) => set("managerPhone", x)} />
         <TextField label="Coordonnées GPS" value={v.gps} onChange={(x) => set("gps", x)} placeholder="5.4642, -4.0612" />
+        <ClMap value={v.mapsUrl} query={v.location} set={(mapsUrl,gps)=>setV(s=>({...s,mapsUrl,gps:gps||s.gps}))}/>
         <TextField label="Lien Google Maps" value={v.mapsUrl ?? ""} onChange={(x) => set("mapsUrl", x.trim() || undefined)} placeholder="https://maps.app.goo.gl/…" hint="Dans Google Maps : Partager → Copier le lien" className="sm:col-span-2" />
         <TextAreaField label="Informations d'accès" value={v.access} onChange={(x) => set("access", x)} rows={2} />
         <TextAreaField label="Notes (facultatif)" value={v.notes ?? ""} onChange={(x) => setV({ ...v, notes: x || undefined })} rows={3} placeholder="Ce qui peut servir : historique sanitaire raconté par l'éleveur, habitudes, points d'attention, personnes à joindre" />
@@ -145,7 +147,7 @@ export default function FarmsList() {
     { key: "k", header: "Catégorie", sortValue: (x) => ["petit", "moyen", "gros"].indexOf(scales.get(x.id) ?? "petit"), render: (x) => <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", SCALE_META[scales.get(x.id) ?? "petit"].chip)}>{scaleLabel(db, scales.get(x.id) ?? "petit")}{x.scaleOverride ? " ✎" : ""}</span> },
     { key: "map", header: "", render: (x) => { const u = mapsLink(x); return u ? <a href={u} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="text-theme-xs font-medium text-tertiary-600 hover:underline">Maps ↗</a> : null; } },
     { key: "c", header: "Client", render: (x) => <ClientLink id={x.clientId} /> },
-    { key: "l", header: "Localisation", sortValue: (x) => x.location, render: (x) => `${x.location} (${x.region})` },
+    { key: "l", header: "Localisation", sortValue: (x) => x.location, render: (x) => <a className="underline" onClick={e=>e.stopPropagation()} target="_blank" rel="noopener noreferrer" href={mapsLink(x)}>{x.location} ({x.region}) ↗</a> },
     { key: "m", header: "Responsable", render: (x) => x.managerName, hideOnMobile: true },
     { key: "e", header: "Effectif actuel", align: "end", sortValue: (x) => x.lots.reduce((s, l) => s + currentHeadcount(x, l.id), 0), render: (x) => x.lots.reduce((s, l) => s + currentHeadcount(x, l.id), 0).toLocaleString("fr-FR") },
     { key: "v", header: "Dernière visite", render: (x) => formatDate([...x.visits].sort((a, b) => b.date.localeCompare(a.date))[0]?.date), hideOnMobile: true },

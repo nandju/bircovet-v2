@@ -1,4 +1,5 @@
 "use client";
+import {RemovalGate} from "@/components/approvals/RemovalTools";
 import { RepackOnInvoice } from "../stock/RepackPage";
 import { InvoiceRecords } from "@/components/common/WorkTools";
 
@@ -139,10 +140,11 @@ export default function InvoiceDetail({ id }: { id: string }) {
                 Annuler le classement
               </Button>
             )}
-            {draft && canBill && (
-              <Button size="sm" variant="ghost" className="text-error-600" onClick={cancel.openModal}>
+            {draft && canBill && inv.kind!=="facture" && <Button size="sm" variant="ghost" onClick={cancel.openModal}>Annuler le brouillon</Button>}
+            {draft && inv.kind==="facture" && (
+              <RemovalGate kind="facture" id={inv.id}>{canBill&&<Button size="sm" variant="ghost" className="text-error-600" onClick={cancel.openModal}>
                 Annuler le brouillon
-              </Button>
+              </Button>}</RemovalGate>
             )}
             {!isAvoir && !isProforma && isActiveInvoice(inv) && invoiceBalance(db, inv) > 0 && can("encaissement", "create") && (
               <Button size="sm" onClick={pay.openModal}>

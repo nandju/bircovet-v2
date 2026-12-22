@@ -1,4 +1,5 @@
 "use client";
+import {CompactBlock} from "@/components/common/FieldTools";
 
 import { chartAllowed, chartDef } from "@/components/charts/chartCatalog";
 import Button from "@/components/ui/button/Button";
@@ -91,7 +92,7 @@ export default function BlockGrid({ view, blocks, editing, est }: { view: DashVi
           )}
         </div>
       )}
-      <div className="grid grid-cols-12 gap-4 md:gap-6">
+      <div className="cv-grid grid grid-cols-12 gap-4 md:gap-6">
         {visible.map((x) => {
           const i = layout.indexOf(x);
           return (
@@ -125,7 +126,7 @@ export default function BlockGrid({ view, blocks, editing, est }: { view: DashVi
                   )}
                 </div>
               )}
-              <div className={cn(editing && "pointer-events-none select-none")}>{x.def.render()}</div>
+              <CompactBlock title={x.def.title} editing={editing}>{x.def.render()}</CompactBlock>
             </div>
           );
         })}

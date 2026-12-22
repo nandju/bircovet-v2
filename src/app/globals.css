@@ -1453,3 +1453,39 @@ pre[class*="language-"].line-numbers {
 .cb-message b{margin-right:8px}
 .cb-detail{max-height:30vh;overflow:auto;padding:4px 6px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .cb-detail a{text-decoration:underline;font-weight:600}
+/* Cliva compact 01 */
+.cv-box{color:#23404c;gap:.75rem}
+.dark .cv-box{color:#e2edf1}
+.cv-box summary,.cv-fold{cursor:pointer;font-weight:600;padding:.45rem 0}
+.cv-box details details{padding-left:1rem;border-top:1px solid #879da544}
+.cv-line{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem}
+.cv-stat{background:#8296a316;padding:.75rem;border-radius:.85rem;font-size:.84rem;overflow-wrap:anywhere}
+.cv-stat strong{display:block;font-size:1.16rem;font-variant-numeric:tabular-nums}
+.cv-stat[data-result=ok]{background:#13826518;color:#08654f}
+.cv-stat[data-result=bad]{background:#db534018;color:#ab3320}
+.dark .cv-stat[data-result=ok]{color:#8ef1c9}
+.dark .cv-stat[data-result=bad]{color:#ffb2a6}
+.cv-box small{font-size:.8rem}
+.cv-block:has(>div:empty):not(:has(.cv-hide)){display:none}
+.cv-fold{font-size:.8rem;color:#47616e;text-align:left;padding:.35rem .65rem}
+.dark .cv-fold{color:#c1d4df}
+@media screen{
+ .cv-hide,.cv-card-folded{display:none!important}
+ .cv-grid{align-items:start;gap:12px;grid-auto-flow:row dense}
+ .cv-grid>div:has(>.cv-block>div:empty):not([draggable=true]){display:none}
+ .cv-grid.cv-fit{grid-auto-rows:4px;row-gap:0}
+ .cv-block:has(.cv-hide){background:#899ea314;border-radius:.85rem}
+ .cv-block:has(.cv-hide) .cv-fold{width:100%;padding:.7rem}
+ .cv-card>div:first-child{padding:.68rem 1rem;gap:.5rem;align-items:center}
+ .cv-card>div:last-child:not(:first-child){padding-block:.85rem}
+ .cv-card:has(.cv-card-folded){height:auto;align-self:start}
+ .cv-card .cv-toggle{min-width:2rem;min-height:2rem;border-radius:50%;background:#8da0a61c;font-weight:700}
+ .cliva-main :is(.space-y-5,.space-y-6,.md\:space-y-6)>:not(:last-child){margin-block-end:.9rem}
+ .cliva-main .grid.md\:gap-6:not(.cv-grid){gap:1rem}
+ .cliva-main .cr-panel{padding:.85rem}
+ @media(min-width:1024px){
+  .cliva-main{padding:1rem}
+  aside nav .menu-item,aside nav .menu-dropdown-item{padding-block:.42rem;min-height:2.15rem}
+  aside nav>.flex.flex-col.gap-4{gap:.65rem}
+ }
+}

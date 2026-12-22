@@ -17,6 +17,7 @@ export const KIND_MARK: Record<ProphyKind, { color: string; light: string; shape
   vaccination: { color: "#2563eb", light: "#dbeafe", shape: "rond", letter: "V" },
   deparasitage: { color: "#ea580c", light: "#ffedd5", shape: "losange", letter: "D" },
   vitamines: { color: "#ca8a04", light: "#fef9c3", shape: "triangle", letter: "Vi" },
+  complement_alimentaire: { color: "#047857", light: "#d1fae5", shape: "carre", letter: "CA" },
   anticoccidien: { color: "#7c3aed", light: "#ede9fe", shape: "hexagone", letter: "AC" },
   antibiotique: { color: "#dc2626", light: "#fee2e2", shape: "carre", letter: "AB" },
   desinfection: { color: "#0891b2", light: "#cffafe", shape: "carre", letter: "H" },

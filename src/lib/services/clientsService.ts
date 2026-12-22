@@ -1,3 +1,4 @@
+import {guardRemoval} from "../removal";
 import { isMapsUrl } from "../birthInput";
 import { normalize, uid } from "../format";
 import type { Client, DemoDB } from "../types";
@@ -55,6 +56,7 @@ export const updateClient: Service<{ id: string; patch: Partial<ClientInput> }> 
 export const setClientArchived: Service<{ id: string; archived: boolean; reason: string }> = (db, ctx, { id, archived, reason }) =>
   produce(db, (d) => {
     const c = must(d.clients.find((x) => x.id === id));
+    if(archived)guardRemoval(d,ctx,"client");
     if (archived && !reason.trim()) fail("Un motif d'archivage est requis.");
     c.status = archived ? "archive" : "actif";
     audit(d, ctx, { module: "Clients", action: archived ? "Archivage (suppression logique)" : "Restauration", target: `${c.code} — ${c.name}`, reason });

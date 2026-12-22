@@ -1,4 +1,5 @@
 "use client";
+import { ClMap,ClHeight } from "@/components/common/DailyTools";
 import { PatientSetting } from "@/components/common/WorkTools";
 import { nacKindsFor } from "@/lib/nacGuide";
 
@@ -114,6 +115,8 @@ export default function PatientFormModal({ isOpen, onClose, patient, defaultOwne
           {!patient && <NumberField label="Poids initial" value={weight} onChange={setWeight} suffix="kg" min={0} step={0.1} />}
         </FormGrid>
         <BirthDateField birthDate={v.birthDate} precision={v.birthPrecision} error={errors.birthDate} onChange={(birthDate, birthPrecision, birthDateEstimated) => setV((s) => ({ ...s, birthDate, birthPrecision, birthDateEstimated }))} />
+        <ClHeight value={v.withersCm} set={x=>set("withersCm",x)}/>
+        <ClMap value={v.mapsUrl} query={""} set={url=>set("mapsUrl",url)}/>
         <TextField label="Localisation (lien Google Maps)" value={v.mapsUrl ?? ""} onChange={(x) => set("mapsUrl", x.trim() || undefined)} placeholder="https://maps.app.goo.gl/…" error={errors.mapsUrl} />
         {!patient ? (
           newOwner ? (

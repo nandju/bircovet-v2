@@ -1,4 +1,6 @@
 "use client";
+import {clFamilyText} from "@/lib/dailyOps";
+import { ClStaff } from "@/components/common/DailyTools";
 
 import { waText } from "@/lib/humanText";
 import ComponentCard from "@/components/common/ComponentCard";
@@ -42,6 +44,7 @@ export default function DailyReportPage() {
         <Button size="sm" variant="ghost" onClick={() => void navigator.clipboard?.writeText(text)}>Copier le texte (Google Chat, e-mail…)</Button>
         {user?.roleId !== "dg" && <Button size="sm" onClick={() => run(pushDailyReport, { day, text })}>Envoyer au DG dans l&apos;application</Button>}
       </div>
+      {kind==="jour"&&<ClStaff day={day}/>}
       <ComponentCard title={periodTitle} desc={`Comparé ${pk.range.vs}`}>
         <KpiBoard kpis={pk.kpis} prevLabel={pk.range.label} vs={pk.range.vs} />
       </ComponentCard>
@@ -77,7 +80,7 @@ function ReportBody({ r, print }: { r: DailyReport; print?: boolean }) {
       ) : <p className={muted}>Aucune.</p>}
 
       <h3 className={h}>Produits sortis</h3>
-      {r.out.top.length ? <p>{r.out.top.map((t) => `${t.name} ×${t.qty} (${formatXOF(t.sale)})`).join(" · ")}</p> : <p className={muted}>Aucune sortie.</p>}
+      {r.families.length?<p style={{whiteSpace:"pre-line"}}>{clFamilyText(r.families)}</p>:<p className={muted}>Aucune sortie.</p>}
 
       {r.missions.length > 0 && (
         <>

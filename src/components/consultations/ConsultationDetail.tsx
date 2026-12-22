@@ -1,4 +1,5 @@
 "use client";
+import {RemovalGate} from "@/components/approvals/RemovalTools";
 import { BillActions, VisitActs } from "@/components/common/WorkTools";
 import ConsultationDriveCard from "./ConsultationDriveCard";
 import TravelFeeCard from "@/components/common/TravelFeeCard";
@@ -171,11 +172,11 @@ export default function ConsultationDetail({ id }: { id: string }) {
                 Renvoyer en brouillon
               </Button>
             )}
-            {can("consultations", "delete") && (
+            <RemovalGate kind="consultation" id={c.id}>{can("consultations", "delete") && (
               <Button size="sm" variant="danger" onClick={() => setDel(true)}>
                 Supprimer
               </Button>
-            )}
+            )}</RemovalGate>
           </>
         }
       />

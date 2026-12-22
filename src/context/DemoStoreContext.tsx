@@ -11,6 +11,7 @@
  * et rechargement de l'état validé par le serveur. Sans cette variable,
  * le mode démo localStorage reste strictement identique.
  */
+import {clCloseDay} from "@/lib/dailyOps";
 import { maintenanceRefusal } from "@/lib/services/guard";
 import { serviceName } from "@/lib/services/registry";
 import { useToast } from "@/context/ToastContext";
@@ -768,6 +769,22 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
+
+  // Fiches du soir : en mode local seulement — en mode connecté, le serveur
+  // produit la fiche (opération système « systeme.fiches-du-soir ») ; le
+  // navigateur ne lance JAMAIS cette écriture (pas d'opération automatique).
+  useEffect(() => {
+    if (apiMode || !db) return;
+    const tick = () => {
+      const current = dbRef.current;
+      if (!current) return;
+      const next = { ...current, notifications: [...current.notifications] };
+      if (clCloseDay(next, new Date().toISOString())) persist(next);
+    };
+    tick();
+    const timer = setInterval(tick, 60000);
+    return () => clearInterval(timer);
+  }, [apiMode, !!db, persist]);
 
   const user = useMemo(() => (db && session.userId ? (accountsOf(db).find((u) => u.id === session.userId && u.active) ?? null) : null), [db, session.userId]);
   const establishment = useMemo(

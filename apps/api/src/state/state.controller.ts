@@ -1,9 +1,10 @@
 // Routes de lecture de l'état de la clinique.
 // L'utilisateur vient UNIQUEMENT du jeton JWT (@CurrentUser) — jamais de
 // paramètre de requête pour choisir une clinique ou un utilisateur.
-import { Controller, ForbiddenException, Get, Inject, NotFoundException } from "@nestjs/common";
+import { Controller, ForbiddenException, forwardRef, Get, Inject, NotFoundException } from "@nestjs/common";
 import { redactForRole, type User } from "@cliva/core";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
+import { BriefsCloseService } from "../briefs/briefs-close.service";
 import { IntakePruneService } from "../intake/intake-prune.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { ClinicStateCache } from "./clinic-state-cache.service";
@@ -16,6 +17,7 @@ export class StateController {
     @Inject(ClinicStateCache) private readonly cache: ClinicStateCache,
     @Inject(SchemaMigrationService) private readonly migration: SchemaMigrationService,
     @Inject(IntakePruneService) private readonly intakePrune: IntakePruneService,
+    @Inject(forwardRef(() => BriefsCloseService)) private readonly briefs: BriefsCloseService,
   ) {}
 
   // GET /api/state : état complet, filtré selon le rôle (jamais de salaires,
@@ -32,6 +34,10 @@ export class StateController {
     if (!user) throw new ForbiddenException("Utilisateur absent de l'état de la clinique");
     // Effacement des anciennes pré-inscriptions du portail : au chargement par le DG (pas de tâche planifiée).
     if (user.roleId === "dg") this.intakePrune.pruneIfDue(auth.clinicId);
+    // Fiches du soir : déclencheur de secours (le principal est /api/health/live).
+    // Désactivé sous Jest (NODE_ENV=test) pour garder les versions déterministes —
+    // les e2e pilotent BriefsCloseService directement, comme le scan d'alertes.
+    if (user.roleId === "dg" && process.env.NODE_ENV !== "test") this.briefs.maybeClose(auth.clinicId);
     return { version, data: redactForRole(data, user) };
   }
 

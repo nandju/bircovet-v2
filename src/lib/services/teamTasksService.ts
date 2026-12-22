@@ -27,10 +27,16 @@ export const assignTeamTask: Service<TeamTaskInput, string> = (db, ctx, input) =
       if(!valid)fail("Dossier introuvable.");
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.dueDate)||!Number.isFinite(Date.parse(input.dueDate))||new Date(input.dueDate).toISOString().slice(0,10)!==input.dueDate) fail("Échéance valide requise.");
+    const lines=input.recordKey?input.title.split(/\r?\n/).map(s=>s.trim()).filter(Boolean):[input.title.trim()];
+    if(lines.length>100)fail("Limitez la saisie à 100 actions.");
+    let first="";
+    for(const title of lines){
     const id = uid("tsk");
-    d.tasks.unshift({ ...input, title: input.title.trim(), id, status: "a_faire", result: "", assignedById: ctx.user.id, history: [{ date: ctx.now, userId: ctx.user.id, action: "Tâche confiée" }] });
-    if (input.assigneeId !== ctx.user.id) notify(d, ctx, { title: input.category === "document" ? "Document à produire" : "Nouvelle tâche", body: `${ctx.user.name} vous confie : ${input.title.trim()} (pour le ${input.dueDate.split("-").reverse().join("/")}).`, level: "info", link: "/equipe/taches?tache="+encodeURIComponent(id), toUserIds: [input.assigneeId], push: true });
-    return { message: "Tâche confiée.", data: id };
+    first ||= id;
+    d.tasks.unshift({ ...input, title, id, status: "a_faire", result: "", assignedById: ctx.user.id, history: [{ date: ctx.now, userId: ctx.user.id, action: "Tâche confiée" }] });
+    if (input.assigneeId !== ctx.user.id) notify(d, ctx, { title: input.category === "document" ? "Document à produire" : "Nouvelle tâche", body: `${ctx.user.name} vous confie : ${title} (pour le ${input.dueDate.split("-").reverse().join("/")}).`, level: "info", link: "/equipe/taches?tache="+encodeURIComponent(id), toUserIds: [input.assigneeId], push: true });
+    }
+    return { message: lines.length+" action(s) confiée(s).", data:first };
   });
 
 /** La personne déclare la tâche faite ; un document doit être accompagné de son lien Drive. */

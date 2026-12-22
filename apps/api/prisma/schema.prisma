@@ -144,6 +144,7 @@ model Clinic {
   dataHerdWeighing DataHerdWeighing[]
   dataReproBatch DataReproBatch[]
   dataHerdTemplate DataHerdTemplate[]
+  dataStaffBrief DataStaffBrief[]
   dataClinicSettings DataClinicSettings?
   dataPharmaState DataPharmaState?
   dataGcalState DataGcalState?
@@ -3460,6 +3461,27 @@ model DataHerdTemplate {
   @@index([clinicId])
   @@index([clinicId, name])
   @@map("herd_templates")
+}
+
+model DataStaffBrief {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  day              DateTime?       @map("day")
+  at               DateTime?       @map("at")
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@index([clinicId, day])
+  @@map("staff_briefs")
 }
 
 model DataClinicSettings {

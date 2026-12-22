@@ -83,6 +83,7 @@ export function ProductFormModal({ isOpen, onClose, product, onCreated }: { isOp
       <FormGrid cols={3}>
         <TextField label="Nom" required value={v.name} onChange={(x) => set("name", x)} className="sm:col-span-2" />
         <SelectField label="Catégorie" value={v.category} onChange={(x) => setV((s) => ({ ...s, category: x as ProductInput["category"], subCategory: undefined }))} options={optionsOf("category")} />
+        <TextField label="Famille des rapports" placeholder="Automatique · ex. Antibiotiques" value={v.reportFamily||""} onChange={x=>set("reportFamily",x)}/>
         {(db.settings.categoryDetails?.[v.category]?.length ?? 0) > 0 && <SelectField label="Précision" value={v.subCategory ?? ""} onChange={(x) => set("subCategory", x || undefined)} options={(db.settings.categoryDetails?.[v.category] ?? []).map((d) => ({ value: d, label: d }))} allowEmpty placeholder="—" />}
         <TextField label="Forme" value={v.form} onChange={(x) => set("form", x)} />
         <SelectField label="Fournisseur" required value={v.supplierId} onChange={(x) => set("supplierId", x)} options={opts.suppliers} />

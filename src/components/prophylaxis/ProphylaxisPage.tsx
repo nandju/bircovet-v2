@@ -1,4 +1,5 @@
 "use client";
+import {bdInstructions} from "@/lib/bandDose";
 
 import { Link } from "@/i18n/navigation";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -28,7 +29,7 @@ const sel = "h-9 rounded-lg border border-gray-300 bg-transparent px-2.5 text-sm
 function ProgramSchema({ p }: { p: ProphylaxisProgram }) {
   return (
     <ProphySchema
-      steps={p.steps.map((s) => ({ id: s.id, day: s.day, kind: s.kind, label: s.label, product: s.product ?? ((s.products ?? []).filter((l) => l.role === "principal").map((l) => l.name).join(" + ") || undefined), dose: s.dose, route: s.route, note: s.note }))}
+      steps={p.steps.map((s) => ({ id: s.id, day: s.day, kind: s.kind, label: s.label, product: s.product ?? ((s.products ?? []).filter((l) => l.role === "principal").map((l) => l.name).join(" + ") || undefined), dose: bdInstructions(s), route: s.route, note: s.note }))}
       startLabel={p.startLabel}
       header={
         <>
@@ -55,7 +56,7 @@ function ProgramSheet({ p }: { p: ProphylaxisProgram }) {
               <td className="py-1.5 pe-2 font-semibold tabular-nums">J{s.day}</td>
               <td className="py-1.5 pe-2">{PROPHY_KIND[s.kind].label}</td>
               <td className="py-1.5 pe-2">{s.label}</td>
-              <td className="py-1.5 pe-2">{[s.product, s.dose, s.route].filter(Boolean).join(" · ") || "—"}</td>
+              <td className="py-1.5 pe-2">{[s.product, bdInstructions(s), s.route].filter(Boolean).join(" · ") || "—"}</td>
               <td className="py-1.5">{s.note ?? ""}</td>
             </tr>
           ))}
@@ -82,7 +83,7 @@ function DueRow({ a, onOpen }: { a: DueAction; onOpen: () => void }) {
         <p className="text-theme-xs text-gray-500">{[a.plan.code, a.step.product, a.step.dose, a.step.route].filter(Boolean).join(" · ")}</p>
       </button>
       <div className="flex w-full shrink-0 justify-end gap-1.5 sm:w-auto">
-        {(can("exploitations", "update") || can("patients", "update")) && a.step.dueDate <= today && <Button size="xs" onClick={() => run(markProphyStepDone, { planId: a.plan.id, stepId: a.step.id, date: today })}>Fait aujourd&apos;hui</Button>}
+        {(can("exploitations", "update") || can("patients", "update")) && !a.step.products?.some(l=>l.measure&&l.role==="principal") && a.step.dueDate <= today && <Button size="xs" onClick={() => run(markProphyStepDone, { planId: a.plan.id, stepId: a.step.id, date: today })}>Fait aujourd&apos;hui</Button>}
         <Button size="xs" variant="outline" onClick={onOpen}>Ouvrir</Button>
       </div>
     </li>
@@ -197,8 +198,8 @@ export default function ProphylaxisPage() {
                 </ol>
                 <div className="mt-auto flex flex-wrap gap-1.5">
                   {(can("exploitations", "update") || can("patients", "update")) && p.active && <Button size="xs" onClick={() => setAssign({ programId: p.id })}>Appliquer</Button>}
-                  {editModels && <Button size="xs" variant="outline" onClick={() => setEdit({ id: p.id, name: p.name, species: p.species, category: p.category, startLabel: p.startLabel, description: p.description, steps: p.steps })}>Modifier</Button>}
-                  {editModels && <Button size="xs" variant="outline" onClick={() => setEdit({ name: `${p.name} (copie)`, species: p.species, category: p.category, startLabel: p.startLabel, description: p.description, steps: p.steps.map((s) => ({ ...s, id: "" })) })}>Dupliquer</Button>}
+                  {editModels && <Button size="xs" variant="outline" onClick={() => setEdit({ bird:p.bird,id: p.id, name: p.name, species: p.species, category: p.category, startLabel: p.startLabel, description: p.description, steps: p.steps })}>Modifier</Button>}
+                  {editModels && <Button size="xs" variant="outline" onClick={() => setEdit({ bird:p.bird,name: `${p.name} (copie)`, species: p.species, category: p.category, startLabel: p.startLabel, description: p.description, steps: p.steps.map((s) => ({ ...s, id: "" })) })}>Dupliquer</Button>}
                   <Button size="xs" variant="ghost" onClick={() => setPrintPg(p)}>Imprimer</Button>
                   {editModels && <ArchiveButton id={p.id} active={p.active} />}
                 </div>

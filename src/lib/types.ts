@@ -247,6 +247,7 @@ export interface PatientPhoto {
 }
 
 export interface Patient {
+  withersCm?:number;
   setting?:"compagnie"|"rente";
   id: ID;
   code: string;
@@ -774,7 +775,7 @@ export interface DrugIndexState {
 
 /* ---------------- Prophylaxie ---------------- */
 
-export type ProphyKind = "vaccination" | "deparasitage" | "vitamines" | "anticoccidien" | "antibiotique" | "desinfection" | "pesee" | "autre";
+export type ProphyKind = "vaccination" | "deparasitage" | "vitamines" | "complement_alimentaire" | "anticoccidien" | "antibiotique" | "desinfection" | "pesee" | "autre";
 
 /**
  * Comment se calcule la quantité d'un produit :
@@ -785,6 +786,7 @@ export type ProphyQtyBasis = "par_sujet" | "pour_n" | "forfait";
 
 /** Produit associé à une action de prophylaxie. */
 export interface ProphyProduct {
+  measure?:import("./bandDose").BandDose;
   id: ID;
   /** Article de la pharmacie (prix et stock) ; absent pour un produit hors catalogue. */
   productId?: ID;
@@ -819,6 +821,7 @@ export interface ProphyStepTemplate {
 
 /** Programme de prophylaxie pré-enregistré (modèle réutilisable). */
 export interface ProphylaxisProgram {
+  bird?:import("./bandDose").BirdProfile;
   id: ID;
   code: string;
   name: string;
@@ -838,6 +841,7 @@ export type ProphyTarget = "cheptel" | "lot" | "animal" | "patient";
 
 /** Action planifiée d'un programme appliqué, avec sa date prévue. */
 export interface ProphyPlanStep extends ProphyStepTemplate {
+  bandUses?:import("./bandDose").BandUse[];
   fieldCount?:number;fieldLogs?:ID[];
   dueDate: ISODate;
   status: "a_faire" | "fait" | "annule";
@@ -851,6 +855,7 @@ export interface ProphyPlanStep extends ProphyStepTemplate {
 
 /** Programme appliqué à un cheptel, une bande, un animal identifié ou un animal de compagnie. */
 export interface ProphylaxisPlan {
+  bird?:import("./bandDose").BirdProfile;
   missionId?:ID;groupLabel?:string;
   id: ID;
   code: string;
@@ -2075,6 +2080,7 @@ export interface AdministeredItem {
 }
 
 export interface Product {
+  reportFamily?:string;
   id: ID;
   code: string;
   name: string;
@@ -3606,6 +3612,7 @@ export interface Watermark {
 
 export type InternalDuty = "positions"|"processes"|"leaves"|"tasks"|"announcements";
 export interface Settings {
+  removalRules?:Record<string,Partial<Record<import("./removal").RemovalKind,import("./removal").RemovalMode>>>;
   internalDuties?:Record<string,{role:RoleId;duties:InternalDuty[]}>;
   /** v101 : liens des dossiers du Google Drive de la clinique (un par type de document), pour ouvrir le bon dossier en un clic. */
   driveFolders?: Partial<Record<string, string>>;
@@ -3722,6 +3729,7 @@ export interface HerdTemplate {
 }
 
 export interface DemoDB {
+  staffBriefs?:{day:string;at:string;rows:ReturnType<typeof import("./dailyOps").clStaffDay>}[];
   herdTemplates?:HerdTemplate[];
   /** Frais de déplacement remis aux intervenants (hors comptabilité). */
   travelFees?: TravelFee[];
@@ -4152,6 +4160,7 @@ export interface AlertRule {
 }
 
 export interface ApprovalRequest {
+  removal?:{kind:import("./removal").RemovalKind;reason:string;version:string};
   id: ID;
   code: string;
   refKind: "mission" | "rapport" | "action" | "facture" | "commande" | "traitement" | "exploitation" | "depense" | "autre";

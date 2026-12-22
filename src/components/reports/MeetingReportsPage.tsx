@@ -85,8 +85,8 @@ function ReportBody({ cats, p, est }: { cats: Cat[]; p: RPeriod; est?: string })
         return (
           <Section title="Pharmacie · comptoir" tone={tone("pharmacie")}>
             <Kpis items={[["Ventes", r.sales], ["Chiffre d'affaires", formatXOF(r.total)], ["Panier moyen", formatXOF(r.basket)], ["Clients de passage", r.walkIn], ["Nouveaux clients au comptoir", r.newClients], ["Élevages enregistrés", r.herdsCaptured], ["Lots proches péremption", r.expiring], ["Lots périmés", r.expired]]} />
-            <Sub>Produits les plus vendus</Sub>
-            <Table head={["Produit", "Quantité", "Montant"]} rows={r.top.map((x) => [x.name, x.qty, formatXOF(x.amount)])} />
+            <Sub>Ventes par famille de produits</Sub>
+            <Table head={["Famille", "Produit", "Quantité", "Montant"]} rows={r.top.map((x) => [x.family, x.name, x.qty, formatXOF(x.amount)])} />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 print:grid-cols-2">
               <div className="space-y-1"><Sub>Pour quelles espèces</Sub><Table head={["Espèce", "Ventes"]} rows={r.bySpecies.map(([k, v]) => [k, v])} empty="Non renseigné." /></div>
               <div className="space-y-1"><Sub>Problèmes signalés</Sub><Table head={["Problème", "Ventes"]} rows={r.byPurpose.map(([k, v]) => [k, v])} empty="Non renseigné." /></div>

@@ -1,4 +1,5 @@
 "use client";
+import {RemovalGate} from "@/components/approvals/RemovalTools";
 import { Spotlight } from "@/components/common/WorkTools";
 
 import RecordNotFound from "@/components/common/RecordNotFound";
@@ -72,11 +73,11 @@ export default function ProductDetail({ id }: { id: string }) {
               </Can>
             )}
             {!p.deleted && (
-              <Can module="stock" action="delete">
+              <RemovalGate kind="produit" id={p.id}><Can module="stock" action="delete">
                 <Button size="sm" variant="danger" onClick={() => setDel(true)}>
                   Supprimer
                 </Button>
-              </Can>
+              </Can></RemovalGate>
             )}
           </>
         }

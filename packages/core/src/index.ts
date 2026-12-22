@@ -78,3 +78,5 @@ export type { BackupEnvelope } from "../../../src/lib/backup";
 export { cleanPreReg } from "../../../src/lib/preRegistration";
 export type { PreRegRequest } from "../../../src/lib/preRegistration";
 export { phoneKey } from "../../../src/lib/clientActivity";
+// Fiches du soir (v106-3) : clôture de journée exécutée par le serveur.
+export { clCloseDay } from "../../../src/lib/dailyOps";
