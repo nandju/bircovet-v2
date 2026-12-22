@@ -19,16 +19,16 @@ export function OrderSheet({ lines }: { lines: Prescription[] }) {
   const pt = db.patients.find((p) => p.id === first.patientId);
   const owner = db.clients.find((c) => c.id === (pt?.ownerId ?? first.clientId));
   const kg = pt ? [...pt.vitals].sort((a, b) => b.date.localeCompare(a.date))[0]?.weightKg : undefined;
-  const rente = !!pt && RENTE.includes(pt.species);
+  const rente = !!first.rural||!!pt && RENTE.includes(pt.species);
   const human = lines.some((l) => db.products.find((p) => p.id === l.productId)?.humanUse);
   return (
     <div className="text-[11.5px] leading-snug">
       <PrintHeader forClient title={`Ordonnance ${first.orderCode ?? first.code}`} sub={<p>du {formatDate(first.date)}</p>} />
       <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1">
-        <p><strong>Animal :</strong> {pt ? `${pt.name} · ${pt.species}${pt.breed ? ` ${pt.breed}` : ""}${SEX[pt.sex] ? ` · ${SEX[pt.sex]}` : ""}` : "—"}{kg ? ` · ${kg} kg` : ""}</p>
+        <p><strong>{first.rural?"Groupe":"Animal"} :</strong> {first.rural?[first.rural.species+" × "+first.rural.count,first.rural.mark].filter(Boolean).join(" · "):pt ? `${pt.name} · ${pt.species}${pt.breed ? ` ${pt.breed}` : ""}${SEX[pt.sex] ? ` · ${SEX[pt.sex]}` : ""}` : "—"}{kg ? ` · ${kg} kg` : ""}</p>
         <p><strong>Propriétaire :</strong> {owner ? `${owner.name}${owner.phone ? ` · ${owner.phone}` : ""}` : "—"}</p>
         <p><strong>Vétérinaire :</strong> {userName(db, first.vetId)}</p>
-        <p><strong>Identification :</strong> {pt?.code ?? "—"}</p>
+        <p><strong>Identification :</strong> {first.rural?.target??(first.rural?"À rattacher":pt?.code) ?? "—"}</p>
       </div>
       <ol className="mt-4 space-y-3">
         {lines.map((l, i) => {

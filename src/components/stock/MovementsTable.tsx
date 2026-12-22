@@ -1,4 +1,5 @@
 "use client";
+import {RemovalGate} from "@/components/approvals/RemovalTools";
 
 import StatusBadge from "@/components/common/StatusBadge";
 import DataTable from "@/components/tables/DataTable";
@@ -20,6 +21,7 @@ export default function MovementsTable({ rows, showProduct = true, pageSize = 12
       initialSort={{ key: "d", dir: "desc" }}
       emptyTitle="Aucun mouvement"
       columns={[
+            {key:"review",header:"Action",render:(m)=>m.opKey?.startsWith("undo-move:")?"Contrepassation":db.movements.some(x=>x.opKey==="undo-move:"+m.id)?"Inversé":<RemovalGate kind="mouvement" id={m.id}/>},
         { key: "d", header: "Date", primary: true, sortValue: (m) => m.date, render: (m) => formatDateTime(m.date) },
         { key: "t", header: "Type", render: (m) => <StatusBadge kind="movement" value={m.type} /> },
         ...(showProduct ? [{ key: "p", header: "Article", render: (m: StockMovement) => productName(db, m.productId) }] : []),

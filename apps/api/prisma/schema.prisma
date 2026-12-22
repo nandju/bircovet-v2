@@ -145,6 +145,7 @@ model Clinic {
   dataReproBatch DataReproBatch[]
   dataHerdTemplate DataHerdTemplate[]
   dataStaffBrief DataStaffBrief[]
+  dataVoidReceipt DataVoidReceipt[]
   dataClinicSettings DataClinicSettings?
   dataPharmaState DataPharmaState?
   dataGcalState DataGcalState?
@@ -1552,6 +1553,7 @@ model DataPayment {
   invoice          DataInvoice?            @relation("rel_DataPayment_invoice_id", fields: [clinicId, invoiceId], references: [clinicId, id], onDelete: NoAction)
   account          DataCashAccount?            @relation("rel_DataPayment_account_id", fields: [clinicId, accountId], references: [clinicId, id], onDelete: NoAction)
   user             DataUser?            @relation("rel_DataPayment_user_id", fields: [clinicId, userId], references: [clinicId, id], onDelete: NoAction)
+  dataVoidReceipt_payment_id DataVoidReceipt[] @relation("rel_DataVoidReceipt_payment_id")
 
   @@id([clinicId, id])
   @@index([clinicId])
@@ -3482,6 +3484,30 @@ model DataStaffBrief {
   @@index([clinicId])
   @@index([clinicId, day])
   @@map("staff_briefs")
+}
+
+model DataVoidReceipt {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  day              DateTime?       @map("day")
+  amount           BigInt?       @map("amount")
+  author           String?       @map("author")
+  paymentId        String?            @map("payment_id")
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  payment          DataPayment?            @relation("rel_DataVoidReceipt_payment_id", fields: [clinicId, paymentId], references: [clinicId, id], onDelete: NoAction)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@index([clinicId, day])
+  @@map("void_receipts")
 }
 
 model DataClinicSettings {

@@ -10,7 +10,8 @@ import { normText, weightVsBreed } from "@/lib/breedNorms";
 import AddToAgendaButton from "@/components/agenda/AddToAgendaButton";
 import ArchiveBanner from "@/components/clients/ArchiveBanner";
 import ConsultPhotoField from "./ConsultPhotoField";
-import SystemExamEditor from "./SystemExamEditor";
+import {ClinicalReview,ClinicalGrid,clinicalLines,medPill} from "./ClinicalReview";
+import {vitalsText} from "@/lib/vitals";
 import { systemExamSummary } from "@/lib/systemExam";
 import { CLINICAL_VALIDATORS, roleIn } from "@/lib/permissions";
 
@@ -103,7 +104,8 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
   const { db, user, can } = useDemo();
   const validator = !!user && roleIn(user.roleId, CLINICAL_VALIDATORS);
   const opts = useOptions();
-  const [preview, setPreview] = useState(false);
+  const [preview,setPreview]=useState<"medical"|"client"|null>(null);
+  const [defer,deferTest]=useState(false);
   const receivers = db.users.filter(canReceive).map((u) => ({ value: u.id, label: `${u.name} · ${roleLabel(u.roleId)}` }));
   const delegated = !!v.seenById && !!v.vetId && v.seenById !== v.vetId;
   const set = <K extends keyof ConsultationInput>(k: K, x: ConsultationInput[K]) => onChange({ ...v, [k]: x });
@@ -121,7 +123,17 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
   const requests = v.examRequests ?? [];
   const patient = db.patients.find((p) => p.id === v.patientId);
   const vnorm = useVitalNorm(patient?.species, patient?.birthDate);
-  const text = `${v.reason} ${v.anamnesis} ${v.exam} ${(v.lifestyle?.behaviorIssues ?? []).filter((x) => !x.startsWith("Aucun")).join(" ")} ${(v.lifestyle?.behaviorHome ?? []).join(" ")}`;
+  const linkedBill=selfId?db.invoices.find(i=>i.id===db.consultations.find(c=>c.id===selfId)?.invoiceId&&i.clientId===v.clientId):undefined;
+  const prior=db.consultations.find(x=>x.id===v.followsId&&x.patientId===v.patientId);
+  const kind=v.visitKind||(prior?"Contrôle":v.context==="urgence"?"Urgence":v.context==="domicile"?"Domicile":"Générale");
+  const history=v.interview||{};
+  const fields=["Début et durée","Évolution","Appétit","Eau","Selles","Urines","Activité","Traitements déjà reçus"];
+  if(/vom|diarrh/i.test(v.reason))fields.push("Fréquence des épisodes","Aspect et présence de sang","Lien avec les repas","Ingestion inhabituelle");
+  if(/prurit|gratt|dermato/i.test(v.reason+kind))fields.push("Début des démangeaisons","Autres animaux atteints","Prévention antiparasitaire");
+  if(/vaccin/i.test(kind))fields.push("Réactions antérieures","Carnet vérifié");
+  if(/dent/i.test(kind))fields.push("Mastication","Hygiène buccale");
+  if(/reproduction/i.test(kind))fields.push("Dernières chaleurs","Historique reproducteur");
+  const text = `${kind} ${Object.values(history).join(" ")} ${v.reason} ${v.anamnesis} ${v.exam} ${(v.lifestyle?.behaviorIssues ?? []).filter((x) => !x.startsWith("Aucun")).join(" ")} ${(v.lifestyle?.behaviorHome ?? []).join(" ")}`;
   const moduleHints = suggestModules(text, modules.map((m) => m.key));
   const examHints = suggestExams(modules.map((m) => m.key), text, patient?.species, requests.map((r) => r.key ?? ""));
   const setModule = (key: string, field: string, val: string) => set("examModules", modules.map((m) => (m.key === key ? { ...m, values: { ...m.values, [field]: val } } : m)));
@@ -130,21 +142,63 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
     const parts = cur.split(",").map((x) => x.trim()).filter(Boolean);
     setModule(key, field, (parts.includes(chip) ? parts.filter((x) => x !== chip) : [...parts, chip]).join(", "));
   };
-  const addExam = (label: string, type: ExamRequest["type"], key?: string) => {
+  const addExam = (label: string, type: ExamRequest["type"], key?: string,confirmTest=false) => {
+    if(requests.some(x=>x.label.trim().toLowerCase()===label.toLowerCase())&&!window.confirm("Cet examen figure déjà dans la consultation. Ajouter une seconde réalisation ?"))return;
+    if((defer||v.pendingTests?.some(x=>x.label===label))&&!confirmTest){
+      if(!v.pendingTests?.some(x=>x.label===label))set("pendingTests",[...v.pendingTests||[],{label,type,key,decision:"Proposé"}]);
+      return;
+    }
     const id=uid("exr"), act=examAct(db,v,id,label);
-    onChange({...v,examRequests:[...requests,{id,key,label,type,requestedAt:isoLocal(),status:"demande"}],acts:actsLocked||!act?v.acts:[...v.acts,act]});
+    onChange({...v,pendingTests:v.pendingTests?.filter(x=>x.label!==label),examRequests:[...requests,{id,key,label,type,requestedAt:isoLocal(),status:"demande"}],acts:actsLocked||!act?v.acts:[...v.acts,act]});
   };
   const [freeExam, setFreeExam] = useState("");
   const canRx = can("prescriptions", "create");
   const vitalsFilled = [v.weightKg, v.temperature, v.heartRate, v.respRate].filter((x) => x !== undefined).length;
 
-  return (
+  const go=(id:string)=>{
+    const target=document.getElementById("cv-"+id);
+    target?.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click();
+    target?.scrollIntoView({block:"start"});
+  };
+  const changeParty=(clientId:string,patientId:string)=>{
+    if(v.patientId&&v.patientId!==patientId){
+      if(!window.confirm("Changer de patient efface la saisie de cette visite, y compris les actes et l’ordonnance. Continuer ?"))return;
+      onRx?.({lines:[],note:""});setFreeExam("");deferTest(false);setPreview(null);
+      onChange({...emptyConsultation(clientId,patientId,v.vetId,v.seenById),date:v.date,context:v.context});return;
+    }
+    onChange({...v,clientId,patientId,groupIds:[]});
+  };
+  const focus:Record<string,string>={"Vaccination":"vaccins","Contrôle":"suite","Dermatologie":"examen","Dentisterie":"examen","Nutrition":"vie","Urgence":"constantes","NAC":"examen","Équine":"examen","Reproduction":"anamnese","Groupée":"accueil","Domicile":"accueil"};
+  const prices=can("facturation","read");
+  const activeRx=(existingRx||[]).filter(x=>x.status!=="annulee"&&!x.saleInvoiceId&&!x.billedInvoiceId);
+  const total=v.acts.reduce((a,x)=>a+x.qty*x.unitPrice,0)+rxClinicTotal(db,[...activeRx,...rxFilled(rx)]);
+  const repeated=v.acts.filter((a,i)=>a.label.trim()&&v.acts.slice(0,i).some(x=>x.label.trim().toLowerCase()===a.label.trim().toLowerCase()));
+  const old=prior?[...new Set([...(prior.systemExam||[]).filter(x=>!x.normal).flatMap(x=>[...x.chips,x.note]),prior.diagnosis,prior.reason].filter((x):x is string=>!!x))]:[];
+  return (<>
+    <div style={{position:"sticky",top:72,zIndex:20}} className="sticky top-20 z-20 mb-4 space-y-2 rounded-2xl border border-gray-200 bg-white p-3 text-sm shadow-cliva dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 print:hidden">
+      <div className="flex flex-wrap items-center gap-2"><strong>{patient?[patient.name,patient.species,patient.breed,patient.sex,clientName(db,v.clientId)].filter(Boolean).join(" · "):"Choisir le patient"}</strong>
+      {patient&&<span className="text-error-600">{[...(patient.allergies||[]).map(x=>"Allergie · "+x),...(patient.alerts||[])].join(" · ")}</span>}
+      <select className="rounded-lg border bg-transparent p-1 dark:bg-gray-900" aria-label="Parcours de consultation" value={kind} onChange={e=>{const t=e.target.value;set("visitKind",t);go(focus[t]||"anamnese")}}>
+      {["Générale",...Object.keys(focus)].map(t=><option key={t}>{t}</option>)}</select>
+      {prices&&<button type="button" onClick={()=>go("actes")}>{actsLocked?"Actes et produits":"Prévision"} · {formatXOF(total)}</button>}</div>
+      <nav style={{overflowX:"auto",whiteSpace:"nowrap"}} className="flex gap-1 overflow-x-auto whitespace-nowrap" aria-label="Accès à la consultation">
+      {Object.entries({accueil:"1 Accueil",anamnese:"2 Anamnèse",constantes:"3 Constantes",examen:"4 Examen",hypotheses:"5 Bilan",examens:"Examens",diagnostic:"Conclusion",soins:"6 Soins",vaccins:"Vaccins",ordonnance:"Ordonnance",actes:"Actes",suivi:"7 Suivi",apercu:"Aperçu"}).map(([id,title])=><button type="button" className={medPill} key={id} onClick={()=>{if(id==="apercu")setPreview("medical");go(id)}}>{title}</button>)}
+      </nav>
+    </div>
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-3 xl:gap-6">
       <div className="space-y-4 xl:col-span-2 xl:space-y-6">
-        <ComponentCard collapsible="closed" title="Patient et prise en charge">
+        {linkedBill&&<details className="rounded-xl border border-gray-200 p-3 text-sm dark:text-gray-200"><summary className="cursor-pointer">Vente liée · {linkedBill.code} · {formatDate(linkedBill.date)}</summary>
+          <p>Déjà enregistré au comptoir. Ne pas ressaisir ces produits comme soins.</p>
+          {linkedBill.lines.map(l=><p key={l.id}>{l.label} × {l.qty}</p>)}</details>}
+        {patient&&<details className="rounded-2xl border border-gray-200 p-3 text-sm dark:border-gray-700 dark:text-gray-200"><summary className="cursor-pointer">Repères du dossier · {patient.vitals.at(-1)?.weightKg??"—"} kg · {patient.vaccinations.length} vaccination(s)</summary>
+        {db.consultations.filter(c=>c.id!==selfId&&c.patientId===patient.id&&c.date<=v.date).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3).map(c=><p key={c.id}>{formatDate(c.date)} · {c.reason} · {c.diagnosis} · {c.examRequests?.filter(r=>r.status==="demande").map(r=>r.label+" en attente").join(", ")}</p>)}
+        {patient.vaccinations.map(x=><p key={x.id}>{x.name} · {formatDate(x.date)} {x.nextDue&&" · rappel "+formatDate(x.nextDue)}</p>)}
+        {db.prescriptions.filter(x=>x.patientId===patient.id&&x.status!=="annulee").slice(0,5).map(x=><p key={x.id}>Prescription du {formatDate(x.date)} · {x.molecule||db.products.find(p=>p.id===x.productId)?.name} · {x.dose} · {x.duration}</p>)}
+        </details>}
+        <div id="cv-accueil" style={{scrollMarginTop:240}}><ComponentCard collapsible="closed" title="1. Patient et prise en charge" summary={[patient?.name,v.reason].filter(Boolean).join(" · ")||"Sélectionner le patient et le motif"}>
           <FormGrid>
-            <SelectField label="Client" required value={v.clientId} onChange={(x) => onChange({ ...v, clientId: x, patientId: "",groupIds:[] })} options={opts.clients} disabled={lockParties} />
-            <SelectField label="Patient" required value={v.patientId} onChange={(x) => onChange({...v,patientId:x,groupIds:[]})} options={opts.patientsOf(v.clientId)} disabled={lockParties || !v.clientId} />
+            <SelectField label="Client" required value={v.clientId} onChange={(x) => changeParty(x,"")} options={opts.clients} disabled={lockParties} />
+            <SelectField label="Patient" required value={v.patientId} onChange={(x) => changeParty(v.clientId,x)} options={opts.patientsOf(v.clientId)} disabled={lockParties || !v.clientId} />
             <TextField label="Date et heure" type="datetime-local" value={v.date.slice(0, 16)} onChange={(x) => set("date", x)} />
             {!selfId && patient && <GroupVisit key={patient.id} patient={patient} ids={v.groupIds??[]} change={x=>set("groupIds",x)} />}
             <SelectField label="Cadre" value={v.context ?? "clinique"} onChange={(x) => set("context", x as ConsultationContext)} options={Object.entries(CONTEXT_LABELS).map(([value, label]) => ({ value, label }))} />
@@ -153,14 +207,29 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
             {v.context==="domicile" && <VisitTeam lead={v.seenById ?? v.vetId} value={v.teamIds} change={x=>set("teamIds",x)} />}
             <SelectField label="Vétérinaire responsable" required value={v.vetId} onChange={(x) => set("vetId", x)} options={opts.vets} hint={delegated ? "L'assistant agit sous sa responsabilité : le vétérinaire relit et valide." : "Un assistant ne peut pas être désigné responsable."} />
           </FormGrid>
-        </ComponentCard>
-
-        <ContinuityCard patientId={v.patientId} date={v.date} followsId={v.followsId} selfId={selfId} onFollows={(id) => set("followsId", id)} />
+        </ComponentCard></div>
+        <div id="cv-suite" style={{scrollMarginTop:240}}><ContinuityCard patientId={v.patientId} date={v.date} followsId={v.followsId} selfId={selfId} onFollows={id=>{if(!Object.values(v.progressNotes||{}).some(Boolean)||window.confirm("Effacer les comparaisons avec la visite précédente ?"))onChange({...v,followsId:id,progressNotes:{}})}} />
 
         {v.patientId && <ArchiveBanner patientId={v.patientId} compact />}
-        <ComponentCard title="1. Constantes" desc="Poids, température, fréquences : prises dès l'arrivée" collapsible="open" foldKey="cons-constantes" summary={vitalsFilled ? [v.weightKg !== undefined && `${v.weightKg} kg`, v.temperature !== undefined && `${v.temperature} °C`, v.heartRate !== undefined && `FC ${v.heartRate}`, v.respRate !== undefined && `FR ${v.respRate}`].filter(Boolean).join(" · ") : "Aucune constante saisie"}>
+        {prior&&<ComponentCard title="Évolution depuis la dernière consultation" collapsible="closed" summary={prior.reason}>
+          <p>{vitalsText(prior)}</p><p>{prior.carePlan}</p>
+          {Array.from(new Set([...old,...Object.keys(v.progressNotes||{})])).map(x=><SelectField key={x} label={x} allowEmpty value={v.progressNotes?.[x]||""} options={["Résolu","Amélioré","Stable","Aggravé","Non évalué"].map(t=>({value:t,label:t}))} onChange={y=>set("progressNotes",{...v.progressNotes,[x]:y})}/>)}
+          {["Observance","Difficultés ou effets rapportés","Nouvelles plaintes"].map(k=><TextField key={k} label={k} value={history[k]||""} onChange={y=>set("interview",{...history,[k]:y})}/>)}
+        </ComponentCard>}</div>
+        <div id="cv-anamnese" style={{scrollMarginTop:240}}><ComponentCard title="2. Anamnèse et commémoratifs" desc="Ce que rapporte le propriétaire" collapsible="open" foldKey="cons-anamnese" summary={v.anamnesis ? v.anamnesis.split("\n")[0] : Object.values(history).filter(Boolean).join(" · ")||"Rien de noté"}>
+          <FormGrid>{Array.from(new Set([...fields,...Object.keys(history).filter(k=>!prior||!["Observance","Difficultés ou effets rapportés","Nouvelles plaintes"].includes(k))])).map(k=><TextField key={k} label={k} value={history[k]||""} onChange={x=>set("interview",{...history,[k]:x})}/>)}</FormGrid>
+          <div>
+            <TextAreaField label="Autres informations rapportées" value={v.anamnesis} onChange={(x) => set("anamnesis", x)} rows={3} />
+
+          </div>
+        </ComponentCard></div>
+        <div id="cv-vie" style={{scrollMarginTop:240}}><ComponentCard title="Mode de vie, alimentation et comportement" desc="Bains, produits utilisés, aliment, milieu de vie, comportement, éducation" collapsible={lifestyleFilled(v.lifestyle) || patient?.lifestyle ? "open" : "closed"} foldKey="cons-modedevie" summary={lifestyleFilled(v.lifestyle) ? lifestyleText(v.lifestyle)[0] : patient?.lifestyle ? "Mode de vie connu : à reprendre" : "Non renseigné"}>
+          <LifestyleEditor value={v.lifestyle} onChange={(x) => set("lifestyle", x)} patient={patient} />
+        </ComponentCard></div>
+        <div id="cv-constantes" style={{scrollMarginTop:240}}><ComponentCard title="3. Constantes et état général" desc="Poids, température, fréquences : prises dès l'arrivée" collapsible="open" foldKey="cons-constantes" summary={vitalsFilled ? [v.weightKg !== undefined && `${v.weightKg} kg`, v.temperature !== undefined && `${v.temperature} °C`, v.heartRate !== undefined && `FC ${v.heartRate}`, v.respRate !== undefined && `FR ${v.respRate}`].filter(Boolean).join(" · ") : "Aucune constante saisie"}>
           <FormGrid cols={3}>
             <NumberField label="Poids" suffix="kg" value={v.weightKg ?? NaN} onChange={(x) => onChange({ ...v, weightKg: Number.isFinite(x) ? x : undefined, weightMethod: undefined })} step={0.1} hint={(() => { const r = weightVsBreed(patient?.species, patient?.breed, v.weightKg, patient?.birthDate ? (Date.parse(v.date.slice(0, 10)) - Date.parse(patient.birthDate)) / (30.44 * 864e5) : undefined); return r ? `${patient?.breed} adulte : ${normText(r.norm)}${r.flag === "bas" ? " · poids en dessous" : r.flag === "haut" ? " · poids au-dessus" : ""} (repère indicatif)` : undefined; })()} />
+            <NumberField label="Taille au garrot" suffix="cm" value={v.clinicalHeight??NaN} min={0} hint={patient?.withersCm?"Dossier · "+patient.withersCm+" cm":undefined} onChange={x=>set("clinicalHeight",Number.isFinite(x)?x:undefined)}/>
             <VitalField field="temperature" norm={vnorm} value={v.temperature} onChange={(x) => set("temperature", x)} />
             <VitalField field="heartRate" norm={vnorm} value={v.heartRate} onChange={(x) => set("heartRate", x)} />
             <VitalField field="respRate" norm={vnorm} value={v.respRate} onChange={(x) => set("respRate", x)} />
@@ -172,37 +241,22 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
             <NumberField label="Douleur (0-10)" value={v.painScore ?? NaN} onChange={(x) => set("painScore", Number.isFinite(x) ? x : undefined)} min={0} max={10} />
             <NumberField label="Glycémie" suffix="g/L" value={v.glycemia ?? NaN} onChange={(x) => set("glycemia", Number.isFinite(x) ? x : undefined)} step={0.1} min={0} />
           </FormGrid>
+          {prior&&<p>Visite précédente · {vitalsText(prior)}</p>}
           <WeightByMeasures patient={patient} measures={v.measures} weightKg={v.weightKg} weightMethod={v.weightMethod} onChange={(x) => onChange({ ...v, ...x })} />
           {vitalAlerts(v, vnorm).length > 0 && <p className="rounded-lg bg-warning-50 px-3 py-2 text-theme-xs text-warning-800 dark:bg-warning-500/10 dark:text-warning-300">À noter : {vitalAlerts(v, vnorm).join(" · ")}{vnorm ? ` (norme ${vnorm.species.toLowerCase()}${vnorm.young ? ", jeune" : ""})` : ""}</p>}
-        </ComponentCard>
-
-        <ComponentCard title="2. Anamnèse et commémoratifs" desc="Ce que rapporte le propriétaire" collapsible="open" foldKey="cons-anamnese" summary={v.anamnesis ? v.anamnesis.split("\n")[0] : "Rien de noté"}>
-          <div>
-            <TextAreaField label="Anamnèse" value={v.anamnesis} onChange={(x) => set("anamnesis", x)} rows={3} />
-            {snip("anamnesis")}
-          </div>
-        </ComponentCard>
-
-        <ComponentCard title="3. Mode de vie, alimentation et comportement" desc="Bains, produits utilisés, aliment, milieu de vie, comportement, éducation" collapsible={lifestyleFilled(v.lifestyle) || patient?.lifestyle ? "open" : "closed"} foldKey="cons-modedevie" summary={lifestyleFilled(v.lifestyle) ? lifestyleText(v.lifestyle)[0] : patient?.lifestyle ? "Mode de vie connu : à reprendre" : "Non renseigné"}>
-          <LifestyleEditor value={v.lifestyle} onChange={(x) => set("lifestyle", x)} patient={patient} />
-        </ComponentCard>
-
-        <ComponentCard title="4. Examen clinique" desc="Appareil par appareil selon l'espèce, puis des volets détaillés si besoin" collapsible="open" foldKey="cons-examen" summary={[(v.systemExam ?? []).length > 0 && `${(v.systemExam ?? []).filter((e) => !e.normal).length} anomalie(s) sur ${(v.systemExam ?? []).length} appareil(s)`, v.exam && "Notes", modules.length && `${modules.length} volet(s) : ${modules.map((m) => examModule(m.key)?.label).join(", ")}`].filter(Boolean).join(" · ") || "Rien de noté"}>
-          <NacChecklist patient={patient} />
-          <SystemExamEditor species={patient?.species} value={v.systemExam} onChange={(x) => set("systemExam", x)} />
-          <ConsultPhotoField label="Photos de l'examen et des lésions" section="examen" downloadName={`Consultation ${patient?.name ?? ""} examen`} photos={v.photos} onChange={(x) => set("photos", x)} />
-          <div>
-            <TextAreaField label="Examen général : notes libres" value={v.exam} onChange={(x) => set("exam", x)} rows={2} />
-            {snip("exam")}
-          </div>
-          {modules.map((m) => {
+        </ComponentCard></div>
+        <div id="cv-examen" style={{scrollMarginTop:240}}><ComponentCard title="4. Examen clinique" desc="Appareil par appareil selon l'espèce, puis des volets détaillés si besoin" collapsible="open" foldKey="cons-examen" summary={[(v.systemExam ?? []).length > 0 && `${(v.systemExam ?? []).filter((e) => !e.normal).length} anomalie(s) sur ${(v.systemExam ?? []).length} appareil(s)`, v.exam && "Notes", modules.length && `${modules.length} volet(s) : ${modules.map((m) => examModule(m.key)?.label).join(", ")}`].filter(Boolean).join(" · ") || "Rien de noté"}>
+          <NacChecklist patient={patient} done={v.checklistDone||[]} change={x=>set("checklistDone",x)}/>
+          {Array.from(new Set([...["Vomissements","Diarrhée","Toux","Boiterie","Prurit","Convulsions"].filter(x=>[v.reason,v.anamnesis,...Object.values(history)].join(" ").toLowerCase().includes(x.toLowerCase().replace(/s$/,""))),...Object.keys(v.signReview||{})])).map(x=><SelectField key={x} label={x+" · mention à vérifier"} value={v.signReview?.[x]||""} allowEmpty options={["Confirmé à l’examen","Non observé pendant la visite","À investiguer","Non rapporté"].map(t=>({label:t,value:t}))} onChange={y=>set("signReview",{...v.signReview,[x]:y})}/>)}
+          {vitalsText(v)&&<p className="text-theme-xs">Données recueillies · {vitalsText(v)} {vitalAlerts(v,vnorm).join(" · ")}</p>}
+          <ClinicalGrid key={v.patientId} v={v} change={onChange} species={patient?.species} hints={[...moduleHints.map(x=>x.key),...modules.map(x=>x.key)]} render={m=>{
             const def = examModule(m.key);
             if (!def) return null;
             return (
               <div key={m.key} className="rounded-2xl border border-brand-200 bg-brand-25/40 p-3 dark:border-brand-800 dark:bg-brand-500/5">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <p className="text-sm font-semibold text-brand-800 dark:text-brand-300">Volet {def.label}</p>
-                  <button type="button" onClick={() => set("examModules", modules.filter((x) => x.key !== m.key))} className="rounded-full px-2 py-1 text-theme-xs text-gray-500 hover:bg-white hover:text-error-600 dark:hover:bg-white/10">Retirer le volet</button>
+                  <button type="button" onClick={() => {if(!Object.values(m.values).some(Boolean)||window.confirm("Effacer les précisions de ce volet ?"))set("examModules", modules.filter((x) => x.key !== m.key))}} className="rounded-full px-2 py-1 text-theme-xs text-gray-500 hover:bg-white hover:text-error-600 dark:hover:bg-white/10">Retirer le volet</button>
                 </div>
                 <div className="space-y-3">
                   {oralFields(def.fields,def.key,patient?.nacKind||patient?.species).map((f) => (
@@ -210,7 +264,7 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
                       <TextField label={f.label} value={m.values[f.key] ?? ""} onChange={(x) => setModule(m.key, f.key, x)} placeholder={f.placeholder} />
                       {f.chips && (
                         <div className="mt-1.5 flex flex-wrap gap-1">
-                          {f.chips.map((c) => {
+                          {f.chips.filter(c=>!(v.systemExam||[]).some(x=>x.chips.includes(c))||m.values[f.key]?.includes(c)).map((c) => {
                             const on = (m.values[f.key] ?? "").split(",").map((x) => x.trim()).includes(c);
                             return (
                               <button key={c} type="button" aria-pressed={on} onClick={() => addChip(m.key, f.key, c)} className={cn("rounded-full border px-2.5 py-1 text-[11px]", on ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 bg-white text-gray-600 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400")}>
@@ -225,27 +279,23 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
                 </div>
               </div>
             );
-          })}
+          }}/>
+          <ConsultPhotoField label="Photos de l'examen et des lésions" section="examen" downloadName={`Consultation ${patient?.name ?? ""} examen`} photos={v.photos} onChange={(x) => set("photos", x)} />
           <div>
-            <p className="mb-1.5 text-theme-xs font-medium text-gray-500">Ajouter un volet d&apos;examen</p>
-            <div className="flex flex-wrap gap-1.5">
-              {EXAM_MODULES.filter((m) => !modules.some((x) => x.key === m.key)).map((m) => {
-                const hinted = moduleHints.some((h) => h.key === m.key);
-                return (
-                  <button key={m.key} type="button" onClick={() => set("examModules", [...modules, { key: m.key, values: {} }])} className={cn("rounded-full border px-3 py-1.5 text-theme-xs font-medium", hinted ? "border-brand-400 bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300" : "border-gray-200 text-gray-600 hover:border-brand-300 dark:border-gray-700 dark:text-gray-400")}>
-                    + {m.label}{hinted ? " · suggéré" : ""}
-                  </button>
-                );
-              })}
-            </div>
+            <TextAreaField label="Examen général : notes libres" value={v.exam} onChange={(x) => set("exam", x)} rows={2} />
+
           </div>
-        </ComponentCard>
-
-        <ComponentCard title="5. Hypothèses" desc="Ce que l'on suspecte à ce stade ; les examens complémentaires viennent ensuite" collapsible="open" foldKey="cons-hypotheses" summary={v.hypotheses || "Rien de noté"}>
+        </ComponentCard></div>
+        <div id="cv-hypotheses" style={{scrollMarginTop:240}}><ComponentCard title="5. Bilan et hypothèses" desc="Ce que l'on suspecte à ce stade ; les examens complémentaires viennent ensuite" collapsible="open" foldKey="cons-hypotheses" summary={v.hypotheses || "Rien de noté"}>
+          <div className="whitespace-pre-wrap text-sm">{[v.reason,v.anamnesis,...Object.values(history),...Object.entries(v.signReview||{}).filter(([,y])=>y).map(([x,y])=>x+" · "+y),...vitalAlerts(v,vnorm),...clinicalLines({...v,systemExam:v.systemExam?.filter(x=>!x.normal)},patient?.species)].filter(Boolean).join("\n")}</div>
+          <div className="flex flex-wrap gap-2">{["Principale","Secondaire","À exclure"].map(k=><button key={k} type="button" className={medPill} onClick={()=>set("hypotheses",[v.hypotheses,k+" — "].filter(Boolean).join("\n"))}>{k}</button>)}</div>
           <TextAreaField label="Hypothèses" value={v.hypotheses} onChange={(x) => set("hypotheses", x)} rows={2} />
-        </ComponentCard>
-
-        <ComponentCard title="6. Examens complémentaires" desc="Demandez l'examen maintenant ; le résultat se saisit tout de suite ou quand il arrive (même après validation)" collapsible="open" foldKey="cons-examens" summary={requests.length ? `${requests.length} examen(s) · ${requests.filter((r) => r.status === "resultat" || r.result?.trim() || r.files?.length).length} résultat(s)` : "Aucun examen demandé"}>
+        </ComponentCard></div>
+        <div id="cv-examens" style={{scrollMarginTop:240}}><ComponentCard title="Examens complémentaires" desc="Demandez l'examen maintenant ; le résultat se saisit tout de suite ou quand il arrive (même après validation)" collapsible="open" foldKey="cons-examens" summary={v.pendingTests?.length? v.pendingTests.length+" à décider · "+requests.length+" demandé(s)" :requests.length ? `${requests.length} examen(s) · ${requests.filter((r) => r.status === "resultat" || r.result?.trim() || r.files?.length).length} résultat(s)` : "Aucun examen demandé"}>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={defer} onChange={e=>deferTest(e.target.checked)}/>Proposer sans facturer · attendre l’accord avant la demande</label>
+          {v.pendingTests?.map((x,i)=><div key={i} className="flex flex-wrap items-center gap-2 text-sm"><strong>{x.label}</strong><select className="bg-transparent dark:bg-gray-900" aria-label="Décision" value={x.decision} onChange={e=>set("pendingTests",v.pendingTests?.map((y,j)=>j===i?{...y,decision:e.target.value}:y))}>{["Proposé","Accepté","Refusé"].map(t=><option key={t}>{t}</option>)}</select>
+          <button type="button" className={medPill} disabled={actsLocked||x.decision!=="Accepté"} onClick={()=>addExam(x.label,x.type,x.key,true)}>Demander et ajouter aux actes</button>
+          <button type="button" className={medPill} onClick={()=>set("pendingTests",v.pendingTests?.filter((_,j)=>j!==i))}>Retirer</button></div>)}
           {examHints.length > 0 && (
             <div>
               <p className="mb-1.5 text-theme-xs font-medium text-gray-500">Proposés d&apos;après les volets et le motif</p>
@@ -283,11 +333,13 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
           )}
           <TextAreaField label="Remarques sur les examens (facultatif)" value={v.complementaryExams} onChange={(x) => set("complementaryExams", x)} rows={2} />
           <ConsultPhotoField label="Photos des examens (radio, écho, frottis, résultats papier)" section="imagerie" downloadName={`Consultation ${patient?.name ?? ""} examens`} photos={v.photos} onChange={(x) => set("photos", x)} />
-        </ComponentCard>
-
-        <AdministeredEditor value={v} onChange={onChange} locked={actsLocked} />
-
-        <ComponentCard title="Vaccins faits" desc="Sortis du stock, inscrits au carnet avec le lot et le rappel, facturés — jamais sur l'ordonnance" collapsible="open" foldKey="cons-vaccins" summary={(v.vaccines ?? []).length ? `${(v.vaccines ?? []).length} vaccin(s)` : "Aucun"}>
+        </ComponentCard></div>
+        <div id="cv-diagnostic" style={{scrollMarginTop:240}}><ComponentCard title="Conclusion clinique" desc={validator ? "Retenu après l'examen et les résultats ; vous pouvez corriger une proposition de l'assistant" : "Votre proposition : le vétérinaire responsable ou le DG la confirme ou la corrige en validant"} collapsible="open" foldKey="cons-diagnostic" summary={v.diagnosis || "Rien de noté"}>
+          <div className="flex flex-wrap gap-1">{["Diagnostic confirmé","Diagnostic présomptif","Syndrome","En attente d’examens","Visite préventive sans affection identifiée"].map(t=><button type="button" key={t} className={medPill} onClick={()=>set("diagnosis",[t,v.diagnosis.replace(/^(Diagnostic confirmé|Diagnostic présomptif|Syndrome|En attente d’examens|Visite préventive sans affection identifiée)( · |$)/,"")].filter(Boolean).join(" · "))}>{t}</button>)}</div>
+          <TextAreaField label={validator ? "Diagnostic retenu" : "Diagnostic proposé (à confirmer)"} value={v.diagnosis} onChange={(x) => set("diagnosis", x)} rows={2} hint="Obligatoire pour soumettre à validation. Peut attendre les résultats d'examen." />
+        </ComponentCard></div>
+        <div id="cv-soins" style={{scrollMarginTop:240}}><h3 className="font-semibold">6. Prise en charge</h3><AdministeredEditor value={v} onChange={onChange} locked={actsLocked} /></div>
+        <div id="cv-vaccins" style={{scrollMarginTop:240}}><ComponentCard title="Vaccins faits" desc="Sortis du stock, inscrits au carnet avec le lot et le rappel, facturés — jamais sur l'ordonnance" collapsible="open" foldKey="cons-vaccins" summary={(v.vaccines ?? []).length ? `${(v.vaccines ?? []).length} vaccin(s)` : "Aucun"}>
           <VaccinesEditor
             items={v.vaccines ?? []}
             species={patient?.species}
@@ -306,13 +358,8 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
               onChange({ ...v, vaccines: next, acts });
             }}
           />
-        </ComponentCard>
-
-        <ComponentCard title="7. Diagnostic" desc={validator ? "Retenu après l'examen et les résultats ; vous pouvez corriger une proposition de l'assistant" : "Votre proposition : le vétérinaire responsable ou le DG la confirme ou la corrige en validant"} collapsible="open" foldKey="cons-diagnostic" summary={v.diagnosis || "Rien de noté"}>
-          <TextAreaField label={validator ? "Diagnostic retenu" : "Diagnostic proposé (à confirmer)"} value={v.diagnosis} onChange={(x) => set("diagnosis", x)} rows={2} hint="Obligatoire pour soumettre à validation. Peut attendre les résultats d'examen." />
-        </ComponentCard>
-
-        <ComponentCard title="8. Ordonnance et mise en observation" desc="Médicaments à donner au propriétaire, et surveillance en attendant les résultats" collapsible="open" foldKey="cons-ordonnance" summary={[rx && rxFilled(rx).length ? `${rxFilled(rx).length} médicament(s)` : "", (existingRx?.length ?? 0) > 0 ? `${existingRx!.length} ligne(s) déjà prescrite(s)` : "", v.watchNote ? "Mise en observation" : ""].filter(Boolean).join(" · ") || "Rien de prescrit"}>
+        </ComponentCard></div>
+        <div id="cv-ordonnance" style={{scrollMarginTop:240}}><ComponentCard title="Ordonnance et mise en observation" desc="Médicaments à donner au propriétaire, et surveillance en attendant les résultats" collapsible="open" foldKey="cons-ordonnance" summary={[rx && rxFilled(rx).length ? `${rxFilled(rx).length} médicament(s)` : "", (existingRx?.length ?? 0) > 0 ? `${existingRx!.length} ligne(s) déjà prescrite(s)` : "", v.watchNote ? "Mise en observation" : ""].filter(Boolean).join(" · ") || "Rien de prescrit"}>
           {(existingRx?.length ?? 0) > 0 && (
             <div className="rounded-xl bg-gray-50 p-3 text-theme-sm dark:bg-white/5">
               <p className="font-medium text-gray-700 dark:text-gray-300">Déjà prescrit pour cette consultation</p>
@@ -335,22 +382,23 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
             <p className="mb-2 text-theme-xs text-gray-500">Choisis dans la bibliothèque (compagnie et élevage), en plus des consignes de l&apos;ordonnance. Ils sont gardés avec la consultation et imprimés avec l&apos;ordonnance.</p>
             <AdviceEditor value={v.advice ?? []} onChange={(a) => set("advice", a)} species={patient?.species} context={[v.reason, v.anamnesis, v.exam, v.diagnosis, v.watchNote, ...lifestyleText(v.lifestyle)].filter(Boolean).join(" \n ")} patientId={v.patientId} />
           </div>
-        </ComponentCard>
-
-        <ComponentCard title="9. Consignes et suivi" collapsible="open" foldKey="cons-consignes" summary={v.carePlan ? v.carePlan.split("\n")[0] : v.followUpDate ? `Contrôle le ${formatDate(v.followUpDate)}` : "Rien de noté"}>
+        </ComponentCard></div>
+        <div id="cv-suivi" style={{scrollMarginTop:240}}><ComponentCard title="7. Consignes et suivi" collapsible="open" foldKey="cons-consignes" summary={v.carePlan ? v.carePlan.split("\n")[0] : v.followUpDate ? `Contrôle le ${formatDate(v.followUpDate)}` : "Rien de noté"}>
           <div>
             <TextAreaField label="Plan de soins / consignes" value={v.carePlan} onChange={(x) => set("carePlan", x)} rows={3} />
             {snip("carePlan")}
           </div>
-          <TextAreaField label="Observations" value={v.observations} onChange={(x) => set("observations", x)} rows={2} />
+          <TextAreaField label="Observations du dossier" value={v.observations} onChange={(x) => set("observations", x)} rows={2} />
           <div>
             <TextField label="Contrôle recommandé le" type="date" value={v.followUpDate ?? ""} onChange={(x) => set("followUpDate", x || undefined)} />
             {v.followUpDate && patient && <AddToAgendaButton className="mt-1.5" date={v.followUpDate} title={`Contrôle : ${patient.name}`} notes={v.reason} patientId={patient.id} clientId={patient.ownerId} />}
           </div>
+          <TextField label="Pronostic" value={v.prognosis||""} onChange={x=>set("prognosis",x)}/>
+          <TextAreaField label="Notes internes · exclues de la synthèse propriétaire" value={v.clinicalPrivate||""} onChange={x=>set("clinicalPrivate",x)} rows={3}/>
           <CareStepsPlanner texts={[v.carePlan, v.watchNote ?? "", rx?.note ?? ""]} steps={v.careSteps ?? []} onSteps={(st) => set("careSteps", st)} date={v.date} patientId={v.patientId} />
-        </ComponentCard>
+        </ComponentCard></div>
       </div>
-      <div className="space-y-4 xl:space-y-6">
+      <div id="cv-actes" style={{scrollMarginTop:240}} className="space-y-4 xl:space-y-6">
         <ComponentCard
           collapsible="closed" title="Actes facturables"
           desc="Statut financier distinct du statut clinique"
@@ -362,6 +410,7 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
             )
           }
         >
+          {!!repeated.length&&<p role="alert" className="text-warning-600">Lignes à vérifier · {repeated.map(x=>x.label).join(", ")}</p>}
           {!actsLocked && (db.tariffs ?? []).some((t) => t.status === "actif") && (
             <SelectField
               label="Ajouter un acte du tarif"
@@ -369,6 +418,7 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
               onChange={(x) => {
                 const t = (db.tariffs ?? []).find((y) => y.id === x);
                 if (!t) return;
+                if(v.acts.some(a=>a.tariffId===t.id||a.label===t.name)&&!window.confirm("Cet acte est déjà présent. Ajouter une nouvelle ligne ?"))return;
                 const pr = patientProfile(db, db.patients.find((p) => p.id === v.patientId));
                 const { price, floor, variant } = tariffPrice(t, { species: pr.species, weightKg: v.weightKg ?? pr.weightKg });
                 const blank = v.acts.length === 1 && !v.acts[0].tariffId && v.acts[0].label === "Consultation" && t.category === "consultation";
@@ -407,28 +457,11 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
             );
           })()}
         </ComponentCard>
-        <ComponentCard title="Aperçu du compte rendu" actions={<Button size="xs" variant="ghost" onClick={() => setPreview((p) => !p)}>{preview ? "Masquer" : "Afficher"}</Button>}>
-          {preview ? (
-            <div className="space-y-2 text-sm text-gray-700 dark:text-gray-300">
-              <p className="font-semibold text-gray-800 dark:text-white/90">Compte rendu de consultation — brouillon</p>
-              <p>
-                {patientName(db, v.patientId)} · {clientName(db, v.clientId)} · {formatDate(v.date)}
-              </p>
-              <p><strong>Motif :</strong> {v.reason || "—"}</p>
-              <p className="whitespace-pre-line"><strong>Examen :</strong> {[systemExamSummary(v.systemExam, patient?.species), v.exam].filter(Boolean).join("\n") || "—"}</p>
-              {modules.map((m) => moduleText(m)).filter(Boolean).map((t) => <p key={t}>{t}</p>)}
-              {requests.length > 0 && <p><strong>Examens complémentaires :</strong> {requests.map((r) => `${r.label}${r.result?.trim() ? ` : ${r.result.trim()}` : " (en attente)"}`).join(" ; ")}</p>}
-              <p><strong>Diagnostic retenu :</strong> {v.diagnosis || "—"}</p>
-              {v.watchNote && <p><strong>Mise en observation :</strong> {v.watchNote}</p>}
-              <p className="whitespace-pre-wrap"><strong>Consignes :</strong> {v.carePlan || "—"}</p>
-              {v.followUpDate && <p><strong>Contrôle :</strong> {formatDate(v.followUpDate)}</p>}
-              <p className="text-theme-xs text-gray-500">{delegated ? `Reçu par ${userName(db, v.seenById)} · ` : ""}Responsable : {userName(db, v.vetId)} · Saisie : {user?.name}</p>
-            </div>
-          ) : (
-            <DemoNotice>Prévisualisez le compte rendu avant soumission. Seule la validation par le vétérinaire responsable rend le dossier définitif.</DemoNotice>
-          )}
-        </ComponentCard>
       </div>
-    </div>
+      <div id="cv-apercu" style={{scrollMarginTop:240}} className="xl:col-span-3">
+      <ComponentCard title="Aperçu de la consultation" actions={<div className="flex flex-wrap gap-1"><Button size="xs" variant="outline" onClick={()=>setPreview("medical")}>Dossier complet</Button><Button size="xs" variant="outline" onClick={()=>setPreview("client")}>Propriétaire</Button>{preview&&<Button size="xs" variant="ghost" onClick={()=>setPreview(null)}>Masquer</Button>}</div>}>
+      {preview?<><strong>{preview==="medical"?"Aperçu médical interne":"Synthèse pour le propriétaire"}</strong><ClinicalReview v={v} rx={rx} existingRx={existingRx} owner={preview==="client"}/></>:<DemoNotice>Le dossier complet inclut les notes internes et les rubriques repliées.</DemoNotice>}
+      </ComponentCard></div>
+    </div></>
   );
 }

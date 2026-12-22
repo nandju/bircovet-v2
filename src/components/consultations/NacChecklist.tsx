@@ -4,17 +4,17 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { nacKind, nacKindsFor } from "@/lib/nacGuide";
 import { updatePatient } from "@/lib/services/patientsService";
 import type { Patient } from "@/lib/types";
-import { useState } from "react";
+
 
 /** NAC et oiseaux : espèce précise, puis les points essentiels à ne pas oublier pendant la consultation. */
-export default function NacChecklist({ patient }: { patient?: Patient }) {
+export default function NacChecklist({ patient,done,change }: { patient?: Patient;done:string[];change:(x:string[])=>void }) {
   const { run } = useDemo();
-  const [done, setDone] = useState<string[]>([]);
+
   if (!patient) return null;
   const kinds = nacKindsFor(patient.species);
   if (!kinds.length) return null;
   const k = nacKind(patient.nacKind);
-  const toggle = (x: string) => setDone((d) => (d.includes(x) ? d.filter((y) => y !== x) : [...d, x]));
+  const toggle = (x: string) => change(done.includes(x) ? done.filter((y) => y !== x) : [...done, x]);
   const item = (x: string) => (
     <label key={x} className="flex items-start gap-2 text-theme-sm text-gray-700 dark:text-gray-300">
       <input type="checkbox" className="mt-1" checked={done.includes(x)} onChange={() => toggle(x)} />

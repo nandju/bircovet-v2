@@ -120,6 +120,8 @@ export function redactFigures(db: DemoDB, user: User): DemoDB {
   if (noFig("finances")) {
     set({
       payments: out.payments.filter((p) => p.userId === user.id),
+      // v106-4 : un reçu d'annulation embarque le paiement complet (montant) — même règle.
+      ...(out.voidReceipts ? { voidReceipts: out.voidReceipts.filter((r) => r.payment.userId === user.id) } : {}),
       expenses: out.expenses.filter((e) => e.requestedById === user.id).map((e) => ({ ...e, amount: 0 })),
       accounts: out.accounts.map((a) => ({ ...a, openingBalance: 0 })),
       accountTransfers: [],

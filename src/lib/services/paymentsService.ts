@@ -33,6 +33,7 @@ export const recordPayment: Service<PaymentInput, string> = (db, ctx, input) =>
       if (!inv || inv.establishmentId !== ctx.establishmentId || input.allocations.length !== 1 || line.amount !== input.amount || line.receivableId)
         fail("Sélectionnez une facture de cet établissement et respectez son solde.");
     }
+    if(d.voidReceipts?.some(x=>x.payment.opKey===input.opKey))fail("Cet encaissement a été annulé.");
     const existing = d.payments.find((p) => p.opKey === input.opKey);
     if (existing) return { message: "Paiement déjà enregistré — aucun double comptage.", data: existing.id };
     positive(input.amount, "Le montant");

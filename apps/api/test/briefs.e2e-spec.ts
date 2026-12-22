@@ -19,7 +19,7 @@ import { Test } from "@nestjs/testing";
 import { hash } from "@node-rs/argon2";
 import { PrismaNeon } from "@prisma/adapter-neon";
 import request from "supertest";
-import { createSeed, stripDemoPasswords, SCHEMA_VERSION, type DemoDB } from "@cliva/core";
+import { createSeed, extendedTarget, stripDemoPasswords, SCHEMA_VERSION, type DemoDB, type User } from "@cliva/core";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
@@ -52,6 +52,7 @@ describe("Fiches du soir & suppressions soumises au DG (e2e)", () => {
   let dgId = "";
   let vetId = "";
   let asstId = "";
+  let accId = "";
   let clientId = "";
   let billId = "";
 
@@ -86,9 +87,11 @@ describe("Fiches du soir & suppressions soumises au DG (e2e)", () => {
     const dg = data.users.find((u) => u.roleId === "dg")!;
     const vet = data.users.find((u) => u.roleId === "vet" && u.active)!;
     const asst = data.users.find((u) => u.roleId === "assistant" && u.active)!;
+    const acc = data.users.find((u) => u.roleId === "accueil" && u.active)!;
     dgId = dg.id;
     vetId = vet.id;
     asstId = asst.id;
+    accId = acc.id;
     clientId = data.clients.find((c) => c.status === "actif")!.id;
     // Dette ouverte sans paiement, créée exprès pour le scénario « élément modifié ».
     const today = new Date().toISOString().slice(0, 10);
@@ -99,6 +102,31 @@ describe("Fiches du soir & suppressions soumises au DG (e2e)", () => {
       createdAt: new Date().toISOString().slice(0, 19), createdById: data.users.find((u) => u.roleId === "dg")!.id,
     }];
     billId = "bill-e2e-briefs";
+
+    // v106-4 : entités du catalogue étendu (dépense, encaissement, mouvement de
+    // stock, ordonnance, rendez-vous, photo de patient) — mêmes formes que
+    // scripts/test-business-rules.ts.
+    const accE2e = "acc-e2e-aval";
+    const patE2e = data.patients[0]!;
+    const lotE2e = data.lots[0]!;
+    data.settings.lockedUntil = undefined;
+    data.closings = [];
+    data.accounts = [{ ...data.accounts[0]!, id: accE2e, openingDate: today, openingBalance: 100000 }];
+    data.expenses = [
+      { id: "exp-e2e", code: "DEP-E2E-1", category: "test", amount: 400, date: today, accountId: accE2e, requestedById: vetId, status: "approuvee", label: "Test e2e", withinDelegation: true },
+      { id: "exp-e2e-2", code: "DEP-E2E-2", category: "test", amount: 500, date: today, accountId: accE2e, requestedById: vetId, status: "approuvee", label: "Test DG", withinDelegation: true },
+    ];
+    data.payments = [{ id: "pay-e2e", code: "ENC-E2E-1", opKey: "op-e2e-pay", date: today, accountId: accE2e, amount: 1250, allocations: [], clientId, userId: vetId, method: "especes", kind: "acompte", note: "", reference: "" }];
+    lotE2e.qtyAvailable = 10;
+    data.movements = [{ id: "move-e2e", lotId: lotE2e.id, productId: lotE2e.productId, establishmentId: lotE2e.establishmentId, date: today, type: "correction", qty: -3, note: "", opKey: "mv-e2e-1", userId: vetId }];
+    patE2e.photos = [{ id: "ph-e2e", date: today, dataUrl: "data:image/png;base64,AA==", caption: "Photo e2e" }];
+    const appt0 = data.appointments[0]!;
+    Object.assign(appt0, { id: "rdv-e2e", status: "confirme", queueStatus: "attendu", cancelReason: undefined, clientId, patientId: patE2e.id });
+    const rx0 = data.prescriptions[0]!;
+    Object.assign(rx0, { id: "rx-e2e", code: "ORD-E2E-1", status: "validee", patientId: patE2e.id, clientId: patE2e.ownerId, vetId, authorId: vetId, deliveries: [] });
+    data.prescriptions.push({ ...rx0, id: "rx-e2e-2", code: "ORD-E2E-2" });
+    const appt2 = { ...appt0, id: "rdv-e2e-2" };
+    data.appointments.push(appt2);
 
     await prisma.clinic.upsert({
       where: { id: CLINIC },
@@ -138,6 +166,7 @@ describe("Fiches du soir & suppressions soumises au DG (e2e)", () => {
       [dgId, "dg.briefs.e2e@cliva.demo", "dg"],
       [vetId, "vet.briefs.e2e@cliva.demo", "vet"],
       [asstId, "asst.briefs.e2e@cliva.demo", "assistant"],
+      [accId, "acc.briefs.e2e@cliva.demo", "accueil"],
     ] as [string, string, string][]) {
       await prisma.account.upsert({
         where: { clinicId_userId: { clinicId: CLINIC, userId } },
@@ -158,6 +187,7 @@ describe("Fiches du soir & suppressions soumises au DG (e2e)", () => {
     tokens.dg = await login("dg.briefs.e2e@cliva.demo");
     tokens.vet = await login("vet.briefs.e2e@cliva.demo");
     tokens.asst = await login("asst.briefs.e2e@cliva.demo");
+    tokens.acc = await login("acc.briefs.e2e@cliva.demo");
   });
 
   afterAll(async () => {
@@ -271,5 +301,77 @@ describe("Fiches du soir & suppressions soumises au DG (e2e)", () => {
     // Mode « Interdit » : la demande ET la suppression directe sont refusées.
     expect((await op("avals.suppression.regler", { userId: vetId, kind: "produit", mode: "bloque" })).body.ok).toBe(true);
     expect((await op("avals.suppression.demander", { kind: "produit", id: "prd-x", reason: "Test" }, tokens.vet)).body.ok).toBe(false);
+  });
+
+  it("v106-4 : catalogue étendu côté serveur — 6 types, modes, directorRemoval réservé au DG", async () => {
+    const patId = (await state()).patients.find((p) => p.photos?.some((x) => x.id === "ph-e2e"))!.id;
+
+    // Modes par utilisateur : le compte accueil demande (il voit finances et
+    // encaissements dans la matrice de production, contrairement au vétérinaire),
+    // le vétérinaire fait les tentatives d'appel direct (ordonnance à valider…).
+    expect((await op("avals.suppression.regler", { userId: accId, kind: "all", mode: "demande" })).body.ok).toBe(true);
+    expect((await op("avals.suppression.regler", { userId: vetId, kind: "all", mode: "demande" })).body.ok).toBe(true);
+
+    // 1) Mode « Accord du DG » sur chaque type : la demande ne change rien,
+    //    la validation exécute une seule fois.
+    for (const [kind, id] of [
+      ["depense", "exp-e2e"], ["encaissement", "pay-e2e"], ["mouvement", "move-e2e"],
+      ["ordonnance", "rx-e2e"], ["rdv", "rdv-e2e"], ["photoPatient", JSON.stringify([patId, "ph-e2e"])],
+    ] as [string, string][]) {
+      const ask = await op("avals.suppression.demander", { kind, id, reason: "Erreur de saisie e2e" }, tokens.acc);
+      expect(ask.body.ok).toBe(true);
+      const sAsk = await state();
+      expect(sAsk.approvals!.find((a) => a.id === ask.body.data)!.status).toBe("en_attente");
+      // Rien n'a changé avant la décision.
+      if (kind === "depense") expect(sAsk.expenses.find((x) => x.id === "exp-e2e")!.status).toBe("approuvee");
+      if (kind === "encaissement") expect(sAsk.payments.some((p) => p.id === "pay-e2e")).toBe(true);
+      if (kind === "ordonnance") expect(sAsk.prescriptions.find((x) => x.id === "rx-e2e")!.status).toBe("validee");
+      if (kind === "rdv") expect(sAsk.appointments.find((x) => x.id === "rdv-e2e")!.status).toBe("confirme");
+      if (kind === "photoPatient") expect(sAsk.patients.find((p) => p.id === patId)!.photos.some((x) => x.id === "ph-e2e")).toBe(true);
+      const approve = await op("avals.decider", { id: ask.body.data, decision: "approuvee", note: "" });
+      expect(approve.body.ok).toBe(true);
+      const sDone = await state();
+      if (kind === "depense") expect(sDone.expenses.find((x) => x.id === "exp-e2e")!.status).toBe("rejetee");
+      if (kind === "encaissement") {
+        expect(sDone.payments.some((p) => p.id === "pay-e2e")).toBe(false);
+        expect(sDone.voidReceipts!.some((r) => r.id === "pay-e2e" && r.payment.amount === 1250)).toBe(true);
+      }
+      if (kind === "mouvement") {
+        expect(sDone.movements.some((m) => m.opKey === "undo-move:move-e2e" && m.qty === 3)).toBe(true);
+        expect(sDone.lots.find((l) => l.id === sDone.movements.find((m) => m.id === "move-e2e")!.lotId)!.qtyAvailable).toBe(13);
+      }
+      if (kind === "ordonnance") expect(sDone.prescriptions.find((x) => x.id === "rx-e2e")!.status).toBe("annulee");
+      if (kind === "rdv") expect(sDone.appointments.find((x) => x.id === "rdv-e2e")!.status).toBe("annule");
+      if (kind === "photoPatient") expect(sDone.patients.find((p) => p.id === patId)!.photos.some((x) => x.id === "ph-e2e")).toBe(false);
+      // Exécution unique : une seconde décision est refusée.
+      expect((await op("avals.decider", { id: ask.body.data, decision: "approuvee", note: "" })).body.ok).toBe(false);
+    }
+
+    // 2) Appel direct en mode « demande » : refus « Demande de validation requise. »
+    //    (les types avec un service direct : ordonnance, rendez-vous, photo).
+    expect((await op("prescriptions.annuler", { id: "rx-e2e-2", reason: "contournement" }, tokens.vet)).body.ok).toBe(false);
+    expect((await op("agenda.annulerRdv", { id: "rdv-e2e-2", reason: "contournement" }, tokens.vet)).body.ok).toBe(false);
+
+    // 3) Mode « Interdit » : la demande ET l'appel direct sont refusés.
+    expect((await op("avals.suppression.regler", { userId: accId, kind: "ordonnance", mode: "bloque" })).body.ok).toBe(true);
+    expect((await op("avals.suppression.regler", { userId: vetId, kind: "ordonnance", mode: "bloque" })).body.ok).toBe(true);
+    expect((await op("avals.suppression.demander", { kind: "ordonnance", id: "rx-e2e-2", reason: "Encore" }, tokens.acc)).body.ok).toBe(false);
+    expect((await op("prescriptions.annuler", { id: "rx-e2e-2", reason: "contournement" }, tokens.vet)).body.ok).toBe(false);
+
+    // 4) Mode « Selon le profil » : le service direct applique ses règles normales.
+    expect((await op("avals.suppression.regler", { userId: vetId, kind: "ordonnance", mode: "role" })).body.ok).toBe(true);
+    expect((await op("avals.suppression.regler", { userId: accId, kind: "ordonnance", mode: "role" })).body.ok).toBe(true);
+    expect((await op("avals.suppression.demander", { kind: "ordonnance", id: "rx-e2e-2", reason: "Encore" }, tokens.acc)).body.ok).toBe(false);
+    expect((await op("prescriptions.annuler", { id: "rx-e2e-2", reason: "Doublon réel" }, tokens.vet)).body.ok).toBe(true);
+
+    // 5) directorRemoval : DG uniquement, motif obligatoire, version exacte.
+    expect((await op("avals.suppression.appliquer", { kind: "depense", id: "exp-e2e-2", reason: "Doublon", version: "x" }, tokens.vet)).status).toBe(403);
+    expect((await op("avals.suppression.appliquer", { kind: "depense", id: "exp-e2e-2", reason: "x", version: "x" })).body.ok).toBe(false);
+    expect((await op("avals.suppression.appliquer", { kind: "depense", id: "exp-e2e-2", reason: "Doublon", version: "mauvaise" })).body.ok).toBe(false);
+    const sNow = await state();
+    const dgUser = sNow.users.find((u) => u.roleId === "dg") as User;
+    const version = extendedTarget(sNow, dgUser, "depense", "exp-e2e-2").version;
+    expect((await op("avals.suppression.appliquer", { kind: "depense", id: "exp-e2e-2", reason: "Doublon confirmé", version })).body.ok).toBe(true);
+    expect((await state()).expenses.find((x) => x.id === "exp-e2e-2")!.status).toBe("rejetee");
   });
 });

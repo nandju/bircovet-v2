@@ -579,6 +579,35 @@ test("Calculateur : méloxicam chien 12 kg à 1,5 mg/mL = 1,6 mL ; chat + parac�
   check(r2.blocked, "calcul bloqué chez le chat");
 });
 
+test("Consultation papier · passage au comptoir, achat externe et reprise sans double débit",()=>{
+ const seed=createSeed();
+ const p=seed.patients.find(x=>x.vitalStatus==="vivant"&&!x.archived)!;
+ const prod=seed.products.find(x=>x.status==="actif"&&x.salePrice>0&&productStock(seed,x.id,"est-abj",today)>=2)!;
+ const acct=seed.accounts.find(x=>x.type==="caisse"&&x.establishmentId==="est-abj")!;
+ const item={productId:prod.id,quantity:1,form:"",route:"",dose:"test",frequency:"",duration:"",instructions:""};
+ const quick=quickPrescription(seed,ctx(VET),{patientId:p.id,reason:"Papier",channel:"sur place",vetId:VET,paperActs:[{id:"a",label:"Consultation",unitPrice:10000,qty:1}],lines:[item,{...item,productId:"",external:true,molecule:"test externe"}]});
+ check(quick.ok,"ouverture du brouillon papier");
+ if(!quick.ok)return;
+ const c=quick.db.consultations[0];
+ const rx=quick.db.prescriptions.find(x=>x.consultationId===c.id&&!x.external)!;
+ const basket={clientId:p.ownerId,opKey:"test-papier",paperVisit:{id:c.id,version:JSON.stringify(c.acts)},lines:[{productId:prod.id,qty:1,unitPrice:prod.salePrice,discountPct:0,rxId:rx.id}],payment:{method:"especes" as const,accountId:acct.id,amount:prod.salePrice+10000}};
+ const paid=counterSale(quick.db,ctx(ACC),basket);
+ check(paid.ok,"vente des actes et du produit local");
+ if(!paid.ok)return;
+ check(paid.db.invoices[0].lines.length===2&&paid.db.consultations[0].invoiceId===paid.data!.invoiceId,"achat externe exclu et consultation liée");
+ check(productStock(seed,prod.id,"est-abj",today)-productStock(paid.db,prod.id,"est-abj",today)===1,"une seule unité sortie");
+ check(!counterSale(paid.db,ctx(ACC),{...basket,opKey:"second"}).ok,"double passage refusé");
+ const prior=counterSale(seed,ctx(ACC),{...basket,paperVisit:undefined,lines:[{...basket.lines[0],rxId:undefined}],payment:{...basket.payment,amount:prod.salePrice}});
+ check(prior.ok,"vente indépendante");
+ if(!prior.ok)return;
+ const input={clientId:p.ownerId,patientId:p.id,vetId:VET,date:now,reason:"Consultation papier",anamnesis:"",exam:"",hypotheses:"",diagnosis:"",carePlan:"",observations:"",complementaryExams:"",financialStatus:"non_regle" as const,acts:[],paperOrigin:{invoice:prior.data!.invoiceId}};
+ const linked=createConsultation(prior.db,ctx(DG),input);
+ check(linked.ok,"reprise de vente");
+ if(!linked.ok)return;
+ check(linked.db.movements.length===prior.db.movements.length&&linked.db.payments.length===prior.db.payments.length,"aucun second mouvement");
+ check(!createConsultation(linked.db,ctx(DG),input).ok,"pas de seconde liaison");
+});
+
 test("Vente comptoir : doublon de téléphone refusé, stock FEFO, exploitation créée avec le cheptel", () => {
   const existing = db.clients.find((c) => !c.isWalkIn && c.phone)!;
   const prod = db.products.find((p) => p.salePrice > 0 && productStock(db, p.id, "est-abj", today) >= 2)!;
@@ -2507,6 +2536,25 @@ void (async () => {
     }
     // (lignes littérales : l'import de dailyOps est plus bas dans le fichier — en CommonJS il n'est pas hissé)
     before.staffBriefs = [{ day: today, at: now, rows: [{ id: DG, name: "Directeur", role: "dg", include: true, summary: "3 actions · 1 consultation · 5 000 F", text: "Journal chronologique\n09:00 · Clients · Création" }] }];
+    // v106-4 : ordonnance de rente sans animal, reçu d'annulation d'encaissement, motif de
+    // contrepassation, revue clinique (FastVisit), règles de suppression étendues.
+    before.prescriptions.unshift({
+      id: "rx-rural-1", code: "ORD-0901", orderId: "ord-rural", orderCode: "ORD-0901", lineNo: 1,
+      patientId: "", clientId: farm0.clientId, vetId: VET, authorId: DG, date: now, status: "validee",
+      productId: before.products[0]!.id, form: "injectable", route: "IM", quantity: 12, dose: "1 mL / 10 kg",
+      frequency: "Une fois", duration: "Jour unique", instructions: "Troupeau", deliveries: [],
+      rural: { clientId: farm0.clientId, species: "Bovin", count: 12, mark: "Lot engraissement", farmId: farm0.id, target: "Bande · Lot A", linkedAt: now, linkedBy: VET },
+    } as never);
+    before.voidReceipts = [{ id: "vr-1", payment: before.payments[0] ?? { id: "pay-rt", code: "ENC-RT", opKey: "op-rt", date: today, accountId: before.accounts[0]!.id, amount: 5000, allocations: [], clientId: before.clients[0]!.id, userId: VET, method: "especes", kind: "acompte", note: "", reference: "" }, at: now, by: DG, reason: "Erreur de montant" }];
+    exp0!.voidReason = "Doublon de saisie";
+    Object.assign(consult0, {
+      visitKind: "suivi", prognosis: "Réservé", clinicalHeight: 142, clinicalPrivate: "Note interne hors synthèse",
+      checklistDone: ["interview", "exam"], signReview: { cardio: "RAS" }, interview: { appetite: "Normal" },
+      progressNotes: { evolution: "Stable" }, examLimits: { ortho: "Non fait" },
+      pendingTests: [{ label: "NFS", key: "nfs", type: "hematologie", decision: "demandee" }],
+    });
+    if (apv0?.removal) (apv0.removal as { kind: string }).kind = "depense";
+    before.settings.removalRules = { ...before.settings.removalRules, [ASST]: { encaissement: "demande" as const, photoPatient: "bloque" as const } };
     type AnyState = Record<string, unknown>;
 
     // 1. Écriture complète puis reconstitution : identique au départ, champ par champ.
@@ -5704,6 +5752,7 @@ test("Demandes de suppression · décision DG, refus, révocation et doublons",(
  check(yes.ok&&yes.db.clients.find(x=>x.id===client.id)?.status==="archive"&&yes.db.approvals?.find(x=>x.id===r.data)?.status==="approuvee"&&!decideApproval(yes.db,ctx(DG),decision).ok,"application unique");
 });
 
+
 test("v106-2 : délégations internes au niveau du serveur (canRunOperation), sans élargir au-delà", () => {
   let d0 = createSeed(new Date());
   const acc = d0.users.find((u) => u.id === ACC)!;
@@ -5717,6 +5766,55 @@ test("v106-2 : délégations internes au niveau du serveur (canRunOperation), sa
   check(!canRunOperation(d0.settings.permissions, acc.roleId, def, d0.settings.subRoles, { db: d0, userId: "autre" }), "une autre personne du même profil : refusée");
   check(!canRunOperation(d0.settings.permissions, acc.roleId, OPERATIONS["admin.parametres"]!, d0.settings.subRoles, actor(d0)), "la délégation n'ouvre aucune autre opération d'administration");
   check(!canRunOperation(d0.settings.permissions, "assistant", def, d0.settings.subRoles, { db: d0, userId: ASST }), "un autre profil, même délégué par erreur : refusé");
+});
+
+
+import {removalLabels,type RemovalKind} from "../src/lib/removal";
+import {removalCatalog,removalIntercept} from "../src/lib/removalCatalog";
+import {directorRemoval} from "../src/lib/services/approvalsService";
+test("Contrôle de toutes les rubriques · choix par personne, exception et accès serveur",()=>{
+ const seed=createSeed(new Date());
+ const g=setRemovalMode(seed,ctx(DG),{userId:VET,kind:"all",mode:"demande"});
+ if(!g.ok)throw Error(g.error);
+ check(Object.keys(g.db.settings.removalRules![VET]).length===Object.keys(removalLabels).length&&!g.db.settings.removalRules![ASST],"périmètre individuel");
+ for(const [, ,name] of Object.values(removalCatalog))if(name)check(!!serviceByName(name),"service disponible "+name);
+ const ex=setRemovalMode(g.db,ctx(DG),{userId:VET,kind:"mouvement",mode:"bloque"});
+ check(ex.ok&&ex.db.settings.removalRules![VET].mouvement==="bloque"&&ex.db.settings.removalRules![VET].depense==="demande","exceptions préservées");
+ check(!removalIntercept("missionsService.updateMissionPhoto",{id:"m",photoId:"p",caption:"x"})&&removalIntercept("missionsService.updateMissionPhoto",{id:"m",photoId:"p",remove:true})?.id==='["m","p"]',"modification et retrait distincts");
+ check(!directorRemoval(g.db,ctx(VET),{kind:"depense",id:"x",reason:"test",version:"x"}).ok,"réservé au DG");
+ const rep={...g.db.writtenReports?.[0],id:"r1",title:"Test",code:"CR1",authorId:VET,date:today} as NonNullable<DemoDB["writtenReports"]>[number];
+ g.db.writtenReports=[rep];
+ check(!serviceByName("crmService.deleteWrittenReport")!(g.db,ctx(VET),{id:"r1"} as never).ok,"pas de retrait direct");
+ const req=requestRemoval(g.db,ctx(VET),{kind:"rapport",id:"r1",reason:"Doublon"});
+ if(!req.ok)throw Error(req.error);
+ const yes=decideApproval(req.db,ctx(DG),{id:req.data!,decision:"approuvee",note:""});
+ check(yes.ok&&!yes.db.writtenReports?.length&&req.db.writtenReports?.length===1,"rapport retiré après validation");
+});
+test("Dépense, encaissement et mouvement · validation unique et écritures protégées",()=>{
+ const seed=createSeed(new Date());
+ const g=setRemovalMode(seed,ctx(DG),{userId:VET,kind:"all",mode:"demande"});if(!g.ok)throw Error(g.error);
+ const d=g.db,accountId="acc-test-aval";
+ d.settings.lockedUntil=undefined;d.closings=[];d.accounts.push({...d.accounts[0],id:accountId,openingDate:today,openingBalance:100000});
+ d.expenses.unshift({id:"exp",code:"test",category:"test",amount:400,date:today,accountId,requestedById:VET,status:"approuvee",label:"Test",withinDelegation:true});
+ d.payments.unshift({id:"pay",code:"test",opKey:"op-unique",date:today,accountId,amount:1250,allocations:[],clientId:d.clients[0].id,userId:VET,method:"especes",kind:"acompte",note:"",reference:""});
+ const lot=d.lots[0];lot.qtyAvailable=10;
+ d.movements.unshift({id:"move",lotId:lot.id,productId:lot.productId,establishmentId:lot.establishmentId,date:today,type:"correction",qty:-3,note:"",opKey:"test",userId:VET});
+ const balance=accountBalance(d,accountId);
+ function perform(kind:RemovalKind,id:string,ok=true){
+  const req=requestRemoval(d,ctx(VET),{kind,id,reason:"erreur de saisie"});if(!req.ok)throw Error(req.error);
+  const yes=decideApproval(req.db,ctx(DG),{id:req.data!,decision:"approuvee",note:""});
+  if(!ok){check(!yes.ok,"contrepassation bloquée");return d}
+  if(!yes.ok)throw Error(yes.error);return yes.db;
+ }
+ applyRoleSettings({vet:{finances:"rf",encaissement:"rc",stock:"r"}});
+ try{
+  const cost=perform("depense","exp");check(accountBalance(cost,accountId)===balance+400&&cost.expenses[0].status==="rejetee","sortie annulée");
+  const pay=perform("encaissement","pay");check(accountBalance(pay,accountId)===balance-1250&&pay.voidReceipts?.[0].id==="pay","encaissement hors solde");
+  const stock=perform("mouvement","move");check(stock.lots[0].qtyAvailable===13&&stock.movements[0].qty===3&&stock.movements[1].id==="move","inversion sans effacement");
+  d.movements[0].qty=20;perform("mouvement","move",false);
+  d.movements[0].type="delivrance";perform("mouvement","move",false);
+  d.closings.push({id:"ferme",accountId,date:today,expected:balance,counted:balance,userId:DG,note:""});perform("encaissement","pay",false);
+ }finally{applyRoleSettings()}
 });
 
 test("v106-2 : redactForRole — pré-inscriptions du portail et prix des forfaits sans le droit f", () => {

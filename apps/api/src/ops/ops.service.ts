@@ -7,7 +7,8 @@ import {
   BadRequestException, ForbiddenException, Inject, Injectable,
 } from "@nestjs/common";
 import {
-  canRunOperation, executeService, isoLocal, OPERATIONS, refreshDerived, SCHEMA_VERSION,
+  canRunOperation, executeService, isoLocal, OPERATIONS, refreshDerived, removalRefusal, SCHEMA_VERSION,
+  serviceModuleName,
   type ActionCtx, type DemoDB, type ServiceResult, type User,
 } from "@cliva/core";
 import type { Prisma } from "../generated/prisma/client";
@@ -217,6 +218,19 @@ export class OpsService {
         now: serverNowIso(),
         opKey: dto.opKey,
       };
+
+      // Suppressions (v106-4) : le MÊME contrôle que reviewBeforeRun du
+      // navigateur, sans window — le mode choisi par le DG s'applique à
+      // l'exécution directe : « Interdit » refuse, « Accord du DG » renvoie
+      // « Demande de validation requise. » (la suppression ne passe que par
+      // requestRemoval puis decideApproval/directorRemoval).
+      const refusal = removalRefusal(lockedData, ctx, serviceModuleName(def.fn) ?? undefined, serviceInput);
+      if (refusal) {
+        await tx.operation.create({
+          data: { ...opBase, status: "refused", error: refusal, resultVersion: lockedVersion },
+        });
+        return { ok: false, version: lockedVersion, error: refusal };
+      }
 
       // executeService installe le générateur d'ids déterministe (opKey).
       // (cast : le registre stocke les services sous une forme générique

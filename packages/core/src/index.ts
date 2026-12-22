@@ -22,7 +22,11 @@ export { gcalSettingsOf, sentFor } from "../../../src/lib/services/gcalService";
 export { executeService, refreshDerived, ServiceError } from "../../../src/lib/services/core";
 export type { Service } from "../../../src/lib/services/core";
 // Registre des opérations exposables par l'API (nom → {fn, module, action}).
-export { OPERATIONS, canRunOperation } from "../../../src/lib/services/registry";
+export { OPERATIONS, canRunOperation, serviceModuleName } from "../../../src/lib/services/registry";
+// Suppressions soumises au DG (v106-4) : contrôle exécuté par /api/ops
+// (sans window — l'événement « cliva-removal » ne part que du navigateur).
+export { removalRefusal } from "../../../src/lib/removal";
+export { extendedTarget } from "../../../src/lib/removalOps";
 export type { OperationDef, AnyService } from "../../../src/lib/services/registry";
 // Migration automatique des états écrits par une version plus ancienne
 // (même chaîne que upgrade() du navigateur : migrateDb).

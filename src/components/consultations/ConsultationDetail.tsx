@@ -56,7 +56,7 @@ import { clinicRxToBill, createGroupedInvoice } from "@/lib/services/invoicesSer
 import { rxUnitPrice } from "@/lib/services/prescriptionsService";
 import type { Prescription } from "@/lib/types";
 import { printPage } from "@/utils/export";
-import ConsultationSheet from "./ConsultationSheet";
+import {ClinicalPaper,ClinicalReview} from "./ClinicalReview";
 import { PrintFrame } from "@/components/print/PrintSheet";
 import { useEffect, useState } from "react";
 import { ConsultationChainCard } from "./ContinuityCard";
@@ -89,6 +89,7 @@ export default function ConsultationDetail({ id }: { id: string }) {
   const euth = useModal();
   const [del, setDel] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [ownerMode,setOwnerMode]=useState(false);
   const [amend, setAmend] = useState<{ diagnosis: string; reason: string } | null>(null);
   const [rxDraft, setRxDraft] = useState<RxDraft>(emptyRx);
   const [payInvoice, setPayInvoice] = useState<string | null>(null);
@@ -127,7 +128,7 @@ export default function ConsultationDetail({ id }: { id: string }) {
   return (
     <div className="space-y-4 md:space-y-6">
       <PrintFrame open={sheet} onClose={() => setSheet(false)} title={`Consultation ${c.code}`}>
-        <ConsultationSheet c={c} />
+        <ClinicalPaper v={c} client={ownerMode} />
       </PrintFrame>
       {c.legacy && <p className="rounded-2xl border border-blue-light-200 bg-blue-light-50 px-4 py-2.5 text-theme-sm text-blue-light-800 dark:border-blue-light-500/30 dark:bg-blue-light-500/10 dark:text-blue-light-300"><strong>{c.legacy.invoiceId ? "Facturée avant Cliva (ancien dossier)" : c.legacyPrevStatus !== undefined ? "Facturée avant Cliva (ancien cahier)" : "Visite reprise du dossier papier"}</strong>{c.legacy.date ? ` le ${c.legacy.date.split("-").reverse().join("/")}` : ""}, hors comptabilité{c.legacy.amount ? ` · montant noté : ${c.legacy.amount.toLocaleString("fr-FR")} F (estimation, non compté dans le chiffre d'affaires)` : ""}.</p>}
       <PageBreadcrumb
@@ -137,8 +138,11 @@ export default function ConsultationDetail({ id }: { id: string }) {
         records={{ clientId: c.clientId, patientId: c.patientId }}
         actions={
           <>
-            <Button size="sm" variant="outline" startIcon={<PrinterIcon />} onClick={() => setSheet(true)}>
-              Fiche (1 page)
+            <Button size="sm" variant="outline" startIcon={<PrinterIcon />} onClick={() => {setOwnerMode(false);setSheet(true)}}>
+              Fiche médicale
+            </Button>
+            <Button size="sm" variant="outline" onClick={()=>{setOwnerMode(true);setSheet(true)}}>
+              Compte rendu propriétaire · PDF
             </Button>
             <Button size="sm" variant="ghost" onClick={printPage}>
               Imprimer l&apos;écran
@@ -243,6 +247,7 @@ export default function ConsultationDetail({ id }: { id: string }) {
       {!editing && <ConsultationReportsCard consultationId={c.id} patientId={c.patientId} />}
 
       <ConsultationTeamCard c={c} />
+      {!editing && <ComponentCard title="Aperçu médical complet" className="print:hidden" collapsible="closed" summary="Toutes les rubriques et pièces jointes"><ClinicalReview v={c}/></ComponentCard>}
       {!editing && <ConsultationChainCard c={c} />}
 
       {editing && draft ? (

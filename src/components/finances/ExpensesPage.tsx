@@ -1,4 +1,5 @@
 "use client";
+import {RemovalGate} from "@/components/approvals/RemovalTools";
 
 import AppModal from "@/components/common/AppModal";
 import { apiMode } from "@/lib/api";
@@ -130,6 +131,7 @@ export default function ExpensesPage() {
           onRowClick={(e) => setDetail(e.id)}
           initialSort={{ key: "d", dir: "desc" }}
           columns={[
+            {key:"review",header:"Action",render:(e)=>e.status==="rejetee"?(e.voidReason?"Annulée":"—"):<RemovalGate kind="depense" id={e.id}/>},
             { key: "c", header: "Réf.", primary: true, render: (e) => <span className="font-medium">{e.code}</span> },
             { key: "d", header: "Date", sortValue: (e) => e.date, render: (e) => formatDate(e.date) },
             { key: "l", header: "Libellé", render: (e) => e.label },

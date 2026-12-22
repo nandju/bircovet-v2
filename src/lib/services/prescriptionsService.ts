@@ -1,3 +1,4 @@
+import {ruralSubject,type RuralSubject} from "../ruralOrder";
 import { CLINICAL_VALIDATORS, RESPONSIBLE_VET_ROLES, roleIn } from "../permissions";
 import { activatePlannedFor, daysFromDuration, slotsFromFrequency } from "../treatments";
 import { lotBlockReason, pickLotsFEFO } from "../calc";
@@ -50,6 +51,7 @@ export const rxUnitPrice = (db: Pick<DemoDB, "products">, l: Pick<Prescription, 
 export const rxLineFilled = (l: Pick<OrderLineInput, "productId" | "molecule">) => !!l.productId || !!l.molecule?.trim();
 
 export interface OrderInput {
+  rural?:RuralSubject;
   patientId: string;
   consultationId?: string;
   hospitalizationId?: string;
@@ -84,7 +86,8 @@ export const createPrescriptionOrder: Service<OrderInput, string> = (db, ctx, in
     });
     const vet = must(d.users.find((u) => u.id === input.vetId), "Responsable clinique requis.");
     if (!roleIn(vet.roleId, RESPONSIBLE_VET_ROLES)) fail("Le responsable clinique doit être un vétérinaire habilité.");
-    const patient = must(d.patients.find((p) => p.id === input.patientId), "Choisissez l'animal.");
+    const subject=input.rural?ruralSubject(d,ctx,input):undefined;
+    const patient = subject??must(d.patients.find((p) => p.id === input.patientId), "Choisissez l'animal.");
     if (patient.vitalStatus === "decede") fail("Animal décédé.");
     const orderId = uid("ord");
     const orderCode = nextCode(d, "prescription", "ORD");
@@ -94,6 +97,7 @@ export const createPrescriptionOrder: Service<OrderInput, string> = (db, ctx, in
       const sold = !!input.sale && !l.external;
       return {
         ...l,
+        rural:subject?.rural,
         patientId: patient.id,
         consultationId: input.consultationId,
         hospitalizationId: input.hospitalizationId,
@@ -335,6 +339,7 @@ export const appendToOrder: Service<{ orderId: string; lines: OrderLineInput[]; 
         orderCode,
         lineNo: n,
         orderNote: first.orderNote,
+        rural:first.rural,
         orderAdvice: advice,
         patientId: first.patientId,
         clientId: first.clientId,

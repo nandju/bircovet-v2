@@ -1,5 +1,6 @@
 "use client";
 
+import { FastMenu } from "@/components/prescriptions/FastMenu";
 import { disabledModule } from "@/lib/services/healthService";
 import { universe } from "@/lib/universe";
 import ClivaLogo from "@/components/common/ClivaLogo";
@@ -153,6 +154,7 @@ const AppSidebar: React.FC = () => {
         </Link>
       </div>
       <div className="no-scrollbar flex flex-1 flex-col overflow-y-auto pb-6 duration-300 ease-linear">
+        {showText&&<FastMenu groups={groups} label={key=>t(`items.${key}`)}/>}
         <nav className="mb-6">
           {showText && (
             <div className="mb-3 flex justify-end gap-3 px-3 text-[11px] text-cream-100/45">

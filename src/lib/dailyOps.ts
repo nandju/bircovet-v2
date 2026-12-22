@@ -8,7 +8,7 @@ export function clFamily(p?:Product){
  const key=p?.category?.trim();
  if(!key)return "Non classés";
  if(key==="medicament")return p?.subCategory||"Médicaments à préciser";
- return key.charAt(0).toUpperCase()+key.slice(1).replaceAll("_"," ");
+ return key.charAt(0).toUpperCase()+key.slice(1).replace(/_/g, " ");
 }
 export function clFamilies(db:DemoDB,from:string,to:string,site?:string){
  const products=new Map(db.products.map(p=>[p.id,p]));

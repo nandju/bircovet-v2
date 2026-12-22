@@ -18,10 +18,13 @@
  *  - restoreBackup, simulateReminder (outils de démonstration locale).
  */
 import { canWith, hasDuty, type ModuleId, type PermAction } from "../permissions";
-import type { DemoDB, InternalDuty, RoleId, SubRole } from "../types";
+import { removalCatalog, removalIntercept } from "../removalCatalog";
+import { removalMode } from "../removal";
+import type { ActionCtx, DemoDB, InternalDuty, RoleId, SubRole } from "../types";
 import { saveAdminFile, setAdminFileStatus, setDirectoryLink, toggleObligation } from "./adminFilesService";
 import { askAssistant, deleteConversation, setDraftStatus } from "./aiService";
-import { answerApproval, decideApproval, requestApproval, requestRemoval, setRemovalMode } from "./approvalsService";
+import { answerApproval, decideApproval, directorRemoval, requestApproval, requestRemoval, setRemovalMode } from "./approvalsService";
+import { attachRuralOrder } from "../ruralOrder";
 import { decideBudget, saveBudget, setPOBudgetLine, submitBudget } from "./budgetsService";
 import { createConsignment, setConsignmentStatus } from "./consignmentsService";
 import { addDocument, newDocumentVersion, setDocumentArchived } from "./documentsService";
@@ -451,6 +454,8 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "prescriptions.valider": op(validatePrescription, "prescriptions", "validate"),
   "prescriptions.annuler": op(cancelPrescription, "prescriptions", "validate"),
   "prescriptions.delivrer": op(deliverPrescription, "prescriptions", "update"),
+  /* Ordonnance de rente : rattachement à un élevage (le service exige aussi exploitations/update). */
+  "ordonnances.rural.rattacher": op(attachRuralOrder, "prescriptions", "update"),
   "traitements.creer": op(createTreatment, "prescriptions", "create", TRT_CREATE),
   "traitements.dose": op(logDose, "prescriptions", "update", TRT_UPDATE),
   "traitements.jour": op(logDay, "prescriptions", "update", TRT_UPDATE),
@@ -614,11 +619,18 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "materiel.enregistrer": op(saveEquipment, "dashboard", "read"),
   "materiel.supprimer": op(deleteEquipment, "dashboard", "read"),
   "avals.demander": opT(requestApproval),
-  "avals.decider": opW(decideApproval, ["admin"]),
-  /* v106-3 : suppressions soumises au DG. La demande est ouverte à tous (le service vérifie le droit de suppression de la personne, selon la catégorie) ; réglage des autorisations et annulation/correction de dette réservés au DG (contrôlés dans le service). */
-  "avals.suppression.demander": op(requestRemoval, "dashboard", "read"),
-  "avals.suppression.regler": op(setRemovalMode, "admin", "admin"),
-  "dettes.annuler": op(cancelBill, "admin", "admin"),
+  "avals.decider": opW(decideApproval, ["admin"]),
+
+  /* v106-3 : suppressions soumises au DG. La demande est ouverte à tous (le service vérifie le droit de suppression de la personne, selon la catégorie) ; réglage des autorisations et annulation/correction de dette réservés au DG (contrôlés dans le service). */
+
+  "avals.suppression.demander": op(requestRemoval, "dashboard", "read"),
+  /* Application directe par le DG seul (motif obligatoire dans le service). */
+  "avals.suppression.appliquer": op(directorRemoval, "admin", "admin"),
+
+  "avals.suppression.regler": op(setRemovalMode, "admin", "admin"),
+
+  "dettes.annuler": op(cancelBill, "admin", "admin"),
+
   "dettes.corriger": op(correctSupplierBill, "admin", "admin"),
   "avals.completer": op(answerApproval, "dashboard", "read"),
 
@@ -925,6 +937,15 @@ export const OPERATIONS: Record<string, OperationDef> = {
  */
 export function serviceName(fn: AnyService): string | null {
   for (const [key, def] of Object.entries(OPERATIONS)) if (def.fn === fn) return key;
+  return serviceModuleName(fn);
+}
+
+/**
+ * Nom « fichier.fonction » (format du client) — celui attendu par le
+ * catalogue des suppressions (removalCatalog), indépendant des clés
+ * « domaine.action » du registre OPERATIONS.
+ */
+export function serviceModuleName(fn: AnyService): string | null {
   for (const [file, mod] of Object.entries(MODULES))
     for (const [name, v] of Object.entries(mod)) if (v === fn) return `${file}.${name}`;
   return null;
@@ -932,10 +953,21 @@ export function serviceName(fn: AnyService): string | null {
 
 /** Fonction portée par le nom d'opération — « domaine.action » ou « fichier.fonction » (compatibilité client). */
 export function serviceByName(name: string): AnyService | null {
-  if (OPERATIONS[name]) return OPERATIONS[name].fn;
-  const [file, fn] = name.split(".");
-  const v = MODULES[file]?.[fn];
-  return typeof v === "function" ? (v as AnyService) : null;
+  const fn = OPERATIONS[name]
+    ? OPERATIONS[name].fn
+    : (MODULES[name.split(".")[0]]?.[name.split(".")[1]] as AnyService | undefined);
+  if (typeof fn !== "function") return null;
+  // Opérations du catalogue des suppressions : l'exécution directe est
+  // soumise au mode choisi par le DG (selon le profil / demande / interdit) —
+  // la vérification est refaite ici comme dans /api/ops (removalRefusal).
+  if (!Object.values(removalCatalog).some((row) => row[2] === name)) return fn;
+  return ((db: DemoDB, ctx: ActionCtx, input: unknown) => {
+    const route = removalIntercept(name, input);
+    if (route && removalMode(db, ctx.user, route.kind) !== "role") {
+      return { ok: false, error: "Suppression directe non autorisée. Consultez les avals du DG." };
+    }
+    return fn(db, ctx, input as never);
+  }) as AnyService;
 }
 
 /** Fichiers de services couverts (tout src/lib/services hors core/registry/guard — vérifié par le test de cohérence). */

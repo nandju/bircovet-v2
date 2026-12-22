@@ -13,7 +13,8 @@
  */
 import {clCloseDay} from "@/lib/dailyOps";
 import { maintenanceRefusal } from "@/lib/services/guard";
-import { serviceName } from "@/lib/services/registry";
+import {reviewBeforeRun} from "@/lib/removal";
+import { serviceModuleName, serviceName } from "@/lib/services/registry";
 import { useToast } from "@/context/ToastContext";
 import { LogoMark } from "@/icons";
 import ChangePasswordScreen from "@/components/auth/ChangePasswordScreen";
@@ -827,6 +828,15 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: maint };
       }
       try {
+        // Suppressions : le mode choisi par le DG s'applique aussi ici —
+        // « Interdit » refuse, « Accord du DG » ouvre la fenêtre de demande
+        // (événement « cliva-removal ») sans exécuter. Le même contrôle est
+        // refait côté serveur dans /api/ops (removalRefusal).
+        const refusal = reviewBeforeRun(current, ctx, serviceModuleName(svc) ?? undefined, input);
+        if (refusal) {
+          if (refusal !== "Demande de validation requise.") toast.show("error", refusal);
+          return { ok: false, error: refusal };
+        }
         r = executeService(svc, current, ctx, input);
       } catch (e) {
         // Bug dans une action : rien n'est enregistré (le service travaille sur une copie), l'application continue.

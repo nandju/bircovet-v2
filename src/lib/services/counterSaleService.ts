@@ -15,7 +15,9 @@ export const HERD_SPECIES = ["Volaille", "Bovin", "Ovin", "Caprin", "Porcin", "L
 
 import {attachFarmSale} from "../farmDossier";
 import type {CounterTarget} from "../types";
+import {paperSaleLines} from "../paperVisit";
 export interface CounterSaleInput {
+  paperVisit?:{id:string;version:string};
   target?:CounterTarget;
   /** Client existant, ou nouveau client, ou client de passage (aucun des deux). */
   clientId?: string;
@@ -63,7 +65,7 @@ export const counterSale: Service<CounterSaleInput, { invoiceId: string; clientI
     // quelle au retour du réseau (numéros provisoires remplacés à la synchro).
     const done = d.invoices.find((i) => i.channel === "comptoir" && i.notes.includes(`[${input.opKey}]`));
     if (done) return { message: "Vente déjà enregistrée.", data: { invoiceId: done.id, clientId: done.clientId } };
-    if (!input.lines.length) fail("Ajoutez au moins un produit.");
+    if (!input.lines.length&&!input.paperVisit) fail("Ajoutez au moins un produit.");
 
     // 1. Client : existant, nouveau (sans doublon de téléphone) ou de passage.
     let client: Client;
@@ -104,7 +106,7 @@ export const counterSale: Service<CounterSaleInput, { invoiceId: string; clientI
     const invId = uid("inv");
     const code = nextCode(d, "invoice", d.settings.invoicePrefix);
     const review: string[] = [];
-    const lines = input.lines.map((l,index) => {
+    const lines:import("../types").InvoiceLine[] = input.lines.map((l,index) => {
       const lineId=uid("il");
       const p = must(d.products.find((x) => x.id === l.productId), "Article introuvable.");
       positive(l.qty, `Quantité de ${p.name}`);
@@ -118,6 +120,7 @@ export const counterSale: Service<CounterSaleInput, { invoiceId: string; clientI
       return { id: lineId, label: p.brandName ?? p.name, kind: "produit" as const, productId: p.id, qty: l.qty, unitPrice: l.unitPrice, discountPct: l.discountPct, source: { kind: "vente" as const, id: invId, label: "Comptoir" } };
     });
     const taxes = (d.settings.tax?.taxes ?? []).filter((t) => (input.taxIds ?? []).includes(t.id)).map((t) => ({ ...t }));
+    lines.push(...paperSaleLines(d,ctx,client.id,invId,input.paperVisit,input.lines));
     const total = invoiceTotal({ lines, taxes });
     d.invoices.unshift({ id: invId, code, kind: "facture", channel: "comptoir", ...(taxes.length ? { taxes } : {}), clientId: client.id, payerName: client.isWalkIn ? input.walkIn?.name?.trim() || "Client de passage" : client.payerName || client.name, establishmentId: ctx.establishmentId, date: today(ctx), dueDate: addDays(today(ctx), 0), lines, status: "validee", authorId: ctx.user.id, validatedById: ctx.user.id, validatedAt: ctx.now, creditNoteIds: [], fiscalStatus: "a_transmettre_backend", notes: `Vente comptoir [${input.opKey}]`, saleInfo: { species: input.species, purpose: input.purpose?.trim() || undefined, sellerId: ctx.user.id, contact: client.isWalkIn && (input.walkIn?.name?.trim() || input.walkIn?.phone?.trim()) ? { name: input.walkIn?.name?.trim() || undefined, phone: input.walkIn?.phone?.trim() || undefined } : undefined } });
 

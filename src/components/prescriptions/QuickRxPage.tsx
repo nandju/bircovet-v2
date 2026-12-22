@@ -1,5 +1,8 @@
 "use client";
 
+import {FastCare,FastFarm} from "./FastVisit";
+import type {QuickProcedures} from "@/lib/fastVisit";
+import {QuickActs} from "../consultations/PaperDesk";
 import { greetName } from "@/lib/humanText";
 import { waText } from "@/lib/humanText";
 import { signed } from "@/lib/messageSignature";
@@ -34,11 +37,15 @@ type Who = { mode: "nouveau" | "existant"; patientId: string; owner: string; pho
 const NEW: Who = { mode: "nouveau", patientId: "", owner: "", phone: "", city: "", pet: "", species: "Chien", sex: "inconnu", age: 0, weight: NaN, acq: "" };
 
 export default function QuickRxPage() {
-  const { db, run, user } = useDemo();
+  const { db, run, user,can } = useDemo();
+  const [rural,setRural]=useState(false);
+  const [procedures,setProcedures]=useState<QuickProcedures>({care:[],vaccines:[]});
+  const hasCare=!!(procedures.care.length||procedures.vaccines.length);
   const opts = useOptions();
   const toast = useToast();
+  const [paperActs,setPaperActs]=useState<import("@/lib/types").BillableAct[]>([]);
   const [who, setWho] = useState<Who>(NEW);
-  const [channel, setChannel] = useState<QuickRxInput["channel"]>("telephone");
+  const [channel, setChannel] = useState<QuickRxInput["channel"]>("sur place");
   const [reason, setReason] = useState("");
   const [notes, setNotes] = useState("");
   const [vetId, setVetId] = useState(user && ["dg", "vet"].includes(baseRole(user.roleId)) ? user.id : "");
@@ -47,7 +54,7 @@ export default function QuickRxPage() {
   const [print, setPrint] = useState<Prescription[] | null>(null);
 
   const whoOk = who.mode === "existant" ? !!who.patientId : !!who.owner.trim() && who.phone.replace(/\D/g, "").length >= 8 && !!who.pet.trim();
-  const ready = whoOk && !!reason.trim() && !!vetId && rxFilled(rx).length > 0;
+  const ready = whoOk && !!reason.trim() && !!vetId && (rxFilled(rx).length > 0||(channel==="sur place"&&(paperActs.length>0||hasCare)));
 
   const create = () => {
     const problem = rxProblem(rx);
@@ -58,25 +65,25 @@ export default function QuickRxPage() {
         : { client: { name: who.owner, phone: who.phone, city: who.city, acquisition: who.acq || undefined }, patient: { name: who.pet, species: who.species, sex: who.sex, ageYears: who.age || undefined, weightKg: Number.isFinite(who.weight) ? who.weight : undefined } }),
       reason,
       notes,
-      channel,
+      channel, procedures:channel==="sur place"?procedures:undefined, paperActs:channel==="sur place"?paperActs:undefined,
       vetId,
       lines: rxFilled(rx),
       note: rx.note,
     });
     if (!r.ok || !r.data || !r.db) return;
     setDone(r.data);
-    setPrint(r.db.prescriptions.filter((p) => p.orderId === r.data!.orderId).sort((a, b) => (a.lineNo ?? 0) - (b.lineNo ?? 0)));
+    if(r.data.orderId)setPrint(r.db.prescriptions.filter((p) => p.orderId === r.data!.orderId).sort((a, b) => (a.lineNo ?? 0) - (b.lineNo ?? 0)));
   };
 
   const client = done ? db.clients.find((c) => c.id === done.clientId) : undefined;
   const patient = done ? db.patients.find((p) => p.id === done.patientId) : undefined;
   const lines = done ? db.prescriptions.filter((p) => p.orderId === done.orderId).sort((a, b) => (a.lineNo ?? 0) - (b.lineNo ?? 0)) : [];
   const waMsg = done && patient
-    ? `Bonjour ${greetName(client)}, voici l'ordonnance pour ${patient.name} (${lines[0]?.orderCode ?? ""}) :\n${lines.map((l) => `• ${rxDrugName(db, l)}${l.external ? " (en pharmacie)" : ""} — ${l.dose}${l.frequency ? `, ${l.frequency}` : ""}${l.duration ? `, ${l.duration}` : ""}${l.instructions ? ` (${l.instructions})` : ""}`).join("\n")}${lines[0]?.orderNote ? `\n${lines[0].orderNote}` : ""}\nRappelez-nous si l'état s'aggrave. — ${db.settings.clinicName}`
+    &&lines.length ? `Bonjour ${greetName(client)}, voici l'ordonnance pour ${patient.name} (${lines[0]?.orderCode ?? ""}) :\n${lines.map((l) => `• ${rxDrugName(db, l)}${l.external ? " (en pharmacie)" : ""} — ${l.dose}${l.frequency ? `, ${l.frequency}` : ""}${l.duration ? `, ${l.duration}` : ""}${l.instructions ? ` (${l.instructions})` : ""}`).join("\n")}${lines[0]?.orderNote ? `\n${lines[0].orderNote}` : ""}\nRappelez-nous si l'état s'aggrave. — ${db.settings.clinicName}`
     : "";
-  const wa = client?.phone ? `https://wa.me/${waNumber(client.phoneCode, client.phone)}?text=${waText(signed(db, waMsg))}` : "";
+  const wa = client?.phone && lines.length ? `https://wa.me/${waNumber(client.phoneCode, client.phone)}?text=${waText(signed(db, waMsg))}` : "";
   const reset = () => {
-    setDone(null);
+    setProcedures({care:[],vaccines:[]});setDone(null);setPaperActs([]);
     setWho(NEW);
     setReason("");
     setNotes("");
@@ -87,15 +94,16 @@ export default function QuickRxPage() {
     <div className="space-y-4 md:space-y-6">
       <PageBreadcrumb
         pageTitle="Ordonnance rapide"
-        subtitle="Appel, appel vidéo : prescrire tout de suite, compléter les fiches ensuite"
+        subtitle="Sur place ou à distance · préparer le passage au comptoir et compléter la visite ensuite"
         trail={[{ label: "Prescriptions", href: "/prescriptions" }]}
-        actions={!done && <Button size="sm" onClick={create} disabled={!ready}>Créer et imprimer</Button>}
+        actions={!done&&can("exploitations","update")&&<Button variant="outline" size="sm" onClick={()=>setRural(!rural)}>{rural?"Animal individuel":"Animaux de rente"}</Button>}
       />
 
-      {done ? (
-        <ComponentCard title={`Ordonnance ${lines[0]?.orderCode ?? ""} prête`} desc="En brouillon : à valider par le vétérinaire. Le stock n'est pas touché.">
+      {rural&&can("exploitations","update")?<FastFarm/>:done ? (
+        <ComponentCard title={lines.length?`Ordonnance ${lines[0]?.orderCode ?? ""} prête`:"Actes transmis au comptoir"} desc="En brouillon : à valider par le vétérinaire. Les soins réalisés sont déduits du stock. Les produits prescrits restent à délivrer.">
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => setPrint(lines)}>Imprimer ou enregistrer en PDF</Button>
+            <Link className="text-brand-600" href={"/stock/vente?client="+done.clientId}>Ouvrir le comptoir</Link>
+            {lines.length>0&&<Button size="sm" onClick={() => setPrint(lines)}>Imprimer ou enregistrer en PDF</Button>}
             {wa && <a href={wa} target="_blank" rel="noreferrer" className="inline-flex items-center rounded-lg bg-[#25D366] px-4 py-2 text-sm font-medium text-white hover:opacity-90">Envoyer par WhatsApp</a>}
             <Button size="sm" variant="outline" onClick={reset}>Nouvelle ordonnance rapide</Button>
           </div>
@@ -104,7 +112,7 @@ export default function QuickRxPage() {
             <ul className="mt-2 space-y-1.5">
               {client?.incomplete && <li><Link href={`/clients/${client.id}/modifier`} className="font-medium text-brand-600 hover:underline">Fiche du client {client.name}</Link> : adresse, contacts…</li>}
               {patient?.incomplete && <li><Link href={`/patients/${patient.id}`} className="font-medium text-brand-600 hover:underline">Fiche de {patient.name}</Link> : race, date de naissance, puce…</li>}
-              <li><Link href={`/consultations/${done.consultationId}`} className="font-medium text-brand-600 hover:underline">La consultation à distance</Link> : ce qui a été vu, diagnostic, puis validation.</li>
+              <li><Link href={`/consultations/${done.consultationId}`} className="font-medium text-brand-600 hover:underline">La consultation à compléter</Link> : ce qui a été vu, diagnostic, puis validation.</li>
             </ul>
           </div>
         </ComponentCard>
@@ -140,12 +148,13 @@ export default function QuickRxPage() {
             </ComponentCard>
             <ComponentCard title="2. Ce qui est rapporté">
               <div className="flex flex-wrap gap-1.5">
-                {([["telephone", "Appel téléphonique"], ["video", "Appel vidéo"], ["sur place", "Sur place"]] as const).map(([k, l]) => (
-                  <button key={k} type="button" aria-pressed={channel === k} onClick={() => setChannel(k)} className={cn("rounded-full border px-3 py-1.5 text-theme-xs font-medium", channel === k ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 text-gray-600 dark:border-gray-700 dark:text-gray-400")}>
+                {([["telephone", "Appel téléphonique"], ["video", "Appel vidéo"], ["sur place", "Sur place · papier"]] as const).map(([k, l]) => (
+                  <button key={k} type="button" aria-pressed={channel === k} onClick={() => {if(k!=="sur place"&&(hasCare||paperActs.length))return toast.show("error","Retirez les actes sur place avant de passer à distance.");setChannel(k)}} className={cn("rounded-full border px-3 py-1.5 text-theme-xs font-medium", channel === k ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 text-gray-600 dark:border-gray-700 dark:text-gray-400")}>
                     {l}
                   </button>
                 ))}
               </div>
+              {channel==="sur place"&&<QuickActs acts={paperActs} change={setPaperActs} patientId={who.patientId}/>}
               <div><TextField label="Motif" required value={reason} onChange={setReason} placeholder="Ex. Diarrhée depuis hier, mange moins" /><QuickChips kind="motif" value={reason} onChange={setReason} /></div>
               <TextAreaField label="Ce que vous avez vu ou entendu (facultatif)" value={notes} onChange={setNotes} rows={3} placeholder="Ex. Vu en vidéo : chiot abattu, ventre souple, pas de sang dans les selles." />
               <QuickChips kind="constat" value={notes} onChange={setNotes} />
@@ -153,8 +162,11 @@ export default function QuickRxPage() {
           </div>
           <ComponentCard title="3. Ordonnance">
             <SelectField label="Vétérinaire prescripteur" required value={vetId} onChange={setVetId} options={opts.vets} />
+            {channel==="sur place"&&<FastCare value={procedures} change={setProcedures} species={who.mode==="existant"?db.patients.find(x=>x.id===who.patientId)?.species:who.species}/>}
             <RxDraftEditor value={rx} onChange={setRx} patientId={who.mode === "existant" ? who.patientId : undefined} />
-            <p className="text-theme-xs text-gray-500">« Créer et imprimer » ouvre l&apos;ordonnance : imprimez-la, ou choisissez « Enregistrer au format PDF » dans la fenêtre d&apos;impression pour l&apos;envoyer.</p>
+            <div className="flex flex-wrap items-center justify-end gap-3 border-t pt-4">
+            {!ready&&<span className="text-xs">Vérifiez le patient, le motif, le vétérinaire et ajoutez un acte ou un médicament.</span>}
+            <Button onClick={create} disabled={!ready}>{rxFilled(rx).length?"Créer et imprimer":"Transmettre au comptoir"}</Button></div>
           </ComponentCard>
         </div>
       )}
