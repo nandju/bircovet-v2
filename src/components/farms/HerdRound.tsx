@@ -1,4 +1,6 @@
 "use client";
+import {RuralDesk} from "../prescriptions/RuralDesk";
+import {RuralPDF} from "./RuralPDF";
 import AssignModal,{type AssignPrefill} from "@/components/prophylaxis/AssignModal";
 import ProgramEditor from "@/components/prophylaxis/ProgramEditor";
 import PlanDetail from "@/components/prophylaxis/PlanDetail";
@@ -459,6 +461,7 @@ export function HerdRound({farm,onOpen,quick,missionId}:{farm:Farm;missionId?:st
   const follow=write&&previous&&<Button size="sm" variant="outline" onClick={()=>setDraft({...fresh(),field:{purpose:"Visite de suivi"},review:{previousId:previous.id,checks:[],cases:[]}})}><FarmIcon label="Historique"/>Visite de suivi</Button>;
   if(!write&&!pending.length)return null;
   return <>
+    {!quick&&<RuralDesk farm={farm}/>}
     {quick?write&&<><Button size="sm" onClick={()=>setDraft(fresh())}><FarmIcon label="Visite"/>Nouvelle visite d’exploitation</Button>{follow}</>:<section className="cr-panel">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h3 className="font-semibold"><FarmIcon label="Santé et prises en charge" />Suivi du troupeau</h3>
@@ -506,7 +509,7 @@ export function HerdRound({farm,onOpen,quick,missionId}:{farm:Farm;missionId?:st
     </AppModal>}
     </section>}
     {saved&&<AppModal isOpen size="lg" title="Visite enregistrée" onClose={()=>finish("")}>
-      <div className="cr-form"><VisitReport visit={saved}/>
+      <div className="cr-form"><VisitReport visit={saved}/><details><summary className="cursor-pointer">PDF et WhatsApp</summary><RuralPDF farm={farm} visit={saved}/></details>
       <p>Retrouvez le rapport dans Visites et historique, les contrôles dans l’agenda et les soins dans Santé et prises en charge.</p>
       {invoice?<Link className="underline" href={"/facturation/factures/"+invoice.id}>Ouvrir le brouillon · {invoice.code}</Link>:billing&&<p>Pour facturer ultérieurement, utilisez « Facturer ce bilan » dans Santé et prises en charge.</p>}</div>
     </AppModal>}

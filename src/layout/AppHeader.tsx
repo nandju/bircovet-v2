@@ -1,5 +1,6 @@
 "use client";
 
+import {RemovalPrompt} from "@/components/approvals/RemovalTools";
 import { NewsBand, BandPublisher } from "@/components/common/NewsBand";
 import ClivaLogo from "@/components/common/ClivaLogo";
 import { ThemeToggleButton } from "@/components/common/ThemeToggleButton";
@@ -34,7 +35,7 @@ const AppHeader: React.FC = () => {
 
   return (
     <header className="sticky top-0 z-9999 w-full border-gray-200/70 bg-white/80 backdrop-blur-md xl:border-b dark:border-gray-800 dark:bg-gray-900 print:hidden">
-      <NewsBand key={user?.id}/>
+      <RemovalPrompt key={"suppression-"+user?.id}/><NewsBand key={user?.id}/>
       <div className="flex grow flex-col items-center justify-between xl:flex-row xl:px-6">
         <div className="flex w-full items-center justify-between gap-2 border-b border-gray-200 px-3 py-3 sm:gap-4 xl:w-auto xl:min-w-0 xl:flex-1 xl:justify-normal xl:border-b-0 xl:px-0 xl:py-3.5 dark:border-gray-800">
           <button

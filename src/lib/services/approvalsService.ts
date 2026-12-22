@@ -1,3 +1,5 @@
+import {applyExtended,extendedTarget} from "../removalOps";
+import {removalCatalog,type ExtendedKind} from "../removalCatalog";
 import { uid } from "../format";
 import type { ApprovalRequest } from "../types";
 import { audit, fail, must, nextCode, notify, produce, type Service } from "./core";
@@ -10,20 +12,21 @@ import {cancelInvoice} from "./invoicesService";
 import {deleteProduct,deleteConsultation} from "./trashService";
 import {setClientArchived} from "./clientsService";
 
-export const setRemovalMode:Service<{userId:string;kind:RemovalKind;mode:RemovalMode}>=(db,ctx,input)=>produce(db,d=>{
+export const setRemovalMode:Service<{userId:string;kind:RemovalKind|"all";mode:RemovalMode}>=(db,ctx,input)=>produce(db,d=>{
  if(ctx.user.roleId!=="dg")fail("Seul le DG règle les autorisations.");
  const u=must(d.users.find(x=>x.id===input.userId&&x.active&&x.roleId!=="dg"),"Choisissez un collaborateur actif.");
- if(!Object.hasOwn(removalLabels,input.kind)||!["role","demande","bloque"].includes(input.mode))fail("Choix incorrect.");
+ if((input.kind!=="all"&&!Object.hasOwn(removalLabels,input.kind))||!["role","demande","bloque"].includes(input.mode))fail("Choix incorrect.");
  d.settings.removalRules??={};
  const prefs=d.settings.removalRules[u.id]??={};
- prefs[input.kind]=input.mode;
- audit(d,ctx,{module:"Avals",action:"Autorisation de suppression",target:u.name+" · "+removalLabels[input.kind]+" · "+input.mode});
+ for(const key of input.kind==="all"?Object.keys(removalLabels) as RemovalKind[]:[input.kind])prefs[key]=input.mode;
+ audit(d,ctx,{module:"Avals",action:"Autorisation de suppression",target:u.name+" · "+(input.kind==="all"?"Toutes les rubriques":removalLabels[input.kind])+" · "+input.mode});
  return {message:"Autorisation mise à jour."};
 });
 
 function removalTarget(d:DemoDB,who:string,kind:RemovalKind,id:string){
  const u=must(d.users.find(x=>x.id===who&&x.active),"Collaborateur inactif.");
  if(removalMode(d,u,kind)!=="demande"||!Object.hasOwn(removalLabels,kind))fail("Demande non autorisée ou autorisation retirée.");
+ if(Object.hasOwn(removalCatalog,kind))return extendedTarget(d,u,kind as ExtendedKind,id);
  const role=u.roleId;
  const deny=()=>fail("Accès insuffisant ou élément non admissible.");
  let label="",impact="",link="",version:unknown;
@@ -60,6 +63,19 @@ function removalTarget(d:DemoDB,who:string,kind:RemovalKind,id:string){
  }
  return {label,impact,link,version:JSON.stringify([label,impact,version])};
 }
+export const directorRemoval:Service<{kind:ExtendedKind;id:string;reason:string;version:string}>=(db,ctx,input)=>produce(db,d=>{
+ if(ctx.user.roleId!=="dg"||!Object.hasOwn(removalCatalog,input.kind))fail("Action réservée au DG.");
+ const {kind,id,reason,version}=input;
+ if(reason.trim().length<3)fail("Indiquez un motif.");
+ if(d.approvals?.some(a=>a.removal?.kind===kind&&a.refId===id&&["en_attente","info_demandee"].includes(a.status)))fail("Traitez la demande existante dans Avals.");
+ const target=extendedTarget(d,ctx.user,kind,id);
+ if(target.version!==version)fail("Élément modifié. Vérifiez la fiche.");
+ const r=applyExtended(d,ctx,ctx.user,kind,id,reason.trim());
+ if(!r.ok)fail(r.error);
+ Object.assign(d,r.db);
+ audit(d,ctx,{module:"Avals",action:removalLabels[kind],target:target.label,reason});
+ return {message:"Opération enregistrée."};
+});
 export const requestRemoval:Service<{kind:RemovalKind;id:string;reason:string},string>=(db,ctx,input)=>produce(db,d=>{
  const {kind,id}=input,reason=input.reason.trim();
  if(reason.length<3||reason.length>800)fail("Précisez le motif en 3 à 800 caractères.");
@@ -78,7 +94,7 @@ function applyRemoval(d:DemoDB,ctx:ActionCtx,a:ApprovalRequest){
  const id=must(a.refId),{kind,reason,version}=must(a.removal);
  if(removalTarget(d,a.requestedById,kind,id).version!==version)fail("Élément modifié. Refusez cette demande et faites-en créer une nouvelle.");
  const data={id,reason:a.code+" · "+reason};
- const r=kind==="dette"?cancelBill(d,ctx,data):kind==="produit"?deleteProduct(d,ctx,data):kind==="consultation"?deleteConsultation(d,ctx,data):kind==="client"?setClientArchived(d,ctx,{...data,archived:true}):cancelInvoice(d,ctx,{...data,remove:true});
+ const r=Object.hasOwn(removalCatalog,kind)?applyExtended(d,ctx,must(d.users.find(x=>x.id===a.requestedById)),kind as ExtendedKind,id,data.reason):kind==="dette"?cancelBill(d,ctx,data):kind==="produit"?deleteProduct(d,ctx,data):kind==="consultation"?deleteConsultation(d,ctx,data):kind==="client"?setClientArchived(d,ctx,{...data,archived:true}):cancelInvoice(d,ctx,{...data,remove:true});
  if(!r.ok)fail(r.error);
  Object.assign(d,r.db);
  return must(d.approvals?.find(x=>x.id===a.id));

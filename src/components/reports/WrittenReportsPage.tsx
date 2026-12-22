@@ -1,4 +1,5 @@
 "use client";
+import {RemovalGate} from "@/components/approvals/RemovalTools";
 
 /**
  * Registre des comptes rendus : chaque collaborateur range ici ses comptes rendus — écrits dans Cliva ou
@@ -51,6 +52,14 @@ interface Row {
 
 const EMPTY = (authorId: string, today: string): WrittenReportInput => ({ type: "interne", title: "", date: today, participants: "", body: "", url: "", decisions: "", tags: [], authorId });
 
+function ReportRemoval({row:r,remove}:{row:Row;remove:()=>void}){
+ const {db,user}=useDemo();
+ if(r.report)return <RemovalGate kind="rapport" id={r.report.id}>{(r.report.authorId===user?.id||user?.roleId==="dg")&&<Button size="xs" variant="ghost" onClick={remove}>Retirer</Button>}</RemovalGate>;
+ if(r.source==="mission")return <RemovalGate kind="rapportMission" id={r.key.slice(3)}/>;
+ if(r.source==="reunion")return <RemovalGate kind="reunion" id={r.key.slice(2)}/>;
+ const id=r.key.slice(2),farm=db.farms.find(x=>x.visits?.some(v=>v.id===id));
+ return farm?<RemovalGate kind="rapportVisite" id={JSON.stringify([farm.id,id])}/>:null;
+}
 export default function WrittenReportsPage() {
   const { db, run, user, today, can } = useDemo();
   const opts = useOptions();
@@ -112,10 +121,11 @@ export default function WrittenReportsPage() {
                 <div className="flex flex-wrap gap-1.5">
                   {r.url && <a href={r.url} target="_blank" rel="noreferrer" className="rounded-lg border border-gray-200 px-3 py-1.5 text-theme-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300">Ouvrir le document</a>}
                   {r.href && canOpenPath(can, r.href) && <Link href={r.href} className="rounded-lg border border-gray-200 px-3 py-1.5 text-theme-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300">Voir</Link>}
+                  <ReportRemoval row={r} remove={()=>setDel(r.report!)}/>
                   {r.report && (r.report.authorId === user?.id || user?.roleId === "dg") && (
                     <>
                       <Button size="xs" variant="ghost" onClick={() => setEdit({ ...r.report!, tags: r.report!.tags })}>Modifier</Button>
-                      <Button size="xs" variant="ghost" onClick={() => setDel(r.report!)}>Retirer</Button>
+
                     </>
                   )}
                 </div>

@@ -1,4 +1,5 @@
 "use client";
+import {PaperBasket,paperForBasket} from "../consultations/PaperDesk";
 import {CounterFarmLink} from "@/components/farms/FarmDossier";
 import type {CounterTarget} from "@/lib/types";
 import {productMatches} from "@/components/common/WorkTools";
@@ -91,8 +92,11 @@ export default function CounterSalePage() {
   const taxCatalogue = db.settings.tax?.taxes ?? [];
   const [taxIds, setTaxIds] = useState<string[]>(() => db.settings.tax?.defaultIds ?? []);
   const saleTaxes = taxCatalogue.filter((t) => taxIds.includes(t.id));
-  const salesHT = lines.reduce((s, l) => s + Math.round(l.qty * l.unitPrice * (1 - l.discountPct / 100)), 0);
-  const salesTotal = invoiceTotal({ lines: lines.map((l, i) => ({ id: String(i), label: "", kind: "produit" as const, qty: l.qty, unitPrice: l.unitPrice, discountPct: l.discountPct })), taxes: saleTaxes });
+  const [paperId,choosePaper]=useState("");
+  const paper=mode==="existant"&&can("facturation","create")?db.consultations.find(x=>x.id===paperId&&x.clientId===client?.id&&x.establishmentId===establishment?.id&&x.context==="clinique"&&x.fromQuickRx&&!x.invoiceId&&x.acts.some(y=>y.unitPrice>0)):undefined;
+  const combined=[...lines,...(paper?.acts||[]).map(x=>({...x,discountPct:0}))];
+  const salesHT = combined.reduce((s, l) => s + Math.round(l.qty * l.unitPrice * (1 - l.discountPct / 100)), 0);
+  const salesTotal = invoiceTotal({ lines: combined.map((l, i) => ({ id: String(i), label: "", kind: "produit" as const, qty: l.qty, unitPrice: l.unitPrice, discountPct: l.discountPct })), taxes: saleTaxes });
   const settleInv = (served?.settle ?? []).map((id) => db.invoices.find((i) => i.id === id)).filter((i): i is NonNullable<typeof i> => !!i).map((i) => ({ inv: i, due: Math.max(0, invoiceBalance(db, i)) })).filter((x) => x.due > 0);
   const total = salesTotal + settleInv.reduce((s, x) => s + x.due, 0);
   const offer = client ? activeBirthdayOffer(db, client.id, today) : null;
@@ -101,7 +105,7 @@ export default function CounterSalePage() {
     if (!c) return;
     setMode("existant");
     setClient(c);
-    setLines(r.lines);
+    setLines(r.lines);choosePaper(paperForBasket(db,r.lines)||"");
     setServed({ orderCode: r.orderCode, skipped: [], settle: r.settleInvoiceIds });
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -161,9 +165,9 @@ export default function CounterSalePage() {
     setPurpose("");setFarmTarget(undefined);
     setReceived("");
     setSplit(null);
-    setServed(null);
+    setServed(null);choosePaper("");
   };
-  const canSell = can("encaissement", "create") && lines.length > 0 && (mode === "passage" || (mode === "existant" && client) || (mode === "nouveau" && nc.name.trim() && nc.phone.trim() && !dupOfNew)) && (mode !== "passage" || (split ? paidAll >= total : recv >= total)) && (!split || (!!splitAccount && splitAmt > 0 && (split.method !== "mobile_money" || !!split.operator)));
+  const canSell = can("encaissement", "create") && combined.length > 0 && (mode === "passage" || (mode === "existant" && client) || (mode === "nouveau" && nc.name.trim() && nc.phone.trim() && !dupOfNew)) && (mode !== "passage" || (split ? paidAll >= total : recv >= total)) && (!split || (!!splitAccount && splitAmt > 0 && (split.method !== "mobile_money" || !!split.operator)));
   const submit = () => {
     const r = run(counterSale, {
       clientId: mode === "existant" ? client?.id : undefined,
@@ -171,6 +175,7 @@ export default function CounterSalePage() {
       herd: mode === "passage" ? [] : herdList,
       farm: { name: farm.name, location: farm.location || (mode === "nouveau" ? nc.city : client?.city ?? "") },
       lines,
+      paperVisit:paper?{id:paper.id,version:JSON.stringify(paper.acts)}:undefined,
       rxSkipped: served?.skipped.map((x) => x.id),
       settleInvoiceIds: settleInv.map((x) => x.inv.id),
       payment: { method, operator: method === "mobile_money" ? operator : undefined, accountId: account?.id ?? "", amount: split ? firstPaid : Math.min(recv || total, total) },
@@ -199,7 +204,7 @@ export default function CounterSalePage() {
             Vente <strong>{done.code}</strong> enregistrée · {formatXOF(done.total)} · {done.clientName}
           </p>
           <div className="flex flex-wrap gap-2">
-            {can("prescriptions", "create") && done.clientId && done.invoiceId && (
+            {done.lines.some(x=>!x.rxId)&& !done.lines.some(x=>x.rxId)&&can("prescriptions", "create") && done.clientId && done.invoiceId && (
               db.patients.some((p) => p.ownerId === done.clientId && p.vitalStatus === "vivant")
                 ? <Button size="sm" variant="outline" onClick={() => setRxOpen(true)}>Faire l&apos;ordonnance de cette vente</Button>
                 : <span className="self-center text-theme-xs text-gray-500">Pour une ordonnance, enregistrez d&apos;abord l&apos;animal du client.</span>
@@ -223,7 +228,7 @@ export default function CounterSalePage() {
       {served && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-brand-200 bg-brand-25 px-4 py-3 text-sm dark:border-brand-900 dark:bg-brand-500/10">
           <span className="text-brand-800 dark:text-brand-200">Ordonnance <strong>{served.orderCode}</strong> chargée : retirez ce que le client ne prend pas aujourd&apos;hui, il sera rappelé.</span>
-          <button type="button" onClick={() => { setServed(null); setLines([]); }} className="text-theme-xs font-medium text-brand-700 underline dark:text-brand-300">Annuler le chargement</button>
+          <button type="button" onClick={() => { setServed(null);choosePaper(""); setLines([]); }} className="text-theme-xs font-medium text-brand-700 underline dark:text-brand-300">Annuler le chargement</button>
         </div>
       )}
 
@@ -384,7 +389,8 @@ export default function CounterSalePage() {
             )}
           </div>
 
-          {lines.length === 0 ? (
+          <PaperBasket client={mode==="existant"?client?.id:undefined} id={paper?.id} choose={choosePaper}/>
+          {combined.length === 0 ? (
             <p className="rounded-xl border border-dashed border-gray-200 px-4 py-8 text-center text-sm text-gray-500 dark:border-gray-700">Recherchez un produit pour l&apos;ajouter au panier.</p>
           ) : (
             <ul className="divide-y divide-gray-100 dark:divide-gray-800">

@@ -9,6 +9,7 @@
  */
 import {clCloseDay} from "@/lib/dailyOps";
 import { maintenanceRefusal } from "@/lib/services/guard";
+import {reviewBeforeRun} from "@/lib/removal";
 import { serviceName } from "@/lib/services/registry";
 import { useToast } from "@/context/ToastContext";
 import { LogoMark } from "@/icons";
@@ -332,6 +333,8 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: maint };
       }
       try {
+        const refusal=reviewBeforeRun(current,ctx,serviceName(svc),input);
+        if(refusal){if(refusal!=="Demande de validation requise.")toast.show("error",refusal);return {ok:false,error:refusal}}
         r = serverMode ? sync.submit(svc, current, ctx, input) : svc(current, ctx, input);
       } catch (e) {
         // Bug dans une action : rien n'est enregistré (le service travaille sur une copie), l'application continue.

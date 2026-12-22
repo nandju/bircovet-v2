@@ -13,6 +13,8 @@ import { useToast } from "@/context/ToastContext";
 import { emptyRx, rxFilled, rxProblem, type RxDraft } from "./RxDraftEditor";
 import type { ConsultationContext } from "@/lib/types";
 import { useEffect, useState } from "react";
+import {PaperDesk} from "./PaperDesk";
+import {clinicalEmpty} from "./ClinicalReview";
 import { useFormDraft } from "@/hooks/useFormDraft";
 import { formatDateTime } from "@/lib/format";
 import ConsultationEditor, { emptyConsultation } from "./ConsultationEditor";
@@ -84,7 +86,7 @@ export default function NewConsultation() {
   const draft = useFormDraft<{ v: ConsultationInput; rx: RxDraft }>(draftKey, { v, rx }, (d) => {
     setV(d.v);
     setRx(d.rx);
-  }, { isEmpty: (d) => !d.v.reason.trim() && !d.v.anamnesis.trim() && !d.v.exam.trim() && !d.v.diagnosis.trim() && !rxFilled(d.rx).length });
+  }, { isEmpty: clinicalEmpty });
 
   const save = (mode: "brouillon" | "soumettre" | "facturer") => {
     const problem = rxProblem(rx);
@@ -139,6 +141,7 @@ export default function NewConsultation() {
           <button type="button" className="font-medium underline" onClick={() => { draft.clear(); router.refresh(); window.location.reload(); }}>Repartir d&apos;une fiche vide</button>
         </p>
       )}
+      <PaperDesk patientId={v.patientId} key={v.patientId}/>
       <ConsultationEditor value={v} onChange={setV} rx={rx} onRx={setRx} />
     </div>
   );

@@ -1539,6 +1539,17 @@ export interface NutritionPlan {
 }
 
 export interface Consultation {
+  checklistDone?: string[];
+  signReview?: Record<string,string>;
+  visitKind?: string;
+  interview?: Record<string,string>;
+  progressNotes?: Record<string,string>;
+  examLimits?: Record<string,string>;
+  clinicalHeight?: number;
+  clinicalPrivate?: string;
+  prognosis?: string;
+  pendingTests?: {label:string;key?:string;type:ExamType;decision:string}[];
+
   condition?:import("./condition").Condition;
   groupIds?: string[];
   visitGroup?: string;
@@ -1784,6 +1795,7 @@ export interface Delivery {
 }
 
 export interface Prescription {
+  rural?:import("./ruralOrder").RuralOrder;
   id: ID;
   code: string;
   patientId: ID;
@@ -2668,6 +2680,7 @@ export interface Payment {
 }
 
 export interface Expense {
+  voidReason?:string;
   id: ID;
   code: string;
   date: ISODate;
@@ -3724,6 +3737,7 @@ export interface HerdTemplate {
 }
 
 export interface DemoDB {
+  voidReceipts?:{id:string;payment:Payment;at:string;by:string;reason:string}[];
   staffBriefs?:{day:string;at:string;rows:ReturnType<typeof import("./dailyOps").clStaffDay>}[];
   herdTemplates?:HerdTemplate[];
   /** Frais de déplacement remis aux intervenants (hors comptabilité). */

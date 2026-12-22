@@ -53,7 +53,7 @@ export default function BillingDocument({
   return (
     <div className="cliva-doc relative overflow-hidden rounded-3xl border border-gray-200/70 bg-white p-5 shadow-cliva sm:p-8 dark:border-gray-800 dark:bg-gray-900 print:border-0 print:p-0 print:shadow-none print:dark:bg-white">
       <div
-        className="pointer-events-none absolute inset-0 flex items-center justify-center"
+        className="pointer-events-none absolute inset-0 flex items-center justify-center" style={title==="Bon de livraison"?{display:"none"}:undefined}
         aria-hidden
       >
         <span className="-rotate-[24deg] text-center text-3xl font-bold tracking-widest text-error-500/10 sm:text-5xl">

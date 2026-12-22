@@ -10,6 +10,7 @@ import StatusBadge from "@/components/common/StatusBadge";
 import AdviceEditor, { adviceText } from "@/components/advice/AdviceEditor";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
+import {ruralLabel} from "@/lib/ruralOrder";
 import { patientName, productName, userName } from "@/lib/calc";
 import { formatDate, normalize } from "@/lib/format";
 import { waNumber } from "@/lib/followup";
@@ -58,7 +59,7 @@ export default function OrdersView({ q, status }: { q: string; status?: string }
         (!status || g.lines.some((l) => l.status === status)) &&
         (!vet || g.lines.some((l) => l.vetId === vet || l.authorId === vet)) &&
         (!from || g.date.slice(0, 10) >= from) &&
-        (!t || normalize(`${g.code} ${patientName(db, g.lines[0].patientId)} ${g.lines.map((l) => rxDrugName(db, l)).join(" ")} ${g.lines[0].orderNote ?? ""} ${adviceText(g.lines[0].orderAdvice)}`).includes(t)),
+        (!t || normalize(`${g.code} ${ruralLabel(g.lines[0].rural)??patientName(db, g.lines[0].patientId)} ${g.lines.map((l) => rxDrugName(db, l)).join(" ")} ${g.lines[0].orderNote ?? ""} ${adviceText(g.lines[0].orderAdvice)}`).includes(t)),
     );
   }, [db, q, status, vet, period, today]);
   const prescribers = useMemo(() => {
@@ -88,7 +89,7 @@ export default function OrdersView({ q, status }: { q: string; status?: string }
                 <button type="button" onClick={() => setOpen(g.key)} className="flex w-full flex-wrap items-start gap-x-4 gap-y-1 px-4 py-3 text-left hover:bg-gray-50 dark:hover:bg-white/3">
                   <span className="w-24 shrink-0 text-theme-sm text-gray-500">{formatDate(g.date.slice(0, 10))}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block font-medium text-gray-900 dark:text-white">{g.code} · {patientName(db, f.patientId)}</span>
+                    <span className="block font-medium text-gray-900 dark:text-white">{g.code} · {ruralLabel(f.rural)??patientName(db, f.patientId)}</span>
                     <span className="block truncate text-theme-xs text-gray-600 dark:text-gray-400">{g.lines.map((l) => rxDrugName(db, l)).join(" · ")}</span>
                   </span>
                   <span className="text-theme-xs text-gray-600 dark:text-gray-400">
@@ -129,7 +130,7 @@ export function OrderReader({ g, onClose }: { g: OrderGroup; onClose: () => void
   const owner = db.clients.find((c) => c.id === (pt?.ownerId ?? f.clientId));
   const n = owner ? waNumber(owner.phoneCode, owner.phone) : "";
   const meds = g.lines.map((l, i) => `${i + 1}. ${rxDrugName(db, l)} : ${[l.dose, l.frequency, l.duration && `pendant ${l.duration}`].filter(Boolean).join(", ")}${l.instructions ? ` (${l.instructions})` : ""}`).join("\n");
-  const text = `Bonjour ${greetName(owner)}, voici l'ordonnance ${g.code} du ${formatDate(g.date.slice(0, 10))} pour ${pt?.name ?? "votre animal"} :\n\n${meds}${f.orderNote ? `\n\nConsignes : ${f.orderNote}` : ""}${(f.orderAdvice ?? []).length ? `\n\nConseils :\n${adviceText(f.orderAdvice)}` : ""}\n\n${clinicSignature(db)}`;
+  const text = `Bonjour ${greetName(owner)}, voici l'ordonnance ${g.code} du ${formatDate(g.date.slice(0, 10))} pour ${ruralLabel(f.rural)??pt?.name ?? "votre animal"} :\n\n${meds}${f.orderNote ? `\n\nConsignes : ${f.orderNote}` : ""}${(f.orderAdvice ?? []).length ? `\n\nConseils :\n${adviceText(f.orderAdvice)}` : ""}\n\n${clinicSignature(db)}`;
   const canEdit = can("prescriptions", "update") || can("prescriptions", "create");
   const consult = f.consultationId ? db.consultations.find((c) => c.id === f.consultationId) : undefined;
   return (
@@ -216,7 +217,7 @@ export function OrderGroupsList({ rows, emptyText = "Aucune ordonnance.", openFi
           const owner = db.clients.find((c) => c.id === (pt?.ownerId ?? f.clientId));
           const n = owner ? waNumber(owner.phoneCode, owner.phone) : "";
           const meds = g.lines.map((l, i) => `${i + 1}. ${rxDrugName(db, l)} : ${[l.dose, l.frequency, l.duration && `pendant ${l.duration}`].filter(Boolean).join(", ")}${l.instructions ? ` (${l.instructions})` : ""}`).join("\n");
-          const text = `Bonjour ${greetName(owner)}, voici l'ordonnance de ${pt?.name ?? "votre animal"} du ${formatDate(g.date.slice(0, 10))} :\n\n${meds}${f.orderNote ? `\n\nConsignes : ${f.orderNote}` : ""}${(f.orderAdvice ?? []).length ? `\n\nNos conseils :\n${adviceText(f.orderAdvice)}` : ""}\n\n${clinicSignature(db, userName(db, f.vetId))}`;
+          const text = `Bonjour ${greetName(owner)}, voici l'ordonnance de ${ruralLabel(f.rural)??pt?.name ?? "votre animal"} du ${formatDate(g.date.slice(0, 10))} :\n\n${meds}${f.orderNote ? `\n\nConsignes : ${f.orderNote}` : ""}${(f.orderAdvice ?? []).length ? `\n\nNos conseils :\n${adviceText(f.orderAdvice)}` : ""}\n\n${clinicSignature(db, userName(db, f.vetId))}`;
           return (
             <li key={g.key}>
               <button type="button" aria-expanded={isOpen} onClick={() => setUnfolded(isOpen ? null : g.key)} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-left hover:bg-gray-50 dark:hover:bg-white/3">

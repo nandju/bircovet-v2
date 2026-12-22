@@ -31,7 +31,7 @@ export const rxProblem = (r?: RxDraft) => {
   return i < 0 ? "" : `Ordonnance, médicament ${i + 1} : saisissez la dose et la quantité.`;
 };
 
-export default function RxDraftEditor({ value, onChange, patientId, contextText }: { value: RxDraft; onChange: (r: RxDraft) => void; patientId?: string; contextText?: string }) {
+export default function RxDraftEditor({ value, onChange, patientId, contextText, rural }: { rural?:boolean;value: RxDraft; onChange: (r: RxDraft) => void; patientId?: string; contextText?: string }) {
   const { db } = useDemo();
   const opts = useOptions();
   const set = (i: number, patch: Partial<OrderLineInput>) => onChange({ ...value, lines: value.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
@@ -64,7 +64,7 @@ export default function RxDraftEditor({ value, onChange, patientId, contextText 
               <TextField label="Voie" value={l.route} onChange={(x) => set(i, { route: x })} />
               <TextField label="Consigne" value={l.instructions} onChange={(x) => set(i, { instructions: x })} placeholder="Ex. pendant le repas" />
             </FormGrid>
-            <div className="mt-3 grid grid-cols-1 gap-3 rounded-xl bg-gray-50 p-3 sm:grid-cols-2 dark:bg-white/5">
+            {!rural&&<div className="mt-3 grid grid-cols-1 gap-3 rounded-xl bg-gray-50 p-3 sm:grid-cols-2 dark:bg-white/5">
               <div>
                 <p className="mb-1 text-theme-xs font-medium text-gray-600 dark:text-gray-400">Où le traitement est fait</p>
                 <div className="flex flex-wrap gap-1">
@@ -91,7 +91,7 @@ export default function RxDraftEditor({ value, onChange, patientId, contextText 
                 </div>
                 {l.repeat && <p className="mt-1 text-[11px] text-gray-500">Reprise{l.repeat.times > 1 ? "s" : ""} à {Array.from({ length: Math.min(l.repeat.times, 4) }, (_, k) => `J${l.repeat!.afterDays * (k + 1)}`).join(", ")}{l.repeat.times > 4 ? "…" : ""} : rappelée(s) au propriétaire et dans le suivi des traitements.</p>}
               </div>
-            </div>
+            </div>}
           </div>
         );
       })}
@@ -99,7 +99,7 @@ export default function RxDraftEditor({ value, onChange, patientId, contextText 
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" variant="soft" onClick={() => onChange({ ...value, lines: [...value.lines, { ...EMPTY_RX_LINE }] })}>{value.lines.length ? "+ Autre produit de la pharmacie de la clinique" : "Rédiger une ordonnance"}</Button>
         {value.lines.length > 0 && <Button size="sm" variant="outline" onClick={() => onChange({ ...value, lines: [...value.lines, { ...EMPTY_RX_LINE, molecule: "", external: true }] })}>+ Achat externe (hors stock)</Button>}
-        {value.lines.length > 0 && <span className="text-theme-xs text-gray-500">Enregistrée avec la consultation, en brouillon : à valider puis imprimer depuis le dossier.</span>}
+        {!rural&&value.lines.length > 0 && <span className="text-theme-xs text-gray-500">Enregistrée avec la consultation, en brouillon : à valider puis imprimer depuis le dossier.</span>}
       </div>
       {rxFilled(value).length > 0 && <RxAdvicePanel productIds={rxFilled(value).map((l) => l.productId).filter(Boolean)} patientId={patientId} contextText={contextText} note={value.note} onAddNote={(t) => onChange({ ...value, note: appendNote(value.note, t) })} />}
       {value.lines.length > 0 && <TextAreaField label="Consignes générales de l'ordonnance (facultatif)" value={value.note} onChange={(note) => onChange({ ...value, note })} rows={2} placeholder="Ex. revoir dans 7 jours, mettre une collerette…" />}

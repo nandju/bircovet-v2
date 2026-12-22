@@ -1,4 +1,5 @@
 "use client";
+import {RemovalGate} from "@/components/approvals/RemovalTools";
 
 import ComponentCard from "@/components/common/ComponentCard";
 import Button from "@/components/ui/button/Button";
@@ -43,7 +44,7 @@ export default function PatientReports({ patient }: { patient: Patient }) {
                   <Button size="xs" variant="outline" onClick={() => setClient({ examReportId: r.id })}>Imprimer / PDF</Button>
                   {(r.status === "brouillon" || user?.roleId === "dg") && mayWrite && <Button size="xs" variant="ghost" onClick={() => setEdit({ report: r })}>Modifier</Button>}
                   {r.status === "brouillon" && isVet && <Button size="xs" variant="soft" onClick={() => run(validateExamReport, { id: r.id })}>Valider</Button>}
-                  {(r.status === "brouillon" ? isVet : user?.roleId === "dg") && <Button size="xs" variant="ghost" className="text-error-600" onClick={() => run(deleteExamReport, { id: r.id })}>Supprimer</Button>}
+                  <RemovalGate kind="examen" id={r.id}>{(r.status === "brouillon" ? isVet : user?.roleId === "dg") && <Button size="xs" variant="ghost" className="text-error-600" onClick={() => run(deleteExamReport, { id: r.id })}>Supprimer</Button>}</RemovalGate>
                 </span>
               </li>
             ))}

@@ -107,4 +107,14 @@ for (const [file, mod] of Object.entries(MODULES))
 
 /** Nom de l'opération à envoyer au serveur ; undefined si la fonction n'est pas un service enregistré. */
 export const serviceName = (fn: unknown) => byFn.get(fn);
-export const serviceByName = (name: string) => byName.get(name);
+import {removalCatalog,removalIntercept} from "../removalCatalog";
+import {removalMode} from "../removal";
+export const serviceByName = (name: string):AnyService|undefined => {
+ const fn=byName.get(name);
+ if(!fn||!Object.values(removalCatalog).some(row=>row[2]===name))return fn;
+ return (db,ctx,input)=>{
+  const route=removalIntercept(name,input);
+  if(route&&removalMode(db,ctx.user,route.kind)!=="role")return {ok:false,error:"Suppression directe non autorisée. Consultez les avals du DG."};
+  return fn(db,ctx,input);
+ };
+};

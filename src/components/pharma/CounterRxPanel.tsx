@@ -5,6 +5,7 @@
  * prescrits avec leur prix, la facture de la consultation, et charge le tout dans le panier.
  * Il décoche ce que le client ne prend pas : ces lignes sont gardées pour le rappel.
  */
+import {ruralLabel} from "@/lib/ruralOrder";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
@@ -68,7 +69,7 @@ export default function CounterRxPanel({ clientId, onServe }: { clientId?: strin
             <li key={first.orderId ?? first.id} className="rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <p className="text-sm font-semibold text-gray-900 dark:text-white">{p?.name ?? "Animal"} · {c?.name ?? ""}</p>
+                  <p className="text-sm font-semibold text-gray-900 dark:text-white">{ruralLabel(first.rural)??p?.name ?? "Animal"} · {c?.name ?? ""}</p>
                   <p className="text-theme-xs text-gray-500">{first.orderCode ?? first.code} · {formatDate(first.date)} · {vet?.name ?? ""}{skipped ? " · déjà en partie non pris" : ""}</p>
                 </div>
                 <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", validated ? "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300" : "bg-warning-50 text-warning-800 dark:bg-warning-500/15 dark:text-warning-300")}>{validated ? "Validée" : "À valider"}</span>
@@ -87,12 +88,12 @@ export default function CounterRxPanel({ clientId, onServe }: { clientId?: strin
                 {cons && !cons.invoiceId && actsTotal > 0 && (
                   <p className="flex flex-wrap items-center justify-between gap-1">
                     <span className="text-warning-700 dark:text-warning-400">Actes de la consultation non facturés ({formatXOF(actsTotal)})</span>
-                    {can("facturation", "create") && (
+                    {cons.fromQuickRx&&cons.context==="clinique"&&can("facturation","create")?<strong>Inclus au panier</strong>:can("facturation", "create") && (
                       <button type="button" onClick={() => { const r = run(createGroupedInvoice, { clientId: cons.clientId, consultationIds: [cons.id] }); if (r.ok && r.data && can("facturation", "validate")) run(validateInvoice, { id: r.data }); }} className="font-medium text-brand-600 hover:underline">Facturer les actes</button>
                     )}
                   </p>
                 )}
-                <p className="flex justify-between text-sm font-semibold text-gray-900 dark:text-white"><span>Total prévu</span><span className="tabular-nums">{formatXOF(medsTotal + invDue)}</span></p>
+                <p className="flex justify-between text-sm font-semibold text-gray-900 dark:text-white"><span>Total prévu</span><span className="tabular-nums">{formatXOF(medsTotal + invDue+(cons?.fromQuickRx&&cons.context==="clinique"&&can("facturation","create")?actsTotal:0))}</span></p>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <Button size="sm" onClick={() => onServe({ clientId: first.clientId, orderCode: first.orderCode ?? first.code, settleInvoiceIds: inv && invDue > 0 ? [inv.id] : [], lines: meds.filter((m) => m.prod && m.q > 0).map((m) => ({ productId: m.r.productId, qty: m.q, unitPrice: m.r.unitPrice ?? m.prod!.salePrice, discountPct: 0, rxId: m.r.id })) })}>{validated ? "Servir : charger dans le panier" : "Servir quand même"}</Button>

@@ -1,4 +1,5 @@
 "use client";
+import {RemovalGate} from "@/components/approvals/RemovalTools";
 
 import { paymentMethodLabel } from "@/lib/mobileMoney";
 import { ClientLink } from "@/components/common/RecordLinks";
@@ -113,6 +114,7 @@ function PaymentJournal() {
           rowKey={(p) => p.id}
           initialSort={{ key: "d", dir: "desc" }}
           columns={[
+            {key:"review",header:"Action",render:(p)=><RemovalGate kind="encaissement" id={p.id}/>},
             { key: "c", header: "Réf.", primary: true, render: (p) => <span className="font-medium">{p.code}</span> },
             { key: "d", header: "Date", sortValue: (p) => p.date, render: (p) => formatDate(p.date) },
             { key: "cl", header: "Client", render: (p) => (p.training ? <span className="flex flex-col"><span>{<ClientLink id={p.clientId} />}</span><span className="text-theme-xs text-tertiary-600 dark:text-tertiary-400">Formation {db.sessions.find((s) => s.id === p.training!.sessionId)?.code ?? ""}</span></span> : <ClientLink id={p.clientId} />) },

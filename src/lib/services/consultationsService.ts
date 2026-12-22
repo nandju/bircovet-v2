@@ -1,3 +1,4 @@
+import {paperImport,type PaperOrigin} from "../paperVisit";
 import {necError} from "../condition";
 import { checkVaccinesChange, syncVaccines } from "./vaccinationService";
 import { syncAdministered } from "./clinicUseService";
@@ -130,7 +131,7 @@ function createCompanions(d:DemoDB,ctx:ActionCtx,first:Consultation,ids?:string[
   }
 }
 
-export const createConsultation: Service<ConsultationInput, string> = (db, ctx, input) =>
+export const createConsultation: Service<ConsultationInput & {paperOrigin?:PaperOrigin}, string> = (db, ctx, input) =>
   produce(db, (d) => {
     if (!input.patientId || !input.clientId) fail("Client et patient requis.");
     if (!input.reason.trim()) fail("Motif requis.");
@@ -158,6 +159,7 @@ export const createConsultation: Service<ConsultationInput, string> = (db, ctx, 
       syncStatus: ctx.offline ? "en_attente" : undefined,
     });
     createCompanions(d,ctx,d.consultations[0],input.groupIds);
+    paperImport(d,ctx,d.consultations[0],input.paperOrigin);
     if (input.administered?.length) {
       if (ctx.offline) fail("Soins administrés : le prélèvement dans les flacons demande d'être en ligne.");
       syncAdministered(d, ctx, d.consultations[0], []);
@@ -186,7 +188,7 @@ export const updateConsultation: Service<{ id: string; patch: Partial<Consultati
     checkPhotos(patch.photos);
     if(patch.condition){const issue=necError(patch.condition,must(d.patients.find(p=>p.id===(patch.patientId||c.patientId))).species);if(issue)fail(issue)}
     if (patch.seenById && patch.seenById !== seenByOf(c)) audit(d, ctx, { module: "Consultations", action: "Reçu par modifié", target: c.code, oldValue: d.users.find((u) => u.id === seenByOf(c))?.name, newValue: d.users.find((u) => u.id === patch.seenById)?.name });
-    if (c.invoiceId && patch.administered) fail("Consultation déjà facturée : les soins administrés ne peuvent plus changer.");
+    if (c.invoiceId && patch.administered && JSON.stringify(patch.administered)!==JSON.stringify(c.administered??[])) fail("Consultation déjà facturée : les soins administrés ne peuvent plus changer.");
     const before = (c.administered ?? []).map((x) => ({ ...x }));
     checkVaccinesChange(c, patch.vaccines, ctx.offline);
     const vaccinesBefore = (c.vaccines ?? []).map((x) => ({ ...x }));

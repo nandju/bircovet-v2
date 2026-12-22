@@ -16,11 +16,22 @@ function part(path,start,end) {
  const s=read("src/"+path);
  return s.slice(s.indexOf(start),s.indexOf(end,s.indexOf(start)));
 }
+function doseCompile(file,jsx=false,source=read("src/"+file)){
+ return compile(source.replace(/^import .*$/gm,"").replace(/^"use client";/m,"").replaceAll("export default function","function").replaceAll("export ",""),jsx)
+ .replaceAll('Object.defineProperty(exports, "__esModule", { value: true });','').replaceAll("jsx_runtime_1","Vc").replaceAll('const jsx_runtime_1 = require("react/jsx-runtime");','').replaceAll('const Vc = require("react/jsx-runtime");','')
+ .replaceAll("useState(","kqe.useState(").replaceAll("useDemo()","B()").replaceAll("uid(","G(").replaceAll("drawClinical(","GL(").replaceAll("restoreDraws(","W2e(").replaceAll("fail(","q(");
+}
+if(require("node:crypto").createHash("sha256").update(html).digest("hex")!=="8c8f1adf71bd456f223a0728d7b7b6291e4b6ee6bb11acaab1e774eb98a09e58"){
+if(require("node:crypto").createHash("sha256").update(html).digest("hex")!=="59d6322afd2b265b9d1df99889fd5fda6ac8c11790908e865fb1ba7a55b311da"){
+const ownerBase=require("node:crypto").createHash("sha256").update(html).digest("hex")==="25470178180c174fb9342dce4aca37ea6f887294b326bce4766789ea0cfec5a0";
+const medicalBase=require("node:crypto").createHash("sha256").update(html).digest("hex")==="1db9bbb7d9db645659a2513506542811e3a3824c94e6a9800cb8251a5bb7bf18";
+if(!medicalBase&&!ownerBase){
 const autoBase=require("node:crypto").createHash("sha256").update(html).digest("hex")==="775f55e58117e054aee09973b815f2e37e9dc4bac4dd66cb385865d459e40ae9";
 const cashBase=require("node:crypto").createHash("sha256").update(html).digest("hex")==="a3fc14bddf9e0e93fa4a2fb542d6d421165cab73d7d10e5498e3a818b1a6898b";
 const billBase=require("node:crypto").createHash("sha256").update(html).digest("hex")==="da029b39d7f6c95b4a2d500cafea36609dcbee161ff66aca8b537692594081b4";
 const avalBase=require("node:crypto").createHash("sha256").update(html).digest("hex")==="db5bf6801ed8d6b62666fb46a5356077784366de090154c0be1e3947b0766dbf";
-if(!avalBase&&!billBase&&!cashBase&&!autoBase){
+const fullBase=require("node:crypto").createHash("sha256").update(html).digest("hex")==="59fa3e8c37a2b4d3bf77ff91cf7871cf7942a656b80efb864b6d6edeac5532a5";
+if(!fullBase&&!avalBase&&!billBase&&!cashBase&&!autoBase){
 const doseBase=require("node:crypto").createHash("sha256").update(html).digest("hex")==="75653b6fd4cdcfee2e488364c0b9954f1d298d99d2472e6eb4922c7a97806e1a";
 if(!doseBase){
 const foodBase=require("node:crypto").createHash("sha256").update(html).digest("hex")==="3c050c03392a555ca6f04fca753087920675a82fdc320408b45e904d030dfd82";
@@ -112,7 +123,7 @@ swap('key:"payments",path:"/finances/encaissements"','key:"payments",path:"/fina
 swap('r(I.module??_.module)||!I.module','r(I.module??_.module)||I.key==="payments"&&r("finances","figures")||!I.module');
 swap('href:"/finances/encaissements?nouveau=1",module:"finances"','href:"/finances/encaissements?nouveau=1",module:"encaissement"',3);
 swap('if(t==="paymentsService"&&x1e(a)==="assistant"&&!bc(a,"finances","create"))return "Encaissement non autorisé.";', 'if(e==="paymentsService.recordPayment"||e==="paymentsService.recordSplitPayment")return bc(a,"encaissement","create")?null:"Encaissement non autorisé.";if(t==="paymentsService"&&!bc(a,"finances","create"))return "Action financière non autorisée.";');
-const collectGuard=compile(part("lib/services/paymentsService.ts",'if (!can(ctx.user.roleId, "encaissement"', 'const existing = d.payments')).replaceAll('can(','bc(').replaceAll('fail(','q(');
+const collectGuard=compile(part("lib/services/paymentsService.ts",'if (!can(ctx.user.roleId, "encaissement"', 'if(d.voidReceipts')).replaceAll('can(','bc(').replaceAll('fail(','q(');
 swap('uC=(a,e,t)=>X(a,i=>{let n=i.payments','uC=(a,e,t)=>X(a,i=>{((d,ctx,input)=>{'+collectGuard+'})(i,e,t);let n=i.payments');
 swap('"vente au comptoir");let n=i.invoices', '"vente au comptoir");if(!bc(e.user.roleId,"encaissement","create")&&[t.payment,...(t.extraPayments??[])].some(p=>p.amount>0))q("Encaissement non autorisé.");let n=i.invoices');
 for(const pre of ['te&&n','J&&K>0&&n','na(e,b)>0&&i','E.status!=="a_valider"&&i'])swap(pre+'("finances","create")',pre+'("encaissement","create")');
@@ -647,12 +658,7 @@ swap('placeholder:"Newcastle (rappel)"','placeholder:h.kind==="complement_alimen
 swap('note:`${n.code} \\xB7 ${s.label}${s.dose?', 'note:`${n.code} \\xB7 ${s.kind==="complement_alimentaire"?"Complément alimentaire · ":""}${s.label}${s.dose?');
 }
 }
-function doseCompile(file,jsx=false,source=read("src/"+file)){
- return compile(source.replace(/^import .*$/gm,"").replace(/^"use client";/m,"").replaceAll("export default function","function").replaceAll("export ",""),jsx)
- .replaceAll('Object.defineProperty(exports, "__esModule", { value: true });','').replaceAll("jsx_runtime_1","Vc").replaceAll('const jsx_runtime_1 = require("react/jsx-runtime");','').replaceAll('const Vc = require("react/jsx-runtime");','')
- .replaceAll("useState(","kqe.useState(").replaceAll("useDemo()","B()").replaceAll("uid(","G(").replaceAll("drawClinical(","GL(").replaceAll("restoreDraws(","W2e(").replaceAll("fail(","q(");
-}
-if(!avalBase){
+if(!fullBase&&!avalBase){
 if(!billBase&&!cashBase){
 const doseLogic=doseCompile("lib/bandDose.ts")+doseCompile("lib/bandStandards.ts");
 const doseUI=doseCompile("components/prophylaxis/BandTools.tsx",true);
@@ -763,11 +769,17 @@ swap('function kVe(a){return a.bill.status','function kVe(a){if(a.bill.status===
 swap('z(c.payments[c.payments.length-1].date)]})]})]})}var Hs','z(c.payments[c.payments.length-1].date)]})]}),(0,ba.jsx)(BillControl,{bill:c})]})}var Hs');
 
 }
-const reviewCode=(doseCompile("lib/removal.ts")+doseCompile("lib/services/approvalsService.ts"))
+const actionTable='const removalActions={'+[...read("src/lib/removalActions.ts").matchAll(/"([a-zA-Z]+Service\.[a-zA-Z]+)":/g)].map(m=>JSON.stringify(m[1])+':(...args)=>M_e('+JSON.stringify(m[1])+')(...args)').join(',')+'};';
+const reviewCode=(actionTable+doseCompile("lib/removalCatalog.ts")+doseCompile("lib/removal.ts")+doseCompile("lib/removalOps.ts")+doseCompile("lib/services/approvalsService.ts"))
  .replaceAll("produce(","X(").replaceAll("audit(","ne(").replaceAll("must(","W(").replaceAll("notify(","Ra(")
  .replaceAll("nextCode(","mt(").replaceAll("can(","bc(").replaceAll("deleteProduct(","CZ(")
- .replaceAll("deleteConsultation(","_Z(").replaceAll("setClientArchived(","VQ(").replaceAll("cancelInvoice(","GK(");
-const reviewUi=doseCompile("components/approvals/RemovalTools.tsx",true).replaceAll("(AppModal,","(pe,");
+ .replaceAll("deleteConsultation(","_Z(").replaceAll("setClientArchived(","VQ(").replaceAll("cancelInvoice(","GK(").replaceAll("applyMovement(","ds(").replaceAll("accountBalance(","Gi(");
+const reviewUi=doseCompile("components/approvals/RemovalTools.tsx",true).replaceAll("(AppModal,","(pe,").replaceAll("useEffect(","kqe.useEffect(");
+if(fullBase){
+ const old=html.slice(html.indexOf("const removalLabels ="),html.indexOf("var AJ={};ea(AJ,"));
+ if(old.length>25000||!old.length)throw Error("version des avals");
+ swap(old,reviewCode+reviewUi);
+}else{
 swap("var AJ={};ea(AJ,{APPROVAL_STATUS:",reviewCode+reviewUi+"var AJ={};ea(AJ,{setRemovalMode:()=>setRemovalMode,requestRemoval:()=>requestRemoval,APPROVAL_STATUS:");
 const astart=html.indexOf('wJ=(a,e,t)=>X(a,i=>{t.title.trim()');
 const aend=html.indexOf('});var RJ={};',astart);
@@ -802,5 +814,140 @@ if(!html.includes('(RemovalGate, { kind: "dette"')){
 swap('module:"clients",action:"update",children:[o.status==="archive"?','module:"clients",action:"update",fallback:o.status!=="archive"?(0,Vc.jsx)(RemovalGate,{kind:"client",id:o.id}):null,children:[o.status==="archive"?');
 swap('y&&P&&b.kind!=="facture"?(0,ha.jsx)(A,{size:"sm",variant:"ghost",className:"text-error-600",onClick:l.openModal,children:"Annuler le brouillon"}):(0,Vc.jsx)(RemovalGate,{kind:"facture",id:b.id,children:', 'y&&(b.kind!=="facture"?P&&(0,ha.jsx)(A,{size:"sm",variant:"ghost",className:"text-error-600",onClick:l.openModal,children:"Annuler le brouillon"}):(0,Vc.jsx)(RemovalGate,{kind:"facture",id:b.id,children:P&&');
 swap('children:"Annuler le brouillon"})}),!h&&!v&&Ka(b)', 'children:"Annuler le brouillon"})})),!h&&!v&&Ka(b)');
+}
+swap('var AJ={};ea(AJ,{setRemovalMode:', 'var AJ={};ea(AJ,{directorRemoval:()=>directorRemoval,setRemovalMode:');
+swap('try{E=m?u.submit(I,S,R,w):I(S,R,w)}','try{const refusal=reviewBeforeRun(S,R,MF(I),w);if(refusal){if(refusal!=="Demande de validation requise.")e.show("error",refusal);return {ok:false,error:refusal}}E=m?u.submit(I,S,R,w):I(S,R,w)}');
+swap('(0,go.jsx)(NewsBand,{},c?.id)','(0,go.jsx)(RemovalPrompt,{},"suppression-"+c?.id),(0,go.jsx)(NewsBand,{},c?.id)');
+swap('let n=i.payments.find(d=>d.opKey===t.opKey);','if(i.voidReceipts?.some(x=>x.payment.opKey===t.opKey))q("Cet encaissement a été annulé.");let n=i.payments.find(d=>d.opKey===t.opKey);');
+for(const [tag,v,kind] of [['dr','k','encaissement'],['ai','Z','depense']]){
+ const key='columns:[{key:"c",header:"R\\xE9f.",primary:!0,render:'+v+'=>(0,'+tag+'.jsx)("span",{className:"font-medium",children:'+v+'.code})}';
+ swap(key,'columns:[{key:"review",header:"Action",render:'+v+'=>'+(kind==="depense"?'Z.status==="rejetee"?(Z.voidReason?"Annulée":"—"):':'')+'(0,Vc.jsx)(RemovalGate,{kind:"'+kind+'",id:'+v+'.id})},'+key.slice(9));
+}
+swap('emptyTitle:"Aucun mouvement",columns:[','emptyTitle:"Aucun mouvement",columns:[{key:"review",header:"Action",render:n=>n.opKey?.startsWith("undo-move:")?"Contrepassation":i.movements.some(x=>x.opKey==="undo-move:"+n.id)?"Inversé":(0,Vc.jsx)(RemovalGate,{kind:"mouvement",id:n.id})},');
+const exam='(m.status==="brouillon"?d:n?.roleId==="dg")&&(0,_l.jsx)(A,{size:"xs",variant:"ghost",className:"text-error-600",onClick:()=>t(oie,{id:m.id}),children:"Supprimer"})';
+swap(exam,'(0,Vc.jsx)(RemovalGate,{kind:"examen",id:m.id,children:'+exam+'})');
+const reportRemoval=doseCompile("",true,part("components/reports/WrittenReportsPage.tsx","function ReportRemoval(","export default function WrittenReportsPage")).replaceAll("(Button,","(A,");
+swap('function RemovalSettings()',reportRemoval+'function RemovalSettings()');
+swap('_.report&&(_.report.authorId===t?.id||t?.roleId==="dg")','(0,Vc.jsx)(ReportRemoval,{row:_,remove:()=>g(_.report)}),_.report&&(_.report.authorId===t?.id||t?.roleId==="dg")');
+swap(',(0,ji.jsx)(A,{size:"xs",variant:"ghost",onClick:()=>g(_.report),children:"Retirer"})','');
+
+}
+function medicalUpgrade(){
+ if(!ownerBase)swap('function Due({patient:a}){let{run:e}=B(),[t,i]=(0,EMe.useState)([]);','function Due({patient:a,done:t,change:changeChecks}){let{run:e}=B(),i=fn=>changeChecks(fn(t));');
+ const start=ownerBase?html.indexOf("let medComponents;function clinicalBundle()"):html.indexOf("function P7({value:a,onChange:e,lockParties:");
+ const end=html.indexOf("be();oe();rb();ie();Ot();Rh();var zue=",start);
+ if(start<0||end<start||end-start>180000)throw Error("Éditeur de consultation incompatible");
+
+ const files="components/consultations/";
+ const editor=read("src/"+files+"ConsultationEditor.tsx");
+ const source=read("src/"+files+"OwnerReport.tsx")+"\n"+read("src/"+files+"ClinicalReview.tsx")+"\n"+editor.slice(editor.indexOf("export default function ConsultationEditor"));
+ const bundle=doseCompile("",true,source);
+ const map=`const waNumber=Nr,LAB_PARAMS=wI,userName=ce,patientName=Ca,clientName=ot,rxClinicTotal=dj,CONTEXT_LABELS=LO,examModule=v2,examSystems=mre,vitalsText=nj,lifestyleText=b2,formatXOF=O,formatDateTime=Pe,ExamFileList=A7,EXAM_MODULES=RO,PrintHeader=ki,rxDrugName=Ml,ConsultationSheet=Aue,
+ nacKind=EO,NacChecklist=Due,WeightByMeasures=que,normText=E4,weightVsBreed=FO,AddToAgendaButton=Vg,ArchiveBanner=H_,ConsultPhotoField=jO,systemExamSummary=Qh,CLINICAL_VALIDATORS=bf,roleIn=al,LifestyleEditor=Tue,lifestyleFilled=y7,CareStepsPlanner=Bue,ExamFilesEditor=S7,AdviceEditor=Vp,QuickChips=Gg,VitalField=zf,useVitalNorm=MA,vitalAlerts=joe,AdministeredEditor=jue,VaccinesEditor=V6,ComponentCard=ae,DemoNotice=zt,FormGrid=fe,NumberField=ue,SelectField=Q,TextAreaField=he,TextField=V,Button=A,canReceive=sb,roleLabel=hi,useOptions=ht,PlusIcon=Ge,TrashBinIcon=Ko,formatDate=z,isoLocal=Lt,patientProfile=sC,tariffPrice=e1,EXAM_CATALOG=TO,suggestExams=SMe,suggestModules=AMe,ContinuityCard=Sue,RxDraftEditor=X6,rxFilled=yd,cn=L,emptyConsultation=GMe,SNIPPETS=ZQe;`;
+ swap(html.slice(start,end),'let medComponents;function clinicalBundle(){if(medComponents)return medComponents;'+map+'\n'+bundle+'\nreturn medComponents={ConsultationEditor,ClinicalPaper,ClinicalReview,clinicalEmpty,ClinicalGrid,clinicalLines,OwnerReport,ownerItems,ownerPDF}}function P7(props){return Vc.jsx(clinicalBundle().ConsultationEditor,props)}');
+ if(!ownerBase){
+ swap('isEmpty:y=>!y.v.reason.trim()&&!y.v.anamnesis.trim()&&!y.v.exam.trim()&&!y.v.diagnosis.trim()&&!yd(y.rx).length','isEmpty:y=>clinicalBundle().clinicalEmpty(y)');
+ swap('(0,Ke.jsx)(Aue,{c:r})','(0,Ke.jsx)(clinicalBundle().ClinicalPaper,{v:r})');
+ swap('!H&&(0,Ke.jsx)(PMe,{c:r})','!H&&(0,Ke.jsx)(ae,{title:"Aperçu médical complet",className:"print:hidden",collapsible:"closed",summary:"Toutes les rubriques et pièces jointes",children:(0,Ke.jsx)(clinicalBundle().ClinicalReview,{v:r})}),!H&&(0,Ke.jsx)(PMe,{c:r})');
+ }
+ swap('function Hue({id:a}){let{db:e','function Hue({id:a}){const [ownerMode,setOwnerMode]=(0,tp.useState)(false);let{db:e');
+ swap('clinicalBundle().ClinicalPaper,{v:r}','clinicalBundle().ClinicalPaper,{v:r,client:ownerMode}');
+ swap('onClick:()=>_(!0),children:"Fiche (1 page)"})','onClick:()=>{setOwnerMode(false);_(!0)},children:"Fiche médicale"}),(0,Ke.jsx)(A,{size:"sm",variant:"outline",onClick:()=>{setOwnerMode(true);_(!0)},children:"Compte rendu propriétaire · PDF"})');
+}
+medicalUpgrade();
+const paperCore=doseCompile("lib/paperVisit.ts").replaceAll("must(","W(").replaceAll("audit(","ne(").replaceAll("can(","bc(");
+const paperComponents=doseCompile("components/consultations/PaperDesk.tsx",true);
+swap('let medComponents;function clinicalBundle()',paperCore+'\nlet paperViews;function paperBundle(){if(paperViews)return paperViews;const useRouter=bt,Link=le,formatXOF=O,formatDate=z,patientName=Ca,clientName=ot,createConsultation=Mv,patientProfile=sC,tariffPrice=e1,useOptions=ht,NumberField=ue,TextField=V,SelectField=Q,Button=A;\n'+paperComponents+'\nreturn paperViews={PaperDesk,PaperBasket,paperForBasket,QuickActs}}\nlet medComponents;function clinicalBundle()');
+swap('createCompanions(i,e,i.consultations[0],t.groupIds),','createCompanions(i,e,i.consultations[0],t.groupIds),paperImport(i,e,i.consultations[0],t.paperOrigin),');
+swap('AZ=(a,e,t)=>{try{t.reason.trim()', 'AZ=(a,e,t)=>{try{if(t.paperActs?.length&&(!["dg","vet"].includes(e.user.roleId)||t.channel!=="sur place"||paperActsError(t.paperActs)))q("Vérifiez le libellé, le prix et la quantité des actes.");t.reason.trim()');
+swap('t.lines.some(f=>f.productId||f.molecule?.trim())||q("Ajoutez','t.paperActs?.length||t.lines.some(f=>f.productId||f.molecule?.trim())||q("Ajoutez');
+swap('acts:[{id:`act-${Date.now().toString(36)}`,label:t.channel','acts:t.paperActs?.length?t.paperActs:[{id:`act-${Date.now().toString(36)}`,label:t.channel');
+swap('let l=o.data,c=Th(i,e,{patientId:n','let l=o.data,c=!t.lines.length&&t.paperActs?.length?{ok:true,db:i,data:""}:Th(i,e,{patientId:n');
+swap('t.lines.length||q("Ajoutez au moins un produit.");let s;if(t.clientId)','t.lines.length||t.paperVisit||q("Ajoutez au moins un produit.");let s;if(t.clientId)');
+swap('m=no({lines:d,taxes:u});i.invoices.unshift','m=(d.push(...paperSaleLines(i,e,s.id,o,t.paperVisit,t.lines)),no({lines:d,taxes:u}));i.invoices.unshift');
+swap('function $fe(){let','function $fe(){const [paperActs,setPaperActs]=Xx.useState([]);let');
+swap('&&!!p&&yd(g).length>0,_=','&&!!p&&(yd(g).length>0||o==="sur place"&&paperActs.length>0),_=');
+swap('channel:o,vetId:p,lines:yd(g)','channel:o,paperActs:o==="sur place"?paperActs:void 0,vetId:p,lines:yd(g)');
+swap('v(E.data),y(E.db.prescriptions.filter','v(E.data),E.data.orderId&&y(E.db.prescriptions.filter');
+swap('S=h&&w?`Bonjour ${tc(I)}','S=h&&w&&N.length?`Bonjour ${tc(I)}');
+swap('P=I?.phone?`https://wa.me/${Nr(I.phoneCode,I.phone)}?text=${qs(Db(a,S))}','P=I?.phone&&N.length?`https://wa.me/${Nr(I.phoneCode,I.phone)}?text=${qs(Db(a,S))}');
+swap('M=()=>{v(null),r(r8e)','M=()=>{setPaperActs([]),v(null),r(r8e)');
+swap('pageTitle:"Ordonnance rapide",subtitle:"Appel, appel vid\\xE9o : prescrire tout de suite, compl\\xE9ter les fiches ensuite"','pageTitle:"Ordonnance rapide",subtitle:"Sur place ou à distance · préparer le passage au comptoir et compléter la visite ensuite"');
+swap('onClick:_,disabled:!C,children:"Cr\\xE9er et imprimer"','onClick:_,disabled:!C,children:"Créer et transmettre au comptoir"');
+swap('title:`Ordonnance ${N[0]?.orderCode??""} pr\\xEAte`','title:N.length?`Ordonnance ${N[0]?.orderCode??""} prête`:"Actes transmis au comptoir"');
+swap('(0,Cn.jsx)(A,{size:"sm",onClick:()=>y(N)','(0,Cn.jsx)(le,{className:"text-brand-600",href:"/stock/vente?client="+h.clientId,children:"Ouvrir le comptoir"}),N.length>0&&(0,Cn.jsx)(A,{size:"sm",onClick:()=>y(N)');
+swap('children:"La consultation \\xE0 distance"','children:"La consultation à compléter"');
+swap('["sur place","Sur place"]].map(([R,E])','["sur place","Sur place · papier"]].map(([R,E])');
+swap('(0,Cn.jsxs)("div",{children:[(0,Cn.jsx)(V,{label:"Motif"','o==="sur place"&&Vc.jsx(paperBundle().QuickActs,{acts:paperActs,change:setPaperActs,patientId:s.patientId}),(0,Cn.jsxs)("div",{children:[(0,Cn.jsx)(V,{label:"Motif"');
+swap('(0,ap.jsx)(P7,{value:p,onChange:f,rx:u,onRx:m})','Vc.jsx(paperBundle().PaperDesk,{patientId:p.patientId},p.patientId),(0,ap.jsx)(P7,{value:p,onChange:f,rx:u,onRx:m})');
+swap('xs=k.reduce((ve,Ba)=>ve+Math.round(Ba.qty*Ba.unitPrice','[paperId,choosePaper]=Xl.useState(""),paper=s==="existant"&&n("facturation","create")?a.consultations.find(x=>x.id===paperId&&x.clientId===c?.id&&x.establishmentId===i?.id&&x.context==="clinique"&&x.fromQuickRx&&!x.invoiceId&&x.acts.some(y=>y.unitPrice>0)):undefined,combined=[...k,...(paper?.acts||[]).map(x=>({...x,discountPct:0}))],xs=combined.reduce((ve,Ba)=>ve+Math.round(Ba.qty*Ba.unitPrice');
+swap('Ua=no({lines:k.map','Ua=no({lines:combined.map');
+swap('d(Ba),C(ve.lines),me({orderCode:','d(Ba),C(ve.lines),choosePaper(paperBundle().paperForBasket(a,ve.lines)||""),me({orderCode:');
+swap('j(null),me(null)},ke=n("encaissement","create")&&k.length>0','j(null),me(null),choosePaper("")},ke=n("encaissement","create")&&combined.length>0');
+swap('lines:k,rxSkipped:te?.','lines:k,paperVisit:paper?{id:paper.id,version:JSON.stringify(paper.acts)}:undefined,rxSkipped:te?.');
+swap('me(null),C([])},className:"text-theme-xs font-medium text-brand-700 underline','me(null),choosePaper(""),C([])},className:"text-theme-xs font-medium text-brand-700 underline');
+swap('k.length===0?(0,qe.jsx)("p",{className:"rounded-xl border border-dashed','Vc.jsx(paperBundle().PaperBasket,{client:s==="existant"?c?.id:undefined,id:paper?.id,choose:choosePaper}),combined.length===0?(0,qe.jsx)("p",{className:"rounded-xl border border-dashed');
+swap('(0,La.jsx)("div",{className:"pointer-events-none absolute inset-0 flex items-center justify-center","aria-hidden":!0','(0,La.jsx)("div",{className:"pointer-events-none absolute inset-0 flex items-center justify-center",style:a==="Bon de livraison"?{display:"none"}:void 0,"aria-hidden":!0');
+
+swap('n("facturation","create")&&(0,Tr.jsx)("button",{type:"button",onClick:()=>{let C=i(If,','g.fromQuickRx&&g.context==="clinique"&&n("facturation","create")?Vc.jsx("strong",{children:"Inclus au panier"}):n("facturation","create")&&(0,Tr.jsx)("button",{type:"button",onClick:()=>{let C=i(If,');
+swap('children:O(y+h)})]})]}),(0,Tr.jsxs)','children:O(y+h+(g?.fromQuickRx&&g.context==="clinique"&&n("facturation","create")?v:0))})]})]}),(0,Tr.jsxs)');
+swap('n("prescriptions","create")&&Y.clientId&&Y.invoiceId','Y.lines.some(x=>!x.rxId)&&!Y.lines.some(x=>x.rxId)&&n("prescriptions","create")&&Y.clientId&&Y.invoiceId');
+}
+{
+ const start=html.indexOf('SNIPPETS=ZQe;',html.indexOf('let medComponents;'))+'SNIPPETS=ZQe;'.length;
+ const end=html.indexOf('return medComponents={',start);
+ if(start<100||end<start)throw Error('Module médical introuvable');
+ const dir="src/components/consultations/";
+ const editor=read(dir+"ConsultationEditor.tsx");
+ const bundle=doseCompile("",true,read(dir+"OwnerReport.tsx")+"\n"+read(dir+"ClinicalReview.tsx")+"\n"+editor.slice(editor.indexOf("export default function ConsultationEditor")));
+ html=html.slice(0,start)+'\n'+bundle+'\n'+html.slice(end);
+ swap("clinicalLines,OwnerReport,ownerItems,ownerPDF}}function P7","clinicalLines,OwnerReport,ownerItems,ownerPDF,OwnerSelection}}function P7");
+ const prepare=doseCompile("lib/fastVisit.ts");
+ const menu=doseCompile("components/prescriptions/FastMenu.tsx",true).replaceAll("(Link,","(le,");
+ const fast=doseCompile("components/farms/RuralPDF.tsx",true)+doseCompile("components/prescriptions/FastVisit.tsx",true)+doseCompile("components/prescriptions/QuickRxPage.tsx",true);
+ const bindings='const Link=le,Button=A,OwnerSelection=clinicalBundle().OwnerSelection,QuickActs=paperBundle().QuickActs,formatDate=z,SelectField=Q,VaccinesEditor=V6,NumberField=ue,TextField=V,injectionPrice=_v,useOptions=ht,useToast=sl,baseRole=ut,EMPTY_RX_LINE=G6,rxFilled=yd,rxProblem=TA,quickPrescription=AZ,greetName=tc,rxDrugName=Ml,waNumber=Nr,waText=qs,signed=Db,PageBreadcrumb=ge,ComponentCard=ae,FormGrid=fe,TextAreaField=he,SPECIES=au,optionsOf=Rt,sourceOptions=$A,cn=L,QuickChips=Gg,RxDraftEditor=X6,OrderPrint=gx;';
+ const a=html.indexOf('function $fe(){'),b=html.indexOf('be();oe();et();Ne();ie();XM();var jfe=',a);
+ if(a<0||b<a)throw Error("Ordonnance rapide introuvable");
+ html=html.slice(0,a)+prepare+menu+'\nlet fastComponents;function fastBundle(){if(fastComponents)return fastComponents;'+bindings+'\n'+fast+'\nreturn fastComponents={FastCare,FastFarm,QuickRxPage,RuralPDF}}function $fe(){return Vc.jsx(fastBundle().QuickRxPage,{})}'+html.slice(b);
+ swap('(0,On.jsxs)("nav",{className:"mb-6",children:[v&&','v&&Vc.jsx(FastMenu,{groups:x,label:k=>s("items."+k)}),(0,On.jsxs)("nav",{className:"mb-6",children:[v&&');
+ const qa=html.indexOf("AZ=(a,e,t)=>{try{if(t.paperActs"),qb=html.indexOf("});function DZ(a,e)",qa);
+ if(qa<0||qb<qa||qb-qa>4000)throw Error("Service rapide incompatible");
+ const quick=doseCompile("lib/services/quickRxService.ts").replaceAll("quickRegister(","nC(").replaceAll("createConsultation(","Mv(").replaceAll("createPrescriptionOrder(","Th(").replaceAll("createTask(","eC(").replaceAll("addDays(","se(");
+ html=html.slice(0,qa)+"AZ=(()=>{"+quick+";return quickPrescription})()"+html.slice(qb);
+ swap('s.invoiceId&&i.administered&&q("Consultation','s.invoiceId&&i.administered&&JSON.stringify(i.administered)!==JSON.stringify(s.administered??[])&&q("Consultation');
+ const saved='(0, Vc.jsx)(VisitReport, { visit: saved }), ';
+ if(!html.includes(saved+'(0, Vc.jsxs)("details"'))swap(saved,saved+'(0, Vc.jsxs)("details", { children: [(0, Vc.jsx)("summary", { className: "cursor-pointer", children: "PDF et WhatsApp" }), (0, Vc.jsx)(RuralPDF, { farm: farm, visit: saved })] }), ');
+ swap("let fastComponents;function fastBundle()", "function RuralPDF(props){return Vc.jsx(fastBundle().RuralPDF,props)}let fastComponents;function fastBundle()");
+}
+}
+{
+ const core=doseCompile("lib/ruralOrder.ts").replaceAll("can(","bc(").replaceAll("herdGroups(","H7(").replaceAll("speciesOf(","Ns(").replaceAll("produce(","X(").replaceAll("audit(","ne(");
+ const desk=doseCompile("components/prescriptions/RuralDesk.tsx",true);
+ const start=html.indexOf("function FastFarm() {"),stop=html.indexOf('"use strict";',start);
+ if(start<0||stop<start||stop-start>12000)throw Error("Module de rente incompatible");
+ const fastFarm=read("src/components/prescriptions/FastVisit.tsx");
+ const farmCode=doseCompile("",true,fastFarm.slice(fastFarm.indexOf("export function FastFarm")));
+ html=html.slice(0,start)+'const createPrescriptionOrder=Th,validatePrescriptionOrder=E3;\n'+desk+'\n'+farmCode.slice(farmCode.indexOf('function FastFarm('))+html.slice(stop);
+ swap("let fastComponents;function fastBundle()",core+'\nfunction RuralDesk(props){return Vc.jsx(fastBundle().RuralDesk,props)}let fastComponents;function fastBundle()');
+ swap('return fastComponents={FastCare,FastFarm,QuickRxPage,RuralPDF}', 'return fastComponents={FastCare,FastFarm,QuickRxPage,RuralPDF,RuralDesk}');
+ const h='quick ? write && (0, Vc.jsxs)(Vc.Fragment, { children: [(0, Vc.jsxs)(A, { size: "sm", onClick: () => setDraft(fresh())';
+ if(!html.includes('!quick && (0, Vc.jsx)(RuralDesk, { farm: farm })'))swap(h,'!quick && (0, Vc.jsx)(RuralDesk, { farm: farm }), '+h);
+ swap('let r=W(i.patients.find(v=>v.id===t.patientId),"Choisissez l\'animal.");r.vitalStatus','let subject=t.rural?ruralSubject(i,e,t):void 0,r=subject??W(i.patients.find(v=>v.id===t.patientId),"Choisissez l\'animal.");r.vitalStatus');
+ swap('return{...v,patientId:r.id,consultationId:t.consultationId','return{...v,rural:subject?.rural,patientId:r.id,consultationId:t.consultationId');
+ swap('orderNote:s.orderNote,orderAdvice:d,patientId:s.patientId','orderNote:s.orderNote,rural:s.rural,orderAdvice:d,patientId:s.patientId');
+ swap('function X6({value:a,onChange:e,patientId:t,contextText:i})','function X6({value:a,onChange:e,patientId:t,contextText:i,rural})');
+ const follow='(0,Wi.jsxs)("div",{className:"mt-3 grid grid-cols-1 gap-3 rounded-xl bg-gray-50 p-3 sm:grid-cols-2 dark:bg-white/5"';
+ swap(follow,'!rural&&'+follow);
+ const hint='a.lines.length>0&&(0,Wi.jsx)("span",{className:"text-theme-xs text-gray-500",children:"Enregistr';
+ swap(hint,'!rural&&'+hint);
+ swap('r=!!i&&pUe.includes(i.species)','r=!!t.rural||!!i&&pUe.includes(i.species)');
+ swap('(0,oo.jsx)("strong",{children:"Animal :"})," ",i?', '(0,oo.jsx)("strong",{children:t.rural?"Groupe :":"Animal :"})," ",t.rural?[t.rural.species+" × "+t.rural.count,t.rural.mark].filter(Boolean).join(" · "):i?');
+ swap('children:"Identification :"})," ",i?.code??','children:"Identification :"})," ",t.rural?.target??(t.rural?"À rattacher":i?.code)??');
+ swap('Ca(t,g.lines[0].patientId)','ruralLabel(g.lines[0].rural)??Ca(t,g.lines[0].patientId)');
+ swap('u?.name??"Animal"," \\xB7 ",m?.name','ruralLabel(d.rural)??u?.name??"Animal"," \\xB7 ",m?.name');
+ swap('Ca(t,f.patientId)','ruralLabel(f.rural)??Ca(t,f.patientId)');
+ swap('pour ${m?.name??"votre animal"} :','pour ${ruralLabel(s.rural)??m?.name??"votre animal"} :');
+ swap('ordonnance de ${g?.name??"votre animal"} du','ordonnance de ${ruralLabel(p.rural)??g?.name??"votre animal"} du');
+}
 new Function(html.slice(html.indexOf("<script>")+8,html.lastIndexOf("</script>")));
 fs.writeFileSync(process.argv[3],html);

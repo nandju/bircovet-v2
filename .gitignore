@@ -43,4 +43,3 @@ nul
 
 *.orig
 console/dist/
-node_modules/
