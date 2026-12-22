@@ -1,4 +1,6 @@
 "use client";
+import {birdPreset,birdAdjust,type BirdProfile} from "@/lib/bandDose";
+import {BdBird,BdSummary} from "./BandTools";
 
 import AppModal from "@/components/common/AppModal";
 import { FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
@@ -30,9 +32,10 @@ export default function AssignModal({ prefill, onClose, onSaved }: { prefill: As
   const [kind, setKind] = useState<"farm" | "pet">("farm");
   const [target, setTarget] = useState<ProphyTarget>("lot");
   const [v, setV] = useState({ programId: "", farmId: "", lotId: "", animalId: "", patientId: "", startDate: today, count: NaN, note: "", pastDone: false });
+  const [picked,pickBird]=useState<BirdProfile>();
   const [dates, setDates] = useState<Record<string, string>>({});
   useEffect(() => {
-    if (!prefill) return;
+    pickBird(undefined);if (!prefill) return;
     const pet = !!prefill.patientId;
     setKind(pet ? "pet" : "farm");
     setTarget(pet ? "patient" : prefill.animalId ? "animal" : prefill.lotId ? "lot" : "lot");
@@ -42,9 +45,11 @@ export default function AssignModal({ prefill, onClose, onSaved }: { prefill: As
   const programs = (db.prophylaxisPrograms ?? []).filter((p) => p.active);
   const pg = programs.find((p) => p.id === v.programId);
   const farm = db.farms.find((f) => f.id === v.farmId);
-  const preview = pg && /^\d{4}-\d{2}-\d{2}$/.test(v.startDate) ? scheduleSteps(pg.steps, v.startDate, startsAtOne(pg.steps) ? 1 : 0) : [];
+  const lot=farm?.lots.find(l=>l.id===v.lotId);
+  const bird=kind==="farm"&&pg?.species==="Volaille"?(picked??pg.bird??birdPreset([lot?.category,lot?.name,pg.category,pg.name].join(" "))):undefined;
+  const preview = pg && /^\d{4}-\d{2}-\d{2}$/.test(v.startDate) ? birdAdjust(scheduleSteps(pg.steps,v.startDate,startsAtOne(pg.steps)?1:0).map(x=>({...x,dueDate:dates[x.id]||x.dueDate})),bird,v.startDate) : [];
   if (!prefill) return null;
-  const set = (patch: Partial<typeof v>) => setV((x) => ({ ...x, ...patch }));
+  const set = (patch: Partial<typeof v>) => {if("lotId" in patch||"programId" in patch||"farmId" in patch)pickBird(undefined);setV((x) => ({ ...x,...("lotId" in patch?{count:NaN}:{}), ...patch }))};
   const petPatients = db.patients.filter((p) => !p.archived && p.vitalStatus === "vivant" && (!pg || pg.species === "Autre" || pg.species === p.species || !COMPANION.includes(pg.species)));
   const species = (sp: string) => !pg || pg.species === "Autre" || speciesOf(sp) === pg.species || (pg.species === "Caprin" && speciesOf(sp) === "Ovin");
   const lots = farm?.lots.filter((l) => l.status === "actif" && species(l.species)) ?? [];
@@ -54,7 +59,7 @@ export default function AssignModal({ prefill, onClose, onSaved }: { prefill: As
   const cost = stepsCost(db, preview, headcount);
   const stepTotal = (id: string) => cost.lines.filter((l) => l.stepId === id).reduce((x, l) => x + l.total, 0);
   const save = () => {
-    const r = run(assignProphylaxis, { programId: v.programId, target: kind === "pet" ? "patient" : target, farmId: v.farmId || undefined, lotId: v.lotId || undefined, animalId: v.animalId || undefined, patientId: v.patientId || undefined, count: Number.isFinite(v.count) ? v.count : defaultCount || undefined, startDate: v.startDate, dates, note: v.note, pastDone: v.pastDone });
+    const r = run(assignProphylaxis, { bird,programId: v.programId, target: kind === "pet" ? "patient" : target, farmId: v.farmId || undefined, lotId: v.lotId || undefined, animalId: v.animalId || undefined, patientId: v.patientId || undefined, count: Number.isFinite(v.count) ? v.count : defaultCount || undefined, startDate: v.startDate, dates, note: v.note, pastDone: v.pastDone });
     if (r.ok) {
       onClose();
       if (r.data) onSaved?.(r.data);
@@ -117,6 +122,8 @@ export default function AssignModal({ prefill, onClose, onSaved }: { prefill: As
                 </li>
               ))}
             </ul>
+            <BdBird profile={bird} steps={preview} count={headcount} start={v.startDate} change={pickBird}/>
+            <BdSummary live steps={preview.map(x=>({...x,dueDate:dates[x.id]||x.dueDate}))} count={headcount}/>
             {cost.lines.length > 0 && (
               <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-2xl border border-brand-200 bg-brand-25 px-4 py-3 text-sm text-gray-800 dark:border-brand-500/30 dark:bg-brand-500/5 dark:text-white/90">
                 <span>Coût de la prophylaxie : <strong className="tabular-nums">{formatXOF(cost.total)}</strong></span>

@@ -1,4 +1,6 @@
 "use client";
+import {birdPreset,birdAdjust} from "@/lib/bandDose";
+import {BdText,BdBird,BdSummary} from "./BandTools";
 
 import AppModal from "@/components/common/AppModal";
 import { FormGrid, SelectField, TextAreaField, TextField } from "@/components/form/Field";
@@ -23,7 +25,7 @@ export const EMPTY_PROGRAM: ProgramInput = { name: "", species: "Volaille", cate
 /** Création ou modification d'un modèle de programme : une ligne par action, placée en jours. */
 export default function ProgramEditor({ value, onClose, onSaved }: { value: ProgramInput | null; onClose: () => void; onSaved?: (id: string) => void }) {
   const { run, db } = useDemo();
-  const [f, setF] = useState<ProgramInput>(EMPTY_PROGRAM);
+  const [raw, setF] = useState<ProgramInput>(EMPTY_PROGRAM);
   const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
   const [refCount, setRefCount] = useState(1000);
   useEffect(() => {
@@ -34,6 +36,8 @@ export default function ProgramEditor({ value, onClose, onSaved }: { value: Prog
     }
   }, [value]);
   if (!value) return null;
+  const bird=raw.species==="Volaille"?(raw.bird??birdPreset((raw.category||"")+" "+raw.name)):undefined;
+  const f={...raw,bird,steps:birdAdjust(raw.steps,bird)};
   const cost = stepsCost(db, f.steps, refCount);
   const stepTotal = (id: string) => cost.lines.filter((l) => l.stepId === id).reduce((x, l) => x + l.total, 0);
   const set = (patch: Partial<ProgramInput>) => setF((x) => ({ ...x, ...patch }));
@@ -82,16 +86,16 @@ export default function ProgramEditor({ value, onClose, onSaved }: { value: Prog
                   <Fragment key={s.id}>
                   <tr className="align-top">
                     <td className="w-20 py-1 pe-2"><DecimalInput aria-label="Jour" min={0} className={cell} value={Number.isFinite(s.day) ? s.day : ""} onChange={(e) => setStep(i, { day: e.target.value === "" ? NaN : Number(e.target.value) })} /></td>
-                    <td className="w-40 py-1 pe-2">
+                    <td className="w-40 py-1 pe-2" style={{minWidth:220}}>
                       <select aria-label="Type" className={cell} value={s.kind} onChange={(e) => setStep(i, { kind: e.target.value as ProphyKind })}>
                         {PROPHY_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
                       </select>
                     </td>
-                    <td className="py-1 pe-2"><input aria-label="Action" className={cell} value={s.label} onChange={(e) => setStep(i, { label: e.target.value })} placeholder="Newcastle (rappel)" /></td>
-                    <td className="w-36 py-1 pe-2"><input aria-label="Produit" className={cell} value={s.product ?? ""} onChange={(e) => setStep(i, { product: e.target.value })} /></td>
-                    <td className="w-24 py-1 pe-2"><input aria-label="Dose" className={cell} value={s.dose ?? ""} onChange={(e) => setStep(i, { dose: e.target.value })} /></td>
-                    <td className="w-32 py-1 pe-2"><input aria-label="Voie" className={cell} value={s.route ?? ""} onChange={(e) => setStep(i, { route: e.target.value })} placeholder="Eau, SC, IM…" /></td>
-                    <td className="w-40 py-1 pe-2"><input aria-label="Remarque" className={cell} value={s.note ?? ""} onChange={(e) => setStep(i, { note: e.target.value })} /></td>
+                    <td className="py-1 pe-2"><BdText label="Action" value={s.label??""} set={value=>setStep(i,{label:value})}/></td>
+                    <td className="py-1 pe-2"><BdText label="Produit" value={s.product??""} set={value=>setStep(i,{product:value})}/></td>
+                    <td className="py-1 pe-2"><BdText label="Dose" value={s.dose??""} set={value=>setStep(i,{dose:value})}/></td>
+                    <td className="py-1 pe-2"><BdText label="Voie" value={s.route??""} set={value=>setStep(i,{route:value})}/></td>
+                    <td className="py-1 pe-2"><BdText label="Remarque" value={s.note??""} set={value=>setStep(i,{note:value})}/></td>
                     <td className="w-36 py-1 pe-2">
                       <button type="button" aria-expanded={!!openRows[s.id]} onClick={() => setOpenRows((o) => ({ ...o, [s.id]: !o[s.id] }))} className={cn("h-9 w-full rounded-lg border px-2 text-start text-theme-xs font-medium", openRows[s.id] ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300" : "border-gray-300 text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300")}>
                         {(s.products ?? []).length ? `${(s.products ?? []).filter((l) => l.role === "principal").length} produit(s) · ${formatXOF(stepTotal(s.id))}` : "+ Produits"}
@@ -117,6 +121,8 @@ export default function ProgramEditor({ value, onClose, onSaved }: { value: Prog
           <Button size="sm" variant="soft" className="mt-2" startIcon={<PlusIcon />} onClick={addStep}>Ajouter une action</Button>
           <p className="mt-2 text-theme-xs text-gray-500">Les actions sont triées par jour à l&apos;enregistrement. Modifier un modèle ne change pas les programmes déjà appliqués.</p>
         </section>
+        <BdBird profile={bird} steps={f.steps} count={refCount} change={bird=>set({bird})}/>
+        <BdSummary steps={f.steps} count={refCount}/>
         <section className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border border-brand-200 bg-brand-25 px-4 py-3 dark:border-brand-500/30 dark:bg-brand-500/5">
           <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
             Coût estimé pour

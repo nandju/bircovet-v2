@@ -1,4 +1,7 @@
 "use client";
+import {bdCharge} from "@/lib/bandDose";
+import {bdInstructions} from "@/lib/bandDose";
+import {BdText,BdDone,BdBird,BdSummary,bdSubmit} from "./BandTools";
 
 import { VaccinationModal } from "@/components/patients/PatientModals";
 import FarmVaccinationModal, { type FarmVaccinationPreset } from "@/components/farms/FarmVaccinationModal";
@@ -56,7 +59,7 @@ export function ProphySheet({ p }: { p: ProphylaxisPlan }) {
               <td className="py-1.5 pe-2 font-semibold tabular-nums">{formatDate(s.dueDate)}</td>
               <td className="py-1.5 pe-2 tabular-nums">J{s.day}</td>
               <td className="py-1.5 pe-2"><strong>{s.label}</strong><br />{PROPHY_KIND[s.kind].label}{s.note ? ` · ${s.note}` : ""}</td>
-              <td className="py-1.5 pe-2">{[s.product ?? (main(s).map((l) => l.name).join(" + ") || undefined), s.dose, s.route].filter(Boolean).join(" · ") || "—"}</td>
+              <td className="py-1.5 pe-2">{[s.product ?? (main(s).map((l) => l.name).join(" + ") || undefined), bdInstructions(s), s.route].filter(Boolean).join(" · ") || "—"}</td>
               <td className="py-1.5 pe-2 tabular-nums">{s.doneDate ? formatDate(s.doneDate) : <span className="inline-block w-16 border-b border-gray-400">&nbsp;</span>}</td>
               <td className="py-1.5"><span className="inline-block w-14 border-b border-gray-400">&nbsp;</span></td>
             </tr>
@@ -78,8 +81,8 @@ export function ProphySheet({ p }: { p: ProphylaxisPlan }) {
                   <td className="py-1 pe-2 tabular-nums">J{l.day}</td>
                   <td className="py-1 pe-2">{l.stepLabel}</td>
                   <td className="py-1 pe-2">{l.line.name}</td>
-                  <td className="py-1 pe-2 tabular-nums">{l.units} {l.unit}</td>
-                  <td className="py-1 pe-2 tabular-nums">{l.unitPrice !== undefined ? formatXOF(l.unitPrice) : "—"}</td>
+                  <td className="py-1 pe-2 tabular-nums">{l.line.measure&&l.line.measure.shot==null?Number((l.units*l.line.measure.capacity).toFixed(6)):l.units} {l.line.measure?.shot!=null?l.unit:l.line.measure?.unit||l.unit}</td>
+                  <td className="py-1 pe-2 tabular-nums">{l.unitPrice !== undefined ? formatXOF(l.unitPrice) : "—"}{l.line.measure&&l.line.measure.shot==null?" / "+l.line.measure.capacity+" "+l.line.measure.unit:""}</td>
                   <td className="py-1 tabular-nums">{formatXOF(l.total)}</td>
                 </tr>
               ))}
@@ -113,7 +116,7 @@ export function ProphySchemaSheet({ p }: { p: ProphylaxisPlan }) {
   const cost = planCost(db, p);
   const steps = p.steps
     .filter((s) => s.status !== "annule")
-    .map((s) => ({ id: s.id, day: s.day, kind: s.kind, label: s.label, product: s.product ?? ((s.products ?? []).filter((l) => l.role === "principal").map((l) => l.name).join(" + ") || undefined), dose: s.dose, route: s.route, note: s.note, dueDate: s.dueDate, done: s.status === "fait", doneDate: s.doneDate }));
+    .map((s) => ({ id: s.id, day: s.day, kind: s.kind, label: s.label, product: s.product ?? ((s.products ?? []).filter((l) => l.role === "principal").map((l) => l.name).join(" + ") || undefined), dose: bdInstructions(s), route: s.route, note: s.note, dueDate: s.dueDate, done: s.status === "fait", doneDate: s.doneDate }));
   return (
     <ProphySchema
       steps={steps}
@@ -185,7 +188,7 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
   const submit = () => {
     if (!panel) return;
     let ok = false;
-    if (panel.mode === "done") ok = run(markProphyStepDone, { planId: p.id, stepId: panel.step.id, date: s("date"), note: s("note"), lotRef: s("lotRef"), product: s("product") }).ok;
+    if (panel.mode === "done") ok = run(markProphyStepDone, { ...bdSubmit(panel.step,count,form),planId: p.id, stepId: panel.step.id, date: s("date"), note: s("note"), lotRef: s("lotRef"), product: s("product") }).ok;
     if (panel.mode === "edit") ok = run(editProphyStep, { planId: p.id, stepId: panel.step.id, dueDate: s("dueDate"), label: s("label"), kind: s("kind") as ProphyKind, product: s("product"), dose: s("dose"), route: s("route"), note: s("note"), products: lines, shiftFollowing: !!form.shift }).ok;
     if (panel.mode === "add") ok = run(addProphyStep, { planId: p.id, step: { dueDate: s("dueDate"), label: s("label"), kind: s("kind") as ProphyKind, product: s("product") || undefined, dose: s("dose") || undefined, route: s("route") || undefined, note: s("note") || undefined, products: lines } }).ok;
     if (panel.mode === "stop") ok = run(closeProphyPlan, { planId: p.id, note: s("note") }).ok;
@@ -219,6 +222,7 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
             <div className="h-2 min-w-32 flex-1 overflow-hidden rounded-full bg-gray-200 dark:bg-white/10" role="progressbar" aria-valuenow={prog.pct} aria-valuemin={0} aria-valuemax={100} aria-label="Avancement du programme"><div className="h-full rounded-full bg-brand-500" style={{ width: `${prog.pct}%` }} /></div>
             {prog.next && <span className="text-theme-sm text-gray-600 dark:text-gray-400">Prochaine : <strong>{prog.next.label}</strong> le {formatDate(prog.next.dueDate)}</span>}
           </div>
+          <BdBird profile={p.bird} steps={p.steps} count={count} start={p.startDate}/><BdSummary live steps={p.steps} count={count}/>
           {cost.lines.length > 0 && (
             <div className="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-2xl border border-brand-200 bg-brand-25 px-4 py-3 text-sm text-gray-800 dark:border-brand-500/30 dark:bg-brand-500/5 dark:text-white/90">
               <span>Coût de la prophylaxie : <strong className="tabular-nums">{formatXOF(cost.total)}</strong></span>
@@ -253,6 +257,7 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
               )}
               {panel.mode === "done" && (
                 <FormGrid cols={2}>
+                  <BdDone step={panel.step} form={form} set={set} count={count}/>
                   <TextField label="Fait le" type="date" value={s("date")} onChange={set("date")} max={today} />
                   <TextField label="Produit utilisé" value={s("product")} onChange={set("product")} />
                   <TextField label="N° de lot du vaccin (facultatif)" value={s("lotRef")} onChange={set("lotRef")} />
@@ -264,15 +269,15 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
                   <FormGrid cols={3}>
                     <TextField label="Date prévue" type="date" value={s("dueDate")} onChange={set("dueDate")} />
                     <SelectField label="Type" value={s("kind")} onChange={set("kind")} options={PROPHY_KINDS} />
-                    <TextField label="Action" value={s("label")} onChange={set("label")} />
+                    <label>Action<BdText label="Action" value={s("label")} set={set("label")}/></label>
                     <TextField label="Produit" value={s("product")} onChange={set("product")} />
-                    <TextField label="Dose" value={s("dose")} onChange={set("dose")} />
+                    <label>Dose<BdText label="Dose" value={s("dose")} set={set("dose")}/></label>
                     <TextField label="Voie" value={s("route")} onChange={set("route")} />
                   </FormGrid>
-                  <TextField label="Remarque" value={s("note")} onChange={set("note")} />
+                  <label>Remarque<BdText label="Remarque" value={s("note")} set={set("note")}/></label>
                   <div>
                     <p className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-300">Produits et coût</p>
-                    <ProductLines lines={lines} onChange={setLines} count={count} frozen />
+                    <ProductLines plan={p} lines={lines} onChange={setLines} count={count} frozen />
                   </div>
                   {panel.mode === "edit" && <CheckField label="Décaler aussi les actions suivantes du même nombre de jours" checked={!!form.shift} onChange={set("shift")} hint="Utile quand une vaccination est reportée : le reste du calendrier suit." />}
                 </>
@@ -301,7 +306,7 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
                       <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", STEP_STATE[st].tone)}>{STEP_STATE[st].label}{x.doneDate ? ` le ${formatDate(x.doneDate)}` : ""}</span>
                     </p>
                     <p className="mt-1 text-sm font-medium text-gray-800 dark:text-white/90">{x.label}</p>
-                    <p className="text-theme-xs text-gray-500">{[x.product, x.dose, x.route, x.note, x.lotRef && `lot ${x.lotRef}`, x.doneNote, x.doneById && `par ${userName(db, x.doneById)}`].filter(Boolean).join(" · ")}</p>
+                    <p className="text-theme-xs text-gray-500">{[x.product, bdInstructions(x), x.route, x.note, x.lotRef && `lot ${x.lotRef}`, x.doneNote, x.doneById && `par ${userName(db, x.doneById)}`].filter(Boolean).join(" · ")}</p>
                     {(x.products ?? []).length > 0 && st !== "annule" && (() => {
                       const prin = (x.products ?? []).filter((l) => l.role === "principal");
                       const eq = (x.products ?? []).filter((l) => l.role === "equivalent");
@@ -315,9 +320,9 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
                       return (
                         <div className="mt-1.5 space-y-1 text-theme-xs">
                           {prin.map((l) => {
-                            const u = lineUnits(l, count);
-                            const pr = linePrice(db, l, true);
-                            return <p key={l.id} className="text-gray-700 dark:text-gray-300">💊 <strong>{l.name}</strong> · {u} {l.unit ?? "u."}{pr !== undefined ? ` · ${formatXOF(Math.round(pr * u))}` : ""}{x.status === "a_faire" && badge(l)}</p>;
+                            const u = l.measure?(x.bandUses?.find(b=>b.id===l.id)?.amount??lineUnits(l,count)*l.measure.capacity)/l.measure.capacity:lineUnits(l,count);
+                            const pr = l.measure?.shot??linePrice(db, l, true);
+                            return <p key={l.id} className="text-gray-700 dark:text-gray-300">💊 <strong>{l.name}</strong> · {l.measure?Number((u*l.measure.capacity).toFixed(6)):u} {l.measure?.unit??l.unit??"u."}{pr !== undefined ? ` · ${formatXOF(Math.round(bdCharge(l,count,u,pr,x.bandUses?.find(b=>b.id===l.id))))}` : ""}{x.status === "a_faire" && badge(l)}</p>;
                           })}
                           {eq.length > 0 && (
                             <p className={cn("rounded-lg px-2 py-1", short ? "bg-warning-50 text-warning-800 dark:bg-warning-500/10 dark:text-warning-200" : "text-gray-500")}>

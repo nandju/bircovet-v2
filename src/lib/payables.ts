@@ -58,7 +58,7 @@ export interface BillState {
 export function billState(db: DemoDB, b: SupplierBill, today: string): BillState {
   const paid = paidOf(b);
   const covered = coveredBySales(db, b);
-  const owed = b.kind === "depot_vente" ? covered : b.amount;
+  const owed = b.status==="annulee"?0:b.kind === "depot_vente" ? covered : b.amount;
   const remaining = Math.max(0, owed - paid);
   const payableNow = b.kind === "prestation" ? remaining : Math.max(0, Math.min(b.amount, covered) - paid);
   const days = Math.round((new Date(`${b.dueDate}T00:00:00`).getTime() - new Date(`${today}T00:00:00`).getTime()) / 86400000);

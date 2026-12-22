@@ -1,3 +1,4 @@
+import {guardRemoval} from "../removal";
 /**
  * Suppressions tracées et ajustement du stock.
  *
@@ -48,6 +49,7 @@ export function productUsage(d: DemoDB, id: string): string[] {
 
 export const deleteProduct: Service<{ id: string; reason: string }, "efface" | "masque"> = (db, ctx, input) =>
   produce(db, (d) => {
+    guardRemoval(d,ctx,"produit");
     requirePerm(ctx, "stock", "un article du catalogue");
     const reason = cleanReason(input.reason);
     const p = must(d.products.find((x) => x.id === input.id), "Article introuvable.");
@@ -81,6 +83,7 @@ export const deleteProduct: Service<{ id: string; reason: string }, "efface" | "
 
 export const deleteConsultation: Service<{ id: string; reason: string }> = (db, ctx, input) =>
   produce(db, (d) => {
+    guardRemoval(d,ctx,"consultation");
     requirePerm(ctx, "consultations", "une consultation");
     const reason = cleanReason(input.reason);
     const c = must(d.consultations.find((x) => x.id === input.id), "Consultation introuvable.");

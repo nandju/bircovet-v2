@@ -1,4 +1,5 @@
 "use client";
+import { clMaps } from "@/components/common/DailyTools";
 
 import Can from "@/components/common/Can";
 import ComponentCard from "@/components/common/ComponentCard";
@@ -96,7 +97,7 @@ export default function MissionsList() {
               { key: "c", header: "Mission", primary: true, render: (m) => <span className="flex flex-col"><span className="font-medium">{m.code}</span><span className="text-theme-xs text-gray-500">{m.objective}</span></span> },
               { key: "cat", header: "Type", render: (m) => <span className={cn("rounded-full px-2 py-0.5 text-theme-xs font-medium", ruralTypeOf(m) === "urgence" ? "bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-300" : ruralTypeOf(m) === "visite" ? "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300" : "bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-gray-300")}>{RURAL_LABEL[ruralTypeOf(m)]}</span>, hideOnMobile: true },
               { key: "d", header: "Date", sortValue: (m) => m.date, render: (m) => formatDate(m.date) },
-              { key: "l", header: "Lieu", render: (m) => m.location, hideOnMobile: true },
+              { key: "l", header: "Lieu", render: (m) => m.location?<a className="underline" onClick={e=>e.stopPropagation()} target="_blank" rel="noopener noreferrer" href={clMaps(m.location)}>{m.location} ↗</a>:"—", hideOnMobile: true },
               { key: "r", header: "Responsable", render: (m) => userName(db, m.leaderId) },
               { key: "e", header: "Équipe", align: "center", render: (m) => m.teamIds.length + 1 },
               { key: "st", header: "Stock transféré", align: "center", render: (m) => m.stock.reduce((s, l) => s + l.transferred, 0) || "—" },

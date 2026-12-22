@@ -8,7 +8,7 @@ import { pgliteDb, postgresDb } from "./core/db.ts";
 import { createKernel } from "./core/kernel.ts";
 import { MODULES } from "./modules/index.ts";
 import { configurePayments } from "./modules/paiements.ts";
-import { pruneIntake,configureSynchro } from "./modules/synchro.ts";
+import { deliverStaffReports,pruneIntake,configureSynchro } from "./modules/synchro.ts";
 
 const secret = process.env.CLIVA_SECRET;
 if (!secret && process.env.NODE_ENV === "production") throw new Error("CLIVA_SECRET est obligatoire en production.");
@@ -35,6 +35,24 @@ if(process.env.CLIVA_INTAKE_CLINIC){
   void purge();
   setInterval(purge,3600000).unref();
 }
+// Abidjan, UTC. Le verrou de la clinique protège les relances concurrentes.
+const eveningHour=Number(process.env.CLIVA_REPORT_HOUR||20);
+if(!Number.isInteger(eveningHour)||eveningHour<0||eveningHour>23)throw Error("Heure de rapport invalide");
+let busy=false;
+async function evening(){
+ if(busy)return;
+ busy=true;
+ try{
+  const now=new Date().toISOString();
+  for(const {clinic_id:clinicId} of await db.query<{clinic_id:string}>("SELECT clinic_id FROM clinic_head")){
+   try{await db.tx(sql=>deliverStaffReports(sql,clinicId,now,eveningHour),{clinicId})}
+   catch(e){await kernel.recordIncident("synchro","rapports_individuels",e)}
+  }
+ }catch(e){await kernel.recordIncident("synchro","minuteur_rapports",e)}
+ finally{busy=false}
+}
+void evening();
+setInterval(evening,60000).unref();
 kernel.startWorker(Number(process.env.OUTBOX_INTERVAL_MS ?? 5000));
 await kernel.app.listen({ host: "0.0.0.0", port: Number(process.env.PORT ?? 4000) });
 

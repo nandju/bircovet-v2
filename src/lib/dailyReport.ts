@@ -1,3 +1,4 @@
+import {clFamilies,clFamilyText} from "./dailyOps";
 import { docTotal, invoiceBalance, isActiveInvoice, isLowStock, lotUsable, productStock } from "./calc";
 import { receiptsOn, stockOut, BUCKET_META } from "./daily";
 import { addDays, formatDate, formatXOF } from "./format";
@@ -41,7 +42,7 @@ export function dailyReport(db: DemoDB, day: string, est?: string) {
     byClient.set(i.clientId, e);
   }
   const credits = [...byClient.values()].sort((a, b) => b.due - a.due);
-  return { day, receipts, invoiced, out, consults, missions, urgentStock, expiring, credits, creditTotal: credits.reduce((s, x) => s + x.due, 0) };
+  return { day, families:clFamilies(db,day,day,est), receipts, invoiced, out, consults, missions, urgentStock, expiring, credits, creditTotal: credits.reduce((s, x) => s + x.due, 0) };
 }
 
 export type DailyReport = ReturnType<typeof dailyReport>;
@@ -54,7 +55,7 @@ export function dailyReportText(r: DailyReport, clinic: string): string {
   if (b.length) L.push(`Par activité : ${b.join(" · ")}`);
   L.push(`Consultations : ${r.consults.length}${r.consults.length ? ` (${formatXOF(r.consults.reduce((s, c) => s + c.amount, 0))})` : ""}`);
   for (const c of r.consults.slice(0, 12)) L.push(`- ${c.patient} : ${c.reason} — ${formatXOF(c.amount)}`);
-  if (r.out.top.length) L.push(`Produits sortis : ${r.out.top.slice(0, 6).map((t) => `${t.name} ×${t.qty}`).join(", ")}`);
+  if(r.families.length)L.push("Produits sortis par famille · valeur indicative au tarif de vente",clFamilyText(r.families));
   if (r.missions.length) L.push(`Missions : ${r.missions.map((m) => `${m.code} ${m.objective}`).join(" ; ")}`);
   if (r.urgentStock.length) L.push(`⚠ Stock à commander : ${r.urgentStock.slice(0, 8).map((s) => `${s.name} (${s.qty})`).join(", ")}`);
   if (r.expiring.length) L.push(`Péremption sous 30 j : ${r.expiring.slice(0, 5).map((s) => `${s.name} ${formatDate(s.date)}`).join(", ")}`);

@@ -1,4 +1,5 @@
 "use client";
+import { ClMap } from "@/components/common/DailyTools";
 
 import RecordNotFound from "@/components/common/RecordNotFound";
 import { CI_PLACES, districtsFor } from "@/lib/ciPlaces";
@@ -112,7 +113,8 @@ export default function ClientForm({ clientId }: { clientId?: string }) {
               <TextField label="E-mail" type="email" value={v.email} onChange={(x) => set("email", x)} error={errors.email} />
               <TextField label="Ville / commune" value={v.city} onChange={(x) => set("city", x)} suggestions={CI_PLACES} placeholder="Tapez « Yo » pour Yopougon…" />
               <TextField label="Quartier / adresse" value={v.address} onChange={(x) => set("address", x)} suggestions={districtsFor(v.city)} />
-              <TextField label="Localisation (lien Google Maps)" value={v.mapsUrl ?? ""} onChange={(x) => set("mapsUrl", x.trim() || undefined)} placeholder="https://maps.app.goo.gl/…" hint="Ouvrez Google Maps, « Partager », copiez le lien" />
+              <ClMap value={v.mapsUrl} query={v.address+" "+v.city} set={url=>set("mapsUrl",url)}/>
+        <TextField label="Localisation (lien Google Maps)" value={v.mapsUrl ?? ""} onChange={(x) => set("mapsUrl", x.trim() || undefined)} placeholder="https://maps.app.goo.gl/…" hint="Ouvrez Google Maps, « Partager », copiez le lien" />
               <SelectField label="Comment nous a-t-il connus ?" value={v.acquisition ?? ""} onChange={(x) => set("acquisition", x || undefined)} options={sourceOptions(v.acquisition)} allowEmpty placeholder="Non renseigné" />
               <TextField label="Recommandé par" value={v.referredBy ?? ""} onChange={(x) => set("referredBy", x || undefined)} hint="Nom du client, confrère ou partenaire qui l'a envoyé" />
             </FormGrid>

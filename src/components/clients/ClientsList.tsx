@@ -1,4 +1,5 @@
 "use client";
+import { clMaps } from "@/components/common/DailyTools";
 
 import Can from "@/components/common/Can";
 import FilterBar from "@/components/common/FilterBar";
@@ -81,7 +82,7 @@ export default function ClientsList({ activity }: { activity?: "compagnie" | "re
     },
     ...(activity ? [] : [{ key: "type", header: "Type", sortValue: (c: Client) => c.type, render: (c: Client) => <StatusBadge kind="clientType" value={c.type} />, hideOnMobile: true }]),
     { key: "phone", header: "Téléphone", render: (c) => <span className="whitespace-nowrap">{c.phoneCode} {c.phone}</span> },
-    { key: "city", header: "Ville", sortValue: (c) => c.city, render: (c) => c.city, hideOnMobile: true },
+    { key: "city", header: "Ville", sortValue: (c) => c.city, render: (c) => c.city?<a href={c.mapsUrl||clMaps([c.address,c.city].filter(Boolean).join(" "))} onClick={e=>e.stopPropagation()} className="underline" target="_blank" rel="noopener noreferrer">{c.city} ↗</a>:"—", hideOnMobile: true },
     { key: "patients", header: "Patients", align: "center", sortValue: (c) => db.patients.filter((p) => p.ownerId === c.id).length, render: (c) => db.patients.filter((p) => p.ownerId === c.id).length },
     { key: "segment", header: "Segment", render: (c) => <StatusBadge kind="segment" value={c.segment} />, hideOnMobile: true },
     {

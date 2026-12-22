@@ -1,4 +1,5 @@
 "use client";
+import {RemovalGate} from "@/components/approvals/RemovalTools";
 import {uid} from "@/lib/format";
 import {setActs} from "@/lib/services/consultationsService";
 import type {Patient,DemoDB,Consultation} from "@/lib/types";
@@ -70,10 +71,10 @@ export function RecordActions({recordKey,name}:{recordKey:string;name:string}){
  const pending=db.tasks.filter(t=>t.recordKey===recordKey&&(t.status!=="termine"||t.review?.status==="a_verifier"));
  return <div className={pending.length?"cr-panel border-l-4 border-warning-500 bg-warning-50 dark:bg-warning-500/10":"flex justify-end"}>
  {pending.length>0&&<div role="status"><strong>⚑ Actions à suivre · {pending.length}</strong>{pending.map(t=><div key={t.id} className="cr-line"><div><b>{t.title}</b><p className="text-sm">{db.users.find(u=>u.id===t.assigneeId)?.name} · {t.dueDate.split("-").reverse().join("/")}{t.status==="termine"?" · À vérifier":t.dueDate<today?" · En retard":""}</p></div>
- {t.status!=="termine"&&t.assigneeId===user.id?<button className="underline" onClick={()=>run(completeTeamTask,{id:t.id,note:"Fait depuis le dossier"})}>Fait</button>:<Link className="underline" href={"/equipe/taches?tache="+encodeURIComponent(t.id)}>{t.review?.status==="a_verifier"&&t.assignedById===user.id?"Vérifier":"Suivre"}</Link>}</div>)}</div>}
+ {t.status!=="termine"&&t.assigneeId===user.id?<label><input type="checkbox" checked={false} onChange={()=>run(completeTeamTask,{id:t.id,note:"Fait depuis le dossier"})}/> Fait</label>:<Link className="underline" href={"/equipe/taches?tache="+encodeURIComponent(t.id)}>{t.review?.status==="a_verifier"&&t.assignedById===user.id?"Vérifier":"Suivre"}</Link>}</div>)}</div>}
  <button className="text-sm font-medium underline" onClick={()=>show(true)}>+ Note à suivre</button>
  {open&&<AppModal isOpen title={"Action à mener · "+name} description="Visible sur cette fiche et dans les tâches d’équipe. Évitez toute information confidentielle." onClose={()=>show(false)} footer={<Button size="sm" onClick={()=>{if(run(assignTeamTask,{recordKey,title,description:"Dossier · "+name,assigneeId:owner,dueDate:due,priority:"haute",category:"equipe"}).ok){show(false);setTitle("")}}}>Enregistrer</Button>}>
- <div className="cr-form"><label>Action<textarea value={title} onChange={e=>setTitle(e.target.value)}/></label><label>Responsable<select value={owner} onChange={e=>setOwner(e.target.value)}>{db.users.filter(u=>u.active&&!["confrere","editeur"].includes(u.roleId)).map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label><label>Échéance<input type="date" value={due} onChange={e=>setDue(e.target.value)}/></label></div></AppModal>}</div>
+ <div className="cr-form"><label>Une action par ligne<textarea rows={5} value={title} onChange={e=>setTitle(e.target.value)}/></label><label>Responsable<select value={owner} onChange={e=>setOwner(e.target.value)}>{db.users.filter(u=>u.active&&!["confrere","editeur"].includes(u.roleId)).map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label><label>Échéance<input type="date" value={due} onChange={e=>setDue(e.target.value)}/></label></div></AppModal>}</div>
 }
 
 export function InvoiceRecords({inv}:{inv:Invoice}){
@@ -246,7 +247,7 @@ export function BillActions({inv}:{inv:Invoice}){
  return <div className="flex flex-wrap gap-2" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
  {draft?<>{can("facturation","create")&&<>
  {!inv.dispatchRefs?.length&&!inv.herdUsage?.length&&<Button variant="outline" size="xs" onClick={()=>set("edit")}>Modifier</Button>}
- <Button variant="outline" size="xs" onClick={()=>set("remove")}>Supprimer</Button></>}
+ <RemovalGate kind="facture" id={inv.id}><Button variant="outline" size="xs" onClick={()=>set("remove")}>Supprimer</Button></RemovalGate></>}
  {(operator||can("facturation","validate"))&&<Button size="xs" onClick={()=>set("validate")}>Valider</Button>}</>:operator&&<Button variant="outline" size="xs" onClick={()=>set("credit")}>Corriger par avoir</Button>}
  {mode==="edit"&&<DocumentEditorModal isOpen onClose={close} kind="facture" invoice={inv}/>}
  {mode==="credit"&&<CreditNoteModal invoice={inv} onClose={close} onCreated={close}/>}

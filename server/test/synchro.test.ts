@@ -8,7 +8,7 @@ import { after, before, describe, it } from "node:test";
 import { pgliteDb, type Db } from "../src/core/db.ts";
 import { createKernel, type Kernel } from "../src/core/kernel.ts";
 import { MODULES } from "../src/modules/index.ts";
-import { configureSynchro } from "../src/modules/synchro.ts";
+import { deliverStaffReports,configureSynchro } from "../src/modules/synchro.ts";
 import * as appNs from "../../src/lib/serverEntry.ts";
 import type { DemoDB } from "../../src/lib/serverEntry.ts";
 
@@ -170,6 +170,18 @@ describe("serveur d'opérations", () => {
     assert.equal(r.body.code, "OPERATION_INCONNUE");
   });
 
+  it("Rapports du soir · clôture, relance, accès DG et confidentialité",async()=>{
+    const send=(now:string)=>db.tx(sql=>deliverStaffReports(sql,"bircovet",now),{clinicId:"bircovet"});
+    assert.equal(await send("2026-11-28T19:59:00Z"),true);
+    assert.equal(await send("2026-11-28T20:00:00Z"),true);
+    assert.equal(await send("2026-11-28T20:01:00Z"),false);
+    const dg=(await call("GET","/api/synchro/etat?depuis=0",undefined,dgToken)).body.data;
+    assert.deepEqual(dg.staffBriefs.map((b:any)=>b.day),["2026-11-28","2026-11-27"]);
+    assert.ok(dg.staffBriefs[0].rows.length>1);
+    assert.equal(dg.notifications.filter((n:any)=>n.id==="staff:2026-11-28").length,1);
+    const other=(await call("GET","/api/synchro/etat?depuis=0",undefined,accToken)).body.data;
+    assert.deepEqual(other.staffBriefs,[]);
+  });
   it("un compte désactivé par le DG ne peut plus rien faire", async () => {
     const off = await op(dgToken, "adminService.setUserActive", { id: "u-acc", active: false, reason: "Départ" });
     assert.equal(off.body.ok, true, JSON.stringify(off.body));

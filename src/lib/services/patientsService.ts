@@ -8,9 +8,10 @@ import { queueIfOffline } from "./syncService";
 export type PatientInput = Pick<
   Patient,
   "name" | "species" | "breed" | "sex" | "birthDate" | "birthDateEstimated" | "chip" | "passport" | "insurance" | "color" | "ownerId" | "allergies" | "alerts" | "avatar"
-> & Partial<Pick<Patient, "birthdayWish" | "socialConsent" | "birthPrecision" | "mapsUrl" | "nacKind" | "icon" | "setting" | "motherId">> & { initialWeight?: number };
+> & Partial<Pick<Patient, "withersCm" | "birthdayWish" | "socialConsent" | "birthPrecision" | "mapsUrl" | "nacKind" | "icon" | "setting" | "motherId">> & { initialWeight?: number };
 
-function validate(p: Pick<Patient, "name" | "species" | "ownerId" | "birthDate" | "mapsUrl">) {
+function validate(p: Pick<Patient, "name" | "species" | "ownerId" | "birthDate" | "mapsUrl" | "withersCm">) {
+  if(p.withersCm!=null&&(!Number.isFinite(p.withersCm)||p.withersCm<=0))fail("Taille au garrot invalide.");
   if (!p.name.trim()) fail("Le nom de l'animal est obligatoire.");
   if (!p.species) fail("L'espèce est obligatoire.");
   if (!p.ownerId) fail("Le propriétaire est obligatoire.");

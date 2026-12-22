@@ -1,3 +1,4 @@
+import {guardRemoval} from "../removal";
 import { can } from "../permissions";
 import { rxUnitPrice } from "./prescriptionsService";
 import { addMinimalClient } from "./quickRegisterService";
@@ -306,6 +307,7 @@ export const validateInvoice: Service<{ id: string }> = (db, ctx, { id }) =>
 export const cancelInvoice: Service<{ id: string; reason: string;remove?:boolean }> = (db, ctx, { id, reason, remove }) =>
   produce(db, (d) => {
     const inv = must(d.invoices.find((x) => x.id === id));
+    if(inv.kind==="facture")guardRemoval(d,ctx,"facture");
     if (!reason.trim()) fail("Motif requis.");
     if (inv.status !== "brouillon" && inv.status !== "a_valider") fail("Une facture validée ne s'annule pas : créez un avoir lié.");
     checkOpenPeriod(d, ctx, inv.date, "Annulation de facture");

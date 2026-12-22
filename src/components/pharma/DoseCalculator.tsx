@@ -1,4 +1,5 @@
 "use client";
+import {VaccineVials} from "@/components/common/FieldTools";
 
 import SpeciesIcon, { patientEmoji } from "@/components/common/SpeciesIcon";
 import { PrescriptionModal } from "@/components/prescriptions/PrescriptionModals";
@@ -551,7 +552,7 @@ export default function DoseCalculator() {
   return (
     <div className="space-y-4 md:space-y-6">
       <PageBreadcrumb pageTitle="Calculateur de dose" subtitle="Posologies de l'Index des molécules · mg, mL, comprimés, UI, eau de boisson" trail={[{ label: "Pharmacie", href: "/stock" }, { label: "Index des molécules", href: "/stock/molecules" }]} />
-      <DoseTab />
+      <VaccineVials><DoseTab /></VaccineVials>
     </div>
   );
 }

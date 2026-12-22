@@ -1,4 +1,6 @@
 "use client";
+import {clFamily} from "@/lib/dailyOps";
+import { ClProducts } from "@/components/common/DailyTools";
 
 import { AreaChart, BarChart, DonutChart } from "@/components/charts/AppCharts";
 import ComponentCard from "@/components/common/ComponentCard";
@@ -251,11 +253,12 @@ export default function ReportsPage() {
 
       {cat === "stock" && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
+          <ClProducts period={period}/>
           {show("stk-low") && <ComponentCard title={`Produits en stock faible (${alerts.low.length})`}>
-            <DataTable rows={alerts.low} rowKey={(p) => p.id} pageSize={8} columns={[{ key: "n", header: "Article", primary: true, render: (p) => p.name }, { key: "t", header: "Seuil", align: "end", render: (p) => p.alertThreshold }]} emptyTitle="Aucun" />
+            <DataTable rows={[...alerts.low].sort((a,b)=>clFamily(a).localeCompare(clFamily(b),"fr"))} rowKey={(p) => p.id} pageSize={8} columns={[{ key: "n", header: "Article", primary: true, render: (p) => clFamily(p)+" · "+p.name }, { key: "t", header: "Seuil", align: "end", render: (p) => p.alertThreshold }]} emptyTitle="Aucun" />
           </ComponentCard>}
           {show("stk-expiring") && <ComponentCard title={`Lots proches de la péremption (${alerts.expiring.length})`}>
-            <DataTable rows={alerts.expiring} rowKey={(l) => l.id} pageSize={8} columns={[{ key: "n", header: "Article / lot", primary: true, render: (l) => `${productName(db, l.productId)} — ${l.ref}` }, { key: "e", header: "Péremption", render: (l) => formatExpiry(l.expiryDate) }, { key: "q", header: "Qté", align: "end", render: (l) => l.qtyAvailable }]} emptyTitle="Aucun" />
+            <DataTable rows={alerts.expiring} rowKey={(l) => l.id} pageSize={8} columns={[{ key: "n", header: "Article / lot", primary: true, render: (l) => `${clFamily(db.products.find(p=>p.id===l.productId))} · ${productName(db, l.productId)} — ${l.ref}` }, { key: "e", header: "Péremption", render: (l) => formatExpiry(l.expiryDate) }, { key: "q", header: "Qté", align: "end", render: (l) => l.qtyAvailable }]} emptyTitle="Aucun" />
           </ComponentCard>}
           {show("stk-expired") && (
             <ComponentCard title="Périmés et pertes (coût au prix d'achat)" className="lg:col-span-2">

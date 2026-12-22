@@ -3,6 +3,7 @@
  * Seuls les produits PRINCIPAUX comptent et apparaissent sur la fiche du propriétaire ; les équivalents servent
  * en interne quand le produit principal manque en pharmacie.
  */
+import {bdAmount,bdValid,bdShots} from "./bandDose";
 import { productStock } from "./calc";
 import type { DemoDB, ProphylaxisPlan, ProphyProduct, ProphyStepTemplate } from "./types";
 
@@ -15,6 +16,7 @@ export const BASIS_LABEL: Record<ProphyProduct["basis"], string> = {
 /** Unités de vente à fournir pour `count` animaux (arrondi à l'unité supérieure : on ne vend pas un demi-flacon). */
 export function lineUnits(l: ProphyProduct, count: number): number {
   const n = Math.max(1, Math.round(count || 1));
+  if(l.measure)return bdValid(l.measure)?bdAmount(l.measure,n)/l.measure.capacity:0;
   const q = Math.max(0, l.qty || 0);
   if (l.basis === "forfait") return Math.ceil(q - 1e-9);
   if (l.basis === "pour_n") return Math.ceil(n / Math.max(1, l.per || 1) - 1e-9) * Math.ceil(q - 1e-9);
@@ -62,13 +64,14 @@ export function stepsCost(db: DemoDB, steps: Step[], count: number, frozen = fal
     if (s.status === "annule") continue;
     for (const l of s.products ?? []) {
       if (l.role !== "principal") continue;
-      const units = lineUnits(l, n);
-      const unitPrice = linePrice(db, l, frozen);
-      if (unitPrice === undefined) missing++;
+      const actual=(s as import("./types").ProphyPlanStep).bandUses?.find(x=>x.id===l.id);
+      const units = l.measure?.shot!=null?bdShots(l.measure,n,actual):actual&&l.measure?actual.amount/l.measure.capacity:lineUnits(l, n);
+      const unitPrice = l.measure?.shot??linePrice(db, l, frozen);
+      if (unitPrice === undefined||l.measure&&!bdValid(l.measure)) missing++;
       const total = Math.round((unitPrice ?? 0) * units);
       if (s.status === "a_faire") remaining += total;
       const prod = l.productId ? db.products.find((x) => x.id === l.productId) : undefined;
-      lines.push({ stepId: s.id, stepLabel: s.label, day: s.day, dueDate: s.dueDate, line: l, units, unit: l.unit || prod?.saleUnit || "unité", unitPrice, total });
+      lines.push({ stepId: s.id, stepLabel: s.label, day: s.day, dueDate: s.dueDate, line: l, units, unit: l.measure?.shot!=null?"injection(s)":l.unit || prod?.saleUnit || "unité", unitPrice, total });
     }
   }
   const total = lines.reduce((x, l) => x + l.total, 0);

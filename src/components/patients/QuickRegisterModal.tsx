@@ -1,4 +1,5 @@
 "use client";
+import { ClHeight,ClOwner } from "@/components/common/DailyTools";
 import { PatientSetting } from "@/components/common/WorkTools";
 
 import PhotoInput from "@/components/common/PhotoInput";
@@ -14,7 +15,7 @@ import type { Patient } from "@/lib/types";
 import { cn } from "@/utils";
 import { useMemo, useState } from "react";
 
-type Form = { setting?:Patient["setting"]; mode: "nouveau" | "existant"; clientId: string; name: string; phone: string; city: string; pet: string; species: string; sex: Patient["sex"]; age: number; birth: string; breed: string; avatar?: string; wish: boolean; social: boolean };
+type Form = { withersCm?:number; civility?:"M."|"Mme"|"Mlle"; setting?:Patient["setting"]; mode: "nouveau" | "existant"; clientId: string; name: string; phone: string; city: string; pet: string; species: string; sex: Patient["sex"]; age: number; birth: string; breed: string; avatar?: string; wish: boolean; social: boolean };
 const EMPTY: Form = { mode: "nouveau", clientId: "", name: "", phone: "", city: "", pet: "", species: "Chien", sex: "inconnu", age: 0, birth: "", breed: "", wish: false, social: false };
 
 /**
@@ -33,8 +34,8 @@ export default function QuickRegisterModal({ isOpen, onClose, onDone, submitLabe
   const submit = () => {
     const input: QuickInput = {
       clientId: v.mode === "existant" ? v.clientId : undefined,
-      client: v.mode === "nouveau" ? { name: v.name, phone: v.phone, city: v.city || undefined } : undefined,
-      patient: { name: v.pet, setting:v.setting, species: v.species, sex: v.sex, ageYears: v.age || undefined, birthDate: v.birth || undefined, breed: v.breed || undefined, avatar: v.avatar, birthdayWish: v.wish, socialConsent: v.social },
+      client: v.mode === "nouveau" ? { civility:v.civility, name: v.name, phone: v.phone, city: v.city || undefined } : undefined,
+      patient: { withersCm:v.withersCm, name: v.pet, setting:v.setting, species: v.species, sex: v.sex, ageYears: v.age || undefined, birthDate: v.birth || undefined, breed: v.breed || undefined, avatar: v.avatar, birthdayWish: v.wish, socialConsent: v.social },
     };
     const r = run(quickRegister, input);
     if (r.ok && r.data) {
@@ -68,6 +69,7 @@ export default function QuickRegisterModal({ isOpen, onClose, onDone, submitLabe
           <SelectField label="Client" value={v.clientId} onChange={(x) => setV({ ...v, clientId: x })} options={clients.map((c) => ({ value: c.id, label: `${c.name} · ${c.phone}` }))} placeholder="Choisir un client" />
         ) : (
           <FormGrid cols={3}>
+            <ClOwner value={v.civility} set={civility=>setV({...v,civility})}/>
             <TextField label="Nom" value={v.name} onChange={(x) => setV({ ...v, name: x })} placeholder="Ex. : M. Kouassi" />
             <TextField label="Téléphone" type="tel" value={v.phone} onChange={(x) => setV({ ...v, phone: x })} placeholder="07 00 00 00 00" />
             <TextField label="Commune (facultatif)" value={v.city} onChange={(x) => setV({ ...v, city: x })} />
@@ -83,6 +85,7 @@ export default function QuickRegisterModal({ isOpen, onClose, onDone, submitLabe
         <PhotoInput label="Photo de l'animal (facultatif)" value={v.avatar} onChange={(x) => setV({ ...v, avatar: x })} alt={v.pet || "Animal"} fallback={<span className="text-3xl">{speciesEmoji(v.species)}</span>} />
         <FormGrid cols={3}>
           <TextField label="Nom" value={v.pet} onChange={(x) => setV({ ...v, pet: x })} />
+          <ClHeight value={v.withersCm} set={withersCm=>setV({...v,withersCm})}/>
           <PatientSetting species={v.species} value={v.setting} change={setting=>setV({...v,setting})}/>
           <SelectField label="Espèce" value={v.species} onChange={(x) => setV({ ...v, setting:undefined, species: x })} options={SPECIES.map((s) => ({ value: s, label: s }))} />
           <SelectField label="Sexe" value={v.sex} onChange={(x) => setV({ ...v, sex: x as Patient["sex"] })} options={optionsOf("sex")} />

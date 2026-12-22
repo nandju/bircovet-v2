@@ -1,4 +1,6 @@
 "use client";
+import {RemovalGate} from "@/components/approvals/RemovalTools";
+import { clMaps } from "@/components/common/DailyTools";
 import { BillActions } from "@/components/common/WorkTools";
 import { RecordActions } from "@/components/common/WorkTools";
 
@@ -62,10 +64,10 @@ export default function ClientDetail({ id }: { id: string }) {
         actions={
           <>
             <Button size="sm" variant="outline" onClick={() => router.push(`/demandes?nouveau=1&client=${c.id}`)}>📞 Noter un appel</Button>
-            <Can module="clients" action="update">
-              <Button size="sm" variant="outline" startIcon={<ArchiveIcon />} onClick={archive.openModal}>
-                {c.status === "archive" ? "Restaurer" : "Archiver"}
-              </Button>
+            <Can module="clients" action="update" fallback={c.status!=="archive"?<RemovalGate kind="client" id={c.id}/>:null}>
+              {c.status==="archive"?<Button size="sm" variant="outline" onClick={archive.openModal}>Restaurer</Button>:<RemovalGate kind="client" id={c.id}><Button size="sm" variant="outline" startIcon={<ArchiveIcon />} onClick={archive.openModal}>
+                Archiver
+              </Button></RemovalGate>}
               <Button size="sm" variant="outline" startIcon={<PencilIcon />} onClick={() => router.push(`/clients/${c.id}/modifier`)} disabled={c.status === "archive"}>
                 Modifier
               </Button>
@@ -161,7 +163,7 @@ export default function ClientDetail({ id }: { id: string }) {
                 { label: "Téléphone", value: `${c.phoneCode} ${c.phone}` },
                 { label: "E-mail", value: c.email },
                 { label: "Ville", value: c.city },
-                { label: "Adresse", value: c.address },
+                { label: "Adresse", value: c.address?<a className="underline" target="_blank" rel="noopener noreferrer" href={c.mapsUrl||clMaps(c.address+" "+c.city)}>{c.address} ↗</a>:"—" },
                 ...(c.mapsUrl ? [{ label: "Localisation", value: <a href={c.mapsUrl} target="_blank" rel="noopener noreferrer" className="text-brand-600 hover:underline">Ouvrir dans Google Maps ↗</a> }] : []),
                 { label: "Client depuis", value: formatDate(c.createdAt) },
                 { label: "Dernière activité", value: formatDate(c.lastActivityAt) },

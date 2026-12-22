@@ -1,4 +1,5 @@
 "use client";
+import { ClPatient,clMaps } from "@/components/common/DailyTools";
 import {necText} from "@/lib/condition";
 import { PatientBills, FamilyPanel } from "@/components/common/WorkTools";
 import { RecordActions } from "@/components/common/WorkTools";
@@ -213,6 +214,7 @@ export default function PatientDetail({ id }: { id: string }) {
       />
 
       {tab==="billing"&&<PatientBills patient={p}/>}
+      {tab==="general"&&<ClPatient p={p}/>}
       {tab==="general"&&<FamilyPanel patient={p}/>}
       {tab === "general" && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
@@ -223,7 +225,7 @@ export default function PatientDetail({ id }: { id: string }) {
                 { label: "Naissance", value: p.birthPrecision && p.birthPrecision !== "jour" ? `${birthText(p.birthDate, p.birthPrecision)} · environ ${ageFrom(p.birthDate)}` : `${formatDate(p.birthDate)}${p.birthDateEstimated ? " (estimée)" : ""}` },
                 ...(() => {
                   const owner = db.clients.find((c) => c.id === p.ownerId);
-                  const url = p.mapsUrl || owner?.mapsUrl;
+                  const url = p.mapsUrl || owner?.mapsUrl || clMaps([owner?.address,owner?.city].filter(Boolean).join(" "));
                   return url ? [{ label: "Localisation", value: <a href={url} target="_blank" rel="noopener noreferrer" className="text-brand-600 hover:underline">Ouvrir dans Google Maps{p.mapsUrl ? "" : " (adresse du propriétaire)"} ↗</a> }] : [];
                 })(),
                 { label: "Robe", value: p.color },

@@ -14,3 +14,5 @@ export { ASSISTANT_MESSAGES, ASSISTANT_STATUS, AssistantError, assistantChat, ra
 export { resolveAction } from "./assistant/actions";
 export {cleanPreReg} from "./preRegistration";
 export {phoneKey} from "./clientActivity";
+
+export {clCloseDay} from "./dailyOps";

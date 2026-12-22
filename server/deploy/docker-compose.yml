@@ -27,6 +27,7 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://cliva:${DB_PASSWORD}@db:5432/cliva
+      CLIVA_REPORT_HOUR: ${CLIVA_REPORT_HOUR:-20}
       CLIVA_INTAKE_CLINIC: ${CLIVA_INTAKE_CLINIC:-}
       CLIVA_INTAKE_ORIGIN: ${CLIVA_INTAKE_ORIGIN:-}
       CLIVA_INTAKE_WHATSAPP: ${CLIVA_INTAKE_WHATSAPP:-}

@@ -1,4 +1,7 @@
 "use client";
+import {birdPreset} from "@/lib/bandDose";
+import {lotHeadcount} from "@/lib/care";
+import {BdBird,BdLibrary} from "../prophylaxis/BandTools";
 import {necText} from "@/lib/condition";
 import {ConditionField} from "@/components/common/ConditionField";
 import { groupOptions,groupIdentity,GroupRations } from "@/components/common/WorkTools";
@@ -82,6 +85,8 @@ function FeedLogsSection({ farm }: { farm: Farm }) {
   return (
     <ComponentCard collapsible="open" foldKey="farm-feedlogs" title="Relevés : aliment, eau, poids" desc="Saisis au cabinet ou envoyés par l'éleveur (WhatsApp) : Cliva trace les courbes par tête et signale les baisses brutales.">
       <GroupRations farm={farm} subject={subject}/>
+      {lot&&lotHeadcount(farm,lot.id)>0&&<BdBird profile={birdPreset([lot.category,lot.name].join(" "))} count={lotHeadcount(farm,lot.id)} steps={[]} start={lot.startDate}/>}
+      <BdLibrary logs={mine} count={last?.headcount||(lot&&lotHeadcount(farm,lot.id))||1}/>
       <div className="flex flex-wrap items-end gap-2">
         <label className="block w-56">
           <span className="mb-1 block text-theme-xs font-medium text-gray-600 dark:text-gray-400">Groupe, lot ou animal suivi</span>

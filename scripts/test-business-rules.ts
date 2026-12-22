@@ -4538,6 +4538,169 @@ test("Portail · rapprochement vérifié et sans nouvelle fiche animal",()=>{
  if(!accepted.ok)throw Error(accepted.error);
  check(accepted.db.clients.length===seed.clients.length&&accepted.db.patients.length===seed.patients.length&&accepted.data?.patientIds[0]===pet.id,"réutilisation");
 });
+import {clFamily,clFamilies,clStaffDay,clCloseDay} from "../src/lib/dailyOps";
+test("Rapports · sorties, clôture et rattrapage",()=>{
+ const db=createSeed(new Date());
+ check(clFamily(db.products.find(x=>x.id==="prd-01"))==="Antibiotiques"&&clFamily(db.products.find(x=>x.id==="prd-06"))==="Vaccins","familles");
+ const m=db.movements[0];
+ db.movements=["prd-01","prd-06","prd-01"].map(productId=>({...m,date:today,productId,type:"perte",qty:-2}));
+ const groups=clFamilies(db,today,today);
+ check(groups.length===2&&groups[0].rows[0].qty===4,"sorties cumulées");
+ check(clStaffDay(db,today).some(r=>r.id===ACC),"rapport par collaborateur");
+ check(clCloseDay(db,today+"T20:01:00Z")&&!clCloseDay(db,today+"T21:00:00Z"),"un seul relevé");
+});
+test("Dossiers · lignes à cocher, civilité et garrot",()=>{
+ const seed=createSeed(new Date());
+ const reg=quickRegister(seed,ctx(ACC),{client:{name:"Test",phone:"0123498765",civility:"Mme"},patient:{species:"Chien",name:"Tara",withersCm:41.5}});
+ if(!reg.ok)throw Error(reg.error);
+ check(reg.db.patients[0].withersCm===41.5&&reg.db.clients[0].civility==="Mme","saisie rapide");
+ const key="patient:"+reg.db.patients[0].id;
+ const res=assignTeamTask(reg.db,ctx(DG),{recordKey:key,title:"Rappeler\n\n Contrôler ",description:"Test",priority:"haute",category:"equipe",assigneeId:ASST,dueDate:today});
+ if(!res.ok)throw Error(res.error);
+ const tasks=res.db.tasks.filter(t=>t.recordKey===key);
+ check(tasks.length===2&&tasks[0].id!==tasks[1].id,"une tâche par ligne");
+ const done=completeTeamTask(res.db,ctx(ASST),{id:tasks[0].id,note:"fait"});
+ check(done.ok&&done.db.tasks.find(t=>t.id===tasks[1].id)?.status==="a_faire","cochage indépendant");
+});
+test("Prophylaxie · complément alimentaire, création, partage et suivi",()=>{
+ const seed=createSeed(new Date());
+ const created=saveProphylaxisProgram(seed,ctx(VET),{name:"Modèle nutrition",species:"Chien",startLabel:"J1",steps:[{id:"",day:1,kind:"complement_alimentaire",label:"Suivi nutritionnel",product:"Produit test"}]});
+ if(!created.ok)throw Error(created.error);
+ const pg=created.db.prophylaxisPrograms!.find(p=>p.id===created.data)!;
+ const file=parseShareFile(shareFile([{kind:"prophylaxis",data:exportProphylaxis(pg)}],"Clinique test"));
+ check(JSON.stringify(file.items).includes("complement_alimentaire"),"type préservé lors du partage");
+ const patient=seed.patients.find(p=>p.species==="Chien"&&!p.archived&&p.vitalStatus==="vivant")!;
+ const result=assignProphylaxis(created.db,ctx(VET),{programId:pg.id,target:"patient",patientId:patient.id,startDate:today});
+ if(!result.ok)throw Error(result.error);
+ check(result.db.prophylaxisPlans!.find(p=>p.id===result.data)?.steps[0].kind==="complement_alimentaire","type dans le calendrier");
+});
+import {bdLedger,bdAmount,bdValid,type BandDose} from "../src/lib/bandDose";
+import {bdCards,bdPeriod} from "../src/lib/bandStandards";
+import {stepsCost as doseStepsCost} from "../src/lib/prophylaxisCost";
+test("Bande · calcul journalier, prorata, conservation et coût sur tout le programme",()=>{
+ const seed=createSeed(new Date());
+ const dose:BandDose={mode:"water",rate:1,unit:"ml",capacity:1000,factor:50,days:1,life:30};
+ const steps=[[1,50,1],[7,100,1],[14,150,2],[21,200,1],[28,250,1]].map(([day,factor,rate])=>({id:String(day),day,kind:"complement_alimentaire" as const,label:"Test",products:[{id:"x",name:"Bidon",role:"principal" as const,basis:"forfait" as const,qty:1,unitPrice:15000,measure:{...dose,factor,rate}}]}));
+ const info=bdLedger(seed,steps.reverse(),1000,"est-abj",today,false)[0];
+ check(info.planned===900&&info.packs===1&&info.balance===100&&doseStepsCost(seed,steps,1000).total===13500,"un seul contenant et prix au prorata");
+ for(const s of steps)s.products[0].measure.life=2;
+ check(bdLedger(seed,steps,1000,"est-abj",today,false)[0].packs===5,"pas de réutilisation hors délai");
+ check(bdAmount({...dose,mode:"weight",factor:2,rate:5,ratio:10,days:2},10)===20,"mg/kg avec concentration");
+ check(bdAmount({...dose,mode:"feed",factor:200,rate:1000},1000)===200,"g/tonne");
+ check(bdAmount({...dose,mode:"group",factor:100,rate:2},50)===1,"fraction par groupe");
+ check(!bdValid({...dose,factor:0})&&!bdValid({...dose,days:-1})&&!bdValid({...dose,ratio:0}),"bases invalides");
+ const ref=bdCards.find(c=>c.name.includes("Ross 308"))!;
+ check(bdPeriod(ref,7,14)?.[2]===51&&bdPeriod(ref,7,14)?.[3]===null&&bdPeriod(ref,5,6)?.[2]===null,"interpolation sur période connue uniquement");
+ check(bdCards.length>=10&&bdCards.every(c=>c.ref.startsWith("https://")),"fiches sourcées");
+});
+test("Bandes · stock partagé, annulation et refus des doubles sorties",()=>{
+ const seed=createSeed(new Date());
+ const farm=seed.farms.find(f=>f.lots.length>0)!;
+ const lot=farm.lots[0];
+ const second={...lot,id:"band-b",name:"Bande B"};farm.lots.push(second);
+ const product=seed.products[0];
+ product.clinicUse={unit:"ml",perStockUnit:1000,inUseDays:30,pricing:"unite",defaultPrice:10,speciesPrices:[]};
+ const stock={...seed.lots[0],id:"lot-partage",productId:product.id,establishmentId:"est-abj",status:"disponible" as const,expiryDate:addDays(today,150),qtyAvailable:1};
+ seed.lots=[stock];seed.openContainers=[];
+ const line={id:"lin",name:product.name,productId:product.id,role:"principal" as const,basis:"forfait" as const,qty:1,measure:{mode:"fixed" as const,rate:100,capacity:1000,days:1,unit:"ml",life:30}};
+ const prog=saveProphylaxisProgram(seed,ctx(VET),{name:"Test deux bandes",species:lot.species,startLabel:"J1",steps:[{day:1,id:"s",kind:"complement_alimentaire",label:"Test",products:[line]}]});
+ if(!prog.ok)throw Error(prog.error);
+ let active=prog.db;
+ for(const [lotId,amount] of [[lot.id,900],[second.id,80]] as const){
+  const plan=assignProphylaxis(active,ctx(VET),{programId:prog.data!,target:"lot",farmId:farm.id,lotId,count:500,startDate:today});
+  if(!plan.ok)throw Error(plan.error);
+  const p=plan.db.prophylaxisPlans!.find(x=>x.id===plan.data)!;
+  const projection=bdLedger(plan.db,p.steps,500,"est-abj",today,true)[0];
+  check(projection.order===0&&projection.available===(amount===900?1:0),"tenir compte du stock plein ou entamé");
+  const data={planId:p.id,stepId:p.steps[0].id,date:today,bandStock:true,bandUses:[{id:"lin",amount}]};
+  check(!markProphyStepDone(plan.db,ctx(VET),{...data,bandUses:[{id:"lin",amount:1500}]}).ok&&plan.db.lots[0].qtyAvailable===active.lots[0].qtyAvailable,"transaction annulée si manque");
+  const done=markProphyStepDone(plan.db,ctx(VET),data);
+  if(!done.ok)throw Error(done.error);
+  check(!markProphyStepDone(done.db,ctx(VET),data).ok,"pas de double prélèvement");
+  active=done.db;
+  check(active.openContainers?.length===1&&active.openContainers[0].remaining===(amount===900?100:20)&&active.lots[0].qtyAvailable===0,"partage entre bandes");
+  if(amount===80){
+   const back=undoProphyStep(active,ctx(VET),data);
+   check(back.ok&&back.db.openContainers?.[0].remaining===100,"retour en cas de correction");
+  }
+ }
+});
+import {birdAdjust,birdPoint,birdPreset} from "../src/lib/bandDose";
+test("Pondeuse et chair sans souche · volumes et tarifs indépendants",()=>{
+ const seed=createSeed(new Date()),p=birdPreset("Pondeuse"),c=birdPreset("Poulet de chair");
+ check(birdPoint(p,0)?.water===20.9&&birdPoint(c,0)?.water===20.4&&!birdPoint(c,56),"repères et limites");
+ const m:BandDose={unit:"ml",capacity:100,mode:"water",rate:2,days:3};
+ const make=(measure:BandDose)=>[{id:"a",day:1,label:"Essai",kind:"vaccination" as const,products:[{id:"x",name:"Produit",role:"principal" as const,basis:"forfait" as const,qty:1,measure,unitPrice:6000}]}];
+ const result=birdAdjust(make(m),c)[0].products[0].measure;
+ check(bdAmount(result,1000)===163.2&&birdAdjust(make({...m,factor:30}),p)[0].products[0].measure.factor===30,"3 jours ou saisie prioritaire");
+ const shot={...m,mode:"head" as const,days:1,shot:3000};
+ const a=make(shot),b=make({...shot,rate:4});
+ check(doseStepsCost(seed,a,10).total===30000&&doseStepsCost(seed,b,10).total===30000&&bdAmount(shot,10)===20,"forfait");
+ const g=bdLedger(seed,[...a,...make({...shot,rate:4,shot:2000})],10,"est-abj",today,false)[0];
+ check(g.packs===1&&g.revenue===50000&&g.balance===40,"flacon partagé");
+});
+test("Volaille · reprise de la date et injections réellement effectuées",()=>{
+ const seed=createSeed(new Date()),farm=seed.farms.find(f=>f.lots.length>0)!,lot=farm.lots[0];
+ const line={id:"l",name:"Démo",role:"principal" as const,basis:"forfait" as const,qty:1};
+ const prog=saveProphylaxisProgram(seed,ctx(VET),{bird:birdPreset("Pondeuse"),name:"Test bande",species:"Volaille",startLabel:"J1",steps:[{day:1,id:"s",kind:"vaccination",label:"Test",products:[{...line,measure:{unit:"ml",capacity:1000,mode:"water",rate:1,days:1}},{...line,id:"b",measure:{unit:"ml",capacity:1000,mode:"head",rate:2,days:1,shot:3000}}]}]});
+ if(!prog.ok)throw Error(prog.error);
+ const plan=assignProphylaxis(prog.db,ctx(VET),{programId:prog.data!,target:"lot",farmId:farm.id,lotId:lot.id,count:100,startDate:today,dates:{s:addDays(today,7)}});
+ if(!plan.ok)throw Error(plan.error);
+ const p=plan.db.prophylaxisPlans!.find(x=>x.id===plan.data)!;
+ check(p.steps[0].products![0].measure!.factor===32.3,"S2 à la date choisie");
+ const done=markProphyStepDone(plan.db,ctx(VET),{planId:p.id,stepId:p.steps[0].id,date:today,bandUses:[{id:"l",amount:3},{id:"b",amount:185,shots:91}]});
+ if(!done.ok)throw Error(done.error);
+ const steps=done.db.prophylaxisPlans!.find(x=>x.id===plan.data)!.steps;
+ check(doseStepsCost(done.db,steps,100,true).lines[1].total===273000,"91 injections à 3000 F");
+});
+import {vialPlan,supplierProjection} from "../src/lib/fieldTools";
+test("Vaccins · flacons, volumes par groupe et absence de conversion implicite",()=>{
+ const rows=[{label:"A",qty:"4",heads:"50"},{label:"B",qty:"2",heads:"20"}];
+ const p=vialPlan("ml",250,0,rows);
+ check(p?.packs===1&&p.amount===240&&p.rest===10,"flacon partagé");
+ check(vialPlan("both",50,1,rows)?.packs===5&&!vialPlan("both",50,0,rows),"équivalence explicite");
+ check(vialPlan("dose",100,0,[{label:"C",qty:"1",heads:"101"}])?.rest===99,"doses");
+ check(!vialPlan("dose",1,0,[{label:"C",qty:"0.5",heads:"1"}]),"fraction de dose refusée");
+ check(vialPlan("ml",0.3,0,[{label:"C",qty:"0.1",heads:"3"}])?.packs===1,"arrondis");
+});
+test("Solde après règlement et déficit",()=>{
+ check(supplierProjection(100000,70000).after===30000&&supplierProjection(50000,70000).shortfall===20000,"simulation");
+});
+import {cancelBill,correctSupplierBill} from "../src/lib/services/payablesService";
+test("Doublon fournisseur · correction, historique, paiement et solde",()=>{
+ const seed=createSeed(new Date());
+ const base=payablesSummary(seed,today);
+ const input={supplierId:seed.suppliers[0].id,kind:"prestation" as const,ref:"",label:"Doublon",date:today,dueDate:today,amount:15000,payAsSold:false};
+ const first=createBill(seed,ctx(DG),input);if(!first.ok)throw Error(first.error);
+ const second=createBill(first.db,ctx(DG),input);if(!second.ok)throw Error(second.error);
+ const req={id:second.data!,reason:"Double saisie"};
+ check(!cancelBill(second.db,ctx(VET),req).ok&&!cancelBill(second.db,ctx(DG),{...req,reason:" "}).ok,"contrôles");
+ const edit=correctSupplierBill(second.db,ctx(DG),{...req,...input,amount:10000});if(!edit.ok)throw Error(edit.error);
+ check(payablesSummary(edit.db,today).total===base.total+25000,"montant corrigé");
+ const result=cancelBill(edit.db,ctx(DG),req);if(!result.ok)throw Error(result.error);
+ const b=result.db.bills!.find(x=>x.id===req.id)!;
+ const after=payablesSummary(result.db,today);
+ check(after.total===base.total+15000&&after.cash===base.cash&&b.status==="annulee"&&billState(result.db,b,today).remaining===0&&!cancelBill(result.db,ctx(DG),req).ok,"une seule dette active et caisse inchangée");
+ second.db.bills!.find(x=>x.id===req.id)!.payments.push({amount:500,method:"virement",accountId:"x",date:today,reference:"",id:"test",byId:DG});
+ check(!cancelBill(second.db,ctx(DG),req).ok,"paiement protégé");
+});
+import {setRemovalMode,requestRemoval,answerApproval} from "../src/lib/services/approvalsService";
+test("Demandes de suppression · décision DG, refus, révocation et doublons",()=>{
+ const seed=createSeed(new Date()),client=seed.clients.find(x=>x.status==="actif")!;
+ const grant={userId:VET,kind:"client" as const,mode:"demande" as const};
+ const req={kind:grant.kind,id:client.id,reason:"Fiche en double"};
+ check(!setRemovalMode(seed,ctx(VET),grant).ok&&!requestRemoval(seed,ctx(VET),req).ok,"droits");
+ const g=setRemovalMode(seed,ctx(DG),grant);if(!g.ok)throw Error(g.error);
+ const r=requestRemoval(g.db,ctx(VET),req);if(!r.ok)throw Error(r.error);
+ const decision={id:r.data!,decision:"approuvee" as const,note:""};
+ check(r.db.clients.find(x=>x.id===client.id)?.status==="actif"&&!requestRemoval(r.db,ctx(VET),req).ok&&!decideApproval(r.db,ctx(VET),decision).ok,"en attente, non exécutée");
+ const no=decideApproval(r.db,ctx(DG),{...decision,decision:"refusee",note:"Client distinct"});
+ check(no.ok&&no.db.clients.find(x=>x.id===client.id)?.status==="actif"&&!answerApproval(no.db,ctx(VET),{id:r.data!,text:"réouvrir"}).ok,"refus définitif");
+ const stop=setRemovalMode(r.db,ctx(DG),{...grant,mode:"bloque"});
+ check(stop.ok&&!decideApproval(stop.db,ctx(DG),decision).ok,"droit révoqué");
+ const yes=decideApproval(r.db,ctx(DG),decision);
+ check(yes.ok&&yes.db.clients.find(x=>x.id===client.id)?.status==="archive"&&yes.db.approvals?.find(x=>x.id===r.data)?.status==="approuvee"&&!decideApproval(yes.db,ctx(DG),decision).ok,"application unique");
+});
 void Promise.all(pending).then(() => {
   console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);
   if (failed) process.exit(1);

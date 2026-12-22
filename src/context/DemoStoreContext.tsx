@@ -7,6 +7,7 @@
  * - données absentes / corrompues / d'une ancienne version → jeu initial restauré.
  * Point d'intégration backend : remplacer `run` par des appels API.
  */
+import {clCloseDay} from "@/lib/dailyOps";
 import { maintenanceRefusal } from "@/lib/services/guard";
 import { serviceName } from "@/lib/services/registry";
 import { useToast } from "@/context/ToastContext";
@@ -288,6 +289,19 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const localReady=!!db;
+  useEffect(()=>{
+    if(serverMode||!localReady)return;
+    const tick=()=>{
+      const current=dbRef.current;
+      if(!current)return;
+      const next={...current,notifications:[...current.notifications]};
+      if(clCloseDay(next,new Date().toISOString()))persist(next);
+    };
+    tick();
+    const timer=setInterval(tick,60000);
+    return ()=>clearInterval(timer);
+  },[serverMode,localReady,persist]);
   const serverUserId = sync.conf?.token ? sync.conf.userId : undefined;
   const user = useMemo(() => {
     if (!db) return null;

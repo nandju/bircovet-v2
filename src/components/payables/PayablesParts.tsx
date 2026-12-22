@@ -1,4 +1,5 @@
 "use client";
+import {BillControl} from "./BillControl";
 
 import AppModal from "@/components/common/AppModal";
 import { CheckField, FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
@@ -18,6 +19,7 @@ import { useEffect, useState } from "react";
 export const KIND_LABEL: Record<SupplierBill["kind"], string> = { achat_stock: "Achat de stock", prestation: "Prestation", depot_vente: "Dépôt-vente" };
 
 export function dueChip(s: BillState) {
+  if(s.bill.status==="annulee")return {text:"Annulée",cls:"bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300"};
   if (s.bill.status === "soldee") return { text: "Soldée", cls: "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300" };
   if (s.bill.kind === "depot_vente") return { text: "Payée au fil des ventes", cls: "bg-tertiary-50 text-tertiary-700 dark:bg-tertiary-500/15 dark:text-tertiary-300" };
   if (s.overdue) return { text: `Échue depuis ${-s.daysToDue} j`, cls: "bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-300" };
@@ -164,6 +166,7 @@ export function BillItem({ s, onPay, showSupplier = true }: { s: BillState; onPa
           {b.payments.length > 0 && <span className="text-[11px] text-gray-500">{b.payments.length} paiement(s), dernier le {formatDate(b.payments[b.payments.length - 1].date)}</span>}
         </div>
       )}
+      <BillControl bill={b}/>
     </li>
   );
 }

@@ -9,6 +9,7 @@ export const PROPHY_KIND: Record<ProphyKind, { label: string; tone: string; farm
   vaccination: { label: "Vaccination", tone: "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300", farmKind: "vaccination" },
   deparasitage: { label: "Déparasitage", tone: "bg-orange-50 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300", farmKind: "deparasitage" },
   vitamines: { label: "Vitamines", tone: "bg-yellow-50 text-yellow-800 dark:bg-yellow-500/15 dark:text-yellow-300", farmKind: "traitement" },
+  complement_alimentaire: { label: "Complément alimentaire", tone: "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300", farmKind: "autre" },
   anticoccidien: { label: "Anticoccidien", tone: "bg-purple-50 text-purple-700 dark:bg-purple-500/15 dark:text-purple-300", farmKind: "traitement" },
   antibiotique: { label: "Antibiotique", tone: "bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-300", farmKind: "traitement" },
   desinfection: { label: "Hygiène / désinfection", tone: "bg-blue-light-50 text-blue-light-700 dark:bg-blue-light-500/15 dark:text-blue-light-300", farmKind: "conseil" },

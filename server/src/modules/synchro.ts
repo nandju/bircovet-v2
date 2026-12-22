@@ -37,7 +37,7 @@ export function configureSynchro(c: { secret: string; setupKey?: string; tokenHo
 }
 
 /** Collections réservées à certains rôles : elles ne quittent pas le serveur pour les autres. */
-const RESTRICTED: Record<string, string[]> = { salaries: ["dg"] };
+const RESTRICTED: Record<string, string[]> = { salaries: ["dg"], staffBriefs:["dg"] };
 
 // ── Mots de passe ─────────────────────────────────────────────────────────────
 export async function hashPassword(pw: string): Promise<string> {
@@ -222,6 +222,16 @@ async function checkStaff(sql:Sql,clinic:string,user:string,role:string){
   const staff=(await sql.query<{value:User[]}>("SELECT value FROM clinic_data WHERE clinic_id=$1 AND key='users'",[clinic]))[0]?.value;
   if(!staff?.some(x=>x.id===user&&x.active&&x.roleId===role))throw new UnauthorizedError("Reconnectez-vous.");
 }
+export async function deliverStaffReports(sql:Sql,clinic:string,now:string,hour=20){
+  const h=await head(sql,clinic,true);
+  if(!h)return false;
+  const cur=await loadAll(sql,clinic,h);
+  const next={...cur.db,notifications:[...cur.db.notifications]};
+  if(!app.clCloseDay(next,now,hour))return false;
+  await saveChanged(sql,clinic,cur,next,h.rev+1);
+  return true;
+}
+
 export async function pruneIntake(sql:Sql){
   const {clinic}=portalConfig();
   await sql.query("DELETE FROM clinic_invites WHERE clinic_id=$1 AND expires_at<=now()",[clinic]);
