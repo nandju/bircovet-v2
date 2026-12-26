@@ -8,6 +8,7 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { PlusIcon } from "@/icons";
 import { FEED_GROUPS } from "@/lib/farmFeed";
 import { formatXOF, normalize } from "@/lib/format";
+import { FEEDIPEDIA_ON } from "@/lib/feedTables";
 import { applyReferenceFeeds, loadFeedDefaults, saveFeedIngredient, setFeedIngredientActive, type FeedIngredientInput } from "@/lib/services/farmFeedService";
 import type { FeedIngredient } from "@/lib/types";
 import { cn } from "@/utils";
@@ -36,7 +37,7 @@ export default function IngredientLibrary() {
         editable && (
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => run(loadFeedDefaults, undefined)}>Ajouter les valeurs de référence</Button>
-            <Button size="sm" variant="soft" onClick={() => run(applyReferenceFeeds, undefined)} title="Remplace la composition des matières premières par les valeurs publiées (Feedipedia), avec la source ; vos prix et notes sont gardés">Appliquer les tables publiées</Button>
+            {FEEDIPEDIA_ON && <Button size="sm" variant="soft" onClick={() => run(applyReferenceFeeds, undefined)} title="Remplace la composition des matières premières par les valeurs publiées (Feedipedia), avec la source ; vos prix et notes sont gardés">Appliquer les tables publiées</Button>}
             <Button size="sm" startIcon={<PlusIcon />} onClick={() => setEdit({ ...EMPTY })}>Nouvelle matière première</Button>
           </div>
         )

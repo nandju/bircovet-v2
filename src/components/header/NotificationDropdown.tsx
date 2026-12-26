@@ -8,6 +8,7 @@ import { isRead, visibleTo } from "@/lib/notifications";
 import { markNotificationRead } from "@/lib/services/notificationsService";
 import { useState } from "react";
 import { cn } from "@/utils";
+import DeviceAlerts from "@/components/common/DeviceAlerts";
 import HeaderPopover, { headerIconBtn } from "./HeaderPopover";
 
 const DOT: Record<string, string> = { info: "bg-tertiary-500", succes: "bg-brand-500", alerte: "bg-warning-500", critique: "bg-error-500" };
@@ -44,6 +45,7 @@ export default function NotificationDropdown() {
               </button>
             )}
           </div>
+          <div className="px-3 pt-2 empty:hidden"><DeviceAlerts /></div>
           <ul className="custom-scrollbar flex-1 overflow-y-auto py-1">
             {shown.length === 0 && <li className="px-3 py-6 text-center text-sm text-gray-500">{onlyUnread ? "Tout est lu" : "Aucune notification"}</li>}
             {shown.slice(0, 25).map((n) => {
@@ -70,7 +72,7 @@ export default function NotificationDropdown() {
               );
             })}
           </ul>
-          <p className="border-t border-gray-100 px-3 pt-2 text-[11px] text-gray-400 dark:border-gray-800">Alertes internes et push du navigateur (onglet ouvert). Réglages : Administration › Alertes.</p>
+          <p className="border-t border-gray-100 px-3 pt-2 text-[11px] text-gray-400 dark:border-gray-800">Réglages : bouton « Alertes » de l&apos;agenda, ou Administration › Alertes.</p>
         </div>
       )}
     </HeaderPopover>

@@ -76,7 +76,7 @@ export function BdEdit({line,count,set,plan}:{line:ProphyProduct;count:number;se
  </div>
  {axis>0&&!d.auto&&<button type="button" className="cr-chip" onClick={()=>update({factor:undefined,auto:true,source:undefined})}>Reprendre la courbe volaille</button>}
  {["weight","head","group"].includes(d.mode)&&<div className="cr-grid"><label>Facturation<select value={d.shot==null?"volume":"shot"} onChange={e=>update({shot:e.target.value==="shot"?(cu?.pricing==="injection"?cu.defaultPrice:0):undefined})}><option value="volume">Au prorata du produit</option><option value="shot">Prix fixe par injection</option></select></label>
- {d.shot!=null&&<><label>F CFA par injection<input type="number" min={0} step={1} value={d.shot||""} placeholder="0" onChange={e=>update({shot:Number(e.target.value)})}/></label><div>{[2000,3000,4000].map(x=><button className="cr-chip" type="button" key={x} onClick={()=>update({shot:x})}>{x} F</button>)}</div>
+ {d.shot!=null&&<><label>FCFA par injection<input type="number" min={0} step={1} value={d.shot||""} placeholder="0" onChange={e=>update({shot:Number(e.target.value)})}/></label><div>{[2000,3000,4000].map(x=><button className="cr-chip" type="button" key={x} onClick={()=>update({shot:x})}>{x} F</button>)}</div>
  <p>1 injection par sujet et par jour · {bdShots(d,count)} × {d.shot} F = {(bdShots(d,count)*d.shot).toLocaleString("fr-FR")} F, quel que soit le volume.</p></>}</div>}
  {last?.headcount&&<button type="button" className="cr-chip" onClick={()=>update({heads:last.headcount})}>Reprendre l’effectif du {last.date} · {last.headcount}</button>}
  {axis>0&&<BdLibrary count={n} logs={logs} index={axis} choose={(r,source,days)=>update({auto:false,factor:bdRound(r[axis]!/(axis===1?1000:1)),source,...(days?{days}:{})})}/>}

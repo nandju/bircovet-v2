@@ -111,7 +111,7 @@ export const updateSettings: Service<Partial<Settings>> = (db, ctx, patch) =>
     if (patch.docTemplate) {
       const t = patch.docTemplate;
       const cut = (x?: string, n = 200) => (x ?? "").trim().slice(0, n) || undefined;
-      patch = { ...patch, docTemplate: { rccm: cut(t.rccm, 60), ncc: cut(t.ncc, 60), ordre: cut(t.ordre, 80), extraLegal: cut(t.extraLegal), paymentInfo: cut(t.paymentInfo, 300), hours: cut(t.hours), showLegalInHeader: t.showLegalInHeader !== false, showEditor: t.showEditor !== false, priceNotes: (t.priceNotes ?? []).filter((n) => n.title?.trim() && n.text?.trim()).slice(0, 10).map((n) => ({ id: n.id || n.title.slice(0, 20), title: cut(n.title, 80) ?? "", text: (n.text ?? "").slice(0, 1500) })) } };
+      patch = { ...patch, docTemplate: { rccm: cut(t.rccm, 60), ncc: cut(t.ncc, 60), ordre: cut(t.ordre, 80), extraLegal: cut(t.extraLegal), paymentInfo: cut(t.paymentInfo, 300), hours: cut(t.hours), showLegalInHeader: t.showLegalInHeader !== false, showEditor: t.showEditor !== false, clivaMention: typeof t.clivaMention === "boolean" ? t.clivaMention : undefined, priceNotes: (t.priceNotes ?? []).filter((n) => n.title?.trim() && n.text?.trim()).slice(0, 10).map((n) => ({ id: n.id || n.title.slice(0, 20), title: cut(n.title, 80) ?? "", text: (n.text ?? "").slice(0, 1500) })) } };
     }
     const changed = Object.keys(patch).filter((k) => JSON.stringify(d.settings[k as keyof Settings]) !== JSON.stringify(patch[k as keyof Settings]));
     Object.assign(d.settings, patch);

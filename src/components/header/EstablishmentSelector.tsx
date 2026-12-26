@@ -21,7 +21,7 @@ export default function EstablishmentSelector() {
     >
       {(close) => (
         <div>
-          <p className="px-3 pt-2 pb-1 text-theme-xs font-medium tracking-wide text-gray-400 uppercase">Établissement de démonstration</p>
+          <p className="px-3 pt-2 pb-1 text-theme-xs font-medium tracking-wide text-gray-400 uppercase">Établissement</p>
           {db.establishments
             .filter((e) => e.active)
             .map((e) => (

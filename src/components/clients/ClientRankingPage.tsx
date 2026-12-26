@@ -12,6 +12,8 @@ import { formatDate, formatXOF } from "@/lib/format";
 import { cn } from "@/utils";
 import { exportCsv } from "@/utils/export";
 import { useMemo, useState } from "react";
+import { ClientIcon } from "./ClientIcon";
+import { ClientStars } from "./ClientStars";
 import { PeriodSwitch, SegmentBadge } from "./ValueCard";
 
 const pct = (x: number) => `${(Math.round(x * 1000) / 10).toString().replace(".", ",")} %`;
@@ -99,7 +101,7 @@ export default function ClientRankingPage() {
             initialSort={{ key: "ca", dir: "desc" }}
             columns={[
               { key: "r", header: "Rang", sortValue: (r) => r.rank, render: (r) => <span className="flex items-center gap-2"><SegmentBadge segment={r.segment} /><span className="tabular-nums text-gray-500">{r.rank}</span></span> },
-              { key: "n", header: "Éleveur", primary: true, sortValue: (r) => r.client.name, render: (r) => <span className="font-medium">{r.client.name}<span className="block text-[11px] font-normal text-gray-500">{r.species.join(", ") || "—"}{r.tags.length ? ` · ${r.tags.map((x) => TAG_LABEL[x]).join(", ")}` : ""}</span></span> },
+              { key: "n", header: "Éleveur", primary: true, sortValue: (r) => r.client.name, render: (r) => <span className="font-medium"><ClientIcon client={r.client} className="me-1.5" />{r.client.name} <ClientStars client={r.client} /><span className="block text-[11px] font-normal text-gray-500">{r.species.join(", ") || "—"}{r.tags.length ? ` · ${r.tags.map((x) => TAG_LABEL[x]).join(", ")}` : ""}</span></span> },
               { key: "ca", header: "Chiffre d'affaires", align: "end", sortValue: (r) => r.value.revenue, render: (r) => <span className="tabular-nums">{formatXOF(r.value.revenue)}<span className="block text-[11px] text-gray-500">{pct(r.share)}</span></span> },
               { key: "f", header: "Factures", align: "end", sortValue: (r) => r.value.invoices, render: (r) => r.value.invoices },
               { key: "pm", header: "Panier moyen", align: "end", hideOnMobile: true, sortValue: (r) => r.value.avgBasket, render: (r) => formatXOF(r.value.avgBasket) },
@@ -117,7 +119,7 @@ export default function ClientRankingPage() {
             onRowClick={(r) => router.push(`/clients/${r.client.id}`)}
             columns={[
               { key: "r", header: "Rang", sortValue: (r) => r.rank, render: (r) => <span className="flex items-center gap-2"><SegmentBadge segment={r.segment} /><span className="tabular-nums text-gray-500">{r.rank}</span></span> },
-              { key: "n", header: "Client", primary: true, sortValue: (r) => r.client.name, render: (r) => <span className="font-medium">{r.client.name}<span className="block text-[11px] font-normal text-gray-500">{r.client.code}{r.tags.length ? ` · ${r.tags.map((x) => TAG_LABEL[x]).join(", ")}` : ""}</span></span> },
+              { key: "n", header: "Client", primary: true, sortValue: (r) => r.client.name, render: (r) => <span className="font-medium"><ClientIcon client={r.client} className="me-1.5" />{r.client.name} <ClientStars client={r.client} /><span className="block text-[11px] font-normal text-gray-500">{r.client.code}{r.tags.length ? ` · ${r.tags.map((x) => TAG_LABEL[x]).join(", ")}` : ""}</span></span> },
               { key: "ca", header: "Chiffre d'affaires", align: "end", sortValue: (r) => r.value.revenue, render: (r) => <span className="tabular-nums">{formatXOF(r.value.revenue)}<span className="block text-[11px] text-gray-500">{pct(r.share)}</span></span> },
               { key: "f", header: "Factures", align: "end", sortValue: (r) => r.value.invoices, render: (r) => r.value.invoices },
               { key: "pm", header: "Panier moyen", align: "end", sortValue: (r) => r.value.avgBasket, render: (r) => formatXOF(r.value.avgBasket) },

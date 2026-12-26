@@ -2,7 +2,7 @@ Créer un rendez-vous le {n}-{n}-{n} à {n}	Create an appointment on {n}-{n}-{n}
 Annonce {n} sur {n}	Ad {n} of {n}
 Dépense DEP-{n}	Expense DEP-{n}
 {n} · rappel sms {n} h avant	{n} · SMS reminder {n} h before
-Échue depuis {n} j · solde {n} F CFA	Overdue for {n} d · balance {n} F CFA
+Échue depuis {n} j · solde {n} FCFA	Overdue for {n} d · balance {n} FCFA
 Contrôle recommandé le {n}	Check-up recommended on {n}
 protéines suffisantes ({n} g/Mcal)	sufficient protein ({n} g/Mcal)
 Fournisseur DET-{n}	Supplier DET-{n}
@@ -22,9 +22,9 @@ Rappel {n} : unité	Reminder {n}: unit
 Rappel {n} : type	Reminder {n}: type
 {n} minutes avant · notification	{n} minutes before · notification
 {n} client(s) · {n} relance(s) en retard · le suivi de chaque client est dans sa fiche	{n} client(s) · {n} overdue reminder(s) · each client's follow-up is in their record
-· avec options {n} F CFA	· with options {n} F CFA
+· avec options {n} FCFA	· with options {n} FCFA
 depuis {n} j	for {n} d
-Reste {n} F CFA	Remaining {n} F CFA
+Reste {n} FCFA	Remaining {n} FCFA
 Marge de {n} % pour seulement {n} % des recettes : c'est le levier à pousser (mise en avant au comptoir, conseil systématique en consultation).	{n}% margin for only {n}% of revenue: this is the lever to push (highlight at the counter, systematic advice in consultation).
 {n} ans (est.)	{n} years (est.)
 · {n} question(s) pour l'assistant	· {n} question(s) for the assistant
@@ -34,7 +34,7 @@ Dans {n} j	In {n} d
 (écart {n} %)	(difference {n}%)
 · à finir avant le {n}	· to finish before {n}
 {n} ml par jour en moyenne	{n} ml per day on average
-{n} F CFA l'injection	{n} F CFA per injection
+{n} FCFA l'injection	{n} FCFA per injection
 Cocher toutes les molécules de {n}	Tick all molecules of {n}
 Donné — confirmé par le propriétaire le {n}	Given — confirmed by the owner on {n}
 {n} en salle d'attente	{n} in the waiting room
@@ -44,8 +44,8 @@ sur {n} rendez-vous aujourd'hui	out of {n} appointments today
 {n} sac(s) bientôt fini(s) : proposez le rachat	{n} bag(s) almost finished: offer a repurchase
 {n} fournisseur(s) / prestataire(s)	{n} supplier(s) / service provider(s)
 {n} facture(s) en retard	{n} overdue invoice(s)
-{n} F CFA sous {n} jours	{n} F CFA within {n} days
-{n} F CFA après l'échu et les {n} j	{n} F CFA after overdue and {n} d items
+{n} FCFA sous {n} jours	{n} FCFA within {n} days
+{n} FCFA après l'échu et les {n} j	{n} FCFA after overdue and {n} d items
 {n} unité(s) non déclarée(s)	{n} unit(s) not declared
 Chien {n} · Chat {n}	Dog {n} · Cat {n}
 {n} alerte(s) non lue(s) — voir la cloche.	{n} unread alert(s) — see the bell.
@@ -57,13 +57,13 @@ Semaine du {n} au {n}	Week of {n} to {n}
 {n} jours avant · e-mail	{n} days before · email
 {n} semaine avant · e-mail	{n} week before · email
 Poids maigre estimé : {n} kg (laisser vide pour l'utiliser)	Estimated lean weight: {n} kg (leave empty to use it)
-· {n} F CFA par jour	· {n} F CFA per day
+· {n} FCFA par jour	· {n} FCFA per day
 Formation interne ({n})	Internal training ({n})
 Protocoles ({n})	Protocols ({n})
 Élevage ({n})	Livestock ({n})
 {n} saisie(s)	{n} entry(ies)
 dont {n} nouveau(x)	of which {n} new
-Total : {n} F CFA	Total: {n} F CFA
+Total : {n} FCFA	Total: {n} FCFA
 Animaux saisis ({n})	Animals entered ({n})
 {n} clients au total · {n} actifs · {n} fiche(s) en doublon potentiel	{n} clients in total · {n} active · {n} potential duplicate record(s)
 {n} sur {n} clients	{n} of {n} clients
@@ -78,11 +78,11 @@ Sous prise en charge ({n})	Under care ({n})
 Clôturées ({n})	Closed ({n})
 Prochaines nouvelles le {n}	Next check-in on {n}
 Forfaits ({n})	Packages ({n})
-sur {n} F CFA au total	out of {n} F CFA in total
+sur {n} FCFA au total	out of {n} FCFA in total
 Échéancier ({n})	Schedule ({n})
 {n} vente(s) du mois sans n° FNE (reçus de caisse).	{n} sale(s) this month without an FNE no. (cash receipts).
 Demandé par {n}	Requested by {n}
-{n} encaissement(s) · {n} F CFA sur la période	{n} payment(s) · {n} F CFA over the period
+{n} encaissement(s) · {n} FCFA sur la période	{n} payment(s) · {n} FCFA over the period
 Proposition de décembre {n}	December {n} proposal
 Examens et laboratoire : en forte hausse (+{n} %)	Tests and laboratory: sharply up (+{n}%)
 Vaccination : en forte hausse (+{n} %)	Vaccination: sharply up (+{n}%)
@@ -107,7 +107,7 @@ Panier moyen au comptoir : +{n} % par rapport à la veille.	Average counter bask
 Consultations : {n} nouveau sur la période (rien la veille).	Consultations: {n} new over the period (none the previous day).
 Hospitalisations : {n} nouveau sur la période (rien la veille).	Hospitalizations: {n} new over the period (none the previous day).
 Détail du {n}	Details for {n}
-Pharmacie (produits) {n} F CFA · Consultations et actes {n} F CFA	Pharmacy (products) {n} F CFA · Consultations and procedures {n} F CFA
+Pharmacie (produits) {n} FCFA · Consultations et actes {n} FCFA	Pharmacy (products) {n} FCFA · Consultations and procedures {n} FCFA
 l'année {n}	the year {n}
 {n} tâche(s) en retard	{n} overdue task(s)
 À fêter ({n})	To celebrate ({n})
@@ -135,7 +135,7 @@ Péremption sous {n} jours	Expiry within {n} days
 Lots périmés encore en stock ({n})	Expired batches still in stock ({n})
 À écouler en priorité : péremption sous {n} jours ({n})	To sell first: expiry within {n} days ({n})
 {n} au total	{n} in total
-Prix entier : {n} F CFA	Full price: {n} F CFA
+Prix entier : {n} FCFA	Full price: {n} FCFA
 {n} ouverture(s) au-delà du prix entier	{n} opening(s) beyond full price
 {n} % du prix entier	{n}% of the full price
 · {n} en soins ou trousses	· {n} in care or kits
@@ -226,7 +226,7 @@ Vue d'ensemble · {n} action	Overview · {n} action
 Comment lire : suivez les numéros dans l'ordre. Chaque case correspond à une action ; cochez-la et notez la date quand elle est faite.	How to read: follow the numbers in order. Each box is one action; tick it and note the date when it is done.
 Le {n}	On {n}
 Fait le	Done on
-Coût des produits : {n} F CFA	Product cost: {n} F CFA
+Coût des produits : {n} FCFA	Product cost: {n} FCFA
 (actes du vétérinaire facturés à part)	(veterinary procedures billed separately)
 Respectez les dates, les doses et les délais d'attente (lait, œufs, viande) indiqués par votre vétérinaire. En cas de mortalité, de baisse d'appétit ou de ponte, appelez le cabinet sans attendre la prochaine action.	Follow the dates, doses and withdrawal periods (milk, eggs, meat) given by your veterinarian. In case of deaths, loss of appetite or drop in laying, call the practice without waiting for the next action.
 Les dates exactes sont calculées quand le programme est appliqué à l'animal ou à la bande. Respectez les doses et délais d'attente indiqués par votre vétérinaire.	Exact dates are calculated when the programme is applied to the animal or batch. Follow the doses and withdrawal periods given by your veterinarian.

@@ -123,7 +123,7 @@ export const recordTrainingPayment: Service<{ sessionId: string; participantId: 
   const s = r.db.sessions.find((x) => x.id === input.sessionId)!;
   const p = s.participants.find((x) => x.id === input.participantId)!;
   const b = participantBalance(r.db, s, p);
-  return { ...r, message: `Paiement de ${p.name} enregistré${alloc > 0 ? " sur sa facture" : " (avance, à affecter à la facture une fois validée)"}. ${b.rest > 0 ? `Reste ${b.rest} F CFA.` : "Formation soldée."}` };
+  return { ...r, message: `Paiement de ${p.name} enregistré${alloc > 0 ? " sur sa facture" : " (avance, à affecter à la facture une fois validée)"}. ${b.rest > 0 ? `Reste ${b.rest} FCFA.` : "Formation soldée."}` };
 };
 
 /** Affecte les avances « formation » aux factures validées des participants. */

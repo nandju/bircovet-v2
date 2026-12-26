@@ -23,11 +23,12 @@ import { DEFAULT_WATERMARK } from "@/components/print/Watermark";
 import { CLASSIC_COLORS, contrastRatio, DEFAULT_BRANDING, FONT_OPTIONS, isValidHex } from "@/lib/branding";
 import { formatXOF } from "@/lib/format";
 import { labelOf } from "@/lib/labels";
+import { readLogo } from "@/lib/logoFile";
+import { cleanPrefix, footerText } from "@/lib/docText";
+import { clivaMention, MENTION_TEXT } from "@/lib/docMention";
 import { updateSettings } from "@/lib/services/adminService";
 import type { Branding, Settings } from "@/lib/types";
 import { useEffect, useState } from "react";
-
-const MAX_LOGO_SIZE = 400 * 1024; // 400 Ko — le logo est persisté en data URL dans les paramètres de l'organisation
 
 const withoutTax = (s: Settings): Partial<Settings> => {
   const { tax: _t, ...rest } = s;
@@ -36,7 +37,8 @@ const withoutTax = (s: Settings): Partial<Settings> => {
 };
 
 export default function SettingsPage() {
-  const { db, run } = useDemo();
+  const { db, run, today } = useDemo();
+  const mention = clivaMention(db.settings, today);
   const { themeMode, setThemeMode } = useTheme();
   const [v, setV] = useState<Settings>(db.settings);
   const [expCats, setExpCats] = useState(db.settings.expenseCategories.join("\n"));
@@ -49,14 +51,10 @@ export default function SettingsPage() {
   const setBranding = (patch: Partial<Branding>) => set("branding", { ...branding, ...patch });
   const setColor = (k: keyof Branding["colors"], x: string) => setBranding({ colors: { ...branding.colors, [k]: x } });
   const [logoError, setLogoError] = useState("");
-  const onLogoFile = (file: File | undefined) => {
-    setLogoError("");
-    if (!file) return;
-    if (!["image/png", "image/jpeg", "image/webp", "image/svg+xml"].includes(file.type)) return setLogoError("Format non pris en charge : PNG, JPG, WebP ou SVG.");
-    if (file.size > MAX_LOGO_SIZE) return setLogoError("Fichier trop volumineux : 400 Ko maximum.");
-    const reader = new FileReader();
-    reader.onload = () => setBranding({ logoDataUrl: String(reader.result) });
-    reader.readAsDataURL(file);
+  const onLogoFile = async (file: File | undefined) => {
+    const r = await readLogo(file);
+    setLogoError(r.error ?? "");
+    if (r.dataUrl) setBranding({ logoDataUrl: r.dataUrl });
   };
   const [promoError, setPromoError] = useState("");
   const setPromo = (patch: Partial<Settings["promo"]>) => set("promo", { ...v.promo, ...patch });
@@ -78,6 +76,23 @@ export default function SettingsPage() {
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2 xl:gap-6">
         <ComponentCard collapsible="open" foldKey="settingspage-identite-et-coordonnees-de-la-" title="Identité et coordonnées de la clinique">
           <FormGrid>
+              <div className="sm:col-span-2" data-testid="clinic-logo">
+                <p className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-400">Logo de la clinique</p>
+                <div className="flex flex-wrap items-center gap-3">
+                  {branding.logoDataUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- aperçu de logo (data URL local)
+                    <img src={branding.logoDataUrl} alt="Logo" className="size-12 rounded-lg border border-gray-200 object-contain dark:border-gray-700" />
+                  ) : (
+                    <span className="text-theme-sm text-gray-400">Aucun logo : vos documents sortent sans logo</span>
+                  )}
+                  <label className="cursor-pointer rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5">
+                    Importer…
+                    <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" onChange={(e) => onLogoFile(e.target.files?.[0])} />
+                  </label>
+                  {branding.logoDataUrl && <Button size="sm" variant="outline" onClick={() => setBranding({ logoDataUrl: "" })}>Supprimer</Button>}
+                </div>
+                {logoError ? <p className="mt-1 text-theme-xs text-error-500">{logoError}</p> : <p className="mt-1 text-theme-xs text-gray-400">Conseillé : 512 × 512 px (carré) ou 1000 × 300 px (horizontal), PNG à fond transparent ou SVG — 400 Ko max. Imprimé en tête de tous les documents et affiché dans Cliva.</p>}
+              </div>
             <TextField label="Nom commercial" value={v.clinicName} onChange={(x) => set("clinicName", x)} />
             <TextField label="Raison sociale (fictive)" value={v.legalName} onChange={(x) => set("legalName", x)} />
             <TextField label="Adresse" value={v.address} onChange={(x) => set("address", x)} className="sm:col-span-2" />
@@ -123,13 +138,18 @@ export default function SettingsPage() {
               <TextField label="Autre mention légale (facultatif)" value={v.docTemplate?.extraLegal ?? ""} onChange={(x) => set("docTemplate", { ...v.docTemplate, extraLegal: x })} placeholder="Ex. agrément, capital social" className="sm:col-span-2" />
               <TextAreaField label="Moyens de paiement (factures et devis)" value={v.docTemplate?.paymentInfo ?? ""} onChange={(x) => set("docTemplate", { ...v.docTemplate, paymentInfo: x })} rows={2} className="sm:col-span-2" placeholder="Ex. Orange Money / Wave : 07 00 00 00 00 · Banque : …" />
               <TextField label="Horaires et urgences" value={v.docTemplate?.hours ?? ""} onChange={(x) => set("docTemplate", { ...v.docTemplate, hours: x })} placeholder="Ex. Lun-sam 8 h-19 h · urgences 24 h/24 : 07 …" className="sm:col-span-2" />
-              <TextAreaField label="Mention de pied de document" value={v.documentFooter} onChange={(x) => set("documentFooter", x)} rows={2} className="sm:col-span-2" hint="Texte libre imprimé en bas de chaque document." />
-              <TextField label="Préfixe des factures" value={v.invoicePrefix} onChange={(x) => set("invoicePrefix", x)} />
-              <TextField label="Préfixe des devis" value={v.quotePrefix} onChange={(x) => set("quotePrefix", x)} />
+              <TextAreaField label="Mention de pied de document" value={footerText(v)} onChange={(x) => set("documentFooter", x)} rows={2} className="sm:col-span-2" hint="Texte libre imprimé en bas de chaque document." />
+              <TextField label="Préfixe des factures" value={cleanPrefix(v.invoicePrefix)} onChange={(x) => set("invoicePrefix", x)} />
+              <TextField label="Préfixe des devis" value={cleanPrefix(v.quotePrefix)} onChange={(x) => set("quotePrefix", x)} />
               <div className="sm:col-span-2">
                 <CheckField label="Par défaut, deux documents de vente : consultation et actes d'un côté, pharmacie et produits de l'autre" checked={!!v.splitSales} onChange={(x) => set("splitSales", x)} />
                 <CheckField label="Imprimer les identifiants (RCCM, NCC, Ordre) sous l'en-tête" checked={v.docTemplate?.showLegalInHeader !== false} onChange={(x) => set("docTemplate", { ...v.docTemplate, showLegalInHeader: x })} />
                 <CheckField label="Indiquer qui a édité les documents internes (« Édité par … »)" checked={v.docTemplate?.showEditor !== false} onChange={(x) => set("docTemplate", { ...v.docTemplate, showEditor: x })} />
+                {mention.canHide ? (
+                  <CheckField label="Imprimer la mention « Document édité avec Cliva »" checked={clivaMention(v, today).show} onChange={(x) => set("docTemplate", { ...v.docTemplate, clivaMention: x })} />
+                ) : (
+                  <p className="text-theme-xs text-gray-500">Votre abonnement imprime la mention « Document édité avec Cliva ». L&apos;option « Documents à votre seule marque » permet de la retirer.</p>
+                )}
               </div>
             </FormGrid>
             <div className="space-y-2 rounded-xl border border-gray-200 p-3 dark:border-gray-700" data-testid="price-notes-settings">
@@ -148,7 +168,7 @@ export default function SettingsPage() {
                 + Ajouter un message
               </button>
             </div>
-            <DocPreview s={v} logo={branding.logoDataUrl} />
+            <DocPreview s={v} logo={branding.logoDataUrl} mention={clivaMention(v, today).show} />
           </div>
         </ComponentCard>
         <TaxSettingsCard />
@@ -174,23 +194,6 @@ export default function SettingsPage() {
               <TextField label="Nom de la plateforme" value={branding.platformName} onChange={(x) => setBranding({ platformName: x })} />
               <SelectField label="Police de caractères" value={branding.font} onChange={(x) => setBranding({ font: x as Branding["font"] })} options={FONT_OPTIONS.map((f) => ({ value: f.value, label: f.label }))} />
               <TextField label="Signature / slogan" value={branding.slogan} onChange={(x) => setBranding({ slogan: x })} className="sm:col-span-2" />
-              <div>
-                <p className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-400">Logo personnalisé</p>
-                <div className="flex flex-wrap items-center gap-3">
-                  {branding.logoDataUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- aperçu de logo (data URL local)
-                    <img src={branding.logoDataUrl} alt="Logo" className="size-12 rounded-lg border border-gray-200 object-contain dark:border-gray-700" />
-                  ) : (
-                    <span className="text-theme-sm text-gray-400">Logo Cliva par défaut</span>
-                  )}
-                  <label className="cursor-pointer rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5">
-                    Importer…
-                    <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" onChange={(e) => onLogoFile(e.target.files?.[0])} />
-                  </label>
-                  {branding.logoDataUrl && <Button size="sm" variant="outline" onClick={() => setBranding({ logoDataUrl: "" })}>Supprimer</Button>}
-                </div>
-                {logoError ? <p className="mt-1 text-theme-xs text-error-500">{logoError}</p> : <p className="mt-1 text-theme-xs text-gray-400">Conseillé : 512 × 512 px (carré) ou 1000 × 300 px (horizontal), PNG à fond transparent ou SVG — 400 Ko max.</p>}
-              </div>
             </FormGrid>
             <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-2 text-theme-sm">
@@ -281,7 +284,7 @@ export default function SettingsPage() {
 }
 
 /** Aperçu de l'en-tête et du pied des documents, avec les valeurs en cours de saisie. */
-function DocPreview({ s, logo }: { s: Settings; logo?: string }) {
+function DocPreview({ s, logo, mention }: { s: Settings; logo?: string ; mention: boolean }) {
   const legal = legalLine(s);
   const site = websiteOf(s);
   const socials = socialList(s.social);
@@ -312,8 +315,10 @@ function DocPreview({ s, logo }: { s: Settings; logo?: string }) {
           </div>
         )}
         {s.docTemplate?.hours?.trim() && <p>{s.docTemplate.hours.trim()}</p>}
-        {legal && <p>{s.legalName || s.clinicName} · {legal}</p>}
-        {s.documentFooter?.trim() && <p className="text-gray-500">{s.documentFooter.trim()}</p>}
+        <p>{[s.legalName || s.clinicName, s.address, s.phone, s.email, site].filter(Boolean).join(" · ")}</p>
+        {legal && <p>{legal}</p>}
+        {footerText(s) && <p className="text-gray-500">{footerText(s)}</p>}
+        {mention && <p className="text-[9px] text-gray-500">{MENTION_TEXT}</p>}
       </div>
     </div>
   );

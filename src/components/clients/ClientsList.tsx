@@ -19,12 +19,17 @@ import type { Client } from "@/lib/types";
 import { exportCsv } from "@/utils/export";
 import { ACTIVITY_META, activitiesOf, type Activity } from "@/lib/clientActivity";
 import { cn } from "@/utils";
+import { starCount, starSettings } from "@/lib/clientStars";
+import { genderOf } from "@/lib/clientIcon";
+import { ClientIcon } from "./ClientIcon";
+import { ClientStars } from "./ClientStars";
 import ClientDirectory from "./ClientDirectory";
 import { useMemo, useState } from "react";
 
 export default function ClientsList({ activity }: { activity?: "compagnie" | "rente" } = {}) {
   const { db, today } = useDemo();
   const router = useRouter();
+  const stars = starSettings(db.settings);
   const [q, setQ] = useState("");
   const [f, setF] = useState<Record<string, string>>(activity ? { activity } : {});
   const [mode, setMode] = useState<"liste" | "annuaire">("liste");
@@ -45,6 +50,8 @@ export default function ClientsList({ activity }: { activity?: "compagnie" | "re
       (c) =>
         (!f.type || c.type === f.type) &&
         (!f.status || c.status === f.status) &&
+        (!f.stars || (f.stars === "0" ? !starCount(c) : starCount(c) >= Number(f.stars))) &&
+        (!f.gender || (f.gender === "aucun" ? c.type !== "entreprise" && !genderOf(c) : genderOf(c) === f.gender)) &&
         (!f.segment || c.segment === f.segment) &&
         !c.isWalkIn &&
         (!f.activity || (f.activity === "mixte" ? activitiesOf(db, c).filter((a) => a !== "pharmacie").length > 1 : activitiesOf(db, c).includes(f.activity as Activity))) &&
@@ -61,7 +68,7 @@ export default function ClientsList({ activity }: { activity?: "compagnie" | "re
       render: (c) => (
         <span className="flex flex-col">
           <span className="font-medium text-gray-800 dark:text-white/90">
-            {c.name}
+            <ClientIcon client={c} className="me-1.5 text-base" />{c.name} <ClientStars client={c} className="ms-1" />
             {dupIds.has(c.id) && <span className="ms-2 rounded-full bg-warning-50 px-1.5 py-0.5 text-[10px] font-medium text-warning-700 dark:bg-warning-500/15 dark:text-warning-400">Doublon potentiel</span>}
             {c.incomplete && <span className="ms-2 rounded-full bg-warning-50 px-1.5 py-0.5 text-[10px] font-medium text-warning-700 dark:bg-warning-500/15 dark:text-warning-400">Fiche à compléter</span>}
           </span>
@@ -110,8 +117,8 @@ export default function ClientsList({ activity }: { activity?: "compagnie" | "re
   const doExport = () =>
     exportCsv(
       "cliva-clients-demo",
-      ["Code", "Nom", "Type", "Téléphone", "E-mail", "Ville", "Segment", "Statut", "Créé le", "Impayés (XOF)"],
-      rows.map((c) => [c.code, c.name, labelOf("clientType", c.type), `${c.phoneCode} ${c.phone}`, c.email, c.city, labelOf("segment", c.segment), labelOf("client", c.status), formatDate(c.createdAt), clientOutstanding(db, c.id)]),
+      ["Code", "Nom", "Genre", "Type", "Téléphone", "E-mail", "Ville", "Segment", "Niveau (sur 5)", "Statut", "Créé le", "Impayés (XOF)"],
+      rows.map((c) => [c.code, c.name, genderOf(c), labelOf("clientType", c.type), `${c.phoneCode} ${c.phone}`, c.email, c.city, labelOf("segment", c.segment), starCount(c) || "", labelOf("client", c.status), formatDate(c.createdAt), clientOutstanding(db, c.id)]),
     );
 
   return (
@@ -155,6 +162,8 @@ export default function ClientsList({ activity }: { activity?: "compagnie" | "re
             { key: "type", label: "Tous les types", options: optionsOf("clientType") },
             { key: "status", label: "Tous les statuts", options: optionsOf("client") },
             { key: "segment", label: "Tous les segments", options: optionsOf("segment") },
+            { key: "gender", label: "Tous les genres", options: [{ value: "homme", label: "👨 Hommes" }, { value: "femme", label: "👩 Femmes" }, { value: "aucun", label: "Genre non précisé" }] },
+            { key: "stars", label: "Tous les niveaux", options: [...[5, 4, 3, 2, 1].map((n) => ({ value: String(n), label: `${stars.symbol.repeat(n)} ${stars.labels[n - 1]}${n < 5 ? " et plus" : ""}` })), { value: "0", label: "Non classés" }] },
           ]}
         />
         {mode === "liste" ? (

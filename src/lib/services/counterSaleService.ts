@@ -201,5 +201,5 @@ export const counterSale: Service<CounterSaleInput, { invoiceId: string; clientI
     audit(d, ctx, { module: "Pharmacie", action: "Vente comptoir", target: `${code} — ${client.name}`, newValue: `${total} F (${paid} encaissés)` });
     const other = paid - Math.min(paid, total);
     const skipped = (input.rxSkipped ?? []).length;
-    return { message: `Vente ${code} enregistrée : ${total.toLocaleString("fr-FR")} F CFA${paid < total ? ` (reste dû ${(total - paid).toLocaleString("fr-FR")} F)` : ""}.${other > 0 ? ` ${other.toLocaleString("fr-FR")} F réglés sur la facture de consultation.` : ""}${skipped ? ` ${skipped} médicament(s) non pris : rappel dans Relation client.` : ""}`, data: { invoiceId: invId, clientId: client.id } };
+    return { message: `Vente ${code} enregistrée : ${total.toLocaleString("fr-FR")} FCFA${paid < total ? ` (reste dû ${(total - paid).toLocaleString("fr-FR")} F)` : ""}.${other > 0 ? ` ${other.toLocaleString("fr-FR")} F réglés sur la facture de consultation.` : ""}${skipped ? ` ${skipped} médicament(s) non pris : rappel dans Relation client.` : ""}`, data: { invoiceId: invId, clientId: client.id } };
   });

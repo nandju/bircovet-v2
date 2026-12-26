@@ -427,7 +427,7 @@ export function ProspectModal({ isOpen, onClose, prospect }: { isOpen: boolean; 
         <TextAreaField label="Difficultés rencontrées" value={v.difficulties} onChange={(x) => set("difficulties", x)} rows={2} className="sm:col-span-2" />
         <TextField label="Prochaine action" value={v.nextAction} onChange={(x) => set("nextAction", x)} placeholder="Ex. : rappeler pour fixer la visite" />
         <TextField label="Pour le" type="date" value={v.nextActionDate ?? ""} onChange={(x) => set("nextActionDate", x || undefined)} />
-        <NumberField label="Valeur estimée" value={v.estimatedValue} onChange={(x) => set("estimatedValue", x)} min={0} step={5000} suffix="F CFA" />
+        <NumberField label="Valeur estimée" value={v.estimatedValue} onChange={(x) => set("estimatedValue", x)} min={0} step={5000} suffix="FCFA" />
       </FormGrid>
     </AppModal>
   );

@@ -3,13 +3,16 @@ import {useState,useRef,useEffect} from "react";
 import Link from "next/link";
 import {useDemo} from "@/context/DemoStoreContext";
 import {visibleTo,isRead} from "@/lib/notifications";
+import {isAgendaAlert} from "@/lib/agendaAlerts";
 import {hasDuty} from "@/lib/permissions";
 import {saveAnnouncement,type AnnouncementInput} from "@/lib/services/adminService";
+import {usePathname} from "@/i18n/navigation";
 import AppModal from "./AppModal";
 import Button from "@/components/ui/button/Button";
 
 export function NewsBand(){
   const {db,user,today}=useDemo();
+  const home=usePathname()==="/";
   const storage="cliva.band."+user?.id;
   const [hidden,hide]=useState<string[]>(()=>{
     try{const list=JSON.parse(localStorage.getItem(storage)||"[]");return Array.isArray(list)?list:[]}catch{return []}
@@ -20,7 +23,7 @@ export function NewsBand(){
     const before=seen.current;
     seen.current=new Set(db.notifications.map(n=>n.id));
     if(!before||!user||expanded)return;
-    const fresh=db.notifications.filter(n=>!before.has(n.id)&&n.push&&visibleTo(n,user)&&!isRead(n,user.id));
+    const fresh=db.notifications.filter(n=>!before.has(n.id)&&n.push&&!isAgendaAlert(n)&&visibleTo(n,user)&&!isRead(n,user.id));
     if(!fresh.length)return;
     const next=fresh.find(n=>n.level==="critique")||fresh.find(n=>n.level==="alerte")||fresh[0];
     const task=db.tasks.find(t=>t.spotlight&&t.assigneeId===user.id&&t.status!=="termine"&&t.dueDate>=today&&next.link==="/equipe/taches?tache="+encodeURIComponent(t.id));
@@ -29,11 +32,12 @@ export function NewsBand(){
   if(!user||user.roleId==="editeur"||user.roleId==="confrere")return null;
   const priorities=db.tasks.filter(t=>t.spotlight&&t.assigneeId===user.id&&t.status!=="termine"&&t.dueDate>=today)
     .map(t=>({key:"task."+t.id+"."+t.dueDate,label:"Priorité",title:t.title,body:"Jusqu’au "+t.dueDate.split("-").reverse().join("/"),link:"/equipe/taches?tache="+encodeURIComponent(t.id),rank:2,date:""}));
-  const pushes=db.notifications.filter(n=>n.push&&visibleTo(n,user)&&!isRead(n,user.id)&&!priorities.some(t=>t.link===n.link))
+  const pushes=db.notifications.filter(n=>n.push&&!isAgendaAlert(n)&&visibleTo(n,user)&&!isRead(n,user.id)&&!priorities.some(t=>t.link===n.link))
     .map(n=>({key:"push."+n.id,label:n.level==="critique"?"Urgent":n.level==="alerte"?"Alerte":"Notification",title:n.title,body:n.body,link:n.link,rank:n.level==="critique"?0:n.level==="alerte"?1:3,date:n.date}));
   const announcements=(db.announcements||[]).filter(a=>!a.platform&&a.kind==="actualite"&&a.active&&a.placements.includes("bandeau")&&(!a.from||a.from<=today)&&(!a.to||a.to>=today))
     .sort((a,b)=>a.order-b.order).map(a=>({key:"news."+a.id+"."+JSON.stringify([a.title,a.text,a.from,a.to,a.link]),label:"Annonce",title:a.title,body:a.text,link:a.link,rank:2,date:"",image:a.imageDataUrl}));
-  const rows=[...announcements,...priorities,...pushes].filter(x=>!hidden.includes(x.key)).sort((a,b)=>a.rank-b.rank||b.date.localeCompare(a.date));
+  // v109 : hors de l’accueil, le bandeau garde les annonces, les priorités et ce qui vient d’arriver. Le reste est dans la cloche.
+  const rows=[...announcements,...priorities,...pushes].filter(x=>!hidden.includes(x.key)&&(home||!x.key.startsWith("push.")||x.key===focus)).sort((a,b)=>a.rank-b.rank||b.date.localeCompare(a.date));
   if(!rows.length)return null;
   const position=Math.max(0,rows.findIndex(x=>x.key===focus)),item=rows[position],open=expanded===item.key;
   function close(){

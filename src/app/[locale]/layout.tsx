@@ -24,8 +24,8 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dm-sans" });
 
 export const metadata: Metadata = {
-  title: { template: "%s | Cliva", default: "Cliva — Gestion vétérinaire (démonstration)" },
-  description: "Cliva — logiciel de gestion de clinique ou de cabinet vétérinaire. Environnement de démonstration frontend avec données fictives.",
+  title: { template: "%s | Cliva", default: "Cliva — Gestion vétérinaire" },
+  description: "Cliva — logiciel de gestion de clinique ou de cabinet vétérinaire.",
 };
 
 export function generateStaticParams() {

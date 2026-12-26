@@ -141,7 +141,7 @@ export default function GroupTreatmentModal({ preset, onClose, onDone }: { prese
           {v.productId && units !== undefined && inStock < units && <strong className="text-error-600"> · stock insuffisant</strong>}
         </p>
         <FormGrid>
-          <NumberField label="Prix par animal (facultatif)" value={v.price} onChange={(x) => setV({ ...v, price: x || 0 })} min={0} step={25} suffix="F CFA" hint={v.price > 0 ? `Total : ${formatXOF(Math.round(v.price * t.heads))}` : "0 : pas de facture"} />
+          <NumberField label="Prix par animal (facultatif)" value={v.price} onChange={(x) => setV({ ...v, price: x || 0 })} min={0} step={25} suffix="FCFA" hint={v.price > 0 ? `Total : ${formatXOF(Math.round(v.price * t.heads))}` : "0 : pas de facture"} />
           <TextField label="Remarque (facultatif)" value={v.note} onChange={(x) => setV({ ...v, note: x })} placeholder="Ex. 2 chevreaux absents, rappel dans 3 mois" />
         </FormGrid>
         <div className="flex flex-wrap gap-4">

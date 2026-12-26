@@ -1,0 +1,53 @@
+/**
+ * v119 : intoxications des animaux d'élevage. Contenu et validation séparés de ceux du chien et du chat.
+ * Seules les doses données par la source POUR l'espèce sont reprises ; sinon l'écran dit qu'il n'y en a pas.
+ */
+import type { ToxDose, ToxProduct, ToxSpecies } from "./data";
+
+const BOV: ToxSpecies[] = ["bovin"], RUM: ToxSpecies[] = ["bovin", "ovin", "caprin"], GRANDS: ToxSpecies[] = ["bovin", "ovin", "caprin", "porcin", "cheval"];
+export const WAIT = "Délai d'attente (viande, lait) : celui de la notice, sinon fixé par le vétérinaire.";
+
+export const FARM_DOSES: ToxDose[] = [
+  { id: "f-atro-rum", drug: "atropine", kind: "antidote", species: ["bovin", "ovin"], min: 0.6, max: 1, unit: "mg/kg", route: "Un tiers IV, le reste IM ou SC", use: "Insecticides organophosphorés et carbamates", how: "Répéter selon les signes. Arrêter quand la bave cesse et que la pupille s'ouvre.", caution: "N'agit pas sur les tremblements ni la paralysie. Trop en donner est dangereux.", wait: WAIT, source: "msdOp" },
+  { id: "f-atro-mono", drug: "atropine", kind: "antidote", species: ["porcin", "cheval"], min: 0.1, max: 0.2, unit: "mg/kg", route: "IV", use: "Insecticides organophosphorés et carbamates", how: "Répéter toutes les 10 minutes si besoin.", caution: "Chez le cheval, surveiller l'arrêt du transit (coliques).", wait: WAIT, source: "msdOp" },
+  { id: "f-pam", drug: "pralidoxime", kind: "antidote", species: GRANDS, min: 20, max: 50, unit: "mg/kg", route: "IM, ou IV très lente (5 à 10 minutes)", use: "Organophosphorés, avec l'atropine", how: "Solution à 5 %, préparée le jour même. Utile dans les 24 à 48 heures. Répéter à la moitié de la dose si besoin.", caution: "Pas pour les carbamates seuls. Mortelle si injectée trop vite.", wait: WAIT, source: "msdOp" },
+  { id: "f-nitrite", drug: "nitrite", kind: "antidote", species: [...RUM, "cheval"], min: 10, max: 20, unit: "mg/kg", route: "IV, en 7 à 8 minutes", use: "Cyanure (manioc, sorgho) : en premier", how: "Solution à 10 %. Répéter à 10 mg/kg toutes les 2 à 4 heures si besoin.", caution: "Jamais si une intoxication aux nitrates est possible : il l'aggrave. Dans le doute, bleu de méthylène.", wait: WAIT, source: "msdCn" },
+  { id: "f-thio", drug: "thiosulfate", kind: "antidote", species: [...RUM, "cheval"], min: 413, max: 500, unit: "mg/kg", route: "IV, en 2 à 3 minutes", use: "Cyanure : juste après le nitrite, ou seul", how: "Solution à 20 %. Seul, sans nitrite : au moins 500 mg/kg IV, plus 30 g par la bouche chez une vache.", wait: WAIT, source: "msdCn" },
+  { id: "f-bleu-rum", drug: "bleu", kind: "antidote", species: RUM, min: 4, max: 15, unit: "mg/kg", route: "IV lente", use: "Nitrates et nitrites ; ou cyanure et nitrates non départagés (4 mg/kg)", how: "Solution à 1 ou 2 %. Répéter une dose basse après 20 à 30 minutes si la réponse est faible.", caution: "Colore le lait, les urines et les tissus. Vérifier s'il est autorisé chez les animaux de consommation.", wait: WAIT, source: "msdNo3" },
+  { id: "f-bleu-mono", drug: "bleu", kind: "antidote", species: ["porcin", "cheval"], min: 4, max: 4, unit: "mg/kg", route: "IV lente", use: "Nitrates et nitrites", how: "Solution à 1 ou 2 %. Peut être répété après 20 à 30 minutes.", caution: "Seuls les ruminants supportent les fortes doses. Vérifier s'il est autorisé chez les animaux de consommation.", wait: WAIT, source: "msdNo3" },
+  { id: "f-vin-bov", drug: "vinaigre", kind: "antidote", species: BOV, min: 2, max: 8, unit: "l/animal", route: "Dans la panse, à la sonde", use: "Urée et ammoniac", how: "Vinaigre à 5 %, avec de l'eau glacée (jusqu'à 40 litres pour un bovin adulte). Répéter si les signes reviennent.", caution: "Prélever du jus de panse avant. Animal couché ou qui n'avale plus : risque de fausse route.", source: "msdUree" },
+  { id: "f-vin-pr", drug: "vinaigre", kind: "antidote", species: ["ovin", "caprin"], min: 0.5, max: 2, unit: "l/animal", route: "Dans la panse, à la sonde", use: "Urée et ammoniac", how: "Vinaigre à 5 %, avec de l'eau glacée en proportion du poids. Répéter si les signes reviennent.", caution: "Prélever du jus de panse avant. Animal couché ou qui n'avale plus : risque de fausse route.", source: "msdUree" },
+  { id: "f-vitk", drug: "vitk1", kind: "antidote", species: GRANDS, min: 0.5, max: 2.5, unit: "mg/kg", route: "IM ou SC", use: "Raticides anticoagulants", how: "Une fois par jour pendant 4 jours, puis réévaluer : les raticides récents agissent des semaines.", caution: "Éviter la voie IV : choc allergique possible.", wait: "Délai d'attente du produit européen à 10 mg/ml : viande 28 jours, lait 7 jours. Suivez la notice du vôtre.", source: "vitkLabel" },
+  { id: "f-thiamine", drug: "thiamine", kind: "antidote", species: RUM, min: 2, max: 4, unit: "mg/kg", route: "SC", use: "Plomb", how: "Une fois par jour.", wait: WAIT, source: "msdPb" },
+  { id: "f-edta", drug: "edta", kind: "antidote", species: RUM, min: 110, max: 110, unit: "mg/kg", route: "IV ou SC", use: "Plomb", how: "C'est la dose de la JOURNÉE, à partager en 3 ou 4 prises, 3 jours de suite. Refaire une série 2 jours après.", caution: "En général déconseillé chez l'animal de consommation : résidus, pronostic mauvais. L'abattage sanitaire se discute.", wait: "Aucun délai d'attente établi : ne pas livrer lait ni viande sans analyse.", source: "msdPb" },
+  { id: "f-mgso4", drug: "sulfate", kind: "charbon", species: BOV, min: 400, max: 400, unit: "mg/kg", route: "Par la bouche", use: "Plomb : purger", how: "Une seule fois. Efficacité non prouvée.", caution: "Pas si les reins sont malades.", source: "msdPb" },
+  { id: "f-charbon", drug: "charbon", kind: "charbon", species: GRANDS, min: 1, max: 2, unit: "g/kg", route: "Par la bouche ou à la sonde, dans l'eau", use: "Organophosphorés et autres toxiques qui s'y fixent", how: "Surtout utile chez le bovin : la panse continue de libérer le toxique.", caution: "Pas si l'animal n'avale plus. Inutile sur les métaux, l'urée et les corrosifs.", source: "msdOp" },
+];
+
+export const FARM_PRODUCTS: ToxProduct[] = [
+  { key: "f-op", name: "Insecticides organophosphorés et carbamates", examples: "Bains et pulvérisations contre les tiques trop concentrés, produits du champ, bidons réutilisés", signs: "Bave, larmes, diarrhée, pupilles serrées, tremblements, gêne respiratoire ; bovins et moutons souvent abattus", todo: "Laver au détergent et à l'eau tempérée, sans frotter. Charbon si avalé. Carbamate : atropine sans pralidoxime.", antidotes: ["f-atro-rum", "f-atro-mono", "f-pam"], source: "msdOp" },
+  { key: "f-cn", name: "Cyanure : manioc, sorgho", examples: "Épluchures et feuilles de manioc fraîches, jeune sorgho, repousses après la sécheresse", signs: "Minutes à quelques heures après le repas : agitation, souffle rapide, muqueuses rouge vif, spasmes, mort rapide", todo: "Agir tout de suite, sans déplacer l'animal. Retirer les autres. Ne pas faire pâturer le sorgho sous 60 cm.", antidotes: ["f-nitrite", "f-thio"], species: ["bovin", "ovin", "caprin", "cheval", "porcin"], source: "msdCn" },
+  { key: "f-no3", name: "Nitrates et nitrites", examples: "Engrais, fourrage poussé après sécheresse ou très fertilisé, eau de puits ou de mare polluée", signs: "Muqueuses bleues ou brunes, sang couleur chocolat, faiblesse, cœur rapide et faible, avortements", todo: "Retirer la source, éviter tout effort et tout stress.", antidotes: ["f-bleu-rum", "f-bleu-mono"], species: ["bovin", "ovin", "caprin", "porcin", "cheval"], source: "msdNo3" },
+  { key: "f-uree", name: "Urée et ammoniac", examples: "Sac d'engrais, blocs à lécher, mélange mal dosé, changement de ration brutal", signs: "20 à 90 minutes après : tremblements de la face, bave mousseuse, douleur, panse gonflée, spasmes, mort en quelques heures", todo: "Vinaigre et eau glacée dans la panse. Toute la bande a pu en manger : surveiller chacun.", antidotes: ["f-vin-bov", "f-vin-pr"], species: ["bovin", "ovin", "caprin"], source: "msdUree" },
+  { key: "f-avk", name: "Raticides anticoagulants", examples: "Appâts dans le magasin d'aliment, aliment souillé", signs: "Pâleur, saignements, hématomes, boiterie, mort subite", todo: "Retirer l'aliment, manipuler sans brutalité, transfuser les cas graves.", antidotes: ["f-vitk"], source: "msdRodent" },
+  { key: "f-pb", name: "Plomb", examples: "Batteries, vieilles peintures, huile de vidange, soudures", signs: "Bovin : aveugle, grince des dents, bave, tremble des paupières, convulse ; ou ne mange plus, panse arrêtée", todo: "Retirer la source de tout le troupeau. Le plomb passe dans le lait, même chez des animaux sans signes.", antidotes: ["f-thiamine", "f-edta", "f-mgso4"], source: "msdPb" },
+  { key: "f-cu", name: "Cuivre (surtout le mouton)", examples: "Aliment ou minéral pour bovins, porcs ou volailles donné aux moutons, sulfate de cuivre, fientes de volaille", signs: "Brutal après des semaines : abattu, muqueuses jaunes, urine foncée, mort", todo: "Retirer l'aliment, éviter tout stress, perfuser. Corriger le minéral de tout le troupeau (molybdène, soufre) avec un nutritionniste. Pronostic mauvais.", species: ["ovin", "caprin", "bovin"], source: "msdCu" },
+  { key: "f-iono", name: "Ionophores (monensin, salinomycine…)", examples: "Aliment de volaille donné aux chevaux ou aux moutons, erreur de dosage", signs: "Ne mange plus, faiblesse, sueurs, coliques, cœur irrégulier, mort subite. Le cheval est le plus sensible", todo: "Retirer l'aliment tout de suite, repos strict, soutenir. Garder un échantillon.", source: "msdIono" },
+  { key: "f-sel", name: "Sel ou manque d'eau (surtout porc et volaille)", examples: "Abreuvoir bouché ou coupé, erreur de sel dans l'aliment, eau salée", signs: "Soif, puis animaux aveugles, qui tournent, convulsent", todo: "Retirer l'aliment salé. Redonner l'eau PEU À PEU, en petites quantités répétées : trop d'eau d'un coup tue.", source: "msdSel" },
+];
+
+export const FARM_STEPS = [
+  "Éloigner tout le troupeau de la source : aliment, eau, pâture, produit.",
+  "Animaux au calme, à l'ombre. Traiter les plus atteints d'abord, surveiller les autres.",
+  "Identifier : quoi, combien, quand, combien d'animaux. Photographier l'étiquette.",
+  "Garder des échantillons : aliment, eau, plante, contenu de panse, sang.",
+  "Donner l'antidote s'il existe.",
+  "Bloquer lait, viande et œufs, et noter les animaux exposés et traités.",
+];
+export const FARM_AVOID = [
+  "Consommer ou vendre les animaux morts ou malades, leur lait ou leurs œufs",
+  "Nitrite de sodium si les nitrates sont possibles",
+  "Acépromazine, barbituriques ou morphine avec un organophosphoré",
+  "Eau à volonté d'un coup après une intoxication au sel",
+  "Faire vomir un ruminant ou un cheval",
+];

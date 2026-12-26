@@ -126,7 +126,7 @@ export default function BlockGrid({ view, blocks, editing, est }: { view: DashVi
                   )}
                 </div>
               )}
-              <CompactBlock title={x.def.title} editing={editing}>{x.def.render()}</CompactBlock>
+              <CompactBlock label={x.def.id === "kpis"} title={x.def.title} editing={editing}>{x.def.render()}</CompactBlock>
             </div>
           );
         })}

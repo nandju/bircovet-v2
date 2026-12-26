@@ -122,7 +122,7 @@ export const waNumber = (n: string) => {
 };
 
 export function speciesLine(a: PreRegAnimal) {
-  return `${a.count && a.count > 1 ? `${a.count} × ` : ""}${a.species}${a.name ? ` « ${a.name} »` : ""}${a.breed ? `, ${a.breed}` : ""}${a.age ? `, ${a.age}` : ""}${a.sex ? `, ${a.sex}` : ""}`;
+  return `${a.count && a.count > 1 ? `${a.count} × ` : ""}${a.species}${a.name ? ` « ${a.name} »` : ""}${a.breed ? `, ${a.breed}` : ""}${a.age ? `, ${a.age}` : ""}${a.sex ? `, ${a.sex === "male" ? "mâle" : a.sex}` : ""}`;
 }
 
 /** Message envoyé par le propriétaire à la clinique : lisible, avec le lien qui range la demande dans Cliva. */

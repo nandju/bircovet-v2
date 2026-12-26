@@ -1,4 +1,5 @@
 import { greetName } from "./humanText";
+import { isAntiparasitic } from "./healthBook";
 import { birthdayMessage, nextBirthday, ageText, birthdaySettings } from "./birthdays";
 import { addDays, formatDate } from "./format";
 import { clinicSignature } from "./messageSignature";
@@ -140,7 +141,7 @@ export function agendaReminders(db: DemoDB, from: string, to: string, today: str
         detail: `Rappel ${v.name} de ${p.name}, prévu le ${fr(due)}${late ? " (en retard)" : ""}. Propriétaire : ${clientName(p.ownerId)}.`,
         clientId: p.ownerId,
         path: `/patients/${p.id}`,
-        message: `Bonjour ${clientName(p.ownerId)}, le rappel du vaccin ${v.name} de ${p.name} est prévu le ${fr(due)}. Répondez à ce message ou appelez-nous pour prendre rendez-vous.\n${sign}`,
+        message: `Bonjour ${clientName(p.ownerId)}, ${v.careId || isAntiparasitic(v.name) ? "le prochain soin préventif" : "le rappel du vaccin"} ${v.name} de ${p.name} est prévu le ${fr(due)}. Répondez à ce message ou appelez-nous pour prendre rendez-vous.\n${sign}`,
       });
     }
   }

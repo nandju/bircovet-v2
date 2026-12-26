@@ -81,7 +81,7 @@ export default function ReceptionsPage() {
                     {r.validatedById && ` · validée par ${userName(db, r.validatedById)} le ${formatDateTime(r.validatedAt)}`}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge kind="reception" value={r.status} />
                   {r.status === "proposee" && (
                     <span className="text-theme-xs text-gray-500">{r.lines.filter((l) => l.check).length}/{r.lines.length} contrôlée(s)</span>
@@ -232,7 +232,7 @@ export default function ReceptionsPage() {
           </>
         }
         filters={[missingSup ? supplierName(db, missingSup) : "Tous les fournisseurs", "commandes envoyées ou partiellement reçues"]}
-        summary={<p><strong>{missing.length}</strong> ligne(s) en attente · valeur restante : <strong>{missing.reduce((s, x) => s + (x.l.qtyOrdered - x.received) * x.l.unitPrice, 0).toLocaleString("fr-FR")} F CFA</strong></p>}
+        summary={<p><strong>{missing.length}</strong> ligne(s) en attente · valeur restante : <strong>{missing.reduce((s, x) => s + (x.l.qtyOrdered - x.received) * x.l.unitPrice, 0).toLocaleString("fr-FR")} FCFA</strong></p>}
         rows={missing}
         rowKey={(x) => x.l.id}
         emptyText="Toutes les commandes envoyées ont été reçues."

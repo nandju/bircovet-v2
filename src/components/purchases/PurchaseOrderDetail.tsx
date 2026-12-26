@@ -19,6 +19,7 @@ import { decidePO, poAmount, receivedForLine, reorderElsewhere, setPOStatus, sub
 import { PrintFrame } from "@/components/print/PrintSheet";
 import { SupplierOrderSheet, SupplierQuoteModal } from "./SupplierQuote";
 import type { PurchaseOrder } from "@/lib/types";
+import { PageFoot, PageLetterhead } from "@/components/print/PageLetterhead";
 import { printPage } from "@/utils/export";
 import { useState } from "react";
 import { PurchaseOrderModal, ReceptionModal } from "./PurchaseModals";
@@ -43,6 +44,7 @@ export default function PurchaseOrderDetail({ id }: { id: string }) {
   const manage = can("achats", "create");
   return (
     <div className="space-y-4 md:space-y-6">
+      <PageLetterhead title={`Commande ${po.code}`} sub={<p>du {formatDate(po.date)}</p>} />
       <PageBreadcrumb
         pageTitle={`Commande ${po.code}`}
         subtitle={supplierName(db, po.supplierId)}
@@ -145,7 +147,7 @@ export default function PurchaseOrderDetail({ id }: { id: string }) {
           ]}
         />
       </ComponentCard>
-      <p className="hidden text-theme-xs text-gray-500 print:block">Bon de commande de démonstration — envoi au fournisseur simulé.</p>
+      <PageFoot />
       <PurchaseOrderModal isOpen={edit.isOpen} onClose={edit.closeModal} po={po} />
       <PrintFrame open={supplierSheet} onClose={() => setSupplierSheet(false)} title={`Bon de commande ${po.code}`}>
         <SupplierOrderSheet po={po} />

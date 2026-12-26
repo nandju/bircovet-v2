@@ -25,7 +25,8 @@ export type FeatureKey =
   | "multi_sites"
   | "equipe_rh"
   | "autopsies"
-  | "fne";
+  | "fne"
+  | "marque_seule";
 
 export interface FeatureDef {
   key: FeatureKey;
@@ -52,6 +53,7 @@ export const FEATURES: FeatureDef[] = [
   { key: "multi_sites", label: "Plusieurs sites", description: "Plusieurs établissements, transferts de stock entre sites.", paths: ["/stock/transferts", "/administration/etablissements"] },
   { key: "equipe_rh", label: "Équipe et organisation", description: "Personnel, organigramme, processus, protocoles, tâches d'équipe.", paths: ["/personnel", "/organisation", "/processus", "/equipe/taches"] },
   { key: "fne", label: "Facture normalisée (FNE)", description: "Suivi des factures normalisées.", paths: ["/facturation/fne"] },
+  { key: "marque_seule", label: "Documents à votre seule marque", description: "Factures, ordonnances, comptes rendus et PDF sans la mention « Document édité avec Cliva ».", paths: [] },
 ];
 
 export const ALL_FEATURES = FEATURES.map((f) => f.key);

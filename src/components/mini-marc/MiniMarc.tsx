@@ -50,6 +50,20 @@ export default function MiniMarc() {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [messages, loading]);
 
+  // v108 : sur téléphone, la bulle s'efface quand on descend dans la page et revient dès qu'on remonte.
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (Math.abs(y - last) < 12) return;
+      setAway(y > last && y > 80 && window.innerWidth < 1024);
+      last = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   const platform = db.settings.branding?.platformName || DEFAULT_BRANDING.platformName;
 
   const send = (q: string) => {
@@ -71,7 +85,7 @@ export default function MiniMarc() {
     <>
       {/* Fenêtre de discussion */}
       <div
-        className={`fixed bottom-24 end-3 z-999 flex w-[calc(100vw-1.5rem)] max-w-sm origin-bottom-right flex-col overflow-hidden rounded-3xl border border-gray-200/70 bg-white shadow-cliva shadow-theme-xl transition-all duration-200 sm:end-5 dark:border-gray-700 dark:bg-gray-900 print:hidden ${
+        className={`fixed bottom-36 end-3 md:bottom-24 z-999 flex w-[calc(100vw-1.5rem)] max-w-sm origin-bottom-right flex-col overflow-hidden rounded-3xl border border-gray-200/70 bg-white shadow-cliva shadow-theme-xl transition-all duration-200 sm:end-5 dark:border-gray-700 dark:bg-gray-900 print:hidden ${
           open ? "pointer-events-auto scale-100 opacity-100" : "pointer-events-none scale-95 opacity-0"
         }`}
         role="dialog"
@@ -167,7 +181,7 @@ export default function MiniMarc() {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="fixed bottom-5 end-5 z-999 flex size-13 items-center justify-center rounded-full bg-brand-500 text-white shadow-theme-xl transition hover:bg-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-500/30 sm:bottom-6 sm:end-6 print:hidden"
+        className={`fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] end-4 z-999 flex size-13 items-center justify-center rounded-full bg-brand-500 text-white shadow-theme-xl transition duration-200 hover:bg-brand-600 focus:translate-y-0 focus:opacity-100 focus:outline-none focus:ring-4 focus:ring-brand-500/30 md:bottom-6 md:end-6 print:hidden ${away && !open ? "pointer-events-none translate-y-24 opacity-0" : ""}`}
         aria-label={open ? "Réduire CLIVA AI" : "Ouvrir CLIVA AI, l'assistant"}
         aria-expanded={open}
       >

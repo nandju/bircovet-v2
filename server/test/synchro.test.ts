@@ -182,6 +182,18 @@ describe("serveur d'opérations", () => {
     const other=(await call("GET","/api/synchro/etat?depuis=0",undefined,accToken)).body.data;
     assert.deepEqual(other.staffBriefs,[]);
   });
+  it("v114 · un rendez-vous pris sur un poste prévient les autres, une seule fois", async () => {
+    const st = (await call("GET", "/api/synchro/etat?depuis=0", undefined, accToken)).body.data;
+    const pat = st.patients.find((x: any) => !x.archived && x.vitalStatus === "vivant");
+    const made = await op(accToken, "appointmentsService.createAppointment", { force: true, input: { clientId: pat.ownerId, patientId: pat.id, practitionerId: "u-dg", establishmentId: "est-abj", start: "2026-11-28T10:40", durationMin: 15, reason: "Contrôle alerte", resource: "", reminder: { enabled: false, channel: "appel", hoursBefore: 24 } } });
+    assert.equal(made.body.ok, true, JSON.stringify(made.body).slice(0, 300));
+    assert.equal((await op(accToken, "alertsService.runAgendaAlerts", {})).body.ok, true);
+    assert.equal((await op(dgToken, "alertsService.runAgendaAlerts", {})).body.ok, true);
+    const dg = (await call("GET", "/api/synchro/etat?depuis=0", undefined, dgToken)).body.data;
+    const mine = dg.notifications.filter((n: any) => n.rule === "agenda@2026-11-28T10:40" && n.body.includes("Contrôle alerte"));
+    assert.equal(mine.length, 1);
+    assert.ok(mine[0].toUserIds.includes("u-dg") && mine[0].toUserIds.includes("u-acc"));
+  });
   it("un compte désactivé par le DG ne peut plus rien faire", async () => {
     const off = await op(dgToken, "adminService.setUserActive", { id: "u-acc", active: false, reason: "Départ" });
     assert.equal(off.body.ok, true, JSON.stringify(off.body));

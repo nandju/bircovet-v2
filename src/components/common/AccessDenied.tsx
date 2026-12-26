@@ -14,7 +14,7 @@ export default function AccessDenied({ what, figures }: { what?: string; figures
         </p>
       ) : (
         <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-          {what ? `${what} n'est pas accessible` : "Cet espace n'est pas accessible"} avec le profil de démonstration actif. Ces restrictions sont une
+          {what ? `${what} n'est pas accessible` : "Cet espace n'est pas accessible"} avec votre profil. Ces restrictions sont une
           simulation frontend : les autorisations réelles seront appliquées côté serveur.
         </p>
       )}

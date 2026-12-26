@@ -1,6 +1,5 @@
 "use client";
 
-import ActivityIcon from "@/components/common/ActivityIcon";
 import TreatmentsSummary from "@/components/treatments/TreatmentsSummary";
 import StaffSummaryCard from "@/components/staff/StaffSummaryCard";
 import { CounterSalesToday, ReceiptsCard, StockOutCard } from "./DailyFigures";
@@ -13,7 +12,7 @@ import EmptyState from "@/components/common/EmptyState";
 import StatCard from "@/components/common/StatCard";
 import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
-import { BedIcon, BoltIcon, CalenderIcon, ChatIcon, FarmIcon, PawIcon, PlusIcon, StethoscopeIcon, TaskIcon, TruckIcon, UsersIcon } from "@/icons";
+import { CalenderIcon, ChatIcon, FarmIcon, PawIcon, StethoscopeIcon, TruckIcon } from "@/icons";
 import { RENTE_SPECIES } from "@/lib/followup";
 import { addDays, formatDate, formatNumber } from "@/lib/format";
 import type { ModuleId } from "@/lib/permissions";
@@ -26,30 +25,6 @@ import type { useDashboardData } from "./useDashboardData";
 import BlockGrid, { type BlockDef } from "./BlockGrid";
 
 type Data = ReturnType<typeof useDashboardData>;
-
-/** Raccourcis propres à une activité (3 à 4 boutons, pas plus). */
-function Shortcuts({ items }: { items: { label: string; href: string; module: ModuleId; icon: React.ReactNode; primary?: boolean }[] }) {
-  const { can } = useDemo();
-  const visible = items.filter((i) => can(i.module, "create"));
-  if (!visible.length) return null;
-  return (
-    <div className="flex flex-wrap gap-2">
-      {visible.map((a) => (
-        <Link
-          key={a.href}
-          href={a.href}
-          className={cn(
-            "cliva-press inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium transition [&_svg]:size-4",
-            a.primary ? "bg-linear-to-br from-brand-500 to-brand-600 text-white shadow-theme-sm hover:from-brand-600 hover:to-brand-700" : "border border-gray-200/70 bg-white text-gray-700 shadow-cliva hover:border-brand-300 hover:text-brand-700 dark:border-gray-800 dark:bg-white/3 dark:text-gray-300",
-          )}
-        >
-          {a.icon}
-          {a.label}
-        </Link>
-      ))}
-    </div>
-  );
-}
 
 function useTouchesDone(context: "compagnie" | "rente") {
   const { db, today } = useDemo();
@@ -79,22 +54,6 @@ export function ClinicView({ data, editing = false }: { data: Data; editing?: bo
           {can("patients") && <StatCard label="Animaux suivis" value={formatNumber(pets)} icon={<PawIcon />} tone="secondary" hint="chiens, chats, NAC" href="/patients" />}
           {can("relation") && <StatCard label="Clients relancés · 30 j" value={formatNumber(touches)} icon={<ChatIcon />} tone="tertiary" hint="contacts de suivi enregistrés" href="/relation-client/suivi" />}
         </div>
-      ),
-    },
-    {
-      id: "shortcuts",
-      title: "Raccourcis",
-      span: 12,
-      render: () => (
-        <Shortcuts
-          items={[
-            { label: "Nouveau rendez-vous", href: "/agenda?nouveau=1", module: "agenda", icon: <CalenderIcon />, primary: true },
-            { label: "Consultation", href: "/consultations/nouvelle", module: "consultations", icon: <StethoscopeIcon /> },
-            { label: "Nouveau patient", href: "/patients?nouveau=1", module: "patients", icon: <PawIcon /> },
-            { label: "Admission", href: "/hospitalisation?nouveau=1", module: "hospitalisation", icon: <BedIcon /> },
-            { label: "Visite à domicile", href: "/consultations/domicile", module: "consultations", icon: <ActivityIcon kind="domicile" className="size-5 text-current" /> },
-          ]}
-        />
       ),
     },
     { id: "actions", title: "À traiter", span: can("agenda") ? 8 : 12, render: () => <ActionCenter data={data} scope="clinique" stacked={can("agenda")} /> },
@@ -176,21 +135,6 @@ export function RuralView({ data, editing = false }: { data: Data; editing?: boo
         </div>
       ),
     },
-    {
-      id: "shortcuts",
-      title: "Raccourcis",
-      span: 12,
-      render: () => (
-        <Shortcuts
-          items={[
-            { label: "Visite de ferme", href: "/missions?nouveau=visite", module: "missions", icon: <FarmIcon />, primary: true },
-            { label: "Urgence rurale", href: "/missions?nouveau=urgence", module: "missions", icon: <BoltIcon /> },
-            { label: "Mission terrain", href: "/missions?nouveau=1", module: "missions", icon: <TruckIcon /> },
-            { label: "Nouvelle exploitation", href: "/exploitations?nouveau=1", module: "exploitations", icon: <PlusIcon /> },
-          ]}
-        />
-      ),
-    },
     { id: "dailyReports", title: "Rapports du jour", span: 8, render: () => <DailyReportsCard /> },
     { id: "approvals", title: "Avals en attente", span: 4, render: () => <PendingApprovalsCard /> },
     { id: "actions", title: "À traiter", span: 8, render: () => <ActionCenter data={data} scope="rural" stacked /> },
@@ -209,21 +153,6 @@ export function GestionView({ data, est, editing = false }: { data: Data; est?: 
   const fig = (m: ModuleId) => can(m, "figures") && can("dashboard", "figures");
   const blocks: BlockDef[] = [
     { id: "kpis", title: "Chiffres clés", span: 12, render: () => <DashboardKpis data={data} /> },
-    {
-      id: "shortcuts",
-      title: "Raccourcis",
-      span: 12,
-      render: () => (
-        <Shortcuts
-          items={[
-            { label: "Encaissement", href: "/finances/encaissements?nouveau=1", module: "encaissement", icon: <PlusIcon />, primary: true },
-            { label: "Devis", href: "/facturation/devis?nouveau=1", module: "facturation", icon: <TaskIcon /> },
-            { label: "Commande fournisseur", href: "/achats?nouveau=1", module: "achats", icon: <TruckIcon /> },
-            { label: "Nouveau client", href: "/clients/nouveau", module: "clients", icon: <UsersIcon /> },
-          ]}
-        />
-      ),
-    },
     { id: "receipts", title: "Recettes du jour", span: 8, show: fig("finances") || fig("facturation"), render: () => <ReceiptsCard est={est} /> },
     { id: "stockOut", title: "Sorties de stock du jour", span: 4, show: fig("stock"), render: () => <StockOutCard est={est} /> },
     { id: "counterSales", title: "Ventes au comptoir du jour", span: 6, show: fig("stock") || fig("facturation"), render: () => <CounterSalesToday est={est} compact /> },

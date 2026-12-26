@@ -1329,7 +1329,7 @@ pre[class*="language-"].line-numbers {
   background-image: linear-gradient(160deg, rgb(4 161 84 / 0.08) 0%, transparent 60%);
 }
 
-/* Téléphone : les grands montants (« 15 615 000 F CFA ») tiennent dans leur carte au lieu d'être coupés. */
+/* Téléphone : les grands montants (« 15 615 000 FCFA ») tiennent dans leur carte au lieu d'être coupés. */
 @media (max-width: 639px) {
   .text-2xl.tabular-nums,
   .text-3xl.tabular-nums {
@@ -1361,7 +1361,7 @@ pre[class*="language-"].line-numbers {
 }
 
 /* v104 : les chiffres tiennent dans leur cadre (tuiles de montants). Le cadre devient un conteneur et le chiffre
-   se réduit avec sa largeur, sans couper le nombre ni laisser « F CFA » déborder. */
+   se réduit avec sa largeur, sans couper le nombre ni laisser « FCFA » déborder. */
 .grid > :has(> :is(.text-base, .text-lg, .text-xl, .text-2xl, .text-3xl).tabular-nums),
 .cliva-fit {
   container-type: inline-size;
@@ -1428,17 +1428,24 @@ pre[class*="language-"].line-numbers {
 .cr-rose { --cr-day:#b03e57; --cr-night:#ffabb9 }
 [role="tab"] .cr-icon { margin-inline-end:0; width:1.4rem; height:1.4rem; }
 [role="tab"][aria-selected="true"] .cr-icon { color:#fff; }
-.cr-panel { border:1px solid #d7e1e9; border-radius:1rem; padding:1rem; background:white; }
-.dark .cr-panel { background:#172634; border-color:#395066; }
+.cr-panel { border:1px solid color-mix(in srgb,var(--color-gray-200) 70%,transparent); border-radius:1.5rem; padding:1.25rem; background:white; }
+.dark .cr-panel { background:rgb(255 255 255 / .03); border-color:var(--color-gray-800); }
+.cr-panel .cr-panel { border-radius:1rem; padding:1rem; }
 .cr-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:.8rem; align-items:end; }
-.cr-form { display:grid; gap:1rem; font-size:.875rem; }
+.cr-form { display:grid; grid-template-columns:minmax(0,1fr); gap:1rem; font-size:.875rem; }
+/* Contenu d'un volet : même espacement que le reste, sans déborder du cadre. */
+details.cr-form::details-content { display:grid; grid-template-columns:minmax(0,1fr); gap:.85rem; min-width:0; }
+details.cr-form:not([open])::details-content { display:none; }
 .cr-form label { display:grid; gap:.35rem; font-weight:500; min-width:0; }
-.cr-form :is(input,textarea,select) { width:100%; font:inherit; font-weight:400; min-width:0; padding:.55rem .7rem; background:transparent; border:1px solid #99aabb; border-radius:.65rem; }
-.cr-form :is(input,textarea,select):focus-visible,.cr-chip:focus-visible { outline:2px solid #4089bd; outline-offset:2px; }
-.cr-chip { border:1px solid #9cabb8; border-radius:2rem; padding:.4rem .7rem; font-size:.82rem; margin:.12rem; }
+.cr-form :is(input,textarea,select) { width:100%; font:inherit; font-weight:400; min-width:0; min-height:2.75rem; padding:.55rem .85rem; background:transparent; border:1px solid var(--color-gray-300); border-radius:.5rem; }
+.dark .cr-form :is(input,textarea,select) { border-color:var(--color-gray-700); background-color:var(--color-gray-900); }
+.cr-form :is(input[type=checkbox],input[type=radio]) { width:1.15rem; min-height:0; height:1.15rem; padding:0; flex:none; }
+.cr-form input[type=color] { padding:.25rem; }
+.cr-form :is(input,textarea,select):focus-visible,.cr-chip:focus-visible { outline:2px solid var(--color-brand-500); outline-offset:2px; }
+.cr-chip { border:1px solid var(--color-gray-300); border-radius:2rem; min-height:2.25rem; padding:.4rem .8rem; font-size:.82rem; margin:.12rem; }
 .cr-chip[aria-pressed=true],.cr-summary { background:#eef2c1; color:#182937; border-color:#99a632; }
 .cr-summary { border-radius:.75rem; padding:.8rem; font-weight:600 }
-.cr-line { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.6rem; border-top:1px solid #899aab55; padding-block:.8rem; margin-top:.5rem; }
+.cr-line { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.6rem; border-top:1px solid color-mix(in srgb,var(--color-gray-300) 60%,transparent); padding-block:.8rem; margin-top:.5rem; }
 .cliva-band{font-size:13px;line-height:1.4;color:#10574f;background:#e7f6f1;border-bottom:1px solid #b9ddd3;padding:0 clamp(6px,2vw,24px)}
 .dark .cliva-band{background:#123833;color:#dcfff3;border-color:#30665b}
 .cliva-band[data-alert=true]{background:#fff4dc;color:#803708;border-color:#efce94}
@@ -1488,4 +1495,40 @@ pre[class*="language-"].line-numbers {
   aside nav .menu-item,aside nav .menu-dropdown-item{padding-block:.42rem;min-height:2.15rem}
   aside nav>.flex.flex-col.gap-4{gap:.65rem}
  }
+}
+
+/* v108 : planches d'état corporel, dessins de Cliva. Une seule palette pour toutes les espèces. */
+.nec-plates{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;grid-column:1/-1;min-width:0;--nec-ink:#1f3a52;--nec-fill:#f0eae2;--nec-far:#d9d2c8;--nec-ear:#e3dacd;--nec-fat:#b7791f}
+.dark .nec-plates{--nec-ink:#dfe8ee;--nec-fill:#34495a;--nec-far:#223442;--nec-ear:#2b3f4f;--nec-fat:#f0b858}
+.nec-row{display:grid;grid-template-columns:repeat(5,minmax(122px,1fr));gap:8px;overflow-x:auto;padding:2px 2px 8px;scroll-snap-type:x proximity}
+.nec-card{display:flex;flex-direction:column;align-items:center;gap:2px;scroll-snap-align:start;border:1px solid color-mix(in srgb,var(--color-gray-300) 70%,transparent);border-radius:1rem;padding:.6rem .5rem;text-align:center;font-size:.8rem}
+.dark .nec-card{border-color:var(--color-gray-700)}
+.nec-card[data-active=true]{border-color:#99a632;box-shadow:inset 0 0 0 1px #99a632;background:#eef2c155}
+.dark .nec-card[data-active=true]{background:#99a63226}
+.nec-card strong{font-size:.95rem;font-variant-numeric:tabular-nums}
+.nec-card b{font-weight:600}
+.nec-plates>small{font-size:.75rem;opacity:.8}
+.nec-card small{font-size:.75rem;line-height:1.35;opacity:.8}
+.nec-art{width:100%;height:auto;max-width:210px;display:block;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.nec-top{max-width:86px}
+.nec-far{fill:var(--nec-far);stroke:var(--nec-ink);stroke-width:1.6}
+.nec-outline{stroke:var(--nec-ink);stroke-width:3.4}
+.nec-body{fill:var(--nec-fill)}
+.nec-ear{fill:var(--nec-ear);stroke:var(--nec-ink);stroke-width:1.5}
+.nec-half{fill:var(--nec-fill);stroke:var(--nec-ink);stroke-width:1.6}
+.nec-tail{stroke:var(--nec-ink);stroke-width:2.4}
+.nec-dark{fill:var(--nec-ink)}
+.nec-line{stroke:var(--nec-ink);stroke-width:1.1}
+.nec-bone{stroke:var(--nec-ink);stroke-width:1.2;opacity:.55}
+.nec-fat{stroke:var(--nec-fat);stroke-width:1.5;opacity:.85}
+
+/* v113 : sur téléphone, une longue liste ou un long bouton ne pousse jamais la page (et la barre du bas) hors de l'écran. */
+@media (max-width: 767px) {
+  .cliva-main select { max-width: 100%; }
+}
+
+/* v114 : papier blanc, sans le fond de l'écran. */
+@media print {
+  html, body, body > div, body #root, .cliva-main { background: #fff !important; background-image: none !important; }
+  .cliva-main .shadow-cliva { box-shadow: none !important; }
 }

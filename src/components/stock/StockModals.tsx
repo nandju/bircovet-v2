@@ -101,7 +101,7 @@ export function ProductFormModal({ isOpen, onClose, product, onCreated }: { isOp
               <DecimalInput aria-label="Quantité du forfait" min={2} value={pk.qty} onChange={(e) => set("packPrices", (v.packPrices ?? []).map((x, j) => (j === i ? { ...x, qty: Number(e.target.value) } : x)))} className="h-9 w-20 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
               <span>{(v.stockUnit || "unité").toLowerCase()}(s) pour</span>
               <DecimalInput aria-label="Prix du forfait" min={0} step={50} value={pk.price} onChange={(e) => set("packPrices", (v.packPrices ?? []).map((x, j) => (j === i ? { ...x, price: Number(e.target.value) } : x)))} className="h-9 w-28 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
-              <span>F CFA</span>
+              <span>FCFA</span>
               <span className="text-theme-xs text-gray-500">{pk.qty > 0 && v.salePrice > 0 ? `au lieu de ${formatXOF(pk.qty * v.salePrice)}` : ""}</span>
               <button type="button" className="text-theme-xs text-error-600" onClick={() => set("packPrices", (v.packPrices ?? []).filter((_, j) => j !== i))}>Retirer</button>
             </div>

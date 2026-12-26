@@ -489,7 +489,7 @@ function RescueScreen({ reason, raw, onReplace }: { reason: string; raw: string;
   );
 }
 
-export function SplashScreen({ label = "Chargement de l'environnement de démonstration…" }: { label?: string }) {
+export function SplashScreen({ label = "Ouverture de Cliva…" }: { label?: string }) {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-gray-50 dark:bg-gray-900">
       <LogoMark className="size-14 animate-pulse" />

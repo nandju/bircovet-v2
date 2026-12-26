@@ -2,6 +2,8 @@
 
 import { clinicContacts } from "@/lib/clinicContacts";
 import DocFooter from "@/components/print/DocFooter";
+import DocLogo from "@/components/print/DocLogo";
+import PageMarks from "@/components/print/PageMarks";
 import { legalLine, websiteOf } from "@/lib/docIdentity";
 import { useDemo } from "@/context/DemoStoreContext";
 import { docGross, docTotal, invoiceTotal, lineTotal, taxAmounts, taxLabel } from "@/lib/calc";
@@ -32,7 +34,7 @@ interface Props {
   taxes?: InvoiceTax[];
 }
 
-/** Document imprimable (facture, devis, avoir) portant la mention « DÉMONSTRATION — SANS VALEUR FISCALE ». */
+/** Document imprimable (facture, devis, avoir) interne : la facture officielle reste la FNE. */
 export default function BillingDocument({
   title,
   code,
@@ -48,17 +50,18 @@ export default function BillingDocument({
 }: Props) {
   const { db, establishment } = useDemo();
   const cc = clinicContacts(db, establishment);
+  /** Le repère technique d'une vente au comptoir « [cs-…] » ne s'imprime pas. */
+  const printedNotes = notes?.replace(/\s*\[cs-[^\]]*\]/g, "").trim();
   const total = docTotal(lines);
   const discount = docGross(lines) - total;
   return (
-    <div className="cliva-doc relative overflow-hidden rounded-3xl border border-gray-200/70 bg-white p-5 shadow-cliva sm:p-8 dark:border-gray-800 dark:bg-gray-900 print:border-0 print:p-0 print:shadow-none print:dark:bg-white">
+    <div className="cliva-doc relative overflow-hidden print:overflow-visible rounded-3xl border border-gray-200/70 bg-white p-5 shadow-cliva sm:p-8 dark:border-gray-800 dark:bg-gray-900 print:border-0 print:p-0 print:shadow-none print:dark:bg-white">
+      <PageMarks title={`${title} ${code}`} />
       <div
         className="pointer-events-none absolute inset-0 flex items-center justify-center" style={title==="Bon de livraison"?{display:"none"}:undefined}
         aria-hidden
       >
         <span className="-rotate-[24deg] text-center text-3xl font-bold tracking-widest text-error-500/10 sm:text-5xl">
-          DÉMONSTRATION
-          <br />
           SANS VALEUR FISCALE
         </span>
       </div>
@@ -66,8 +69,7 @@ export default function BillingDocument({
         <div className="flex flex-col justify-between gap-4 sm:flex-row">
           <div>
             <div className="flex items-center gap-3">
-              {/* eslint-disable-next-line @next/next/no-img-element -- logo de la clinique, local */}
-              {db.settings.branding?.logoDataUrl && <img src={db.settings.branding.logoDataUrl} alt="" className="h-12 w-auto max-w-[35mm] object-contain" />}
+              <DocLogo />
               <p className="text-lg font-bold text-gray-800 dark:text-white/90 print:text-gray-900">{db.settings.clinicName || db.settings.legalName}</p>
             </div>
             <p className="mt-2 text-theme-xs text-gray-500">
@@ -87,7 +89,7 @@ export default function BillingDocument({
               {title}
             </p>
             <p className="text-sm text-gray-600 dark:text-gray-400">
-              N° interne de démonstration : <strong>{code}</strong>
+              N° interne : <strong>{code}</strong>
             </p>
             <p className="text-sm text-gray-600 dark:text-gray-400">
               Date : {formatDate(date)}
@@ -126,10 +128,10 @@ export default function BillingDocument({
             <thead>
               <tr className="border-b border-gray-200 text-theme-xs text-gray-500 dark:border-gray-800">
                 <th className="py-2 text-start">Désignation</th>
-                <th className="py-2 text-end">Qté</th>
-                <th className="py-2 text-end">P.U.</th>
-                <th className="py-2 text-end">Remise</th>
-                <th className="py-2 text-end">Total</th>
+                <th className="py-2 ps-4 text-end whitespace-nowrap tabular-nums">Qté</th>
+                <th className="py-2 ps-4 text-end whitespace-nowrap tabular-nums">P.U.</th>
+                <th className="py-2 ps-4 text-end whitespace-nowrap tabular-nums">Remise</th>
+                <th className="py-2 ps-4 text-end whitespace-nowrap tabular-nums">Total</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
@@ -154,12 +156,12 @@ export default function BillingDocument({
                         </span>
                       )}
                     </td>
-                    <td className="py-2 text-end">{l.qty}</td>
-                    <td className="py-2 text-end">{formatXOF(l.unitPrice)}</td>
-                    <td className="py-2 text-end">
+                    <td className="py-2 ps-4 text-end whitespace-nowrap tabular-nums">{l.qty}</td>
+                    <td className="py-2 ps-4 text-end whitespace-nowrap tabular-nums">{formatXOF(l.unitPrice)}</td>
+                    <td className="py-2 ps-4 text-end whitespace-nowrap tabular-nums">
                       {l.discountPct ? pctLabel(l.discountPct) : "—"}
                     </td>
-                    <td className="py-2 text-end font-medium">
+                    <td className="py-2 ps-4 text-end whitespace-nowrap tabular-nums font-medium">
                       {formatXOF(lineTotal(l))}
                     </td>
                   </tr>
@@ -203,15 +205,14 @@ export default function BillingDocument({
             </div>
           ))}
         </div>
-        {notes && (
+        {printedNotes && (
           <p className="mt-4 whitespace-pre-line text-sm text-gray-600 dark:text-gray-400">
-            {notes}
+            {printedNotes}
           </p>
         )}
         <DocFooter payment className="border-t border-dashed border-gray-200 pt-3 dark:border-gray-800" />
         <p className="text-center text-[11px] text-gray-400">
-          Aucun numéro officiel, certificat, QR code fiscal ni confirmation
-          FNE/RNE n&apos;est produit dans cette démonstration.
+          Document interne, sans valeur fiscale. Seule la facture normalisée électronique (FNE) fait foi.
         </p>
       </div>
     </div>

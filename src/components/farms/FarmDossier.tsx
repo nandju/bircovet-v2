@@ -15,7 +15,7 @@ import {fieldExport} from "./HerdRound";
 export function FarmDossier({farm:f}:{farm:Farm}){
   const [tab,open]=useState(""),[text,write]=useState("");
   const {can}=useDemo();
-  return <div className="cr-panel"><div className="cr-line">{["Rapport et exports","Certificats","Programmes alimentaires","Messages de suivi","Ventes au comptoir"].map((label,i)=>
+  return <div className="cr-panel"><div className="flex flex-wrap gap-1">{["Rapport et exports","Certificats","Programmes alimentaires","Messages de suivi","Ventes au comptoir"].map((label,i)=>
     <button type="button" key={label} className="cr-chip" onClick={()=>{write("");open(label)}}><FarmIcon label={["Rapports","Santé et prises","Alimentation","Messages","Facture"][i]}/>{label}</button>)}</div>
     {tab&&<AppModal isOpen title={tab+" · "+f.name} size="xl" onClose={()=>open("")}>
       <div className="cr-form space-y-3" style={{overflowWrap:"anywhere"}}>
@@ -146,7 +146,7 @@ function FarmFeeding({f,share}:{f:Farm;share:(s:string)=>void}){
       return <div className="cr-grid cr-panel" key={i}><label>Aliment<input value={x.name} onChange={e=>change({name:e.target.value})}/></label>
       <label>kg/tête/j<input type="number" min="0" step="any" value={x.qty||""} onChange={e=>change({qty:+e.target.value})}/></label>
       <label>Fréquence<input value={x.frequency} onChange={e=>change({frequency:e.target.value})}/></label>
-      {prices&&<label>F CFA/kg<input type="number" min="0" step="any" value={x.price??""} onChange={e=>change({price:e.target.value===""?undefined:+e.target.value})}/></label>}
+      {prices&&<label>FCFA/kg<input type="number" min="0" step="any" value={x.price??""} onChange={e=>change({price:e.target.value===""?undefined:+e.target.value})}/></label>}
       <button className="cr-chip" onClick={()=>edit({foods:p.foods.filter(y=>y!==x)})}>Retirer</button></div>
     })}
     <button className="cr-chip" onClick={()=>edit({foods:[...p.foods,...blank().foods]})}>+ Ajouter un aliment</button>

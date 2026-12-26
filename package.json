@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test:rules": "tsc scripts/test-business-rules.ts --outDir scripts/tmp --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck --strict --resolveJsonModule && node scripts/tmp/scripts/test-business-rules.js",
+    "test:rules": "tsc scripts/test-business-rules.ts --outDir scripts/tmp --module commonjs --target es2022 --lib es2022,dom,dom.iterable --moduleResolution node --esModuleInterop --skipLibCheck --strict --resolveJsonModule && node scripts/tmp/scripts/test-business-rules.js",
     "console:build": "node console/build.mjs"
   },
   "dependencies": {

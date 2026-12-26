@@ -11,6 +11,8 @@ import { farmHerd } from "@/lib/farmProfile";
 import { formatDate, formatXOF } from "@/lib/format";
 import { labelOf } from "@/lib/labels";
 import type { Client } from "@/lib/types";
+import { ClientIcon } from "./ClientIcon";
+import { ClientStars } from "./ClientStars";
 import { cn } from "@/utils";
 
 function Card({ c, paper = false }: { c: Client; paper?: boolean }) {
@@ -23,7 +25,7 @@ function Card({ c, paper = false }: { c: Client; paper?: boolean }) {
     <article className={cn("break-inside-avoid rounded-2xl border p-4", paper ? "border-gray-400" : "cliva-rise border-gray-200/70 bg-white shadow-cliva dark:border-gray-800 dark:bg-white/3")}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          {paper ? <p className="font-semibold">{c.name}</p> : <Link href={`/clients/${c.id}`} className="block truncate font-semibold text-gray-900 hover:underline dark:text-white">{c.name}</Link>}
+          {paper ? <p className="font-semibold">{c.name}</p> : <Link href={`/clients/${c.id}`} className="block truncate font-semibold text-gray-900 hover:underline dark:text-white"><ClientIcon client={c} className="me-1.5" />{c.name} <ClientStars client={c} /></Link>}
           <p className="text-[11px] text-gray-500">{c.code} · {labelOf("clientType", c.type)} · client depuis {formatDate(c.createdAt)}</p>
         </div>
         <span className="flex shrink-0 gap-1">

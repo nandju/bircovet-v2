@@ -46,7 +46,7 @@ export default function InvoicesPage({ kind = "facture" }: { kind?: "facture" | 
     <div className="space-y-4">
       <PageBreadcrumb
         pageTitle={TITLES[kind]}
-        subtitle="Documents de démonstration — sans valeur fiscale"
+        subtitle="Documents internes, sans valeur fiscale : la facture officielle est la FNE"
         trail={[{ label: "Facturation", href: "/facturation" }]}
         actions={
           <>

@@ -17,7 +17,8 @@ const dateTimeFmt = new Intl.DateTimeFormat("fr-FR", {
 });
 const timeFmt = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
-export const formatXOF = (n: number) => xof.format(Math.round(n || 0));
+/** « FCFA » d'un seul tenant, comme dans les libellés des formulaires. */
+export const formatXOF = (n: number) => xof.format(Math.round(n || 0)).replace(/F\sCFA/, "FCFA");
 export const formatNumber = (n: number) => num.format(n || 0);
 
 function toDate(d: string | Date | undefined): Date | null {

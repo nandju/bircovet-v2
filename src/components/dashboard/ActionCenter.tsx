@@ -4,6 +4,7 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
 import { canOpenPath } from "@/layout/navigation";
 import { AlertTriangleIcon, BedIcon, ChatIcon, ChevronLeftIcon, DocsIcon, ReceiptIcon, StethoscopeIcon, TaskIcon, TruckIcon, UsersIcon } from "@/icons";
+import { accountBalance } from "@/lib/calc";
 import { addDays, formatXOF } from "@/lib/format";
 import type { ModuleId } from "@/lib/permissions";
 import { cn } from "@/utils";
@@ -81,6 +82,8 @@ export default function ActionCenter({ data, stacked = false, scope }: { data: D
   const lateActions = openActions.filter(({ a }) => a.dueDate! < today).length;
   const weekActions = openActions.filter(({ a }) => a.dueDate! >= today && a.dueDate! <= addDays(today, 7)).length;
 
+  // Une caisse ne peut pas être sous zéro : c'est le signe d'une écriture oubliée.
+  const negative = scope === "gestion" && can("finances", "figures") && can("dashboard", "figures") ? db.accounts.filter((a) => !a.closedAt && a.type === "caisse").map((a) => ({ name: a.name, balance: accountBalance(db, a.id) })).filter((x) => x.balance < 0) : [];
   const rebuy = scope === "clinique" ? repurchaseItems(db, today).filter((r) => r.daysLeft <= 7 && r.daysLeft >= -30) : [];
   const items: (Item & { scopes: DashScope[] })[] = [
     {
@@ -184,6 +187,17 @@ export default function ActionCenter({ data, stacked = false, scope }: { data: D
       detail: lateActions + weekActions ? [lateActions && `${lateActions} en retard`, weekActions && `${weekActions} cette semaine`].filter(Boolean).join(" · ") : "aucune action en attente",
       level: lateActions ? "critique" : weekActions ? "attention" : "ok",
     },
+    ...(negative.length ? [{
+      key: "negative",
+      scopes: ["gestion"] as DashScope[],
+      module: "finances" as ModuleId,
+      href: "/finances",
+      icon: <AlertTriangleIcon />,
+      count: negative.length,
+      label: negative.length > 1 ? "Comptes en négatif" : "Compte en négatif",
+      detail: `${negative.map((x) => `${x.name} ${formatXOF(x.balance)}`).join(" · ")} : une recette ou un transfert manque sans doute`,
+      level: "critique" as Level,
+    }] : []),
     {
       key: "unpaid",
       scopes: ["gestion"],

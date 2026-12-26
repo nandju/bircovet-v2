@@ -7,6 +7,13 @@
  */
 import type { FeedIngredient } from "./types";
 
+/**
+ * Feedipedia : réutilisation commerciale soumise à l'accord de l'AFZ (feedipedia.org/content/copyright).
+ * Demande en cours. Avant de vendre Cliva sans cet accord : construire avec NEXT_PUBLIC_FEEDIPEDIA=0,
+ * ce qui retire toutes ces valeurs de l'application (les saisies des cliniques restent).
+ */
+export const FEEDIPEDIA_ON = process.env.NEXT_PUBLIC_FEEDIPEDIA !== "0";
+
 const MJ = 239.006; // kcal par MJ
 
 /** Valeurs telles que publiées (sur MS), avec l'adresse de la table. */
@@ -27,6 +34,8 @@ interface RawFeed {
   mePig?: number; // MEn porc en croissance, MJ/kg MS
   amenBroiler?: number; // MJ/kg MS
   deRabbit?: number; // MJ/kg MS
+  /** Précaution d'emploi, reprise dans la fiche. */
+  note?: string;
 }
 
 export const REFERENCE_RAW: RawFeed[] = [
@@ -42,6 +51,15 @@ export const REFERENCE_RAW: RawFeed[] = [
   { name: "Tourteau de palmiste", group: "tourteau", url: "https://feedipedia.review.fao.org/node/12420", table: "Feedipedia, « Palm kernel meal, mechanical extraction »", dm: 91.2, cp: 16.7, cf: 19.8, ee: 9.2, ca: 2.8, p: 6.0, lys: 2.9, met: 1.8, meRum: 11.6, mePig: 7.8, amenBroiler: 11.1 },
   { name: "Fanes d'arachide", group: "fourrage", url: "https://feedipedia.org/node/12167", table: "Feedipedia, « Peanut crop residues, dry »", dm: 91.2, cp: 11.1, cf: 33.7, ee: 1.7, ca: 11.0, p: 1.5, lys: 4.5, met: 1.2, meRum: 7.9 },
   { name: "Farine de poisson", group: "animal", url: "https://feedipedia.review.fao.org/node/11686", table: "Feedipedia, « Fish meal, low protein »", dm: 92.5, cp: 48.4, ee: 10.3, ca: 79.3, p: 39.8, lys: 7.0, met: 2.6, amenBroiler: 12.0 },
+  // v116 : relevé le 25/12/2026
+  { name: "Son de maïs", group: "son", url: "https://feedipedia.org/node/12280", table: "Feedipedia, « Maize bran »", dm: 88.7, cp: 11.9, cf: 12.3, ee: 4.6, ca: 4.7, p: 3.4, lys: 4.2, met: 1.8, meRum: 11.0, mePig: 9.7, amenBroiler: 8.8 },
+  { name: "Soja, graine entière", group: "tourteau", url: "https://feedipedia.org/node/12625", table: "Feedipedia, « Soybeans (all) »", dm: 88.7, cp: 39.6, cf: 6.2, ee: 21.4, ca: 3.2, p: 6.1, lys: 6.2, met: 1.4, meRum: 15.3, mePig: 19.3, amenBroiler: 17.1, deRabbit: 19.8, note: "La table réunit graines crues et traitées. Graine crue : à cuire ou toaster avant de la donner aux volailles, porcs et lapins." },
+  { name: "Épluchures de manioc séchées", group: "autre", url: "https://feedipedia.review.fao.org/node/12805", table: "Feedipedia, « Cassava peels, dry »", dm: 87.4, cp: 5.2, cf: 14.0, ee: 1.4, ca: 4.5, p: 0.8, lys: 2.3, met: 0.6, note: "Fraîches, elles contiennent des composés libérant du cyanure et se gâtent vite : bien sécher avant usage." },
+  { name: "Drêche de brasserie fraîche", group: "autre", url: "https://feedipedia.review.fao.org/node/11895", table: "Feedipedia, « Brewers grains, fresh »", dm: 24.9, cp: 25.9, cf: 16.4, ee: 7.0, ca: 3.0, p: 5.8, meRum: 10.0, mePig: 10.1 },
+  { name: "Foin de luzerne", group: "fourrage", url: "https://feedipedia.review.fao.org/node/11743", table: "Feedipedia, « Alfalfa hay »", dm: 89.4, cp: 18.2, cf: 28.9, ee: 2.1, ca: 16.8, p: 2.6, lys: 4.3, met: 1.3, meRum: 8.4, deRabbit: 8.3 },
+  { name: "Foin d'herbe de Guinée (Panicum)", group: "fourrage", url: "https://feedipedia.review.fao.org/node/11522", table: "Feedipedia, « Guinea grass, hay »", dm: 89.8, cp: 9.1, cf: 36.7, ee: 1.6, ca: 4.6, p: 3.0, meRum: 7.7 },
+  { name: "Herbe de Guinée fraîche (Panicum)", group: "fourrage", url: "https://feedipedia.org/node/11521", table: "Feedipedia, « Guinea grass, aerial part, fresh »", dm: 22.7, cp: 11.2, cf: 37.3, ee: 1.8, ca: 4.9, p: 2.4, lys: 5.6, met: 2.1, meRum: 8.0 },
+  { name: "Feuilles de moringa séchées", group: "fourrage", url: "https://feedipedia.review.fao.org/node/19833", table: "Feedipedia, « Moringa, leaves, dried »", dm: 91.2, cp: 26.8, cf: 12.2, ee: 6.4, ca: 25.6, p: 3.3, lys: 5.0, met: 1.5, meRum: 11.6 },
 ];
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -66,10 +84,11 @@ export function referenceFeed(r: RawFeed): Partial<FeedIngredient> & { name: str
     edLapin: r.deRabbit !== undefined ? Math.round(r.deRabbit * MJ * k) : undefined,
     source: r.table,
     sourceUrl: r.url,
+    ...(r.note ? { note: r.note } : {}),
   };
 }
 
-export const REFERENCE_FEEDS = REFERENCE_RAW.map(referenceFeed);
+export const REFERENCE_FEEDS = FEEDIPEDIA_ON ? REFERENCE_RAW.map(referenceFeed) : [];
 
 /* ---------------- Besoins publiés ---------------- */
 

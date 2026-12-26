@@ -1,8 +1,10 @@
 import {guardRemoval} from "../removal";
 import { isMapsUrl } from "../birthInput";
+import { clientIcon, genderOf, GENDERS, PROFILES, type ClientGender, type ClientIconKind } from "../clientIcon";
+import { STAR_SYMBOLS, starSettings, type StarSettings } from "../clientStars";
 import { normalize, uid } from "../format";
 import type { Client, DemoDB } from "../types";
-import { audit, fail, must, nextCode, produce, requireOnline, type Service } from "./core";
+import { audit, fail, must, nextCode, produce, requireOnline, requireRole, type Service } from "./core";
 import { queueIfOffline } from "./syncService";
 
 export type ClientInput = Omit<Client, "id" | "code" | "notes" | "status" | "createdAt" | "lastActivityAt" | "establishmentId"> & {
@@ -53,6 +55,48 @@ export const updateClient: Service<{ id: string; patch: Partial<ClientInput> }> 
     return { message: "Fiche client enregistrée." };
   });
 
+/** v110 : classer un client de 1 à 5 (0 : non classé). Usage interne, sans effet sur les prix. */
+export const rateClient: Service<{ id: string; stars: number; note?: string }> = (db, ctx, { id, stars, note }) =>
+  produce(db, (d) => {
+    const c = must(d.clients.find((x) => x.id === id), "Client introuvable.");
+    if (c.isWalkIn) fail("Le client de passage ne se classe pas.");
+    if (!Number.isInteger(stars) || stars < 0 || stars > 5) fail("Niveau : de 1 à 5, ou non classé.");
+    const names = starSettings(d.settings).labels;
+    const label = (n?: number) => (n ? `${n}/5 ${names[n - 1]}` : "Non classé");
+    const before = label(c.stars);
+    c.stars = stars || undefined;
+    c.starNote = note?.trim().slice(0, 200) || undefined;
+    audit(d, ctx, { module: "Clients", action: "Classement du client", target: `${c.code} — ${c.name}`, oldValue: before, newValue: label(stars), reason: c.starNote });
+    return { message: stars ? `${c.name} : ${names[stars - 1]}.` : `${c.name} n'est plus classé.` };
+  });
+
+/** v111 : genre (par la civilité) et profil du client, montrés par une icône. « Mademoiselle » est gardé si le genre reste femme. */
+export const setClientIcon: Service<{ id: string; gender: ClientGender; icon?: ClientIconKind }> = (db, ctx, { id, gender, icon }) =>
+  produce(db, (d) => {
+    const c = must(d.clients.find((x) => x.id === id), "Client introuvable.");
+    if (c.isWalkIn) fail("Le client de passage n'a pas d'icône.");
+    if (icon && !PROFILES.some((p) => p.key === icon)) fail("Profil inconnu.");
+    if (!GENDERS.some((g) => g.key === gender)) fail("Genre inconnu.");
+    const before = clientIcon(c)?.label ?? "Aucune";
+    if (c.type !== "entreprise" && gender !== genderOf(c)) c.civility = gender === "homme" ? "M." : gender === "femme" ? "Mme" : undefined;
+    c.icon = icon || undefined;
+    audit(d, ctx, { module: "Clients", action: "Icône du client", target: `${c.code} — ${c.name}`, oldValue: before, newValue: clientIcon(c)?.label ?? "Aucune" });
+    return { message: "Icône du client enregistrée." };
+  });
+
+/** v110 : symbole et noms des cinq niveaux, pour toute la clinique. */
+export const saveClientStars: Service<StarSettings> = (db, ctx, cfg) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "gerant"], "niveaux de clients");
+    if (!STAR_SYMBOLS.includes(cfg.symbol)) fail("Choisissez un symbole de la liste.");
+    const labels = [0, 1, 2, 3, 4].map((i) => (cfg.labels[i] ?? "").trim().slice(0, 30));
+    if (labels.some((x) => !x)) fail("Donnez un nom à chaque niveau.");
+    if (new Set(labels.map((x) => x.toLowerCase())).size !== 5) fail("Deux niveaux portent le même nom.");
+    d.settings.clientStars = { symbol: cfg.symbol, labels };
+    audit(d, ctx, { module: "Clients", action: "Niveaux de clients modifiés", target: cfg.symbol, newValue: labels.join(", ") });
+    return { message: "Niveaux enregistrés." };
+  });
+
 export const setClientArchived: Service<{ id: string; archived: boolean; reason: string }> = (db, ctx, { id, archived, reason }) =>
   produce(db, (d) => {
     const c = must(d.clients.find((x) => x.id === id));
@@ -93,6 +137,7 @@ export const mergeClients: Service<{ primaryId: string; secondaryId: string; rea
     d.documents.forEach((doc) => doc.linked.kind === "client" && doc.linked.id === secondaryId && (doc.linked.id = primaryId));
     a.notes.push(...b.notes, { id: uid("note"), text: `Fusion avec ${b.code} (${b.name}). Motif : ${reason}`, authorId: ctx.user.id, date: ctx.now });
     a.contacts.push(...b.contacts.filter((c) => !a.contacts.some((x) => x.phone === c.phone)));
+    if ((b.stars ?? 0) > (a.stars ?? 0)) { a.stars = b.stars; a.starNote = b.starNote; }
     b.status = "archive";
     b.mergedIntoId = primaryId;
     audit(d, ctx, {

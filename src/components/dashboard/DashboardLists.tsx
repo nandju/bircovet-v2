@@ -6,7 +6,7 @@ import EmptyState from "@/components/common/EmptyState";
 import StatusBadge from "@/components/common/StatusBadge";
 import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
-import { BedIcon, CalenderIcon, CartIcon, PawIcon, ReceiptIcon, StethoscopeIcon, UsersIcon, WalletIcon } from "@/icons";
+import { BedIcon, BoltIcon, CalenderIcon, CartIcon, FarmIcon, PawIcon, PlusIcon, ReceiptIcon, StethoscopeIcon, TruckIcon, UsersIcon, WalletIcon } from "@/icons";
 import { apptConsultHref, apptWho, clientName, invoiceBalance, patientName, productName, userName } from "@/lib/calc";
 import { daysBetween, formatDate, formatDateTime, formatTime, formatXOF, formatExpiry } from "@/lib/format";
 import type { ModuleId } from "@/lib/permissions";
@@ -193,4 +193,17 @@ const ACTIONS: { label: string; href: string; module: ModuleId; icon: React.Reac
   { label: "Commande", href: "/achats?nouveau=1", module: "achats", icon: <CartIcon /> },
 ];
 
-export function QuickActionsCard(){return <PersonalActions defaults={ACTIONS}/>;}
+/** Actions propres à une activité : elles passent devant les autres dans la vue concernée. */
+const VIEW_ACTIONS: Record<"rural" | "gestion", typeof ACTIONS> = {
+  rural: [
+    { label: "Visite de ferme", href: "/missions?nouveau=visite", module: "missions", icon: <FarmIcon /> },
+    { label: "Urgence rurale", href: "/missions?nouveau=urgence", module: "missions", icon: <BoltIcon /> },
+    { label: "Mission terrain", href: "/missions?nouveau=1", module: "missions", icon: <TruckIcon /> },
+    { label: "Nouvelle exploitation", href: "/exploitations?nouveau=1", module: "exploitations", icon: <PlusIcon /> },
+  ],
+  gestion: ACTIONS.filter((a) => ["encaissement", "facturation", "achats"].includes(a.module)),
+};
+
+export function QuickActionsCard({ view }: { view: "clinique" | "rural" | "gestion" }) {
+  return <PersonalActions key={view} view={view} defaults={ACTIONS} first={view === "clinique" ? [] : VIEW_ACTIONS[view]} />;
+}

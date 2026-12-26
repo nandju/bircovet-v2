@@ -13,13 +13,15 @@ interface ComponentCardProps {
   bodyClassName?: string;
   /** Les volets démarrent fermés à chaque ouverture du dossier. */
   collapsible?: "open" | "closed";
+  /** Volet déjà ouvert à l'arrivée : à réserver à l'essentiel de la page. */
+  startOpen?: boolean;
   foldKey?: string;
   /** Résumé affiché quand le volet est fermé (ex. « 3 aliments conseillés »). */
   summary?: React.ReactNode;
 }
 
-const ComponentCard: React.FC<ComponentCardProps> = ({ title, children, className = "", desc = "", actions, bodyClassName, collapsible, foldKey, summary }) => {
-  const [open,setOpen]=useState(false);
+const ComponentCard: React.FC<ComponentCardProps> = ({ title, children, className = "", desc = "", actions, bodyClassName, collapsible, foldKey, summary, startOpen = false }) => {
+  const [open,setOpen]=useState(startOpen);
   const [compact,foldCard]=useState(false);
   const toggle=()=>setOpen(v=>!v);
   const printable=title==="Compte rendu de consultation"||title==="Actes";
@@ -44,8 +46,10 @@ const ComponentCard: React.FC<ComponentCardProps> = ({ title, children, classNam
             {desc && <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">{desc}</p>}
           </div>
         )}
+        {((!fold&&title)||(actions&&shown))&&<div className="ms-auto flex flex-wrap items-center justify-end gap-2 print:hidden">
+        {actions && shown && actions}
         {!fold&&title&&<button className="cv-toggle print:hidden" type="button" aria-expanded={!compact} aria-label={(compact?"Déplier ":"Replier ")+title} onClick={()=>foldCard(!compact)}>{compact?"+":"−"}</button>}
-        {actions && shown && <div className="flex flex-wrap items-center gap-2 print:hidden">{actions}</div>}
+        </div>}
       </div>
 
       {/* Card Body */}

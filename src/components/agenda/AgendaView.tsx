@@ -33,6 +33,7 @@ import { WORLD_DAY_CATS, worldDaysBetween, worldDaysOn, type WorldDay } from "@/
 import { personalReminders, REMINDER_KINDS, remindersOn, type AgendaReminder } from "@/lib/agendaReminders";
 import ReminderModal from "./ReminderModal";
 import AgendaGrid from "./AgendaGrid";
+import AgendaAlertsCard from "./AgendaAlertsCard";
 import AgendaEventModal from "./AgendaEventModal";
 import { describeVisibility, EVENT_COLORS, EVENT_KIND_LABEL, isInternal, seesClinicalAgenda, visibleEvents } from "@/lib/agendaEvents";
 import { roleLabel, baseRole } from "@/lib/permissions";
@@ -58,6 +59,9 @@ export default function AgendaView() {
   const intakeRef=useQueryParam("inscription");
   const qMotif = useQueryParam("motif")??db.preRegistrations?.find(x=>x.id===intakeRef&&x.status==="client")?.request.reason??null;
   const qDate = useQueryParam("date");
+  const qRdv = useQueryParam("rdv");
+  const qJour = useQueryParam("jour");
+  const [alertsOpen, setAlertsOpen] = useState(false);
   const [view, setView] = useState<View>("semaine");
   const [cursor, setCursor] = useState(() => new Date());
   const [filters, setFilters] = useState({ practitioner: "", est: establishment?.id ?? "", status: "", q: "" });
@@ -107,6 +111,20 @@ export default function AgendaView() {
       openAppt();
     }
   }, [nouveau, openAppt, qDate]);
+  // Ouverture depuis une alerte : le jour, puis le rendez-vous.
+  useEffect(() => {
+    const a = qRdv ? db.appointments.find((x) => x.id === qRdv) : undefined;
+    const day = a ? a.start.slice(0, 10) : qJour;
+    if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- ouverture demandée par l'adresse
+    setView("jour");
+    setCursor(new Date(`${day}T12:00`));
+    if (a) {
+      setSelected(a);
+      openAppt();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- une seule fois par lien ouvert
+  }, [qRdv, qJour]);
   useEffect(() => {
     const onResize = () => window.innerWidth < 768 && setView((v) => (v === "semaine" ? "jour" : v));
     onResize();
@@ -187,6 +205,7 @@ export default function AgendaView() {
         subtitle={`${establishment?.name} · créneau par défaut ${establishment?.slotMinutes} min`}
         actions={
           <>
+          <Button size="sm" variant="outline" onClick={() => setAlertsOpen(true)}>Alertes</Button>
           {isInternal(user) && (
             <Button size="sm" variant="outline" onClick={() => openEvent(undefined, "")}>
               Mon événement
@@ -372,6 +391,7 @@ export default function AgendaView() {
       )}
 
       <AgendaEventModal isOpen={evtModal.isOpen} onClose={evtModal.closeModal} event={evtSel ? (db.agendaEvents ?? []).find((x) => x.id === evtSel.id) : undefined} defaultStart={evtStart} />
+      <AppModal isOpen={alertsOpen} onClose={() => setAlertsOpen(false)} title="Alertes de l'agenda">{alertsOpen && <AgendaAlertsCard onSaved={() => setAlertsOpen(false)} />}</AppModal>
       <ClinicDaysModal open={daysOpen} onClose={() => setDaysOpen(false)} />
       <AgendaExportModal open={exportOpen} onClose={() => setExportOpen(false)} />
       <AppointmentModal isOpen={apptModal.isOpen} onClose={apptModal.closeModal} appointment={selected ? db.appointments.find((a) => a.id === selected.id) : undefined} defaultStart={defaultStart} prefill={nouveau && !selected ? { clientId: qClient ?? undefined, patientId: qPatient ?? undefined, reason: qMotif ?? undefined } : undefined} />

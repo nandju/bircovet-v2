@@ -29,7 +29,7 @@ export default function LicenceBanner() {
   const revoked = db.settings.revokedLicenceIds?.includes(lic.id);
   if (revoked)
     return (
-      <div role="status" className="fixed inset-x-3 bottom-3 z-9 mx-auto max-w-xl rounded-2xl border border-error-200 bg-error-50 px-4 py-3 text-theme-sm text-error-800 shadow-theme-lg sm:start-auto sm:end-24 dark:border-error-500/30 dark:bg-error-950 dark:text-error-300">
+      <div role="status" className="fixed inset-x-3 bottom-18 md:bottom-3 z-9 mx-auto max-w-xl rounded-2xl border border-error-200 bg-error-50 px-4 py-3 text-theme-sm text-error-800 shadow-theme-lg sm:start-auto sm:end-24 dark:border-error-500/30 dark:bg-error-950 dark:text-error-300">
         <strong>Licence révoquée par l&apos;éditeur</strong> : seules les fonctions de base restent actives ; vos dossiers restent consultables. Contactez l&apos;éditeur. <Link href="/administration/licences" className="font-medium underline">Licence et abonnement</Link>
       </div>
     );
@@ -37,7 +37,7 @@ export default function LicenceBanner() {
   if (state === "valide") return null;
   const late = state === "tolerance" || state === "echue";
   return (
-    <div role="status" className={`fixed inset-x-3 bottom-3 z-9 mx-auto max-w-xl rounded-2xl border px-4 py-3 text-theme-sm shadow-theme-lg sm:start-auto sm:end-24 ${late ? "border-error-200 bg-error-50 text-error-800 dark:border-error-500/30 dark:bg-error-950 dark:text-error-300" : "border-warning-200 bg-warning-50 text-warning-800 dark:border-warning-500/30 dark:bg-warning-950 dark:text-warning-300"}`}>
+    <div role="status" className={`fixed inset-x-3 bottom-18 md:bottom-3 z-9 mx-auto max-w-xl rounded-2xl border px-4 py-3 text-theme-sm shadow-theme-lg sm:start-auto sm:end-24 ${late ? "border-error-200 bg-error-50 text-error-800 dark:border-error-500/30 dark:bg-error-950 dark:text-error-300" : "border-warning-200 bg-warning-50 text-warning-800 dark:border-warning-500/30 dark:bg-warning-950 dark:text-warning-300"}`}>
       <strong>{state === "a_renouveler" ? `Licence Cliva à renouveler (${days} j)` : state === "tolerance" ? "Licence Cliva échue, période de tolérance" : "Licence Cliva échue"}</strong> — échéance le {formatDate(lic.expiresAt)}.{" "}
       {state === "echue" ? "Les fonctions de votre formule sont suspendues ; vos dossiers restent consultables et exportables." : "Vos données restent les vôtres, rien n'est bloqué."}{" "}
       <Link href="/administration/licences" className="font-medium underline">Licence et abonnement</Link>

@@ -19,7 +19,7 @@ export function downloadDocument(doc: DocumentItem): boolean {
     return true;
   }
   if (doc.contentText) {
-    downloadText(doc.fileName.endsWith(".txt") ? doc.fileName : `${doc.fileName}.txt`, `${doc.contentText}\n\n— Document de démonstration Cliva (fictif) —`);
+    downloadText(doc.fileName.endsWith(".txt") ? doc.fileName : `${doc.fileName}.txt`, doc.contentText);
     return true;
   }
   return false;

@@ -51,7 +51,7 @@ export function applyExtended(d:DemoDB,ctx:ActionCtx,u:User,kind:ExtendedKind,id
  const row=must(removalRows(d,u,kind).find(x=>x.id===id));
  const op=removalCatalog[kind][2];
  if(op){
-  const fn=must(removalActions[op],"Action non disponible sur cette version.");
+  const fn=must(removalActions()[op],"Action non disponible sur cette version.");
   return fn(d,kind==="evenement"?{...ctx,user:u}:ctx,removalInput(kind,row,reason) as never);
  }
  return produce(d,db=>{

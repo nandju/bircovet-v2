@@ -4,6 +4,7 @@ import ComponentCard from "@/components/common/ComponentCard";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import {phoneKey} from "@/lib/clientActivity";
 import { TextAreaField } from "@/components/form/Field";
+import DocLogo from "@/components/print/DocLogo";
 import { PrintFrame } from "@/components/print/PrintSheet";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
@@ -128,6 +129,7 @@ export default function PreRegistrationsPage() {
 
       <PrintFrame open={poster} onClose={() => setPoster(false)} title="Affiche d'inscription">
         <div className="flex min-h-[240mm] flex-col items-center justify-center text-center">
+          <DocLogo className="mb-4 h-24 w-auto max-w-[80mm] object-contain" />
           <p className="text-[28px] font-bold text-[#0E1822]">{clinic}</p>
           <p className="mt-2 text-[20px] text-gray-700">Gagnez du temps : inscrivez-vous avant votre passage</p>
           {/* eslint-disable-next-line @next/next/no-img-element -- QR code généré dans le navigateur */}

@@ -8,6 +8,7 @@ import * as adminFilesService from "./adminFilesService";
 import * as adminService from "./adminService";
 import * as adviceService from "./adviceService";
 import * as nutritionService from "./nutritionService";
+import * as toxService from "./toxService";
 import * as farmFeedService from "./farmFeedService";
 import * as driveService from "./driveService";
 import * as herdTrackingService from "./herdTrackingService";
@@ -30,6 +31,7 @@ import * as cashBoxService from "./cashBoxService";
 import * as clientsService from "./clientsService";
 import * as clinicUseService from "./clinicUseService";
 import * as consignmentsService from "./consignmentsService";
+import * as groupVisitService from "./groupVisitService";
 import * as consultationsService from "./consultationsService";
 import * as counterSaleService from "./counterSaleService";
 import * as documentsService from "./documentsService";
@@ -90,7 +92,7 @@ import * as treasuryService from "./treasuryService";
 import * as treatmentsService from "./treatmentsService";
 import * as tutorialsService from "./tutorialsService";
 
-const MODULES: Record<string, Record<string, unknown>> = { adminFilesService, adminService, adviceService, agendaEventService, aiService, alertsService, appointmentsService, approvalsService, budgetsService, campaignsService, careService, cashBoxService, clientsService, clinicUseService, consignmentsService, consultationsService, counterSaleService, crmService, normsService, fixedChargesService, documentsService, drugIndexService, equipmentService, dashboardService, farmFeedService, driveService, herdTrackingService, farmsService, financesService, followUpService, fundingService, gcalService, healthService, hospitalizationsService, inventoryService, invoicesService, kitService, libraryService, missionsService, notificationsService, nutritionService, organisationService, patientsService, payablesService, paymentsService, pharmaService, platformService, prescriptionsService, projectsService, prophylaxisService, protocolsService, quickRegisterService, preRegistrationService, legacyService, consentService, necropsyService, vaccinationService, travelFeesService, bonusService, litterService, heatService, examReportService, labResultService, clinicDaysService, lexiconService, shareService, closingService, licenceService, quickRxService, repackService, reportsService, staffService, stockEntryService, suppliersService, syncService, tariffService, trashService, tasksService, teamService, teamTasksService, requestsService, trainingsService, treasuryService, treatmentsService, tutorialsService };
+const MODULES: Record<string, Record<string, unknown>> = { groupVisitService, adminFilesService, adminService, adviceService, agendaEventService, aiService, alertsService, appointmentsService, approvalsService, budgetsService, campaignsService, careService, cashBoxService, clientsService, clinicUseService, consignmentsService, consultationsService, counterSaleService, crmService, normsService, fixedChargesService, documentsService, drugIndexService, equipmentService, dashboardService, farmFeedService, driveService, toxService, herdTrackingService, farmsService, financesService, followUpService, fundingService, gcalService, healthService, hospitalizationsService, inventoryService, invoicesService, kitService, libraryService, missionsService, notificationsService, nutritionService, organisationService, patientsService, payablesService, paymentsService, pharmaService, platformService, prescriptionsService, projectsService, prophylaxisService, protocolsService, quickRegisterService, preRegistrationService, legacyService, consentService, necropsyService, vaccinationService, travelFeesService, bonusService, litterService, heatService, examReportService, labResultService, clinicDaysService, lexiconService, shareService, closingService, licenceService, quickRxService, repackService, reportsService, staffService, stockEntryService, suppliersService, syncService, tariffService, trashService, tasksService, teamService, teamTasksService, requestsService, trainingsService, treasuryService, treatmentsService, tutorialsService };
 
 export const SERVICE_FILES = Object.keys(MODULES);
 

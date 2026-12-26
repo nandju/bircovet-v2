@@ -10,8 +10,9 @@ export default function LanguageRuntime() {
     document.documentElement.lang = "en";
     let stop: (() => void) | undefined;
     let cancelled = false;
-    void import("@/i18n/en/dict").then(({ EN }) => {
-      if (!cancelled) stop = startRuntimeTranslation(EN);
+    void import("@/i18n/en/dict").then(async ({ EN }) => {
+      const words = await EN;
+      if (!cancelled) stop = startRuntimeTranslation(words);
     });
     return () => {
       cancelled = true;

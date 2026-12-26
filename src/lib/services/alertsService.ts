@@ -1,3 +1,4 @@
+import { agendaAlertSettings, agendaDelta, MINUTE_CHOICES, type AgendaAlertSettings } from "../agendaAlerts";
 import { ALERT_DEFS, evaluateAlerts, type PendingAlert } from "../alerts";
 import type { AppNotification } from "../types";
 import { addDays } from "../format";
@@ -77,4 +78,30 @@ export const sendTestNotification: Service<Record<string, never>> = (db, ctx) =>
   produce(db, (d) => {
     notify(d, ctx, { title: "Notification de test", body: "Si vous voyez ce message en dehors de l'onglet, le push fonctionne sur cet appareil.", level: "info", push: true, toUserIds: [ctx.user.id], link: "/administration/alertes" });
     return { message: "Notification de test envoyée." };
+  });
+
+/** v114 : envoie les alertes d'agenda dues et retire celles qui ne servent plus (événement passé, reçu, annulé ou déplacé). */
+export const runAgendaAlerts: Service<Record<string, never>, number> = (db, ctx) =>
+  produce(db, (d) => {
+    const { add, drop } = agendaDelta(d, ctx.now);
+    const gone = new Set(drop);
+    d.notifications = d.notifications.filter((n) => !gone.has(n.id));
+    const today = ctx.now.slice(0, 10);
+    const log = Object.fromEntries(Object.entries(d.agendaAlertLog ?? {}).filter(([, day]) => day >= addDays(today, -2)));
+    for (const a of add) {
+      notify(d, ctx, a);
+      // Identifiant fixe : deux postes qui préviennent en même temps donnent une seule alerte.
+      d.notifications[0]!.id = a.id;
+      log[a.id] = today;
+    }
+    d.agendaAlertLog = log;
+    return { message: add.length ? `${add.length} alerte(s) d'agenda.` : "Agenda à jour.", data: add.length };
+  });
+
+export const saveAgendaAlerts: Service<AgendaAlertSettings> = (db, ctx, s) =>
+  produce(db, (d) => {
+    if (ctx.user.roleId !== "dg") fail("Seul le DG règle les alertes de l'agenda.");
+    if (!(s.eveHour >= 0 && s.eveHour <= 23)) fail("Heure de la veille : entre 0 et 23.");
+    d.settings.agendaAlerts = { ...agendaAlertSettings(d.settings), enabled: s.enabled, eve: s.eve, eveHour: Math.round(s.eveHour), day: s.day, minutes: s.minutes.filter((m) => MINUTE_CHOICES.includes(m)), audience: s.audience === "concernes" ? "concernes" : "equipe" };
+    return { message: "Alertes de l'agenda enregistrées." };
   });

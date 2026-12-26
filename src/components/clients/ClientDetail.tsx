@@ -8,7 +8,6 @@ import RecordNotFound from "@/components/common/RecordNotFound";
 import { PatientLink } from "@/components/common/RecordLinks";
 import { PatientThumb } from "@/components/patients/PatientAvatar";
 import SpeciesIcon from "@/components/common/SpeciesIcon";
-import AvatarInitials from "@/components/common/AvatarInitials";
 import Can from "@/components/common/Can";
 import ComponentCard from "@/components/common/ComponentCard";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -20,6 +19,8 @@ import StatusBadge from "@/components/common/StatusBadge";
 import ClientFollowUpCard from "@/components/crm/followup/ClientFollowUpCard";
 import ClientNextActions from "./ClientNextActions";
 import ClientProfileCard from "./ClientProfileCard";
+import { ClientStarsEditor } from "./ClientStars";
+import { ClientAvatar } from "./ClientIcon";
 import ArchiveBanner from "./ArchiveBanner";
 import LinkedDocuments from "@/components/documents/LinkedDocuments";
 import DataTable from "@/components/tables/DataTable";
@@ -75,6 +76,7 @@ export default function ClientDetail({ id }: { id: string }) {
             <Can module="clients" action="update">
               <Button size="sm" variant="outline" onClick={() => router.push(`/clients/reprise-dossiers?client=${c.id}`)}>Reprendre le dossier papier</Button>
             </Can>
+            {patients.filter((p) => p.vitalStatus === "vivant" && !p.archived).length > 1 && c.status === "actif" && <Can module="consultations" action="create"><Button size="sm" variant="outline" onClick={() => router.push(`/consultations/groupe?client=${c.id}`)}>Visite groupée</Button></Can>}
             <Can module="patients" action="create">
               <Button size="sm" startIcon={<PlusIcon />} onClick={() => router.push(`/patients?nouveau=1&client=${c.id}`)} disabled={c.status === "archive"}>
                 Ajouter un patient
@@ -93,10 +95,11 @@ export default function ClientDetail({ id }: { id: string }) {
       )}
 
       <div className="flex flex-col gap-4 rounded-3xl border border-gray-200/70 bg-white shadow-cliva p-4 sm:flex-row sm:items-center sm:p-5 dark:border-gray-800 dark:bg-white/3">
-        <AvatarInitials name={c.name} size="lg" />
+        <ClientAvatar client={c} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-lg font-semibold text-gray-800 dark:text-white/90">{c.name}</p>
+            <ClientStarsEditor client={c} />
             <StatusBadge kind="clientType" value={c.type} />
             <StatusBadge kind="segment" value={c.segment} />
             <StatusBadge kind="client" value={c.status} />

@@ -133,6 +133,8 @@ export interface Client {
   type: ClientType;
   /** Civilité (particulier) : « Bonjour Monsieur … » dans les messages. */
   civility?: "M." | "Mme" | "Mlle";
+  /** v111 : profil montré par l'icône (éleveur, famille…). Le genre vient de la civilité. */
+  icon?: import("./clientIcon").ClientIconKind;
   name: string;
   phoneCode: string;
   phone: string;
@@ -144,6 +146,9 @@ export interface Client {
   contacts: ClientContact[];
   commPrefs: CommPrefs;
   segment: ClientSegment;
+  /** v110 : classement interne donné par la clinique (1 à 5) et sa raison. */
+  stars?: number;
+  starNote?: string;
   payerName: string;
   payerTaxId: string;
   notes: Note[];
@@ -190,6 +195,8 @@ export interface Vaccination {
   /** Vaccin fait au cabinet : consultation d'origine et article du stock (la dose est sortie du stock). */
   consultationId?: ID;
   productId?: ID;
+  /** v112 : rappel d'un soin administré (vermifuge, antiparasitaire…) ; identifiant du soin dans la consultation. */
+  careId?: ID;
 }
 
 /** Vaccin fait pendant une consultation : sort du stock, s'inscrit au carnet, facturé, jamais sur l'ordonnance. */
@@ -1519,6 +1526,27 @@ export interface NutritionProfile {
 }
 
 /** Ration enregistrée dans le dossier d'un animal. */
+/** v118 : posologies d'antidotes validées par un vétérinaire de la clinique (contenu dans lib/tox). */
+export interface ToxValidation {
+  /** Empreinte du contenu relu : s'il change, la validation tombe. */
+  hash: string;
+  byId: ID;
+  at: ISODate;
+  doses: Record<string, { off?: boolean; min?: number; max?: number }>;
+  /** Concentration des flacons du cabinet, par produit. */
+  conc?: Record<string, number>;
+}
+
+/** v116 : une ligne de ration ménagère : aliment Ciqual (code) ou complément saisi d'après son étiquette (values). */
+export interface HomeItem {
+  id: ID;
+  code?: string;
+  name: string;
+  grams: number;
+  /** Complément : % (calcium, phosphore…), mg/kg ou UI/kg, voir SUPPLEMENT_FIELDS. */
+  values?: Record<string, number>;
+}
+
 export interface NutritionPlan {
   id: ID;
   patientId: ID;
@@ -1531,6 +1559,8 @@ export interface NutritionPlan {
   method: string;
   foods: { foodId?: ID; name: string; me: number; grams: number }[];
   meals: number;
+  /** v116 : ration ménagère détaillée, pour la reprendre et l'ajuster. */
+  home?: HomeItem[];
   note?: string;
   /** Conditionnement choisi par le propriétaire (pour estimer le rachat). */
   pack?: { kg: number; productId?: ID };
@@ -3625,6 +3655,8 @@ export interface Watermark {
 
 export type InternalDuty = "positions"|"processes"|"leaves"|"tasks"|"announcements";
 export interface Settings {
+  /** v110 : symbole et noms des niveaux de clients. */
+  clientStars?: import("./clientStars").StarSettings;
   removalRules?:Record<string,Partial<Record<import("./removal").RemovalKind,import("./removal").RemovalMode>>>;
   internalDuties?:Record<string,{role:RoleId;duties:InternalDuty[]}>;
   /** v101 : liens des dossiers du Google Drive de la clinique (un par type de document), pour ouvrir le bon dossier en un clic. */
@@ -3710,6 +3742,8 @@ export interface Settings {
   followUp?: FollowUpSettings;
   /** Règles d'alerte paramétrables. */
   alertRules?: AlertRule[];
+  /** v114 : alertes de l'agenda (veille, jour même, à l'approche). */
+  agendaAlerts?: Partial<import("./agendaAlerts").AgendaAlertSettings>;
   /** Seuils de catégorie d'éleveur (effectif par espèce, chiffre d'affaires). */
   farmScale?: FarmScaleSettings;
   /** Libellés personnalisés des catégories de produits. */
@@ -3826,6 +3860,8 @@ export interface DemoDB {
   /** Alertes déjà envoyées (clé de déduplication → date). */
   alertLog?: Record<string, string>;
   /** Éléments déjà signalés, par règle et destinataires : une alerte ne revient que pour du nouveau. */
+  /** v114 : alertes d'agenda déjà envoyées (identifiant → jour), pour ne jamais les répéter. */
+  agendaAlertLog?: Record<string, ISODate>;
   alertSeen?: Record<string, { labels: string[]; at: ISODate }>;
   /** Traitements suivis (hospitalisation ou domicile). */
   treatments?: TreatmentCourse[];
@@ -3861,6 +3897,9 @@ export interface DemoDB {
   adviceTemplates?: AdviceTemplate[];
   petFoods?: PetFood[];
   nutritionPlans?: NutritionPlan[];
+  toxValidation?: ToxValidation;
+  /** v119 : animaux d'élevage, validé à part. */
+  toxFarmValidation?: ToxValidation;
   feedIngredients?: FeedIngredient[];
   farmRations?: FarmRation[];
   /** v100 : relevés d'aliment, d'eau et de poids, suivis à distance. */
@@ -4278,6 +4317,8 @@ export interface DocTemplate {
   showLegalInHeader?: boolean;
   /** Afficher qui a édité les documents internes (par défaut : oui). */
   showEditor?: boolean;
+  /** Mention « Document édité avec Cliva » (retirable selon l'abonnement, voir lib/docMention). */
+  clivaMention?: boolean;
   /** Messages types sous les devis et estimations (ce que comprend la consultation…). */
   priceNotes?: { id: string; title: string; text: string }[];
 }

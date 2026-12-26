@@ -30,7 +30,7 @@ export default function CareFollowUpPage() {
       <PageBreadcrumb pageTitle="Suivi des prises en charge" subtitle="Animaux et cheptels traités : prenez des nouvelles au bon moment" trail={[{ label: "Exploitations", href: "/exploitations" }]} />
       <div className="flex flex-wrap items-end gap-2">
         {can("exploitations", "update") && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <select className={sel} value={farmPick} onChange={(e) => setFarmPick(e.target.value)} aria-label="Exploitation"><option value="">Choisir l&apos;exploitation…</option>{db.farms.filter((f) => f.status === "actif").map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
             <Button size="sm" disabled={!farmPick} onClick={() => setPrefill({ farmId: farmPick })}>Nouvelle consultation / prise en charge</Button>
           </div>

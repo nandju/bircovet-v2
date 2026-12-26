@@ -6,6 +6,7 @@ import { CI_PLACES, districtsFor } from "@/lib/ciPlaces";
 
 import { sourceOptions } from "@/lib/acquisition";
 import ComponentCard from "@/components/common/ComponentCard";
+import { ProfilePicker } from "./ClientIcon";
 import DemoNotice from "@/components/common/DemoNotice";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import { CheckField, FormGrid, SelectField, TextField } from "@/components/form/Field";
@@ -96,7 +97,7 @@ export default function ClientForm({ clientId }: { clientId?: string }) {
                 <div className="sm:col-span-2">
                   <p className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-400">Civilité</p>
                   <div role="radiogroup" aria-label="Civilité" className="flex flex-wrap gap-2">
-                    {([["M.", "Monsieur"], ["Mme", "Madame"], ["Mlle", "Mademoiselle"]] as const).map(([k, lbl]) => (
+                    {([["M.", "👨 Monsieur"], ["Mme", "👩 Madame"], ["Mlle", "👩 Mademoiselle"]] as const).map(([k, lbl]) => (
                       <button key={k} type="button" role="radio" aria-checked={v.civility === k} onClick={() => set("civility", v.civility === k ? undefined : k)} className={`rounded-full border px-3.5 py-1.5 text-sm ${v.civility === k ? "border-brand-500 bg-brand-500 text-white" : "border-gray-300 text-gray-700 dark:border-gray-700 dark:text-gray-300"}`}>
                         {lbl}
                       </button>
@@ -105,6 +106,10 @@ export default function ClientForm({ clientId }: { clientId?: string }) {
                   <p className="mt-1 text-theme-xs text-gray-500">Les messages commenceront par « Bonjour {v.civility === "M." ? "Monsieur" : v.civility === "Mme" ? "Madame" : v.civility === "Mlle" ? "Mademoiselle" : "…"} {v.name.trim().split(/\s+/)[0] || "Kouassi"} ».</p>
                 </div>
               )}
+              <div className="sm:col-span-2">
+                <p className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-400">Icône (facultatif)</p>
+                <ProfilePicker value={v.icon} onChange={(x) => set("icon", x)} />
+              </div>
               <TextField className="sm:col-span-2" label={v.type === "entreprise" ? "Raison sociale" : "Nom et prénoms"} required value={v.name} onChange={(x) => set("name", x)} error={errors.name} hint={v.type === "entreprise" ? undefined : "Le nom de famille en premier (ex. KOUASSI Jean) : c'est lui qui suit « Monsieur » ou « Madame »."} />
               <div className="grid grid-cols-[6rem_1fr] gap-2">
                 <TextField label="Indicatif" value={v.phoneCode} onChange={(x) => set("phoneCode", x)} />
@@ -165,6 +170,6 @@ export default function ClientForm({ clientId }: { clientId?: string }) {
 }
 
 function pick(c: Client): ClientInput {
-  const { type, civility, name, phoneCode, phone, email, address, city, contacts, commPrefs, segment, payerName, payerTaxId, mapsUrl, acquisition, referredBy } = c;
-  return { type, civility, name, phoneCode, phone, email, address, city, contacts, commPrefs, segment, payerName, payerTaxId, mapsUrl, acquisition, referredBy };
+  const { type, civility, icon, name, phoneCode, phone, email, address, city, contacts, commPrefs, segment, payerName, payerTaxId, mapsUrl, acquisition, referredBy } = c;
+  return { type, civility, icon, name, phoneCode, phone, email, address, city, contacts, commPrefs, segment, payerName, payerTaxId, mapsUrl, acquisition, referredBy };
 }

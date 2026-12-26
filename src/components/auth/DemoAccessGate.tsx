@@ -62,7 +62,7 @@ export default function DemoAccessGate({ children }: { children: ReactNode }) {
       <>
         {children}
         {state.access && (
-          <div className="fixed bottom-3 start-3 z-[9999] rounded-full bg-[#0E1822] px-3 py-1.5 text-[11px] font-medium text-[#DEDF69] shadow-lg print:hidden" data-testid="trial-chip" title={`Accès d'essai de ${state.access.name} (${state.access.org})`}>
+          <div className="mx-auto mb-4 w-fit rounded-full lg:fixed lg:bottom-3 lg:start-3 lg:z-[9999] lg:mb-0 bg-[#0E1822] px-3 py-1.5 text-[11px] font-medium text-[#DEDF69] shadow-lg print:hidden" data-testid="trial-chip" title={`Accès d'essai de ${state.access.name} (${state.access.org})`}>
             Essai : {state.daysLeft === 0 ? "dernier jour" : `${state.daysLeft} jour${(state.daysLeft ?? 0) > 1 ? "s" : ""} restant${(state.daysLeft ?? 0) > 1 ? "s" : ""}`} · jusqu&apos;au {fmt(state.access.until)}
           </div>
         )}

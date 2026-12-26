@@ -2,7 +2,7 @@
 import { addDays, uid } from "../format";
 import { PET_FOOD_EXAMPLES } from "../petFoodExamples";
 import { analyzeFood, FOOD_NUTRIENTS } from "../petNutrition";
-import type { NutritionPlan, NutritionProfile, PetFood } from "../types";
+import type { HomeItem, NutritionPlan, NutritionProfile, PetFood } from "../types";
 import { audit, fail, must, produce, type Service } from "./core";
 
 export type PetFoodInput = Omit<PetFood, "id" | "active" | "authorId" | "updatedAt" | "example"> & { id?: string };
@@ -89,6 +89,8 @@ export interface PlanInput {
   note?: string;
   /** Conditionnement acheté par le propriétaire. */
   pack?: { kg: number; productId?: string };
+  /** v116 : détail d'une ration ménagère. */
+  home?: HomeItem[];
   /** Créer une tâche de rappel de rachat dans la relation client (quelques jours avant la fin du sac). */
   remind?: boolean;
 }
@@ -105,6 +107,7 @@ export const saveNutritionPlan: Service<PlanInput, string> = (db, ctx, input) =>
     if (!(input.profile.weight > 0)) fail("Poids de l'animal requis.");
     d.nutritionPlans ??= [];
     const plan: NutritionPlan = { id: uid("npl"), patientId: pt.id, consultationId: input.consultationId, date: ctx.now, byId: ctx.user.id, profile: input.profile, energy: Math.round(input.energy), method: input.method, foods: foods.map((f) => ({ ...f, grams: Math.round(f.grams), me: Math.round(f.me) })), meals: input.meals, note: input.note?.trim() || undefined };
+    if (input.home?.length) plan.home = input.home.filter((i) => i.grams > 0 && i.name.trim()).slice(0, 40);
     if (input.pack) {
       if (!(input.pack.kg > 0 && input.pack.kg <= 50)) fail("Conditionnement : un poids de sac entre 0,1 et 50 kg.");
       plan.pack = { kg: input.pack.kg, productId: input.pack.productId || undefined };
