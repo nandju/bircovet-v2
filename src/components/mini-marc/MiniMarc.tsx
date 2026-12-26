@@ -63,6 +63,20 @@ export default function MiniMarc() {
     return () => ro.disconnect();
   }, []);
 
+  // v108 : sur téléphone, la bulle s'efface quand on descend dans la page et revient dès qu'on remonte.
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (Math.abs(y - last) < 12) return;
+      setAway(y > last && y > 80 && window.innerWidth < 1024);
+      last = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   const platform = db.settings.branding?.platformName || DEFAULT_BRANDING.platformName;
 
   const send = (q: string) => {
@@ -185,7 +199,7 @@ export default function MiniMarc() {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className={`fixed bottom-5 end-5 z-999 size-13 ${open ? "hidden sm:flex" : "flex"} items-center justify-center rounded-full bg-brand-500 text-white shadow-theme-xl transition hover:bg-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-500/30 sm:bottom-6 sm:end-6 print:hidden`}
+        className={`fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] end-4 z-999 flex size-13 items-center justify-center rounded-full bg-brand-500 text-white shadow-theme-xl transition duration-200 hover:bg-brand-600 focus:translate-y-0 focus:opacity-100 focus:outline-none focus:ring-4 focus:ring-brand-500/30 md:bottom-6 md:end-6 print:hidden ${away && !open ? "pointer-events-none translate-y-24 opacity-0" : ""}`}
         aria-label={open ? "Réduire Mini Marc" : "Ouvrir Mini Marc, l'assistant"}
         aria-expanded={open}
       >

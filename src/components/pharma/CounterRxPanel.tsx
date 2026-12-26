@@ -39,19 +39,24 @@ export function ordersToServe(db: DemoDB, clientId?: string, days = 45) {
   return [...m.values()].map((ls) => ls.sort((a, b) => (a.lineNo ?? 0) - (b.lineNo ?? 0))).sort((a, b) => b[0].date.localeCompare(a[0].date));
 }
 
-export default function CounterRxPanel({ clientId, onServe }: { clientId?: string; onServe: (s: RxServe) => void }) {
+export default function CounterRxPanel({ clientId, onServe, open, onToggle }: { clientId?: string; onServe: (s: RxServe) => void; open: boolean; onToggle: (open: boolean) => void }) {
   const { db, run, can } = useDemo();
   const [all, setAll] = useState(false);
   const orders = useMemo(() => ordersToServe(db, clientId), [db, clientId]);
   const shown = all ? orders : orders.slice(0, 4);
   if (!orders.length) return null;
   return (
-    <section aria-label="Ordonnances à servir" className="rounded-3xl border border-brand-200 bg-brand-25 p-4 sm:p-5 dark:border-brand-900 dark:bg-brand-500/5">
+    <section aria-label="Ordonnances à servir" className="rounded-3xl border border-brand-200 bg-brand-25 px-4 py-2 sm:px-5 dark:border-brand-900 dark:bg-brand-500/5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold text-gray-800 dark:text-white/90">Ordonnances à servir ({orders.length}){clientId ? " pour ce client" : ""}</h2>
-        {orders.length > 4 && <button type="button" onClick={() => setAll(!all)} className="text-theme-xs font-medium text-brand-600">{all ? "Moins" : `Voir les ${orders.length}`}</button>}
+        <h2 className="min-w-0 flex-1">
+          <button type="button" aria-expanded={open} onClick={() => onToggle(!open)} className="flex min-h-11 w-full items-center gap-2 text-start text-base font-semibold text-gray-800 dark:text-white/90">
+            <span>Ordonnances à servir ({orders.length}){clientId ? " pour ce client" : ""}</span>
+            <span aria-hidden className={cn("text-brand-600 transition-transform", open && "rotate-180")}>▾</span>
+          </button>
+        </h2>
+        {open && orders.length > 4 && <button type="button" onClick={() => setAll(!all)} className="text-theme-xs font-medium text-brand-600">{all ? "Moins" : `Voir les ${orders.length}`}</button>}
       </div>
-      <ul className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
+      {open && <ul className="mt-1 mb-2 grid grid-cols-1 gap-3 lg:grid-cols-2">
         {shown.map((ls) => {
           const first = ls[0];
           const p = db.patients.find((x) => x.id === first.patientId);
@@ -106,7 +111,7 @@ export default function CounterRxPanel({ clientId, onServe }: { clientId?: strin
             </li>
           );
         })}
-      </ul>
+      </ul>}
     </section>
   );
 }

@@ -31,7 +31,7 @@ export function BillControl({bill:b}:{bill:SupplierBill}){
  {cancel?<p>La dette sortira du reste à payer. Elle restera dans « Soldées / annulées ». Aucun mouvement de caisse ni de stock.</p>:<div className="cr-grid">
  <label>Libellé<input value={form.label} onChange={e=>set({...form,label:e.target.value})}/></label>
  <label>Référence<input value={form.ref} onChange={e=>set({...form,ref:e.target.value})}/></label>
- <label>Montant (F CFA)<input type="number" disabled={fixed} min={1} value={form.amount||""} onChange={e=>set({...form,amount:+e.target.value})}/></label>
+ <label>Montant (FCFA)<input type="number" disabled={fixed} min={1} value={form.amount||""} onChange={e=>set({...form,amount:+e.target.value})}/></label>
  <label>Échéance<input type="date" min={b.date} value={form.dueDate} onChange={e=>set({...form,dueDate:e.target.value})}/></label></div>}
  {fixed&&<small>Montant lié aux articles ou au dépôt. Si la réception est aussi en double, vérifiez le stock séparément.</small>}
  <label>Motif obligatoire<input value={reason} onChange={e=>note(e.target.value)}/></label>

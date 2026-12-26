@@ -38,7 +38,7 @@ export default function FarmAnimalModal({ farm, animalId, onClose }: { farm: Far
   const est = estimateWeight(a.species, measures);
   const save = (patch: Parameters<typeof updateFarmAnimal>[2]["patch"]) => run(updateFarmAnimal, { farmId: f.id, animalId: a.id, patch });
   return (
-    <AppModal isOpen onClose={onClose} size="lg" title={`n° ${a.tag}${a.name ? ` · ${a.name}` : ""}`} description={`${a.species}${a.sex ? ` · ${a.sex}` : ""}${a.ageText ? ` · ${a.ageText}` : ""} — ${f.name}`}
+    <AppModal isOpen onClose={onClose} size="lg" title={`n° ${a.tag}${a.name ? ` · ${a.name}` : ""}`} description={`${a.species}${a.sex ? ` · ${a.sex === "male" ? "mâle" : a.sex}` : ""}${a.ageText ? ` · ${a.ageText}` : ""} — ${f.name}`}
       footer={<Button size="sm" variant="outline" onClick={onClose}>Fermer</Button>}>
       <div className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">

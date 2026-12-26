@@ -26,6 +26,7 @@ import { formatDate, formatDateTime, formatXOF } from "@/lib/format";
 import { labelOf } from "@/lib/labels";
 import { classifyInvoiceLegacy, unclassifyInvoiceLegacy } from "@/lib/services/legacyService";
 import { cancelInvoice, convertProforma, mergeInvoices, PART_LABEL, setFneNumber, setFneStatus, splitInvoice, submitInvoice, validateInvoice } from "@/lib/services/invoicesService";
+import { DocIdentityHint } from "@/components/print/DocLogo";
 import { printPage } from "@/utils/export";
 import { useEffect, useState } from "react";
 import BillingDocument from "./BillingDocument";
@@ -201,6 +202,7 @@ export default function InvoiceDetail({ id }: { id: string }) {
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3 xl:gap-6">
         <div className="xl:col-span-2">
+          <DocIdentityHint className="mb-3" />
           <BillingDocument
             title={invoiceDocTitle(inv)}
             code={inv.code}

@@ -55,6 +55,7 @@ import {
 import { clinicRxToBill, createGroupedInvoice } from "@/lib/services/invoicesService";
 import { rxUnitPrice } from "@/lib/services/prescriptionsService";
 import type { Prescription } from "@/lib/types";
+import { PageLetterhead } from "@/components/print/PageLetterhead";
 import { printPage } from "@/utils/export";
 import {ClinicalPaper,ClinicalReview} from "./ClinicalReview";
 import { PrintFrame } from "@/components/print/PrintSheet";
@@ -127,6 +128,7 @@ export default function ConsultationDetail({ id }: { id: string }) {
 
   return (
     <div className="space-y-4 md:space-y-6">
+      {!sheet && <PageLetterhead forClient title={`Consultation n° ${c.code}`} sub={<p>du {formatDate(c.date)}</p>} />}
       <PrintFrame open={sheet} onClose={() => setSheet(false)} title={`Consultation ${c.code}`}>
         <ClinicalPaper v={c} client={ownerMode} />
       </PrintFrame>

@@ -12,6 +12,11 @@ import {examSystems} from "@/lib/systemExam";
 import {lifestyleText} from "@/lib/lifestyle";
 import {LAB_PARAMS} from "@/lib/labRefs";
 import {formatDate} from "@/lib/format";
+import {labelOf} from "@/lib/labels";
+import {clinicContacts} from "@/lib/clinicContacts";
+import {legalLine,websiteOf} from "@/lib/docIdentity";
+import {footerText} from "@/lib/docText";
+import {clivaMention,MENTION_TEXT} from "@/lib/docMention";
 import {necText} from "@/lib/condition";
 
 type VisitForOwner=ConsultationInput & Partial<Consultation>;
@@ -30,7 +35,7 @@ export function ownerItems(db:DemoDB,{v,rx,existingRx}:OwnerProps){
   out.push({id:JSON.stringify([group,title,out.filter(x=>x.group===group&&x.title===title).length]),group,title,text:text||"",initial,image,pdf});
  };
  const photos=(group:string,items?:{caption?:string;dataUrl:string}[])=>items?.forEach((x,i)=>add(group,"Photo "+(i+1),x.caption,false,x.dataUrl));
- add("Identification","Patient",ownerJoin(patient?.name,patient?.species,patient?.breed,patient?.sex),true);
+ add("Identification","Patient",ownerJoin(patient?.name,patient?.species,patient?.breed,patient?.sex&&patient.sex!=="inconnu"&&labelOf("sex",patient.sex)),true);
  add("Identification","Propriétaire",client?.name,true);
  add("Identification","Vétérinaire",v.vetId&&userName(db,v.vetId),true);
  add("Historique","Motif",v.reason,true);
@@ -127,7 +132,12 @@ function ownerDocument(pages:Uint8Array[]){
  return new Blob(chunks,{type:"application/pdf"});
 }
 const ownerBytes=(url:string)=>Uint8Array.from(atob(url.slice(url.indexOf(",")+1)),c=>c.charCodeAt(0));
-export async function ownerPDF(clinic:string,ref:string,items:OwnerItem[],heading="Compte rendu de consultation"){
+/** Identité imprimée sur chaque page : logo, coordonnées, mentions légales, pied. */
+export type PdfIdentity={clinic:string;logo?:string;contacts:string;legal:string;footer:string;mention:string};
+export async function ownerPDF(id:PdfIdentity,ref:string,items:OwnerItem[],heading="Compte rendu de consultation"){
+ const clinic=id.clinic;
+ let logo:HTMLImageElement|undefined;
+ if(id.logo)try{logo=new Image();logo.src=id.logo;await logo.decode()}catch{logo=undefined}
  const canvas=document.createElement("canvas");canvas.width=1190;canvas.height=1684;
  const ctx=canvas.getContext("2d")!;
  const pages:Uint8Array[]=[];
@@ -138,13 +148,25 @@ export async function ownerPDF(clinic:string,ref:string,items:OwnerItem[],headin
  }
  function start(){
   ctx.fillStyle="#ffffff";ctx.fillRect(0,0,1190,1684);
-  ctx.fillStyle=accent;ctx.fillRect(80,66,1030,7);
-  label(clinic,118,26,true,accent);label(heading,180,43,true);
-  label(ref,226,23,false,"#42576b");y=258;
+  let left=80;
+  if(logo){
+   const iw=logo.naturalWidth||300,ih=logo.naturalHeight||300,k=Math.min(260/iw,110/ih);
+   ctx.drawImage(logo,80,56,iw*k,ih*k);left=80+iw*k+28;
+  }
+  const head=(t:string,top:number,size:number,bold:boolean,color:string)=>{ctx.fillStyle=color;ctx.font=(bold?"bold ":"")+size+"px Arial, sans-serif";ctx.fillText(t,left,top,1110-left)};
+  head(clinic,86,30,true,ink);
+  if(id.contacts)head(id.contacts,120,20,false,"#42576b");
+  if(id.legal)head(id.legal,148,18,false,"#42576b");
+  ctx.fillStyle=accent;ctx.fillRect(80,184,1030,5);
+  label(heading,246,43,true);
+  label(ref,292,23,false,"#42576b");y=324;
  }
  function finish(){
   ctx.fillStyle="#ccdad9";ctx.fillRect(80,1574,1030,2);
-  label("Cliva   /   Document propriétaire                                      Page "+(pages.length+1),1618,21,false,accent);
+  label([clinic,id.contacts].filter(Boolean).join(" · "),1606,18,false,"#42576b");
+  if(id.footer)label(id.footer,1632,17,false,"#42576b");
+  if(id.mention)label(id.mention,1658,17,false,"#42576b");
+  ctx.textAlign="right";ctx.fillStyle=accent;ctx.font="bold 19px Arial, sans-serif";ctx.fillText("Page "+(pages.length+1),1110,1658);ctx.textAlign="left";
   const jpeg=canvas.toDataURL("image/jpeg",0.92);
   if(!jpeg.startsWith("data:image/jpeg"))throw Error("Page indisponible");
   pages.push(ownerBytes(jpeg));
@@ -195,7 +217,8 @@ export function OwnerReport(props:OwnerProps){
 }
 export function OwnerSelection(props:Parameters<typeof useOwnerSelection>[0]){return useOwnerSelection(props)}
 function useOwnerSelection({v,items,rural=false}:{v:Pick<VisitForOwner,"id"|"patientId"|"clientId"|"code"|"date"|"status">;items:OwnerItem[];rural?:boolean}){
- const {db}=useDemo();
+ const {db,establishment,today}=useDemo();
+ const cc=clinicContacts(db,establishment);
  const heading=rural?"Compte rendu de visite":"Compte rendu de consultation";
  const owner=db.clients.find(x=>x.id===v.clientId);
  const phone=owner?.phone?waNumber(owner.phoneCode,owner.phone):"";
@@ -221,7 +244,8 @@ function useOwnerSelection({v,items,rural=false}:{v:Pick<VisitForOwner,"id"|"pat
  async function generate(){
   reset();setBusy(true);
   try{
-   const blob=await ownerPDF(clinic,ref,list,heading);
+   const blob=await ownerPDF({clinic,logo:db.settings.branding?.logoDataUrl,contacts:[cc.address,cc.phone,cc.email,websiteOf(db.settings)].filter(Boolean).join(" · "),legal:legalLine(db.settings),
+    footer:footerText(db.settings).split("\n")[0]??"",mention:clivaMention(db.settings,today).show?MENTION_TEXT:""},ref,list,heading);
    const main=new File([blob],"Compte-rendu-"+(v.code||"consultation").replace(/[^\w-]/g,"-")+".pdf",{type:"application/pdf"});
    const other=list.filter(x=>x.pdf).map((x,i)=>{
     if(!/^data:application\/pdf;base64,/i.test(x.pdf!))throw Error("Annexe");

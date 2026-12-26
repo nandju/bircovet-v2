@@ -2,6 +2,8 @@
 
 import { useDemo } from "@/context/DemoStoreContext";
 import { RESPONSIBLE_VET_ROLES, baseRole, roleIn } from "@/lib/permissions";
+import { clientIcon } from "@/lib/clientIcon";
+import { starText } from "@/lib/clientStars";
 import { useMemo } from "react";
 
 /** Listes d'options partagées pour les sélecteurs de formulaires. */
@@ -9,7 +11,7 @@ export function useOptions() {
   const { db } = useDemo();
   return useMemo(
     () => ({
-      clients: db.clients.filter((c) => c.status === "actif").map((c) => ({ value: c.id, label: `${c.name} (${c.code})` })),
+      clients: db.clients.filter((c) => c.status === "actif").map((c) => ({ value: c.id, label: `${c.name} (${c.code})${clientIcon(c) ? ` ${clientIcon(c)!.emoji}` : ""}${starText(db, c) ? ` ${starText(db, c)}` : ""}` })),
       patientsOf: (clientId?: string) =>
         db.patients.filter((p) => p.vitalStatus === "vivant" && !p.archived && (!clientId || p.ownerId === clientId)).map((p) => ({ value: p.id, label: `${p.name} — ${p.species} (${p.code})` })),
       vets: db.users.filter((u) => u.active && roleIn(u.roleId, RESPONSIBLE_VET_ROLES)).map((u) => ({ value: u.id, label: u.name })),

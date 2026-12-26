@@ -9,7 +9,6 @@ import AnnouncementCarousel from "@/components/common/AnnouncementCarousel";
 import { universe } from "@/lib/universe";
 import { Link } from "@/i18n/navigation";
 import { canOpenPath } from "@/layout/navigation";
-import { CartIcon } from "@/icons";
 import { useDemo } from "@/context/DemoStoreContext";
 import { formatDateLong, formatXOF } from "@/lib/format";
 import { receiptsOn } from "@/lib/daily";
@@ -104,17 +103,6 @@ export default function Dashboard() {
             </ul>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {can("patients", "create") && (
-              <Link href="/patients?nouveau=1" className="cliva-press inline-flex h-11 items-center gap-2 rounded-full bg-accent-400 px-5 text-sm font-semibold text-brand-800 hover:bg-accent-300">
-                + Nouveau patient
-              </Link>
-            )}
-            {can("stock", "update") && (
-              <Link href="/stock/vente" className="cliva-press inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-gray-900 shadow-theme-sm hover:bg-white/90">
-                <CartIcon className="size-4.5" />
-                Nouvelle vente
-              </Link>
-            )}
             <div role="group" aria-label="Périmètre" className="flex rounded-full bg-black/15 p-1 ring-1 ring-white/20">
               {([["all", "Tous les sites"], ["est", establishment?.city ?? "Mon site"]] as const).map(([k, l]) => (
                 <button key={k} type="button" aria-pressed={scope === k} onClick={() => setScope(k)} className={cn("rounded-full px-3.5 py-1.5 text-theme-xs font-medium transition", scope === k ? "bg-white text-gray-900 shadow-theme-xs" : "text-white/85 hover:text-white")}>
@@ -125,7 +113,6 @@ export default function Dashboard() {
           </div>
         </div>
       </section>
-      <QuickActionsCard />
       <div className="flex flex-wrap items-center gap-3">
       {allowed.length > 1 && (
         <div role="tablist" aria-label="Activité" className="flex w-full gap-1 overflow-x-auto rounded-full border border-gray-200/70 bg-white p-1 shadow-cliva no-scrollbar sm:inline-flex sm:w-auto dark:border-gray-800 dark:bg-gray-900">
@@ -151,6 +138,7 @@ export default function Dashboard() {
           </button>
         </div>
       </div>
+      <QuickActionsCard view={view} />
       <div key={view} className="cliva-rise space-y-4 md:space-y-6">
         {view === "clinique" && <ClinicView data={data} editing={editing} />}
         {view === "rural" && <RuralView data={data} editing={editing} />}

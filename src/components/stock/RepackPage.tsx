@@ -454,7 +454,7 @@ function RepackThreshold({s}:{s:RepackStats}){
  const review=s.needsReview||!!s.op.equivalence&&JSON.stringify(s.op.equivalence)!==JSON.stringify(repackProof(s));
  if(user?.roleId!=="dg"||review)return null;
  return <div data-testid="repack-threshold" className="cr-panel mt-2 print:hidden">
- {!s.op.thresholdValidatedAt?<Button size="xs" variant="accent" onClick={()=>run(validateRepackThreshold,{id:s.op.id})}>Confirmer l’équivalence · {s.equivalentUnits} unités pour {s.op.parentQty} conditionnement(s)</Button>:
+ {!s.op.thresholdValidatedAt?<Button size="xs" variant="accent" className="h-auto! max-w-full py-1.5 text-start whitespace-normal!" onClick={()=>run(validateRepackThreshold,{id:s.op.id})}>Confirmer l’équivalence · {s.equivalentUnits} unités pour {s.op.parentQty} conditionnement(s)</Button>:
  <div className="cr-form">
  <p>Équivalence confirmée le {formatDate(s.op.thresholdValidatedAt.slice(0,10))}. Déjà transféré {money(s.op.surplusSetAside??0)} · disponible {money(available)}</p>
  {s.gainVsWhole>s.clearedSurplus&&<p>Seules les factures entièrement réglées alimentent le surplus transférable.</p>}

@@ -134,8 +134,7 @@ export async function writeAllToTables(client: Client, clinicId: string, db: Rec
       }),
   );
   await writeSingletons(client, clinicId, db);
-  await writeKv(client, clinicId, KV_TABLES[0], db.counters);
-  await writeKv(client, clinicId, KV_TABLES[1], db.alertLog);
+  for (const kv of KV_TABLES) await writeKv(client, clinicId, kv, db[kv.key]);
 }
 
 async function writeSingletons(client: Client, clinicId: string, db: Record<string, unknown>): Promise<void> {
@@ -261,8 +260,7 @@ export async function writeStateDiff(
       await delegate(client, s.model).deleteMany({ where: { clinicId } });
     }
   }
-  await writeKvDiff(client, clinicId, KV_TABLES[0], before.counters, after.counters);
-  await writeKvDiff(client, clinicId, KV_TABLES[1], before.alertLog, after.alertLog);
+  for (const kv of KV_TABLES) await writeKvDiff(client, clinicId, kv, before[kv.key], after[kv.key]);
 }
 
 async function writeKvDiff(

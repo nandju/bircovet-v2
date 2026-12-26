@@ -227,7 +227,7 @@ export const SETTINGS: Settings = {
   notifyExpiry: true,
   notifyOverdueInvoices: true,
   notifyTasks: true,
-  documentFooter: "DÉMONSTRATION — SANS VALEUR FISCALE. Document généré par l'environnement de test Cliva.",
+  documentFooter: "",
   invoicePrefix: "DEMO-FAC",
   quotePrefix: "DEMO-DEV",
   branding: { ...DEFAULT_BRANDING },

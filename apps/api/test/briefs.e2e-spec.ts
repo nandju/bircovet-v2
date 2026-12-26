@@ -19,10 +19,11 @@ import { Test } from "@nestjs/testing";
 import { hash } from "@node-rs/argon2";
 import { PrismaNeon } from "@prisma/adapter-neon";
 import request from "supertest";
-import { createSeed, extendedTarget, stripDemoPasswords, SCHEMA_VERSION, type DemoDB, type User } from "@cliva/core";
+import { createSeed, extendedTarget, isoLocal, stripDemoPasswords, SCHEMA_VERSION, type DemoDB, type User } from "@cliva/core";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
+import { AgendaAlertsService } from "../src/agenda/agenda-alerts.service";
 import { BriefsCloseService, expectedBriefDay } from "../src/briefs/briefs-close.service";
 import { PUSH_TRANSPORT } from "../src/push/push.transport";
 
@@ -373,5 +374,44 @@ describe("Fiches du soir & suppressions soumises au DG (e2e)", () => {
     const version = extendedTarget(sNow, dgUser, "depense", "exp-e2e-2").version;
     expect((await op("avals.suppression.appliquer", { kind: "depense", id: "exp-e2e-2", reason: "Doublon confirmé", version })).body.ok).toBe(true);
     expect((await state()).expenses.find((x) => x.id === "exp-e2e-2")!.status).toBe("rejetee");
+  });
+
+  it("v119 : alertes d'agenda — produites par le serveur, idempotentes, rien sans nouveauté", async () => {
+    const agenda = app.get(AgendaAlertsService);
+    const ops = () => prisma.operation.count({ where: { clinicId: CLINIC_LIVE, name: "systeme.alertes-agenda" } });
+    const liveState = async () => (await prisma.clinicState.findUnique({ where: { clinicId: CLINIC_LIVE }, select: { data: true } }))!.data as unknown as DemoDB;
+    const agendaNotifs = async () => ((await liveState()).notifications ?? []).filter((n) => n.rule?.startsWith("agenda"));
+
+    // Événement d'équipe dans ~50 min → alerte « à l'approche » (étape 60 min) attendue.
+    const live = await liveState();
+    const start = isoLocal(new Date(Date.now() + 50 * 60_000));
+    live.agendaEvents = [{
+      id: "evt-e2e-agenda", ownerId: live.users.find((u) => u.roleId === "dg")!.id, kind: "reunion",
+      title: "Réunion e2e", start, end: start, participantIds: [], visibility: "equipe",
+      othersSee: "occupe", blocksAppointments: false, createdAt: start,
+    }] as never;
+    // version+1 : le cache d'état (étiqueté par version) recharge et voit l'événement.
+    await prisma.clinicState.update({ where: { clinicId: CLINIC_LIVE }, data: { data: live as object, version: { increment: 1 } } });
+
+    // Le journal est dédupliqué par tranche de 5 min : un tick de /api/health/live
+    // (test « fiches du soir ») a pu déjà journaliser pour ce cabinet dans la même
+    // tranche. Repartir d'un compte propre pour une assertion déterministe.
+    await prisma.operation.deleteMany({ where: { clinicId: CLINIC_LIVE, name: "systeme.alertes-agenda" } });
+
+    // a) Scan contrôlé : l'alerte part, une ligne Operation est journalisée.
+    const ops0 = await ops();
+    expect(await agenda.scan(CLINIC_LIVE, new Date())).toBeGreaterThan(0);
+    expect((await agendaNotifs()).some((n) => n.id.includes("evt-e2e-agenda"))).toBe(true);
+    expect(await ops()).toBe(ops0 + 1);
+    expect((await liveState()).agendaAlertLog?.["agenda:evt:evt-e2e-agenda:" + start + ":60"]).toBeTruthy();
+
+    // b) Rejeu immédiat : delta vide → aucune écriture, aucune ligne de plus.
+    expect(await agenda.scan(CLINIC_LIVE, new Date())).toBe(0);
+    expect(await ops()).toBe(ops0 + 1);
+
+    // c) La route de vie ne crée rien de plus pour ce cabinet (delta vide).
+    expect((await agent().get("/api/health/live")).status).toBe(200);
+    await new Promise((r) => setTimeout(r, 3_000));
+    expect(await ops()).toBe(ops0 + 1);
   });
 });

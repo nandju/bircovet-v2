@@ -153,6 +153,9 @@ model Clinic {
   dataPlatformState DataPlatformState?
   dataCounter DataCounter[]
   dataAlertLog DataAlertLog[]
+  dataAgendaAlertLog DataAgendaAlertLog[]
+  dataToxValidation DataToxValidation[]
+  dataToxFarmValidation DataToxFarmValidation[]
   // ==== FIN RELATIONS TABLES D'ÉTAT ====
 
   @@map("clinics")
@@ -3581,4 +3584,57 @@ model DataAlertLog {
   @@id([clinicId, key])
   @@map("alert_log")
 }
+model DataAgendaAlertLog {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  key         String
+  value       String
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@id([clinicId, key])
+  @@map("agenda_alert_log")
+}
+
+model DataToxValidation {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  hash        String?
+  at          DateTime? @map("at")
+  byId        String?  @map("by_id")
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@map("tox_validation")
+}
+
+model DataToxFarmValidation {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  hash        String?
+  at          DateTime? @map("at")
+  byId        String?  @map("by_id")
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@map("tox_farm_validation")
+}
+
 // ==== FIN TABLES D'ÉTAT ====

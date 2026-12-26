@@ -91,7 +91,7 @@ export default function FarmVaccinationModal({ preset, onClose, onDone }: { pres
           {stock < v.units && <strong className="text-error-600"> · stock insuffisant</strong>}
         </p>
         <FormGrid>
-          <NumberField label="Prix par animal" value={v.price} onChange={(x) => setV({ ...v, price: x || 0 })} min={0} step={5} suffix="F CFA" hint={v.price > 0 ? `Total : ${formatXOF(Math.round(v.price * v.count))}` : "0 : pas de facture"} />
+          <NumberField label="Prix par animal" value={v.price} onChange={(x) => setV({ ...v, price: x || 0 })} min={0} step={5} suffix="FCFA" hint={v.price > 0 ? `Total : ${formatXOF(Math.round(v.price * v.count))}` : "0 : pas de facture"} />
           <TextField label="Remarque (facultatif)" value={v.note} onChange={(x) => setV({ ...v, note: x })} placeholder="Ex. 3 sujets absents" />
         </FormGrid>
         {v.price > 0 && <CheckField label="Préparer la facture de l'éleveur (brouillon)" checked={v.invoice} onChange={(x) => setV({ ...v, invoice: x })} />}

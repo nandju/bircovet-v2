@@ -11,6 +11,7 @@ import { Link, useRouter } from "@/i18n/navigation";
 import { PrinterIcon } from "@/icons";
 import { clientName, patientName, userName } from "@/lib/calc";
 import { convertQuote, setQuoteStatus } from "@/lib/services/invoicesService";
+import { DocIdentityHint } from "@/components/print/DocLogo";
 import { printPage } from "@/utils/export";
 import BillingDocument from "./BillingDocument";
 import { ProspectConvertModal } from "./ProspectConvertModal";
@@ -73,6 +74,7 @@ export default function QuoteDetail({ id }: { id: string }) {
           </>
         }
       />
+      <DocIdentityHint className="mb-3" />
       <BillingDocument
         title="Devis / Facture pro forma"
         code={q.code}

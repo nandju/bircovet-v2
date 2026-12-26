@@ -17,6 +17,7 @@ import { usePathname, useRouter } from "@/i18n/navigation";
 import AppHeader from "@/layout/AppHeader";
 import AppSidebar from "@/layout/AppSidebar";
 import Backdrop from "@/layout/Backdrop";
+import BottomBar from "@/layout/BottomBar";
 import { altModuleForPath, figuresForPath, moduleForPath, pageHidden } from "@/layout/navigation";
 import { MODULE_LABELS } from "@/lib/permissions";
 import { cn } from "@/utils";
@@ -60,7 +61,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <ErrorBoundary scope="En-tête" variant="silent" role={user.roleId}>
           <AppHeader />
         </ErrorBoundary>
-        <main className="cliva-main mx-auto max-w-(--breakpoint-2xl) p-3 sm:p-4 md:p-6 print:p-0">
+        <main className="cliva-main mx-auto max-w-(--breakpoint-2xl) p-3 pb-24 sm:p-4 sm:pb-24 md:p-6 print:p-0">
           {maint?.active && <MaintenanceBanner m={maint} isDg={user.roleId === "dg"} onEnd={() => run(setMaintenance, { active: false })} />}
           {user.roleId !== "editeur" && <ErrorBoundary scope="Sauvegarde du jour" variant="silent" role={user.roleId}><BackupBanner /></ErrorBoundary>}
           {user.roleId !== "editeur" && <ErrorBoundary scope="Double authentification" variant="silent" role={user.roleId}><TwoFactorBanner /></ErrorBoundary>}
@@ -81,6 +82,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           )}
         </main>
       </div>
+      <ErrorBoundary scope="Barre du bas" variant="silent" role={user.roleId}><BottomBar /></ErrorBoundary>
       <ErrorBoundary scope="Assistant" variant="silent" role={user.roleId}>{allowed && user.roleId !== "editeur" && <MiniMarc />}</ErrorBoundary>
       <ErrorBoundary scope="Centre d'alertes" variant="silent" role={user.roleId}>{user.roleId !== "editeur" && <AlertCenter />}</ErrorBoundary>
       <ErrorBoundary scope="Filigrane" variant="silent">

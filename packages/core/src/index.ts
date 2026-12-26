@@ -84,3 +84,6 @@ export type { PreRegRequest } from "../../../src/lib/preRegistration";
 export { phoneKey } from "../../../src/lib/clientActivity";
 // Fiches du soir (v106-3) : clôture de journée exécutée par le serveur.
 export { clCloseDay } from "../../../src/lib/dailyOps";
+// Alertes d'agenda (v114) : calcul du delta et envoi, exécutés par le serveur.
+export { agendaDelta } from "../../../src/lib/agendaAlerts";
+export { runAgendaAlerts } from "../../../src/lib/services/alertsService";

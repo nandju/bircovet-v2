@@ -81,6 +81,9 @@ export default function NutritionReference() {
           <li>FEDIAF, Guide nutritionnel pour les aliments complets et complémentaires pour chats et chiens, septembre 2020 (traduction janvier 2021) : tableaux III-3b, III-4b, VII-6 à VII-10.</li>
           <li>NRC 2006, Nutrient Requirements of Dogs and Cats : équations de densité énergétique et besoin du chaton.</li>
           <li>Feuille de calcul « Vérif alim » et annexes du module 1 (besoins modulés selon K) fournies par la clinique.</li>
+          <li>FEDIAF, guide nutritionnel, juillet 2024 (annexe, besoins pour 1 000 kcal) : vitamines et oligo-éléments de la ration ménagère.</li>
+          <li>Anses, table de composition nutritionnelle des aliments Ciqual 2025 : <a className="text-brand-600 hover:underline" href="https://ciqual.anses.fr/" target="_blank" rel="noopener noreferrer">ciqual.anses.fr</a>.</li>
+          <li>Aliments toxiques : Cortinovis et Caloni, Frontiers in Veterinary Science, 2016, 3:26 ; Merck Veterinary Manual ; ASPCA. Liste à valider par le vétérinaire.</li>
           <li>Courbes de croissance : WALTHAM Puppy Growth Charts (chiots) et courbes chaton Royal Canin/WALTHAM 2022.</li>
         </ul>
         <p className="mt-2 text-theme-xs text-gray-500">Le calcul est une aide : ajustez la ration à la pesée et à la note d&apos;état corporel 3 à 4 semaines plus tard.</p>

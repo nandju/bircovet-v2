@@ -4,6 +4,7 @@
  * Point d'intégration futur : remplacer l'implémentation par des appels API
  * en conservant les mêmes signatures côté composants.
  */
+import { cleanPrefix } from "../docText";
 import { can, coreRole, roleLabel, withRoleSettings } from "../permissions";
 import { deriveInvoiceStatus, mutationEnd, mutationStart } from "../calc";
 import { setUidFactory, uid } from "../format";
@@ -84,7 +85,7 @@ export function requireOnline(ctx: ActionCtx, what: string) {
 export function nextCode(draft: DemoDB, key: string, prefix: string, width = 4): string {
   const n = (draft.counters[key] ?? 0) + 1;
   draft.counters[key] = n;
-  return `${prefix}-${String(n).padStart(width, "0")}`;
+  return `${cleanPrefix(prefix)}-${String(n).padStart(width, "0")}`;
 }
 
 export function audit(draft: DemoDB, ctx: ActionCtx, e: Omit<AuditEntry, "id" | "date" | "userId">) {

@@ -19,6 +19,7 @@ import { setFarmPhotos } from "@/lib/services/farmsService";
 import SpeciesIcon from "@/components/common/SpeciesIcon";
 import { apiMode } from "@/lib/api";
 import AppModal from "@/components/common/AppModal";
+import MoreMenu from "@/components/common/MoreMenu";
 import Can from "@/components/common/Can";
 import ComponentCard from "@/components/common/ComponentCard";
 import InfoGrid from "@/components/common/InfoGrid";
@@ -33,7 +34,7 @@ import { FieldBilling } from "@/components/missions/MissionPlanning";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useOptions } from "@/hooks/useOptions";
 import { Link } from "@/i18n/navigation";
-import { MapPinIcon, PencilIcon, PlusIcon } from "@/icons";
+import { MapPinIcon, PlusIcon } from "@/icons";
 import { clientName, userName } from "@/lib/calc";
 import { formatDate, formatXOF, isoDay } from "@/lib/format";
 import { addFarmIntervention, addFarmLot, addFarmVisit, currentHeadcount, setFarmScale, setLotCount, updateFarm } from "@/lib/services/farmsService";
@@ -74,6 +75,19 @@ export default function FarmDetail({ id }: { id: string }) {
   const missions = db.missions.filter((m) => m.farmIds.includes(f.id));
   const prof = farmScale(db, f, today);
   const maps = mapsLink(f);
+  // Ce qui se passe en ce moment : chaque pastille ouvre l'onglet concerné.
+  const heads = f.lots.filter((l) => l.status === "actif").reduce((t, l) => t + currentHeadcount(f, l.id), 0);
+  const openCases = (db.careCases ?? []).filter((c) => c.farmId === f.id && c.status === "en_cours").length;
+  const plans = (db.prophylaxisPlans ?? []).filter((p) => p.farmId === f.id && p.status === "en_cours").length;
+  const awaited = (f.interventions ?? []).filter((i) => i.lab && i.lab.status !== "resultat").length;
+  const talks = db.interactions.filter((i) => i.farmId === f.id).length;
+  const pl = (k: number, one: string, many: string) => `${k.toLocaleString("fr-FR")} ${k > 1 ? many : one}`;
+  const pulse = [
+    { tab: "lots", icon: "Cheptel", label: pl(heads, "animal", "animaux"), hot: false },
+    { tab: "care", icon: "Santé et prises", label: openCases ? pl(openCases, "cas ouvert", "cas ouverts") : "Aucun cas ouvert", hot: openCases > 0 },
+    { tab: "prophylaxis", icon: "Prophylaxie", label: plans ? pl(plans, "programme actif", "programmes actifs") : "Aucun programme actif", hot: false },
+    ...(awaited ? [{ tab: "dossier", icon: "Analyses", label: pl(awaited, "résultat attendu", "résultats attendus"), hot: true }] : []),
+  ];
   const open = (k: ModalKind, init: Record<string, string | number> = {}) => {
     setForm({ date: isoDay(), ...init });
     setModal(k);
@@ -106,20 +120,13 @@ export default function FarmDetail({ id }: { id: string }) {
         actions={
           <Can module="exploitations" action="update">
             <HerdRound farm={f} quick onOpen={setCareOpen}/>
-            {maps && <a href={maps} target="_blank" rel="noopener noreferrer" className="cliva-press inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-300 px-3 text-sm font-medium text-gray-700 dark:border-gray-700 dark:text-gray-300"><MapPinIcon className="size-4 text-tertiary-500" />Itinéraire</a>}
-            <Button size="sm" variant="outline" startIcon={<PencilIcon />} onClick={() => setModal("edit")}>
-              Modifier
-            </Button>
-            <Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => open("visit")}>
-              Visite simple
-            </Button>
-            <Link href={`/consultations/autopsies?farm=${f.id}`} className="inline-flex items-center rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300">Autopsie</Link>
-            <Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => setVacc({ farmId: f.id })}>
-              Séance de vaccination
-            </Button>
-            <Button size="sm" startIcon={<PlusIcon />} onClick={() => setCare({ farmId: f.id })}>
-              Consultation / prise en charge
-            </Button>
+            <MoreMenu items={[
+              { label: "Modifier l'exploitation", onClick: () => setModal("edit") },
+              ...(maps ? [{ label: "Itinéraire", hint: "Ouvrir dans Google Maps", href: maps, external: true }] : []),
+              { label: "Visite simple", hint: "Date, motif et compte rendu court", onClick: () => open("visit") },
+              { label: "Autopsie", href: `/consultations/autopsies?farm=${f.id}` },
+              ...(can("missions", "read") ? [{ label: "Visites, missions et urgences", href: "/missions" }, { label: "Rapports d'activités rurales", href: "/missions/rapports" }] : []),
+            ]} />
           </Can>
         }
       />
@@ -140,8 +147,15 @@ export default function FarmDetail({ id }: { id: string }) {
           ))}
         </div>
       </Can>
-      <RuralHub farm={f}/>
-      <FarmDossier key={f.id} farm={f}/>
+      <ul className="flex flex-wrap gap-2" aria-label="En ce moment sur l'exploitation" data-testid="farm-pulse">
+        {pulse.map((x) => (
+          <li key={x.label}>
+            <button type="button" onClick={() => setTab(x.tab)} className={cn("cliva-press inline-flex min-h-9 items-center rounded-full border px-3 text-theme-sm font-medium", x.hot ? "border-warning-300 bg-warning-50 text-warning-800 dark:border-warning-500/40 dark:bg-warning-500/10 dark:text-warning-300" : "border-gray-200 bg-white text-gray-700 dark:border-gray-800 dark:bg-white/3 dark:text-gray-300")}>
+              <FarmIcon label={x.icon} />{x.label}
+            </button>
+          </li>
+        ))}
+      </ul>
       <Tabs
         active={tab}
         onChange={setTab}
@@ -154,10 +168,12 @@ export default function FarmDetail({ id }: { id: string }) {
           { key: "suivi", label: "Pesées, alimentation, reproduction", count: (db.reproBatches ?? []).filter((b) => b.farmId === f.id && !b.closed).length || undefined },
           { key: "visits", label: "Visites et historique", count: f.visits.length + missions.length },
           { key: "billing", label: "Facturation" },
+          { key: "dossier", label: "Échanges, certificats et rapports", count: talks || undefined },
           { key: "docs", label: "Documents et liens" },
         ]}
       />
 
+      {tab === "dossier" && <><FarmDossier key={f.id} farm={f} /><RuralHub farm={f} /></>}
       {tab === "prophylaxis" && <FarmProphylaxisTab farm={f} />}
       {tab === "suivi" && <FarmTrackingTab farm={f} />}
       {tab === "care" && <FarmCareTab farm={f} onNew={(p) => setCare(p)} onOpen={setCareOpen} />}
@@ -173,7 +189,7 @@ export default function FarmDetail({ id }: { id: string }) {
 
       {tab === "general" && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
-          <ComponentCard collapsible="open" foldKey="farmdetail-informations" title="Informations">
+          <ComponentCard collapsible="open" startOpen foldKey="farmdetail-informations" title="Informations">
             <InfoGrid
               items={[
                 { label: "Client", value: <Link href={`/clients/${f.clientId}`} className="text-brand-600 hover:underline">{clientName(db, f.clientId)}</Link> },
@@ -187,7 +203,18 @@ export default function FarmDetail({ id }: { id: string }) {
               ]}
             />
           </ComponentCard>
-          <ComponentCard collapsible="open" foldKey="farmdetail-cheptel-par-espece" title="Cheptel par espèce" className="lg:col-span-2">
+          <ComponentCard collapsible="open" startOpen foldKey="farmdetail-contacts-localisation-et-acces" title="Contacts, localisation et accès">
+            <InfoGrid
+              items={[
+                { label: "Responsable", value: `${f.managerName} — ${f.managerPhone}` },
+                { label: "Contacts", value: f.contacts.map((c) => `${c.name} (${c.relation}) ${c.phone}`).join(" ; ") },
+                { label: "Localisation", value: <span className="inline-flex flex-wrap items-center gap-2"><span className="inline-flex items-center gap-1"><MapPinIcon className="size-4 text-tertiary-500" />{f.location}, {f.region}</span>{maps && <a href={maps} target="_blank" rel="noopener noreferrer" className="rounded-full bg-tertiary-50 px-2 py-0.5 text-[11px] font-medium text-tertiary-700 hover:underline dark:bg-tertiary-500/15 dark:text-tertiary-300">Ouvrir dans Google Maps ↗</a>}</span> },
+                { label: "GPS (fictif)", value: f.gps },
+                { label: "Accès", value: f.access, wide: true },
+              ]}
+            />
+          </ComponentCard>
+          <ComponentCard collapsible="open" startOpen foldKey="farmdetail-cheptel-par-espece" title="Cheptel par espèce" className="lg:col-span-2">
             {focusHerd&&<HerdEditor key={focusHerd} farm={f} species={focusHerd}/>}
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {prof.herd.map((h) => (
@@ -200,22 +227,11 @@ export default function FarmDetail({ id }: { id: string }) {
               {prof.herd.length === 0 && <li className="col-span-full text-sm text-gray-500">Aucun lot actif : ajoutez les espèces dans « Lots par espèce ».</li>}
             </ul>
           </ComponentCard>
-          <ComponentCard collapsible="open" foldKey="farmdetail-contacts-localisation-et-acces" title="Contacts, localisation et accès">
-            <InfoGrid
-              items={[
-                { label: "Responsable", value: `${f.managerName} — ${f.managerPhone}` },
-                { label: "Contacts", value: f.contacts.map((c) => `${c.name} (${c.relation}) ${c.phone}`).join(" ; ") },
-                { label: "Localisation", value: <span className="inline-flex flex-wrap items-center gap-2"><span className="inline-flex items-center gap-1"><MapPinIcon className="size-4 text-tertiary-500" />{f.location}, {f.region}</span>{maps && <a href={maps} target="_blank" rel="noopener noreferrer" className="rounded-full bg-tertiary-50 px-2 py-0.5 text-[11px] font-medium text-tertiary-700 hover:underline dark:bg-tertiary-500/15 dark:text-tertiary-300">Ouvrir dans Google Maps ↗</a>}</span> },
-                { label: apiMode ? "GPS" : "GPS (fictif)", value: f.gps },
-                { label: "Accès", value: f.access, wide: true },
-              ]}
-            />
-          </ComponentCard>
-          <ComponentCard collapsible="open" foldKey="farmdetail-photos" title="Photos de l'exploitation" className="lg:col-span-2">
+          <ComponentCard collapsible="open" foldKey="farmdetail-photos" title="Photos de l'exploitation" summary={(f.photos ?? []).length ? `${f.photos!.length} photo(s)` : "Aucune photo"} className="lg:col-span-2">
             <PhotoStrip label="Bâtiments, accès, installations" max={16} photos={f.photos ?? []} readOnly={!can("exploitations", "update")} onChange={(photos) => run(setFarmPhotos, { farmId: f.id, photos })} hint="Utile pour préparer une visite ou repérer l'accès." />
             {!(f.photos ?? []).length && !can("exploitations", "update") && <p className="text-theme-sm text-gray-500">Aucune photo.</p>}
           </ComponentCard>
-          <ComponentCard collapsible="open" foldKey="farmdetail-rations-conseillees" title="Rations conseillées" className="lg:col-span-2" actions={<Link href="/exploitations/alimentation" className="text-theme-sm text-brand-600 hover:underline dark:text-brand-400">Composer une ration</Link>}>
+          <ComponentCard collapsible="open" foldKey="farmdetail-rations-conseillees" title="Rations conseillées" summary={`${(db.farmRations ?? []).filter((r) => r.farmId === f.id).length || 0} ration(s) enregistrée(s)`} className="lg:col-span-2" actions={<Link href="/exploitations/alimentation" className="text-theme-sm text-brand-600 hover:underline dark:text-brand-400">Composer une ration</Link>}>
             {(db.farmRations ?? []).some((r) => r.farmId === f.id) ? (
               <ul className="divide-y divide-gray-100 text-sm dark:divide-gray-800">
                 {(db.farmRations ?? []).filter((r) => r.farmId === f.id).slice(0, 6).map((r) => (

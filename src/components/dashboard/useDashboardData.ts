@@ -12,7 +12,7 @@ const pct = (cur: number, prev: number) => (prev === 0 ? (cur > 0 ? 100 : 0) : (
 export function useDashboardData(est?: string) {
   const { db, today } = useDemo();
   return useMemo(() => {
-    // Fenêtres glissantes de 30 jours : évite un tableau de bord vide (0 F CFA, -100 %) en début de mois.
+    // Fenêtres glissantes de 30 jours : évite un tableau de bord vide (0 FCFA, -100 %) en début de mois.
     const cur = { from: addDays(today, -29), to: today };
     const prev = { from: addDays(today, -59), to: addDays(today, -30) };
     type Win = typeof cur;

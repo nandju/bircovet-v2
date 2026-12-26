@@ -16,6 +16,7 @@ import { clientOutstanding } from "@/lib/calc";
 import { formatXOF, isoLocal, uid } from "@/lib/format";
 import { addVaccination, addVital, declareDeath, transferOwnership } from "@/lib/services/patientsService";
 import type { Patient, VaccineGiven } from "@/lib/types";
+import { Link } from "@/i18n/navigation";
 import { useEffect, useState } from "react";
 
 const Footer = ({ onClose, onSave, disabled, label = "Enregistrer" }: { onClose: () => void; onSave: () => void; disabled?: boolean; label?: string }) => (
@@ -92,6 +93,7 @@ export function VaccinationModal({ patient, isOpen, onClose, preset, onDone }: {
             <button key={k} type="button" role="radio" aria-checked={mode === k} onClick={() => setMode(k)} className={`rounded-lg px-3 py-1.5 ${mode === k ? "bg-white font-medium shadow-sm dark:bg-gray-800" : "text-gray-600"}`}>{label}</button>
           ))}
         </div>}
+        {!preset && mode === "ici" && db.patients.some((x) => x.ownerId === patient.ownerId && x.id !== patient.id && x.vitalStatus === "vivant" && !x.archived) && <p className="text-theme-sm text-gray-600 dark:text-gray-400">Le client est venu avec plusieurs animaux ? <Link className="font-medium text-brand-600 underline" href={`/consultations/groupe?client=${patient.ownerId}`}>Vaccination groupée</Link></p>}
         {mode === "ici" ? (
           <>
             <DemoNotice>La dose sort du stock, le carnet est rempli avec le lot et le rappel, et la ligne est prête à facturer. Rien ne va sur l&apos;ordonnance.</DemoNotice>
@@ -101,7 +103,7 @@ export function VaccinationModal({ patient, isOpen, onClose, preset, onDone }: {
             </FormGrid>
             <VaccinesEditor items={q.vaccines} onChange={(x) => setQ({ ...q, vaccines: x })} species={patient.species} date={q.date} />
             <FormGrid>
-              <NumberField label="Examen avant vaccination facturé" value={q.examPrice} onChange={(x) => setQ({ ...q, examPrice: x || 0 })} min={0} step={500} suffix="F CFA" hint="0 : non facturé" />
+              <NumberField label="Examen avant vaccination facturé" value={q.examPrice} onChange={(x) => setQ({ ...q, examPrice: x || 0 })} min={0} step={500} suffix="FCFA" hint="0 : non facturé" />
               <TextField label="Remarque (facultatif)" value={q.note} onChange={(x) => setQ({ ...q, note: x })} />
             </FormGrid>
             <CheckField label="Animal examiné et apte à la vaccination" checked={q.fit} onChange={(x) => setQ({ ...q, fit: x })} hint="Coché par le vétérinaire responsable : la fiche est validée tout de suite. Sinon, elle attend sa validation." />

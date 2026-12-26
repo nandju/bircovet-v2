@@ -24,9 +24,10 @@ export default function PatientNutritionCard({ patient }: { patient: Patient }) 
     router.push("/alimentation");
   };
   const last = plans[0];
+  const openHome = () => router.push(`/alimentation?onglet=menagere&patient=${patient.id}`);
   const bag = repurchaseItems(db, today).find((r) => r.patient.id === patient.id);
   return (
-    <ComponentCard title="Alimentation" desc="Besoin énergétique, aliment et quantité conseillés" actions={can("consultations", "read") && <Button size="sm" variant="outline" onClick={open}>{last ? "Recalculer la ration" : "Calculer sa ration"}</Button>}>
+    <ComponentCard title="Alimentation" desc="Besoin énergétique, aliment et quantité conseillés" actions={can("consultations", "read") && <><Button size="sm" variant="ghost" onClick={openHome}>Ration ménagère</Button><Button size="sm" variant="outline" onClick={open}>{last ? "Recalculer la ration" : "Calculer sa ration"}</Button></>}>
       {last ? (
         <div className="space-y-3">
           <div className="rounded-2xl bg-brand-25 p-3 dark:bg-brand-500/5">
@@ -34,7 +35,7 @@ export default function PatientNutritionCard({ patient }: { patient: Patient }) 
             <p className="text-lg font-semibold text-gray-900 dark:text-white">{last.energy} kcal par jour</p>
             {last.foods.map((f) => (
               <p key={f.name} className="text-sm text-gray-700 dark:text-gray-300">
-                {f.name} : <strong>{roundGrams(f.grams)} g/jour</strong>{last.meals > 1 ? ` (${last.meals} repas de ${roundGrams(f.grams / last.meals)} g)` : ""} · {Math.round(f.me / 10)} kcal/100 g
+                {f.name} : <strong>{roundGrams(f.grams)} g/jour</strong>{last.meals > 1 ? ` (${last.meals} repas de ${roundGrams(f.grams / last.meals)} g)` : ""}{f.me > 0 ? ` · ${Math.round(f.me / 10)} kcal/100 g` : ""}
               </p>
             ))}
             {bag && (

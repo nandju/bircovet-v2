@@ -36,6 +36,7 @@ const GROUPS: { title: string; tasks: Task[] }[] = [
     title: "Soigner",
     tasks: [
       { label: "Faire une consultation", hint: "Examen, actes, facture", href: "/consultations/nouvelle", module: "consultations", action: "create", emoji: "🩺" },
+      { label: "Plusieurs animaux du même client", hint: "Vaccination ou consultation groupée", href: "/consultations/groupe", module: "consultations", action: "create", emoji: "🐕" },
       { label: "Aller chez un client (domicile)", hint: "Urgence ou visite", href: "/consultations/domicile", module: "consultations", emoji: "🏠" },
       { label: "Calculer une dose", hint: "Selon le poids", href: "/stock/calculateur", module: "stock", emoji: "💉" },
       { label: "Hospitaliser un animal", hint: "Admission", href: "/hospitalisation?nouveau=1", module: "hospitalisation", action: "create", emoji: "🛏️" },

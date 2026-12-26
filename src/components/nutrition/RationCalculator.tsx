@@ -10,34 +10,27 @@ import { useRouter } from "@/i18n/navigation";
 import { waText } from "@/lib/humanText";
 import ComponentCard from "@/components/common/ComponentCard";
 import { CheckField, FormGrid, NumberField, SelectField, TextAreaField } from "@/components/form/Field";
-import { BCS_OPTIONS } from "@/components/patients/PatientModals";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useToast } from "@/context/ToastContext";
-import { clientName } from "@/lib/calc";
 import { addDays, formatDate, formatXOF, uid } from "@/lib/format";
 import { waNumber } from "@/lib/followup";
 import {
   analyzeFood,
-  CAT_ACTIVITY,
-  CAT_BREEDS,
   checkNeed,
-  DOG_ACTIVITY,
-  DOG_BREEDS,
   energyNeed,
   foodAdviceText,
   gramsFor,
-  leanWeight,
   mixedRation,
   nutrientNeeds,
   rationText,
   recommendedMe,
   roundGrams,
-  STAGES,
   suggestFoods,
 } from "@/lib/petNutrition";
 import { saveNutritionPlan } from "@/lib/services/nutritionService";
 import { PrescriptionModal } from "@/components/prescriptions/PrescriptionModals";
+import ProfileForm from "./ProfileForm";
 import { FoodDetailModal, FoodSummary } from "./FoodDetail";
 import { durationText, FRESH_DAYS, packOptions, recommendedPack, repurchaseSentence } from "@/lib/repurchase";
 import type { NutritionProfile } from "@/lib/types";
@@ -53,13 +46,12 @@ const STATUS = {
 };
 
 export { ageMonths, isDogOrCat, PATIENT_KEY, profileFromPatient, speciesOf } from "./patientProfile";
-import { isDogOrCat, PATIENT_KEY, profileFromPatient } from "./patientProfile";
+import { PATIENT_KEY, profileFromPatient } from "./patientProfile";
 
 /** Calcul de ration : besoin énergétique, besoins nutritionnels, quantité d'aliment, aliments conseillés. */
 export default function RationCalculator({ initialFoodId }: { initialFoodId?: string }) {
   const { db, run, today, can } = useDemo();
   const toast = useToast();
-  const animals = useMemo(() => db.patients.filter((p) => !p.archived && p.vitalStatus === "vivant" && isDogOrCat(p)).sort((a, b) => a.name.localeCompare(b.name)), [db.patients]);
   const [pid, setPid] = useState("");
   const [p, setP] = useState<NutritionProfile>({ species: "chien", stage: "adulte", sterilised: false, breed: "autre", activity: "normal", bcs: 5, weight: 15 });
   const [foodId, setFoodId] = useState("");
@@ -115,7 +107,6 @@ export default function RationCalculator({ initialFoodId }: { initialFoodId?: st
     setFoodId(f.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialFoodId]);
-  const set = <K extends keyof NutritionProfile>(k: K, v: NutritionProfile[K]) => setP((s) => ({ ...s, [k]: v }));
   const dog = p.species === "chien";
   const pt = db.patients.find((x) => x.id === pid);
   const ready = p.weight > 0 && (p.stage !== "croissance" || true);
@@ -130,7 +121,6 @@ export default function RationCalculator({ initialFoodId }: { initialFoodId?: st
   const g2 = mix && ab && grams2 > 0 ? grams2 : 0;
   const mixRes = e && a && ab && g2 ? mixedRation(e.energy, a.me, ab.me, g2) : undefined;
   const grams1 = e && a ? (mixRes ? mixRes.grams1 : gramsFor(e.energy, a.me)) : 0;
-  const lean = leanWeight(p.weight, p.bcs);
   const target = e?.weightUsed ?? p.weight;
   const cost = (f: typeof food, g: number) => (f?.packKg && f.packPrice ? (f.packPrice / f.packKg) * (g / 1000) : undefined);
   const dayCost = (cost(food, grams1) ?? 0) + (fb ? cost(fb, g2) ?? 0 : 0);
@@ -165,37 +155,7 @@ export default function RationCalculator({ initialFoodId }: { initialFoodId?: st
           <button type="button" onClick={() => router.back()} className="rounded-full bg-accent-400 px-3 py-1 font-medium hover:bg-accent-300">Revenir à la consultation</button>
         </div>
       )}
-      <ComponentCard title="Profil de l'animal" desc="Choisissez l'animal en consultation : espèce, poids, note d'état corporel et âge sont repris de sa fiche." className="xl:col-span-2" collapsible="open" foldKey="ration-profil" summary={`${pt ? `${pt.name} · ` : ""}${dog ? "Chien" : "Chat"} · ${f1(p.weight)} kg · ${p.stage}`}>
-        <FormGrid>
-          <SelectField label="Animal (facultatif)" value={pid} onChange={choose} options={animals.map((x) => ({ value: x.id, label: `${x.name} · ${x.species} · ${clientName(db, x.ownerId)}` }))} allowEmpty placeholder="Calcul libre, sans dossier" className="sm:col-span-2" />
-          <SelectField label="Espèce" value={p.species} onChange={(x) => setP({ ...p, species: x as NutritionProfile["species"], breed: "autre", activity: x === "chat" ? "interieur" : "normal" })} options={[{ value: "chien", label: "Chien" }, { value: "chat", label: "Chat" }]} />
-          <SelectField label="Stade" value={p.stage} onChange={(x) => set("stage", x as NutritionProfile["stage"])} options={STAGES.map((s) => ({ value: s.key, label: s.label }))} />
-          <NumberField label="Poids actuel" required suffix="kg" value={p.weight} onChange={(x) => set("weight", x)} min={0} step={0.1} />
-          <SelectField label="Note d'état corporel" value={String(p.bcs)} onChange={(x) => set("bcs", Number(x))} options={BCS_OPTIONS} />
-          {(p.stage === "adulte" || p.stage === "senior") && (
-            <NumberField label="Poids optimal visé" suffix="kg" value={p.targetWeight ?? NaN} onChange={(x) => set("targetWeight", Number.isFinite(x) ? x : undefined)} min={0} step={0.1} hint={`Poids maigre estimé : ${f1(lean)} kg (laisser vide pour l'utiliser)`} />
-          )}
-          {p.stage === "croissance" && (
-            <>
-              <NumberField label="Âge" suffix="mois" value={p.ageMonths ?? NaN} onChange={(x) => set("ageMonths", Number.isFinite(x) ? x : undefined)} min={0} step={0.5} />
-              <NumberField label="Poids adulte attendu" suffix="kg" value={p.adultWeight ?? NaN} onChange={(x) => set("adultWeight", Number.isFinite(x) ? x : undefined)} min={0} step={0.5} hint={pt && p.adultWeight ? "Estimé sur la courbe de croissance : corrigez si vous connaissez la race ou les parents" : "Race, parents ou courbe de croissance"} />
-            </>
-          )}
-          {(p.stage === "gestation" || p.stage === "lactation") && (
-            <>
-              <NumberField label={p.stage === "gestation" ? "Semaine de gestation" : "Semaine de lactation"} value={p.week ?? NaN} onChange={(x) => set("week", Number.isFinite(x) ? x : undefined)} min={1} max={9} />
-              {p.stage === "lactation" && <NumberField label={dog ? "Nombre de chiots" : "Nombre de chatons"} value={p.litter ?? NaN} onChange={(x) => set("litter", Number.isFinite(x) ? x : undefined)} min={1} max={14} />}
-            </>
-          )}
-          <SelectField label="Race" value={p.breed} onChange={(x) => set("breed", x)} options={(dog ? DOG_BREEDS : CAT_BREEDS).map((b) => ({ value: b.key, label: `${b.label}${b.k !== 1 ? ` (k ${f1(b.k, 1)})` : ""}` }))} />
-          {(p.stage === "adulte" || p.stage === "senior") && <SelectField label="Activité" value={p.activity} onChange={(x) => set("activity", x)} options={(dog ? DOG_ACTIVITY : CAT_ACTIVITY).map((b) => ({ value: b.key, label: b.label }))} />}
-          <div className="space-y-2 sm:col-span-2">
-            <CheckField label="Stérilisé(e) ou castré(e)" checked={p.sterilised} onChange={(x) => set("sterilised", x)} />
-            {(p.stage === "adulte" || p.stage === "senior") && <CheckField label="Programme d'amaigrissement (k = 0,8, calcul sur le poids visé)" checked={!!p.weightLoss} onChange={(x) => set("weightLoss", x)} />}
-            <CheckField label="Prédisposé au surpoids (aliment moins dense conseillé)" checked={!!p.overweightRisk} onChange={(x) => set("overweightRisk", x)} />
-          </div>
-        </FormGrid>
-      </ComponentCard>
+      <ProfileForm pid={pid} onChoose={choose} p={p} setP={setP} className="xl:col-span-2" />
 
       <div className="space-y-4 xl:col-span-3">
         {e && (
@@ -454,7 +414,7 @@ export default function RationCalculator({ initialFoodId }: { initialFoodId?: st
   );
 }
 
-const Kpi = ({ l, v, sub, strong }: { l: string; v: string; sub?: string; strong?: boolean }) => (
+export const Kpi = ({ l, v, sub, strong }: { l: string; v: string; sub?: string; strong?: boolean }) => (
   <div className={cn("rounded-2xl p-3", strong ? "bg-brand-500 text-white" : "bg-gray-50 dark:bg-white/3")}>
     <p className={cn("text-theme-xs", strong ? "text-white/80" : "text-gray-500")}>{l}</p>
     <p className={cn("text-base font-semibold whitespace-nowrap tabular-nums", !strong && "text-gray-900 dark:text-white")}>{v}</p>
@@ -463,20 +423,20 @@ const Kpi = ({ l, v, sub, strong }: { l: string; v: string; sub?: string; strong
 );
 
 /** Barre : calories apportées par chaque aliment face au besoin du jour. */
-function EnergyBar({ need, parts }: { need: number; parts: { label: string; kcal: number }[] }) {
+export function EnergyBar({ need, parts }: { need: number; parts: { label: string; kcal: number }[] }) {
   const total = parts.reduce((t, p) => t + p.kcal, 0);
   const max = Math.max(need, total) * 1.05;
-  const colors = ["bg-brand-500", "bg-warning-400"];
+  const colors = parts.length > 2 ? ["bg-brand-500", "bg-warning-400", "bg-success-500", "bg-accent-400", "bg-gray-400"] : ["bg-brand-500", "bg-warning-400"];
   return (
     <div>
       <div className="relative h-5 overflow-hidden rounded-full bg-gray-100 dark:bg-white/10">
         <div className="flex h-full">
-          {parts.map((p, i) => <div key={p.label} className={cn("h-full", colors[i % 2])} style={{ width: `${(p.kcal / max) * 100}%` }} title={`${p.label} : ${Math.round(p.kcal)} kcal`} />)}
+          {parts.map((p, i) => <div key={p.label} className={cn("h-full", colors[i % colors.length])} style={{ width: `${(p.kcal / max) * 100}%` }} title={`${p.label} : ${Math.round(p.kcal)} kcal`} />)}
         </div>
         <div className="absolute inset-y-0 w-0.5 bg-gray-900 dark:bg-white" style={{ left: `${(need / max) * 100}%` }} title={`Besoin : ${Math.round(need)} kcal`} />
       </div>
       <p className="mt-1 flex flex-wrap gap-x-4 text-theme-xs text-gray-600 dark:text-gray-400">
-        {parts.map((p, i) => <span key={p.label}><span className={cn("me-1 inline-block size-2 rounded-full", colors[i % 2])} />{p.label} : {Math.round(p.kcal)} kcal</span>)}
+        {parts.map((p, i) => <span key={p.label}><span className={cn("me-1 inline-block size-2 rounded-full", colors[i % colors.length])} />{p.label} : {Math.round(p.kcal)} kcal</span>)}
         <span>Besoin : {Math.round(need)} kcal · apport {Math.round((total / need) * 100)} %</span>
       </p>
     </div>

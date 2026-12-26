@@ -5,7 +5,7 @@ import {clStaffDay,clFamilies} from "@/lib/dailyOps";
 import type {Patient,Client} from "@/lib/types";
 
 export function ClOwner({value,set}:{value?:Client["civility"];set:(x:Client["civility"])=>void}){
- return <label className="cr-form">Civilité<select value={value||""} onChange={e=>set(e.target.value as Client["civility"]||undefined)}><option value="">Non précisée</option><option value="M.">Monsieur</option><option value="Mme">Madame</option><option value="Mlle">Mademoiselle</option></select></label>
+ return <label className="cr-form">Civilité<select value={value||""} onChange={e=>set(e.target.value as Client["civility"]||undefined)}><option value="">Non précisée</option><option value="M.">👨 Monsieur</option><option value="Mme">👩 Madame</option><option value="Mlle">👩 Mademoiselle</option></select></label>
 }
 export function ClHeight({value,set}:{value?:number;set:(x?:number)=>void}){
  return <label className="cr-form">Taille au garrot (cm)<input type="number" min="0.01" step="any" value={value??""} placeholder="Facultatif" onChange={e=>set(e.target.value?Number(e.target.value):undefined)}/></label>

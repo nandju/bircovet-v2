@@ -1,6 +1,7 @@
 "use client";
 
-import { pushSupported, systemNotify } from "@/components/common/AlertCenter";
+import AgendaAlertsCard from "@/components/agenda/AgendaAlertsCard";
+import { pushSupported, systemNotify } from "@/lib/deviceAlerts";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
@@ -72,8 +73,12 @@ export default function AlertsSettingsPage() {
             </p>
           </div>
           {perm !== "granted" && <Button size="sm" variant="soft" onClick={ask} disabled={perm === "indisponible"}>Autoriser le push</Button>}
-          <Button size="sm" variant="outline" onClick={() => { run(sendTestNotification, {}); systemNotify("Cliva", "Test de notification push."); }}>Tester</Button>
+          <Button size="sm" variant="outline" onClick={() => { run(sendTestNotification, {}); void systemNotify("Cliva", "Test de notification push."); }}>Tester</Button>
         </div>
+      </section>
+      <section className="rounded-3xl border border-gray-200/70 bg-white p-4 shadow-cliva dark:border-gray-800 dark:bg-white/3">
+        <h2 className="mb-3 text-base font-semibold text-gray-800 dark:text-white/90">Alertes de l&apos;agenda</h2>
+        <AgendaAlertsCard />
       </section>
       {!isDG && <p className="text-sm text-gray-500">Consultation seule : seul le DG modifie les règles.</p>}
       {groups.map((g) => (

@@ -52,7 +52,7 @@ import {deleteLexiconTerm} from "./services/lexiconService";
 import {deleteConversation} from "./services/aiService";
 import type {ActionCtx,DemoDB,ServiceResult} from "./types";
 type RemovalAction=(db:DemoDB,ctx:ActionCtx,input:never)=>ServiceResult<unknown>;
-export const removalActions:Record<string,RemovalAction>={
+export const removalActions=():Record<string,RemovalAction>=>({
  "crmService.deleteWrittenReport":deleteWrittenReport,
  "examReportService.deleteExamReport":deleteExamReport,
  "labResultService.deleteLabResult":deleteLabResult,
@@ -105,4 +105,4 @@ export const removalActions:Record<string,RemovalAction>={
  "staffService.cancelLeave":cancelLeave,
  "lexiconService.deleteLexiconTerm":deleteLexiconTerm,
  "aiService.deleteConversation":deleteConversation,
-};
+});

@@ -27,9 +27,9 @@
 const DEV = new URL(self.location.href).searchParams.has("dev");
 // Suffixe v2 : les téléphones déjà installés reçoivent le nouveau logo et le
 // nouveau CSS (les anciens caches « cliva-* » sont supprimés à l'activation).
-const META = "cliva-meta-v2";
-const STATIC = "cliva-static-v2";
-const PAGES_PREFIX = "cliva-pages-v2-";
+const META = "cliva-meta-v3";
+const STATIC = "cliva-static-v3";
+const PAGES_PREFIX = "cliva-pages-v3-";
 const BUILD_KEY = "/__cliva/build";
 const MANIFEST_URL = "/offline-manifest.json";
 // Identifiant factice des modèles de routes dynamiques ([id]).

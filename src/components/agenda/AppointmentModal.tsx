@@ -123,6 +123,9 @@ export default function AppointmentModal({ isOpen, onClose, appointment, default
                 </Button>}
               </>
             )}
+            {appointment && !["annule"].includes(appointment.status) && !appointment.consultationId && appointment.clientId && can("consultations", "create") && db.patients.filter((p) => p.ownerId === appointment.clientId && !p.archived && p.vitalStatus === "vivant").length > 1 && (
+              <Button size="sm" variant="outline" onClick={() => { onClose(); router.push(`/consultations/groupe?rdv=${appointment.id}`); }}>Démarrer la visite groupée</Button>
+            )}
             {appointment && appointment.status !== "annule" && (
               <Button size="sm" variant="outline" onClick={() => setGcal({ ref: `rdv:${appointment.id}`, event: eventFromAppointment(db, appointment, gcalSettingsOf(db, user?.id).privacy) })}>
                 {sentFor(db, `rdv:${appointment.id}`, user?.id) ? "Google Agenda ✓" : "Google Agenda"}

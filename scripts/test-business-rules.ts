@@ -3,6 +3,14 @@
  * Lancer : npm run test:rules
  */
 import { accountBalance, docTotal, invoiceBalance, isActiveInvoice, lineTotal, productStock, invoiceTotal, bracketAmount } from "../src/lib/calc";
+import { preventionStatus } from "../src/lib/preventionStatus";
+import { healthBook as bookOf } from "../src/lib/healthBook";
+import { setClientIcon } from "../src/lib/services/clientsService";
+import { clientIcon, genderOf } from "../src/lib/clientIcon";
+import { createGroupVisit, finishGroupVisit, groupConsultations, groupVisitProblem } from "../src/lib/services/groupVisitService";
+import { rateClient, saveClientStars } from "../src/lib/services/clientsService";
+import { starText } from "../src/lib/clientStars";
+import { plateFor, plateShapes } from "../src/lib/bodyPlates";
 import type { Prescription } from "../src/lib/types";
 import { isoLocal, withIdTape, addDays } from "../src/lib/format";
 import { cleanDecimalDraft, formatDecimalInput, isDecimalDraft, normalizeDecimal, parseDecimal } from "../src/lib/decimal";
@@ -643,13 +651,15 @@ test("Personnel : solde de congés contrôlé, approbation ajoutée à l'agenda"
   check(workingDays("2026-11-02", "2026-11-08") === 6, "6 jours ouvrables (dimanche exclu)");
   const y = String(Number(today.slice(0, 4)) + 1);
   ko(requestLeave(db, ctx(ASST), { userId: VET, kind: "conge", start: `${y}-03-02`, end: `${y}-03-03`, reason: "x" }), "pas pour un autre", "DG");
-  ko(requestLeave(db, ctx(ASST), { userId: ASST, kind: "conge", start: `${y}-01-05`, end: `${y}-02-20`, reason: "Long" }), "solde dépassé", "solde");
+  ko(requestLeave(db, ctx(ASST), { userId: ASST, kind: "conge", start: `${y}-08-03`, end: `${y}-09-20`, reason: "Long" }), "solde dépassé", "solde");
+  // Les congés de démonstration suivent la date du jour : on compare avant et après.
+  const taken0 = leaveBalance(db, ASST, y).taken;
   const id = ok(requestLeave(db, ctx(ASST), { userId: ASST, kind: "conge", start: `${y}-03-02`, end: `${y}-03-07`, reason: "Repos" }), "demande")!;
   ko(decideLeave(db, ctx(ASST), { id, approve: true }), "validation réservée au DG", "DG");
   const una = db.unavailabilities.length;
   ok(decideLeave(db, ctx(DG), { id, approve: true }), "approbation");
   check(db.unavailabilities.length === una + 1, "indisponibilité créée dans l'agenda");
-  check(leaveBalance(db, ASST, y).taken === workingDays(`${y}-03-02`, `${y}-03-07`), "jours ouvrables décomptés");
+  check(leaveBalance(db, ASST, y).taken - taken0 === workingDays(`${y}-03-02`, `${y}-03-07`), "jours ouvrables décomptés");
 });
 
 test("Exploitation multi-espèces : un lot par espèce, type mixte, catégorie d'éleveur", () => {
@@ -2555,6 +2565,20 @@ void (async () => {
     });
     if (apv0?.removal) (apv0.removal as { kind: string }).kind = "depense";
     before.settings.removalRules = { ...before.settings.removalRules, [ASST]: { encaissement: "demande" as const, photoPatient: "bloque" as const } };
+    // v119 : étoiles et icônes des clients, visite groupée (soin administré + rappel
+    // relié par careId), logo de la clinique, gabarit de document, alertes d'agenda
+    // et validations des posologies tox (objets uniques), ration ménagère.
+    const cli0 = before.clients[0]!;
+    Object.assign(cli0, { stars: 4, icon: "eleveur" as const, civility: "M." as const });
+    Object.assign(consult0, { visitGroup: "gv-rt", administered: [{ id: "gc-rt", productId: before.products[0]!.id, qty: 1, route: "SC", price: 1500 }] });
+    pat0.vaccinations.push({ id: "v-rt-1", name: "Vermifuge", date: today, nextDue: "2028-03-01", authorId: VET, consultationId: consult0.id, productId: before.products[0]!.id, careId: "gc-rt" });
+    before.settings.branding = { ...before.settings.branding, logoDataUrl: "data:image/png;base64,iVBORw0KGgo=" };
+    before.settings.docTemplate = { ...(before.settings.docTemplate ?? {}), clivaMention: true, rccm: "CI-ABJ-2026-B-1234", showEditor: false };
+    before.agendaAlertLog = { "agenda:evt-rt:2026-12-25T08:00:60": today };
+    before.toxValidation = { hash: "h-rt", byId: VET, at: now, doses: { "d-1": { min: 1, max: 2 } }, conc: { bleu: 10 } };
+    before.toxFarmValidation = { hash: "h-rt-f", byId: VET, at: now, doses: {}, conc: {} };
+    const planRt = before.nutritionPlans?.[0];
+    if (planRt) (planRt as { home?: { name: string; grams: number }[] }).home = [{ name: "Poulet, filet sans peau cru", grams: 200 }];
     type AnyState = Record<string, unknown>;
 
     // 1. Écriture complète puis reconstitution : identique au départ, champ par champ.
@@ -5522,6 +5546,122 @@ test("Bandeau · publication interne, délégation limitée et révocation",()=>
 });
 
 import {necError,necText,necProfile,necLabel} from "../src/lib/condition";
+test("v110 : vaccination groupée (chien et chat), animal reporté non vacciné, une seule facture, tout ou rien", () => {
+  let db = createSeed(new Date());
+  const vac = db.products.find((p) => p.category === "vaccin" && db.lots.some((l) => l.productId === p.id && l.establishmentId === "est-abj" && l.status === "disponible" && l.expiryDate > "2027-06-01" && l.qtyAvailable > 5))!;
+  const owner = db.clients.find((c) => !c.isWalkIn && db.patients.filter((p) => p.ownerId === c.id && p.vitalStatus === "vivant" && !p.archived).length >= 3)!;
+  const pets = db.patients.filter((p) => p.ownerId === owner.id && p.vitalStatus === "vivant" && !p.archived).slice(0, 3);
+  const mk = (i: number, state: "" | "apte" | "report", note = "") => ({ patientId: pets[i]!.id, state, note, weightKg: 5 + i, vaccines: [{ id: `gv-${i}`, productId: vac.id, qty: 1, price: 8000, nextDue: "2027-12-01" }], care: [], actPrice: i === 0 ? 3000 : 0 });
+  const base = { mode: "vaccination" as const, clientId: owner.id, date: today, vetId: VET, reason: "", anamnesis: "", carePlan: "", invoice: true };
+  const stock = () => db.lots.filter((l) => l.productId === vac.id).reduce((t, l) => t + l.qtyAvailable, 0);
+  const s0 = stock(), n0 = db.consultations.length;
+  check(!!groupVisitProblem(db, { ...base, animals: [mk(0, "apte"), mk(1, "")] }), "état obligatoire pour chaque animal");
+  check(!createGroupVisit(db, ctx(VET), { ...base, animals: [mk(0, "apte"), mk(1, "report")] }).ok, "raison du report obligatoire");
+  check(!createGroupVisit(db, ctx(VET), { ...base, animals: [mk(0, "apte"), mk(0, "apte")] }).ok, "pas deux fois le même animal");
+  const stranger = db.patients.find((p) => p.ownerId !== owner.id && p.vitalStatus === "vivant")!;
+  check(!createGroupVisit(db, ctx(VET), { ...base, animals: [mk(0, "apte"), { ...mk(1, "apte"), patientId: stranger.id }] }).ok, "un seul propriétaire");
+  const big = createGroupVisit(db, ctx(VET), { ...base, animals: [mk(0, "apte"), { ...mk(1, "apte"), vaccines: [{ id: "gv-x", productId: vac.id, qty: 99999, price: 0 }] }] });
+  check(!big.ok && stock() === s0 && db.consultations.length === n0, "stock insuffisant : rien n'est enregistré");
+  const r = createGroupVisit(db, ctx(VET), { ...base, animals: [mk(0, "apte"), mk(1, "apte"), mk(2, "report", "Fièvre")] });
+  check(r.ok, r.ok ? "" : r.error);
+  if (!r.ok) return;
+  db = r.db;
+  const made = r.data!.consultations.map((x) => db.consultations.find((c) => c.id === x.id)!);
+  check(made.length === 3 && new Set(made.map((c) => c.visitGroup)).size === 1 && stock() === s0 - 2, "trois fiches liées, deux doses sorties");
+  check(made[0]!.status === "valide" && made[2]!.status === "brouillon" && !made[2]!.vaccines?.length && /Fièvre/.test(made[2]!.exam), "animal reporté : aucune dose, raison notée");
+  check(pets.slice(0, 2).every((p) => db.patients.find((x) => x.id === p.id)!.vaccinations.some((v) => v.nextDue === "2027-12-01" && v.lotRef && made.some((c) => c.id === v.consultationId))) && !db.patients.find((x) => x.id === pets[2]!.id)!.vaccinations.some((v) => v.consultationId === made[2]!.id), "carnets, lots et rappels par animal");
+  const inv = db.invoices.find((x) => x.id === r.data!.invoiceId)!;
+  check(inv.clientId === owner.id && inv.lines.reduce((t, l) => t + l.qty * l.unitPrice, 0) === 19000, "une seule facture : 2 vaccins + 1 examen");
+  check(db.patients.find((x) => x.id === pets[2]!.id)!.vitals.some((v) => v.weightKg === 7), "poids au dossier");
+  const c = createGroupVisit(db, ctx(VET), { ...base, mode: "consultation", reason: "Toux", invoice: false, animals: [{ ...mk(0, "apte"), vaccines: [] }, { ...mk(1, "report", "Toux sèche"), vaccines: [] }] });
+  check(c.ok && c.data!.consultations.every((x) => c.db.consultations.find((y) => y.id === x.id)!.status === "brouillon" && !c.db.consultations.find((y) => y.id === x.id)!.diagnosis), "consultation : aucun diagnostic inventé, fiches à compléter");
+});
+
+test("v110 : étoiles des clients, noms modifiables, sans effet sur les prix", () => {
+  let db = createSeed(new Date());
+  const c = db.clients.find((x) => !x.isWalkIn)!;
+  check(!rateClient(db, ctx(DG), { id: c.id, stars: 6 }).ok && !rateClient(db, ctx(DG), { id: c.id, stars: 1.5 }).ok, "de 1 à 5");
+  const before = JSON.stringify([db.invoices, db.quotes, db.tariffs]);
+  const r = rateClient(db, ctx(DG), { id: c.id, stars: 4, note: "Recommande souvent" });
+  check(r.ok, "classé");
+  if (r.ok) db = r.db;
+  check(starText(db, db.clients.find((x) => x.id === c.id)) === "★★★★" && JSON.stringify([db.invoices, db.quotes, db.tariffs]) === before, "prix inchangés");
+  check(!saveClientStars(db, ctx(VET), { symbol: "♥", labels: ["a", "b", "c", "d", "e"] }).ok, "réglage réservé à la direction");
+  check(!saveClientStars(db, ctx(DG), { symbol: "♥", labels: ["a", "a", "c", "d", "e"] }).ok, "noms différents");
+  const s = saveClientStars(db, ctx(DG), { symbol: "♥", labels: ["a", "b", "c", "d", "e"] });
+  check(s.ok && starText(s.db, s.db.clients.find((x) => x.id === c.id)) === "♥♥♥♥", "symbole changé");
+  const z = rateClient(db, ctx(DG), { id: c.id, stars: 0 });
+  check(z.ok && starText(z.db, z.db.clients.find((x) => x.id === c.id)) === "", "non classé");
+});
+
+test("v112 : prévention groupée (vermifuge seul), rappel relié au soin, ordonnance par animal, fin de visite, un seul suivi", () => {
+  let db = createSeed(new Date());
+  const est = "est-abj";
+  const care = db.products.find((p) => p.clinicUse && p.category !== "vaccin" && db.lots.some((l) => l.productId === p.id && l.establishmentId === est && l.status === "disponible" && l.qtyAvailable > 2))!;
+  const drug = db.products.find((p) => p.category !== "vaccin" && p.id !== care.id)!;
+  const owner = db.clients.find((c) => !c.isWalkIn && db.patients.filter((p) => p.ownerId === c.id && p.vitalStatus === "vivant" && !p.archived).length >= 3)!;
+  const pets = db.patients.filter((p) => p.ownerId === owner.id && p.vitalStatus === "vivant" && !p.archived).slice(0, 3);
+  const mk = (i: number, state: "apte" | "report", note = "") => ({ patientId: pets[i]!.id, state, note, weightKg: 5, vaccines: [], care: [{ id: `gc-${i}`, productId: care.id, qty: 1, route: "SC", price: 1000, nextDue: "2028-01-15" }], actPrice: 0 });
+  const base = { mode: "vaccination" as const, clientId: owner.id, date: new Date().toISOString().slice(0, 10), vetId: VET, reason: "", anamnesis: "", carePlan: "", invoice: true };
+  const line = { productId: drug.id, form: "", route: "Orale", quantity: 2, dose: "1 cp", frequency: "", duration: "", instructions: "" };
+  check(/dose et la quantité/.test(groupVisitProblem(db, { ...base, animals: [{ ...mk(0, "apte"), rx: { lines: [{ ...line, dose: "" }], note: "" } }] }) ?? ""), "ordonnance : dose obligatoire");
+  const r = createGroupVisit(db, ctx(VET), { ...base, animals: [{ ...mk(0, "apte"), rx: { lines: [line], note: "" } }, mk(1, "apte"), mk(2, "report", "Fièvre")] });
+  check(r.ok, r.ok ? "" : r.error);
+  if (!r.ok) return;
+  db = r.db;
+  const g = groupConsultations(db, r.data!.groupId);
+  check(g.length === 3 && g.filter((c) => c.status === "valide").length === 2, "vermifuge seul accepté et validé");
+  const sick = g.find((c) => c.patientId === pets[2]!.id)!;
+  check(!sick.administered?.length && !db.patients.find((p) => p.id === pets[2]!.id)!.vaccinations.some((v) => v.consultationId === sick.id), "animal reporté : aucun soin");
+  const book = bookOf(db, pets[0]!.id);
+  const all = [...book.antiparasitic, ...book.treatments, ...book.vaccines].filter((e) => e.id === "gc-0" || e.nextDue === "2028-01-15");
+  check(all.length === 1 && all[0]!.nextDue === "2028-01-15", "un seul passage au carnet, avec son rappel");
+  check(preventionStatus(db.patients.find((p) => p.id === pets[0]!.id)!, "2028-02-01").late.some((v) => v.careId === "gc-0"), "retard signalé");
+  check(db.followUps.filter((f) => f.status === "actif" && f.source === "consultation" && g.some((c) => c.id === f.sourceId)).length === 1, "un seul suivi pour le client");
+  check(db.prescriptions.filter((x) => g.some((c) => c.id === x.consultationId)).length === 1 && db.invoices.find((x) => x.id === r.data!.invoiceId)!.lines.some((l) => l.productId === drug.id), "ordonnance créée et facturée");
+  check(!finishGroupVisit(db, ctx(VET), { groupId: r.data!.groupId, diagnoses: {}, validate: true, orders: false }).ok, "pas de validation sans diagnostic");
+  const f = finishGroupVisit(db, ctx(VET), { groupId: r.data!.groupId, diagnoses: { [sick.id]: "Syndrome fébrile" }, validate: true, orders: true });
+  check(f.ok && groupConsultations(f.db, r.data!.groupId).every((c) => c.status === "valide") && f.db.prescriptions.filter((x) => g.some((c) => c.id === x.consultationId)).every((x) => x.status === "validee"), "fiches et ordonnances validées ensemble");
+  check(f.ok && f.db.followUps.filter((x) => x.status === "actif" && g.some((c) => c.id === x.sourceId)).length === 2, "l'animal malade garde son propre suivi");
+  const one = createGroupVisit(db, ctx(VET), { ...base, invoice: false, animals: [mk(1, "apte")] });
+  // Matrice cabinet : l'assistant n'a pas la facturation — le DG la délègue d'abord (setRolePermission).
+  const asstSeed = createSeed(new Date());
+  const grant = setRolePermission(asstSeed, ctx(DG), { role: "assistant", module: "facturation", letters: "c" });
+  if (!grant.ok) throw new Error(grant.error);
+  applyRoleSettings(grant.db.settings.permissions);
+  const byAssistant = createGroupVisit(grant.db, ctx(ASST), { ...base, mode: "consultation", reason: "Toux", animals: [{ ...mk(0, "apte"), care: [], actPrice: 5000, diagnosis: "Trachéite" }, { ...mk(1, "apte"), care: [], actPrice: 5000 }] });
+  applyRoleSettings(undefined);
+  check(byAssistant.ok, byAssistant.ok ? "" : `assistant : ${byAssistant.error}`);
+  if (byAssistant.ok) {
+    const c0 = byAssistant.db.consultations.find((c) => c.id === byAssistant.data!.consultations[0]!.id)!;
+    check(c0.status === "brouillon" && c0.diagnosisProposed === "Trachéite", "assistant : diagnostic proposé, fiche à valider par le vétérinaire");
+    check(!finishGroupVisit(byAssistant.db, ctx(ASST), { groupId: byAssistant.data!.groupId, diagnoses: {}, validate: true, orders: false }).ok, "un assistant ne valide pas");
+  }
+  check(one.ok && !one.db.consultations.find((c) => c.id === one.data!.groupId)!.visitGroup, "un seul animal accepté (tournée)");
+});
+
+test("v111 : icône du client, genre lié à la civilité, rien n'est deviné", () => {
+  const db = createSeed(new Date());
+  const c = db.clients.find((x) => !x.isWalkIn && x.type === "particulier" && !x.civility)!;
+  check(clientIcon(c) === undefined, "genre inconnu : pas d'icône");
+  const set = (d: DemoDB, gender: "homme" | "femme" | "", icon?: "eleveur" | "famille") => { const r = setClientIcon(d, ctx(DG), { id: c.id, gender, icon }); if (!r.ok) throw new Error(r.error); return { db: r.db, c: r.db.clients.find((x) => x.id === c.id)! }; };
+  const f = set(db, "femme");
+  check(f.c.civility === "Mme" && clientIcon(f.c)?.emoji === "👩", "femme : Madame");
+  const mlle = { ...f.db, clients: f.db.clients.map((x) => (x.id === c.id ? { ...x, civility: "Mlle" as const } : x)) };
+  check(set(mlle, "femme", "eleveur").c.civility === "Mlle" && clientIcon(set(mlle, "femme", "eleveur").c)?.label === "Éleveuse", "Mademoiselle gardé, éleveuse");
+  check(set(f.db, "homme").c.civility === "M." && genderOf(set(f.db, "").c) === "", "homme, puis non précisé");
+  const e = db.clients.find((x) => x.type === "entreprise")!;
+  check(clientIcon(e)?.emoji === "🏢" && genderOf({ ...e, civility: "M." }) === "", "entreprise : pas de genre");
+});
+
+test("v108 : planches d'état corporel dessinées pour chaque espèce, sans point invalide", () => {
+  for (const [name, plate] of [["Chien", "chien"], ["Chat", "chat"], ["Cheval", "cheval"], ["Bovin", "bovin"], ["Porc", "porc"], ["Ovin", "mouton"], ["Caprin", "chevre"], ["Lapin", "lapin"]] as const) {
+    check(plateFor(name) === plate, `${name} → ${plate}`);
+    for (const f of [-1, -0.5, 0, 0.5, 1]) check(plateShapes(plate, f).every((x) => !/NaN|undefined|Infinity/.test(x.d)), `${name} ${f}`);
+  }
+  check(plateFor("Volaille") === undefined && plateFor("Tortue") === undefined, "pas de planche inventée");
+});
+
 test("NEC · poids distinct, grilles, note zéro et distribution",()=>{
  const horse={species:"Cheval",scale:necProfile("Cheval"),scores:[0],low:350,high:410};
  check(!necError(horse,"Cheval")&&necText(horse,320).includes("Émacié"),"zéro équin valide");
@@ -5828,6 +5968,184 @@ test("v106-2 : redactForRole — pré-inscriptions du portail et prix des forfai
   check(!comptable.preRegistrations!.some((x) => x.id.startsWith("PRE-")) && comptable.preRegistrations!.some((x) => x.id === "pre-manuel"), "comptable : aucune demande du portail (coordonnées de personnes extérieures)");
   for (const r of ["dg", "vet", "assistant", "accueil"]) check(redactForRole(d0, asRole(r)).preRegistrations!.some((x) => x.id.startsWith("PRE-")), r + " : voit les demandes du portail");
   check(redactFigures(d0, asRole("assistant")).herdTemplates![0]!.unitPrice === 0 && redactFigures(d0, asRole("dg")).herdTemplates![0]!.unitPrice === 1500, "prix du forfait masqué sans f, visible pour le DG");
+});
+
+import { bottomPaths } from "../src/lib/bottomBar";
+test("v113 : barre du bas, 4 écrans au plus et jamais un écran interdit", () => {
+  const all = () => true;
+  check(bottomPaths("dg", all).join() === "/,/agenda,/consultations,/stock/vente", "direction");
+  check(bottomPaths("vet", all).includes("/patients"), "vétérinaire");
+  const noSale = bottomPaths("accueil", (p) => p !== "/stock/vente");
+  check(noSale.length === 4 && !noSale.includes("/stock/vente"), "écran interdit remplacé");
+  check(bottomPaths("sr-test", (p) => p === "/").join() === "/", "sous-rôle très limité");
+  for (const r of ["dg", "vet", "accueil", "assistant", "comptable"] as const) check(new Set(bottomPaths(r, all)).size === 4, "sans doublon");
+});
+import { agendaAlertSettings, isAgendaAlert, liveAgendaAlerts, untilText } from "../src/lib/agendaAlerts";
+import { clivaMention } from "../src/lib/docMention";
+import { runAgendaAlerts, saveAgendaAlerts } from "../src/lib/services/alertsService";
+test("v114 : alertes d'agenda (jour, veille, approche), sans doublon entre postes ni fuite d'un événement privé", () => {
+  const base = createSeed(new Date());
+  const est = base.establishments[0]!.id;
+  const dg = base.users.find((u) => u.roleId === "dg")!;
+  const acc = base.users.find((u) => u.roleId === "accueil")!;
+  const model = base.appointments.find((a) => a.patientId)!;
+  const one = { ...model, id: "rdv-t", establishmentId: est, start: "2026-12-28T10:00", status: "confirme" as const, queueStatus: "attendu" as const, teamIds: [] };
+  const priv = { id: "ev-p", ownerId: dg.id, kind: "perso" as const, title: "Secret DG", start: "2026-12-28T10:30", end: "2026-12-28T11:00", participantIds: [], visibility: "prive" as const, othersSee: "occupe" as const, blocksAppointments: false, createdAt: "2026-12-01T08:00" };
+  const d: DemoDB = { ...base, notifications: [], agendaAlertLog: undefined, appointments: [one], missions: [], agendaEvents: [priv] };
+  const c = (now: string, u = dg): ActionCtx => ({ user: u, establishmentId: est, offline: false, now, opKey: `ag-${now}` });
+  const go = (x: DemoDB, now: string, u = dg) => { const r = runAgendaAlerts(x, c(now, u), {}); if (!r.ok) throw new Error(r.error); return r; };
+  const near = (x: DemoDB) => x.notifications.filter((n) => n.rule?.startsWith("agenda@"));
+  // Veille à 17 h
+  const eve = go(d, "2026-12-27T17:00:00").db;
+  check(eve.notifications.some((n) => n.title.startsWith("Demain") && n.toUserIds?.includes(acc.id)), "veille pour l'accueil");
+  check(!eve.notifications.some((n) => n.toUserIds?.includes(acc.id) && n.body.includes("Secret")), "événement privé absent du programme des autres");
+  // Matin du jour
+  const day = go(eve, "2026-12-28T07:30:00").db;
+  check(day.notifications.some((n) => n.title.startsWith("Aujourd'hui") && n.toUserIds?.includes(acc.id)), "jour même");
+  check(!day.notifications.some((n) => n.title.startsWith("Demain")), "la veille est retirée");
+  check(near(day).length === 0, "rien à l'approche trop tôt");
+  // Une heure avant, puis 15 minutes avant : une seule alerte vivante
+  const h1 = go(day, "2026-12-28T09:05:00").db;
+  check(near(h1).length === 1 && near(h1)[0]!.toUserIds!.includes(acc.id), "60 min avant");
+  const twice = go(h1, "2026-12-28T09:06:00", acc);
+  check(twice.data === 0 && near(twice.db).length === 1, "un second poste ne crée pas de doublon");
+  const m15 = go(h1, "2026-12-28T09:46:00").db;
+  check(near(m15).filter((n) => n.title.startsWith("10:00")).length === 1, "15 min avant remplace 60 min");
+  const secret = near(m15).find((n) => n.title.includes("Secret"))!;
+  check(secret.toUserIds!.join() === dg.id, "événement privé : son auteur seulement");
+  // Client arrivé, ou rendez-vous annulé : l'alerte disparaît
+  const came = go({ ...m15, appointments: [{ ...one, queueStatus: "arrive" as const }] }, "2026-12-28T09:50:00").db;
+  check(!near(came).some((n) => n.title.startsWith("10:00")), "client reçu");
+  // Déplacé : une nouvelle alerte part
+  const moved = go({ ...m15, appointments: [{ ...one, start: "2026-12-28T10:40" }] }, "2026-12-28T09:50:00").db;
+  check(near(moved).some((n) => n.title.startsWith("10:40")), "rendez-vous déplacé");
+  check(near(go(m15, "2026-12-28T12:00:00").db).length === 0, "passé : retiré");
+  // Réglages
+  check(!saveAgendaAlerts(d, c("2026-12-28T09:00:00", acc), agendaAlertSettings(d.settings)).ok, "réservé au DG");
+  const off = saveAgendaAlerts(d, c("2026-12-28T09:00:00"), { ...agendaAlertSettings(d.settings), enabled: false });
+  check(off.ok && liveAgendaAlerts(off.db, "2026-12-28T09:46:00").length === 0, "désactivé");
+  const only = saveAgendaAlerts(d, c("2026-12-28T09:00:00"), { ...agendaAlertSettings(d.settings), audience: "concernes" });
+  check(only.ok && !liveAgendaAlerts(only.db, "2026-12-28T09:46:00").some((n) => n.rule === "agenda@2026-12-28T10:00" && one.practitionerId !== acc.id && n.toUserIds!.includes(acc.id)), "personnes concernées");
+  check(untilText("2026-12-28T10:00", new Date("2026-12-28T09:48").getTime()) === "dans 12 min", "compte à rebours");
+  check(m15.notifications.every((n) => !isAgendaAlert(n) || !n.toUserIds!.some((id) => ["editeur", "confrere"].includes(base.users.find((u) => u.id === id)?.roleId ?? ""))), "ni éditeur ni confrère");
+});
+test("v114 : mention Cliva selon l'abonnement", () => {
+  const lic = (features: string[], expiresAt = "2027-12-31") => ({ key: "k", installedAt: "2026-01-01", byId: "u", payload: { v: 1, id: "l", clinicId: "c", clinicName: "C", plan: "P", features, maxUsers: 0, maxSites: 0, issuedAt: "2026-01-01", expiresAt, graceDays: 10 } }) as never;
+  const m = (licence: never | undefined, clivaMention_?: boolean) => clivaMention({ licence, docTemplate: { clivaMention: clivaMention_ }, revokedLicenceIds: [] }, "2026-12-24");
+  check(m(lic([]), false).show && !m(lic([])).canHide, "sans l'option : toujours imprimée");
+  check(!m(lic(["marque_seule"])).show && m(lic(["marque_seule"]), true).show, "avec l'option : retirée, remise au choix");
+  check(m(lic(["marque_seule"], "2026-01-31"), false).show, "abonnement échu : imprimée");
+  check(m(undefined).show && !m(undefined, false).show, "sans licence : au choix");
+});
+import { cleanPrefix, footerText } from "../src/lib/docText";
+import { nextCode } from "../src/lib/services/core";
+test("v115 : plus de « démo » sur les nouveaux documents, numérotation continue", () => {
+  const d = { counters: { invoice: 246 } } as unknown as DemoDB;
+  check(nextCode(d, "invoice", "DEMO-FAC") === "FAC-0247", "le numéro continue sans DEMO");
+  check(cleanPrefix("BIRCO") === "BIRCO", "préfixe choisi conservé");
+  check(footerText({ documentFooter: "DÉMONSTRATION — SANS VALEUR FISCALE. Document généré par l'environnement de test Cliva." }) === "", "ancien pied retiré");
+  check(footerText({ documentFooter: "Merci de votre confiance" }) === "Merci de votre confiance", "pied de la clinique conservé");
+  // État de production : le compteur continue, aucun numéro émis n'est réutilisé, les documents gardent leur code.
+  const prod = createSeed(new Date());
+  const emitted = prod.invoices.map((i) => i.code);
+  const c1 = nextCode(prod, "invoice", "FAC"), c2 = nextCode(prod, "invoice", "FAC");
+  check(c1 !== c2 && !emitted.includes(c1) && !emitted.includes(c2), "aucun numéro déjà émis n'est réutilisé");
+  check(prod.invoices.every((inv, i) => inv.code === emitted[i]), "les documents existants gardent leur code");
+});
+import ciqualRaw from "../src/lib/ciqual/data";
+import { buildCiqual, flagsOf, numOf, rawOf, searchCiqual, showOf, worstFlag } from "../src/lib/ciqual";
+import { computeHome, kcal100, per100, scaleHome } from "../src/lib/ciqual/homeRation";
+import { energyNeed as homeEnergy } from "../src/lib/petNutrition";
+import { REFERENCE_RAW } from "../src/lib/feedTables";
+const cq = buildCiqual(ciqualRaw);
+const byName = (n: string) => { const f = cq.foods.find((x) => x.name === n); if (!f) throw new Error(`Absent de Ciqual : ${n}`); return f; };
+const level = (n: string) => worstFlag(flagsOf(cq, byName(n)));
+test("v116 : table Ciqual complète, valeurs manquantes jamais comptées zéro", () => {
+  check(cq.foods.length === 3484 && cq.cols.length === 74, "3 484 aliments, 74 constituants");
+  check(cq.foods.every((f) => f.row.split(";").length === 74), "chaque ligne a ses 74 valeurs");
+  check(numOf("") === undefined && numOf("t") === 0 && numOf("<0.5") === 0 && numOf("12.3") === 12.3, "manquant, traces, seuil, nombre");
+  check(showOf("") === "—" && showOf("t") === "traces" && showOf("<0.5") === "< 0,5", "affichage");
+  check(searchCiqual(cq, "carotte")[0]!.name === "Carotte, crue" && searchCiqual(cq, "poulet filet cuit").length > 0, "recherche simple, repli");
+});
+test("v116 : aliments toxiques pour le chien et le chat", () => {
+  for (const n of ["Oignon, cuit", "Échalote, crue", "Ail séché, poudre", "Raisin sec", "Raisin noir, cru", "Noix de macadamia, grillée, salée", "Chewing-gum, sans sucres", "Vin doux", "Pâte à pizza, préemballée, crue", "Chocolat, tablette (aliment moyen)"]) check(level(n) === "toxique", n);
+  for (const n of ["Riz blanc, cru", "Carotte, crue", "Poulet, filet sans peau cru", "Poulet, cuisse, viande crue"]) check(level(n) === undefined, `${n} : libre`);
+  check(level("Foie, poulet, cru") === "prudence" && level("Sauce froide (aliment moyen)") === "prudence", "foie, sauces : prudence");
+  check(level("Pâte à pizza, préemballée, cuite") !== "toxique", "pâte cuite");
+  const oil = cq.foods.find((f) => /^Huile de pépins? de raisin/.test(f.name));
+  check(!oil || worstFlag(flagsOf(cq, oil)) !== "toxique", "huile de pépins de raisin");
+});
+test("v116 : ration ménagère", () => {
+  const chicken = byName("Poulet, filet sans peau cru"), rice = byName("Riz blanc, cru");
+  const prof = { species: "chien" as const, stage: "adulte" as const, sterilised: false, breed: "autre", activity: "normal", bcs: 5, weight: 15 };
+  const e = homeEnergy(prof);
+  const v = (f: typeof rice, k: string) => numOf(rawOf(cq, f, k)) ?? 0;
+  check(Math.abs(kcal100(per100(cq, rice, "chien"), "chien") - (4 * v(rice, "prot") + 9 * v(rice, "lip") + 4 * v(rice, "gluc"))) < 0.01, "énergie d'Atwater");
+  const items = [{ id: "a", code: chicken.code, name: chicken.name, grams: 200 }, { id: "b", code: rice.code, name: rice.name, grams: 200 }];
+  const r = computeHome(cq, items, prof, e);
+  check(r.rows.find((x) => x.key === "ca")!.status === "bas", "viande et riz : calcium insuffisant");
+  check(Math.abs(r.totals.ca! - (v(chicken, "ca") + v(rice, "ca")) * 2 / 1000) < 1e-9, "calcium en grammes");
+  const sup = computeHome(cq, [...items, { id: "c", name: "Complément", grams: 10, values: { ca: 20, p: 5, se: 10 } }], prof, e);
+  check(Math.abs(sup.totals.ca! - r.totals.ca! - 2) < 1e-9 && Math.abs(sup.kcal - r.kcal) < 1e-9, "10 g à 20 % = 2 g de calcium, sans calorie");
+  check(Math.abs((sup.totals.se ?? 0) - (r.totals.se ?? 0) - 100) < 1e-6, "10 g à 10 mg/kg = 100 µg de sélénium");
+  const se = r.rows.find((x) => x.key === "se")!;
+  check(se.status === "incomplet" && se.missing.includes(chicken.name), "« < 20 » ne permet pas de conclure à une carence");
+  const scaled = computeHome(cq, scaleHome(items, r.kcal, e.energy), prof, e);
+  check(Math.abs(scaled.kcal / e.energy - 1) < 0.03, "ajustée au besoin");
+  const carrot = byName("Carotte, crue");
+  check((per100(cq, carrot, "chien").va ?? 0) > 1000 && !((per100(cq, carrot, "chat").va ?? 0) > 100), "le chat n'utilise pas le bêta-carotène");
+});
+test("v116 : matières premières Feedipedia", () => {
+  check(REFERENCE_RAW.length === 20 && REFERENCE_FEEDS.length === 20 && new Set(REFERENCE_RAW.map((r) => r.name)).size === 20, "20 matières premières, sans doublon");
+  check(REFERENCE_FEEDS.every((r) => r.sourceUrl && (r.dm ?? 0) > 0 && (r.dm ?? 0) <= 100), "source et matière sèche");
+  check(!!REFERENCE_FEEDS.find((r) => r.name.startsWith("Soja"))!.note, "précaution sur le soja cru");
+});
+import { TOX, TOX_DOSES, TOX_DRUGS, TOX_PRODUCTS, TOX_SOURCES, toxAmount, toxHash, usableToxDoses, oddToxConc, bigUnit } from "../src/lib/tox";
+import { validateTox, withdrawTox } from "../src/lib/services/toxService";
+test("v118 : intoxications, antidotes et posologies", () => {
+  const near = (a: number | undefined, b: number) => a !== undefined && Math.abs(a - b) < 1e-9;
+  const D = (id: string) => TOX_DOSES.find((d) => d.id === id)!;
+  check(TOX_DOSES.length === 11 && TOX_DOSES.every((d) => !!TOX_DRUGS[d.drug] && !!TOX_SOURCES[d.source] && d.min > 0 && d.max >= d.min), "chaque dose a un produit, une source, des bornes");
+  check(TOX_PRODUCTS.every((p) => !p.antidote || TOX_DOSES.some((d) => d.id === p.antidote && d.kind === "antidote")), "antidote connu");
+  check(!TOX_DOSES.some((d) => d.species.includes("chat") && ["apomorphine", "h2o2"].includes(d.drug)), "chat : ni apomorphine ni eau oxygénée");
+  check(near(toxAmount(D("atropine"), 0.1, 10, 0.5)!.ml, 2) && near(toxAmount(D("vitk1"), 2.5, 20)!.amount, 50), "atropine 2 ml, vitamine K1 50 mg");
+  check(near(toxAmount(D("atipamezole"), 100, 10, 5)!.ml, 0.2) && near(toxAmount(D("dexmed"), 10, 5, 500)!.ml, 0.1), "µg et mg");
+  check(near(toxAmount(D("h2o2"), 2, 40)!.ml, 45) && toxAmount(D("vitk1"), 2.5, NaN) === null, "plafond 45 ml ; sans poids : rien");
+  check(oddToxConc("atropine", 10) && !oddToxConc("atropine", 0.5), "concentration inhabituelle");
+  const base = createSeed(new Date());
+  const ctx = (r: string) => ({ user: base.users.find((u) => u.roleId === r)!, now: "2026-12-26T10:00:00", establishmentId: base.establishments[0]!.id }) as Parameters<typeof validateTox>[1];
+  const input = { hash: toxHash("compagnie"), doses: { atropine: { max: 0.15 }, h2o2: { off: true } }, conc: { atropine: 0.5 } };
+  check(usableToxDoses(base, "chien").length === 0, "rien avant validation");
+  check(!validateTox(base, ctx("accueil"), input).ok && !validateTox(base, ctx("vet"), { ...input, hash: "x" }).ok && !validateTox(base, ctx("vet"), { ...input, doses: { atropine: { max: 5 } } }).ok, "refus : accueil, contenu changé, dose dix fois trop forte");
+  const v = validateTox(base, ctx("vet"), input);
+  if (!v.ok) throw new Error(v.error);
+  const u = usableToxDoses(v.db, "chien");
+  check(u.length === 8, "doses du chien");
+  check(u.find((d) => d.id === "atropine")!.max === 0.15 && !u.some((d) => d.id === "h2o2"), "dose corrigée, dose retirée");
+  const w = withdrawTox(v.db, ctx("vet"), {});
+  check(w.ok && usableToxDoses(w.db, "chien").length === 0, "validation retirée");
+});
+test("v119 : intoxications des animaux d'élevage", () => {
+  const near = (a: number | undefined, b: number) => a !== undefined && Math.abs(a - b) < 1e-9;
+  const F = TOX.elevage, D = (id: string) => F.doses.find((d) => d.id === id)!;
+  check(F.doses.every((d) => !!TOX_DRUGS[d.drug] && !!TOX_SOURCES[d.source] && d.max >= d.min && d.species.length > 0 && d.species.every((x) => F.species.includes(x))), "produit, source, espèces d'élevage");
+  check(F.products.every((p) => (p.antidotes ?? []).every((id) => !!D(id))), "antidotes connus");
+  check(!F.doses.some((d) => d.drug === "atropine" && d.species.includes("caprin")) && !F.doses.some((d) => d.species.includes("volaille")), "pas de dose inventée pour la chèvre ni la volaille");
+  check(near(toxAmount(D("f-atro-rum"), 0.6, 300, 1)!.ml, 180), "atropine bovin 300 kg : 180 mg");
+  check(near(toxAmount(D("f-nitrite"), 10, 400, 100)!.ml, 40) && near(toxAmount(D("f-bleu-rum"), 4, 250, 10)!.ml, 100), "nitrite à 10 %, bleu à 1 %");
+  check(bigUnit(24000, "mg").join(" ") === "24 g" && bigUnit(180, "ml").join(" ") === "180 ml" && bigUnit(1000, "µg").join(" ") === "1 mg", "grandes quantités lisibles");
+  check(near(toxAmount(D("f-vin-bov"), 4, NaN)!.amount, 4) && toxAmount(D("f-vin-bov"), 4, NaN)!.unit === "l", "vinaigre par animal, sans poids");
+  const base = createSeed(new Date());
+  const c = { user: base.users.find((u) => u.roleId === "vet")!, now: "2026-12-26T10:00:00", establishmentId: base.establishments[0]!.id } as Parameters<typeof validateTox>[1];
+  const pet = validateTox(base, c, { hash: toxHash("compagnie"), doses: {}, conc: {} });
+  if (!pet.ok) throw new Error(pet.error);
+  check(usableToxDoses(pet.db, "bovin").length === 0 && usableToxDoses(pet.db, "chat").length === 8, "valider chien et chat ne valide pas l'élevage");
+  check(!validateTox(pet.db, c, { domain: "elevage", hash: toxHash("compagnie"), doses: {}, conc: {} }).ok, "il faut avoir lu la bonne liste");
+  const farm = validateTox(pet.db, c, { domain: "elevage", hash: toxHash("elevage"), doses: {}, conc: { bleu: 10 } });
+  if (!farm.ok) throw new Error(farm.error);
+  check(usableToxDoses(farm.db, "bovin").length === F.doses.filter((d) => d.species.includes("bovin")).length && usableToxDoses(farm.db, "chat").length === 8, "les deux validations coexistent");
+  const w = withdrawTox(farm.db, c, { domain: "elevage" });
+  check(w.ok && usableToxDoses(w.db, "bovin").length === 0 && usableToxDoses(w.db, "chat").length === 8, "retrait séparé");
 });
 
 import { guardRemoval, removalMode } from "../src/lib/removal";

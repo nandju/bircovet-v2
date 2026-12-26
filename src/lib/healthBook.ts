@@ -63,6 +63,8 @@ export function healthBook(db: DemoDB, patientId: string): HealthBook {
 
   // Carnet : vaccins (et déparasitages notés au carnet, par les campagnes par exemple).
   for (const v of pt.vaccinations) {
+    // Le soin est déjà repris de la consultation : la ligne du carnet ne porte que son rappel.
+    if (v.careId && consult(v.consultationId)?.administered?.some((a) => a.id === v.careId)) continue;
     const c = consult(v.consultationId);
     const e: BookEntry = { id: v.id, date: v.date, label: v.name, where: c ? "clinique" : "ailleurs", nextDue: v.nextDue, lotRef: v.lotRef, source: c ? { code: c.code, href: `/consultations/${c.id}` } : undefined };
     (isAntiparasitic(v.name, prod(v.productId)) ? antiparasitic : vaccines).push(e);
@@ -91,7 +93,7 @@ export function healthBook(db: DemoDB, patientId: string): HealthBook {
     if (c.patientId !== pt.id) continue;
     for (const a of c.administered ?? []) {
       const p = prod(a.productId);
-      const e: BookEntry = { id: a.id, date: c.date.slice(0, 10), label: pname(p), detail: `${a.qty.toLocaleString("fr-FR")} ${p?.clinicUse?.unit ?? ""} ${a.route}`.replace(/\s+/g, " ").trim(), where: "clinique", lotRef: a.draws?.map((x) => x.lotRef).join(", ") || undefined, source: { code: c.code, href: `/consultations/${c.id}` } };
+      const e: BookEntry = { id: a.id, date: c.date.slice(0, 10), label: pname(p), detail: `${a.qty.toLocaleString("fr-FR")} ${p?.clinicUse?.unit ?? ""} ${a.route}`.replace(/\s+/g, " ").trim(), nextDue: pt.vaccinations.find((v) => v.careId === a.id)?.nextDue, where: "clinique", lotRef: a.draws?.map((x) => x.lotRef).join(", ") || undefined, source: { code: c.code, href: `/consultations/${c.id}` } };
       (isAntiparasitic(`${pname(p)} ${p?.activeIngredient ?? ""}`, p) ? antiparasitic : treatments).push(e);
     }
   }

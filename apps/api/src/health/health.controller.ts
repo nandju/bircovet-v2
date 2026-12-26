@@ -6,6 +6,7 @@ import { Controller, ForbiddenException, Get, Inject, ServiceUnavailableExceptio
 import { SCHEMA_VERSION } from "@cliva/core";
 import { Public } from "../auth/public.decorator";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
+import { AgendaAlertsService } from "../agenda/agenda-alerts.service";
 import { BriefsCloseService } from "../briefs/briefs-close.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { ClinicStateCache } from "../state/clinic-state-cache.service";
@@ -15,6 +16,7 @@ export class HealthController {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(ClinicStateCache) private readonly cache: ClinicStateCache,
+    @Inject(AgendaAlertsService) private readonly agendaAlerts: AgendaAlertsService,
     @Inject(BriefsCloseService) private readonly briefs: BriefsCloseService,
   ) {}
 
@@ -28,6 +30,7 @@ export class HealthController {
   @Get("live")
   live(): { status: string } {
     this.briefs.tickAll();
+    this.agendaAlerts.tickAll();
     return { status: "ok" };
   }
 

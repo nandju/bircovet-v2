@@ -48,7 +48,7 @@ export default function QueueBoard() {
   return (
     <div className="space-y-4">
       <PageBreadcrumb pageTitle="Accueil et file d'attente" subtitle={`${establishment?.name} · ${list.length} rendez-vous aujourd'hui`} trail={[{ label: "Agenda", href: "/agenda" }]} />
-      <DemoNotice>Règle de démonstration : le paiement préalable précède la prise en charge. Une exception peut être approuvée par le profil DG, avec motif tracé au journal.</DemoNotice>
+      <DemoNotice>Règle : le paiement préalable précède la prise en charge. Une exception peut être approuvée par le profil DG, avec motif tracé au journal.</DemoNotice>
       {list.length === 0 ? (
         <EmptyState title="Aucun rendez-vous aujourd'hui pour cet établissement" action={<Link href="/agenda?nouveau=1" className="text-sm font-medium text-brand-600">Créer un rendez-vous</Link>} />
       ) : (

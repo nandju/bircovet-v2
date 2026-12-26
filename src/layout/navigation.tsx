@@ -1,4 +1,5 @@
 import {
+  BoltIcon,
   PieChartIcon,
   ChatIcon,
   BedIcon,
@@ -137,6 +138,7 @@ export const NAV_GROUPS: NavGroup[] = [
         subItems: [
           { key: "consultationsList", path: "/consultations" },
           { key: "consultationsNew", path: "/consultations/nouvelle" },
+          { key: "consultationsGroup", path: "/consultations/groupe" },
           { key: "consultationsHome", path: "/consultations/domicile" },
           { key: "clinicalCases", path: "/consultations/cas-cliniques" },
           { key: "necropsies", path: "/consultations/autopsies" },
@@ -144,6 +146,7 @@ export const NAV_GROUPS: NavGroup[] = [
           { key: "quickRx", path: "/prescriptions/rapide", module: "prescriptions" },
         ],
       },
+      { key: "poisoning", icon: <BoltIcon />, module: "consultations", path: "/intoxications" },
       { key: "hospitalization", icon: <BedIcon />, module: "hospitalisation", path: "/hospitalisation" },
       { key: "treatments", icon: <PillIcon />, module: "hospitalisation", path: "/traitements" },
       { key: "nutrition", icon: <PawIcon />, module: "consultations", path: "/alimentation" },
@@ -173,6 +176,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { key: "farms", icon: <FarmIcon />, module: "exploitations", path: "/exploitations" },
       { key: "careFollowUp", icon: <PillIcon />, module: "exploitations", path: "/exploitations/suivi" },
       { key: "farmFeed", icon: <FarmIcon />, module: "exploitations", path: "/exploitations/alimentation" },
+      { key: "farmPoisoning", icon: <BoltIcon />, module: "exploitations", path: "/exploitations/intoxications" },
       {
         key: "missions",
         icon: <TruckIcon />,

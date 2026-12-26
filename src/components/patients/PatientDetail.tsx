@@ -45,6 +45,8 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { useModal } from "@/hooks/useModal";
 import { Link, useRouter } from "@/i18n/navigation";
 import { ActivityIcon, AlertTriangleIcon, PencilIcon, PlusIcon, SyringeIcon, TransferIcon } from "@/icons";
+import { ClientIcon } from "@/components/clients/ClientIcon";
+import { ClientStars } from "@/components/clients/ClientStars";
 import { clientName, productName, userName } from "@/lib/calc";
 import { ageFrom, formatDate, formatDateTime } from "@/lib/format";
 import { labelOf } from "@/lib/labels";
@@ -153,6 +155,8 @@ export default function PatientDetail({ id }: { id: string }) {
           </div>
           <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
             Propriétaire :{" "}
+            <ClientIcon client={owner} className="me-1" />
+            <ClientStars client={owner} className="me-1" />
             {can("clients") ? (
               <Link href={`/clients/${p.ownerId}`} className="font-medium text-brand-600 hover:underline dark:text-brand-400">
                 {clientName(db, p.ownerId)}

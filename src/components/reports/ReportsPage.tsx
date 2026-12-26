@@ -19,6 +19,7 @@ import { productName } from "@/lib/calc";
 import { addDays, daysBetween, formatDate, formatXOF, formatExpiry } from "@/lib/format";
 import { baseRole, roleLabel } from "@/lib/permissions";
 import { activityByEstablishment, expensesByCategory, periodSummary, stockAlerts, userActivity, type Period } from "@/lib/services/reportsService";
+import { PageFoot, PageLetterhead } from "@/components/print/PageLetterhead";
 import { exportCsv, printPage } from "@/utils/export";
 import { useMemo, useState } from "react";
 import { saveDashboardPrefs } from "@/lib/services/dashboardService";
@@ -108,7 +109,7 @@ export default function ReportsPage() {
       ...(isDG ? [["Résultat (XOF, confidentiel)", s.result]] : []),
       ["Produits en stock faible", alerts.low.length],
       ["Lots proches de la péremption", alerts.expiring.length],
-      ["Source", "Données fictives locales — démonstration"],
+      ["Source", "Données enregistrées dans Cliva"],
     ]);
 
   const extra = useMemo(() => {
@@ -136,6 +137,7 @@ export default function ReportsPage() {
 
   return (
     <div className="space-y-4 md:space-y-6">
+      <PageLetterhead title="Rapports et statistiques" sub={<p>{formatDate(period.from)} au {formatDate(period.to)}</p>} />
       <PageBreadcrumb
         pageTitle="Rapports et statistiques"
         subtitle={`${formatDate(period.from)} → ${formatDate(period.to)}`}
@@ -147,7 +149,6 @@ export default function ReportsPage() {
           </>
         }
       />
-      <DemoNotice>Statistiques recalculées à partir des données fictives de cette démonstration — elles ne proviennent d&apos;aucune base de données réelle.</DemoNotice>
       <div className="grid grid-cols-1 gap-2 rounded-3xl border border-gray-200/70 bg-white shadow-cliva p-4 sm:grid-cols-2 lg:grid-cols-5 dark:border-gray-800 dark:bg-white/3 print:hidden">
         <Select value={preset} onChange={setPreset} options={PRESETS} />
         {preset === "custom" && (
@@ -305,6 +306,7 @@ export default function ReportsPage() {
           />
         </ComponentCard>
       )}
+      <PageFoot />
     </div>
   );
 }

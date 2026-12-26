@@ -4,6 +4,7 @@
 import { Controller, ForbiddenException, forwardRef, Get, Inject, NotFoundException } from "@nestjs/common";
 import { redactForRole, type User } from "@cliva/core";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
+import { AgendaAlertsService } from "../agenda/agenda-alerts.service";
 import { BriefsCloseService } from "../briefs/briefs-close.service";
 import { IntakePruneService } from "../intake/intake-prune.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -17,6 +18,7 @@ export class StateController {
     @Inject(ClinicStateCache) private readonly cache: ClinicStateCache,
     @Inject(SchemaMigrationService) private readonly migration: SchemaMigrationService,
     @Inject(IntakePruneService) private readonly intakePrune: IntakePruneService,
+    @Inject(forwardRef(() => AgendaAlertsService)) private readonly agendaAlerts: AgendaAlertsService,
     @Inject(forwardRef(() => BriefsCloseService)) private readonly briefs: BriefsCloseService,
   ) {}
 
@@ -38,6 +40,8 @@ export class StateController {
     // Désactivé sous Jest (NODE_ENV=test) pour garder les versions déterministes —
     // les e2e pilotent BriefsCloseService directement, comme le scan d'alertes.
     if (user.roleId === "dg" && process.env.NODE_ENV !== "test") this.briefs.maybeClose(auth.clinicId);
+    // Alertes d’agenda : déclencheur de secours (le principal est /api/health/live).
+    if (user.roleId === "dg" && process.env.NODE_ENV !== "test") this.agendaAlerts.maybeScan(auth.clinicId);
     return { version, data: redactForRole(data, user) };
   }
 

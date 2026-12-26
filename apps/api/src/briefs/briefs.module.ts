@@ -6,5 +6,5 @@ import { PushModule } from "../push/push.module";
 import { StateModule } from "../state/state.module";
 import { BriefsCloseService } from "./briefs-close.service";
 
-@Module({ imports: [forwardRef(() => StateModule), PushModule], providers: [BriefsCloseService], exports: [BriefsCloseService] })
+@Module({ imports: [forwardRef(() => StateModule), forwardRef(() => PushModule)], providers: [BriefsCloseService], exports: [BriefsCloseService] })
 export class BriefsModule {}

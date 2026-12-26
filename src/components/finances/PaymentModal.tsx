@@ -142,7 +142,7 @@ export default function PaymentModal({ isOpen, onClose, clientId, invoiceId, def
       }
     >
       <div className="space-y-4">
-        <DemoNotice>Paiement enregistré localement à titre de démonstration. Aucun débit Mobile Money, carte ou virement n&apos;est effectué.</DemoNotice>
+        <DemoNotice>Cliva enregistre ce paiement dans vos comptes. Aucun débit Mobile Money, carte ou virement n&apos;est effectué.</DemoNotice>
         <FormGrid>
           <SelectField label="Client" required value={client} onChange={(x) => { setClient(x); setTarget(""); }} options={invoiceId ? opts.clients.filter(o => o.value === client) : opts.clients} disabled={!!clientId || !!invoiceId} />
           <NumberField label="Montant" required suffix="FCFA" value={amount} onChange={setAmount} min={0} step={100} />

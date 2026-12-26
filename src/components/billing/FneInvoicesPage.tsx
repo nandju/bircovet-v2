@@ -80,7 +80,7 @@ export default function FneInvoicesPage() {
           <tfoot><tr className="border-t-2 border-gray-800 font-semibold"><td colSpan={4} className="px-1.5 py-1">{list.length} document(s) · {withFne.length} facture(s) FNE · {list.length - withFne.length} bon(s) de livraison</td><td className="px-1.5 py-1 text-end">{total.toLocaleString("fr-FR")}</td><td /></tr></tfoot>
         </table>
       </PrintFrame>
-      <PrintFrame open={docs} onClose={() => setDocs(false)} title={listTitle}>
+      <PrintFrame footer={false} open={docs} onClose={() => setDocs(false)} title={listTitle}>
         {list.slice(0, 50).map((i, k) => (
           <div key={i.id} style={k ? { breakBefore: "page" } : undefined}>
             <BillingDocument

@@ -1,9 +1,13 @@
 "use client";
 
+import AgendaPopups from "@/components/agenda/AgendaPopups";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useToast } from "@/context/ToastContext";
 import { useNotificationPrefs } from "@/hooks/useNotificationPrefs";
 import { notificationCategory, type NotificationPrefs } from "@/lib/notificationPrefs";
+import { agendaAlertStart, isAgendaAlert } from "@/lib/agendaAlerts";
+import { useRouter } from "@/i18n/navigation";
+import { chime, systemNotify } from "@/lib/deviceAlerts";
 import { isRead, visibleTo } from "@/lib/notifications";
 import { attachPushDevice } from "@/lib/pwa";
 import { runAlertScan } from "@/lib/services/alertsService";
@@ -30,27 +34,13 @@ function saveShown(s: Set<string>) {
   }
 }
 
-export const pushSupported = () => typeof window !== "undefined" && "Notification" in window;
-
-/** Affiche une notification système si le navigateur l'autorise (sinon rien). */
-export function systemNotify(title: string, body: string, tag?: string) {
-  try {
-    if (pushSupported() && Notification.permission === "granted") {
-      new Notification(title, { body, tag, icon: "/favicon.ico" });
-      return true;
-    }
-  } catch {
-    /* navigateur sans prise en charge */
-  }
-  return false;
-}
-
 /**
  * Moteur d'alertes côté navigateur : vérifie les règles à l'ouverture puis toutes les 5 minutes,
  * et pousse les nouvelles notifications marquées « push » (notification système + bandeau).
  */
 export default function AlertCenter() {
   const { db, run, user, apiMode } = useDemo();
+  const router = useRouter();
   const toast = useToast();
   const [prefs] = useNotificationPrefs(user?.id);
   const prefsRef = useRef(prefs);
@@ -88,11 +78,31 @@ export default function AlertCenter() {
     };
   }, [userId, apiMode]);
 
+
+  // Appui sur une alerte de l'appareil : ouvrir le bon écran.
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const open = (e: MessageEvent) => {
+      const d = e.data as { type?: string; url?: string } | null;
+      if (d?.type === "cliva-open" && d.url?.startsWith("/") && !d.url.startsWith("//")) router.push(d.url);
+    };
+    navigator.serviceWorker.addEventListener("message", open);
+    return () => navigator.serviceWorker.removeEventListener("message", open);
+  }, [router]);
+
   useEffect(() => {
     if (!user) return;
     const shown = loadShown();
     // Toute nouvelle notification de la personne, selon SES réglages (types).
     const fresh = db.notifications.filter((n) => visibleTo(n, user) && !isRead(n, user.id) && !shown.has(n.id) && prefsRef.current.types[notificationCategory(n)]);
+    // Agenda : prévenir même à l'ouverture (l'événement approche), avec un son pour les imminents.
+    const agenda = fresh.filter(isAgendaAlert);
+    if (agenda.length) {
+      if (agenda.some(agendaAlertStart)) chime();
+      if (document.visibilityState === "hidden" || !document.hasFocus()) for (const n of agenda.slice(0, 3)) void systemNotify(n.title, n.body, n.id, n.link, !!agendaAlertStart(n));
+      agenda.forEach((n) => shown.add(n.id));
+      saveShown(shown);
+    }
     const opening = !ready.current || Date.now() - mountedAt.current < 15_000;
     if (opening) {
       if (!ready.current) mountedAt.current = Date.now();
@@ -111,14 +121,19 @@ export default function AlertCenter() {
     } else if (!apiMode) {
       // Démonstration, onglet en arrière-plan : notification système du navigateur
       // (en mode connecté, le push du serveur s'en charge, application fermée comprise).
-      for (const n of top.filter((x) => x.push)) systemNotify(n.title, n.body, n.id);
+      for (const n of top.filter((x) => x.push)) systemNotify(n.title, n.body, n.id, n.link);
     }
     fresh.forEach((n) => shown.add(n.id));
     saveShown(shown);
   }, [db.notifications, user, toast, apiMode]);
 
   const closePopup = useCallback((id: string) => setPopups((cur) => cur.filter((c) => c.id !== id)), []);
-  return <NotificationPopups items={popups} onClose={closePopup} />;
+  return (
+    <>
+      <NotificationPopups items={popups} onClose={closePopup} />
+      <AgendaPopups />
+    </>
+  );
 }
 
 /** Son court à l'arrivée d'une notification (désactivable, volume réglable). */

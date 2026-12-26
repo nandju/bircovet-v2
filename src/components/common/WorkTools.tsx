@@ -29,20 +29,26 @@ import AppModal from "@/components/common/AppModal";
 import Button from "@/components/ui/button/Button";
 import ComponentCard from "@/components/common/ComponentCard";
 
-export function PersonalActions({defaults}:{defaults:{module:ModuleId;label:string;href:string;action?:"update"|"create";icon:ReactNode}[]}){
+type QuickTool={module:ModuleId;label:string;href:string;action?:"update"|"create";icon:ReactNode};
+/** `first` : actions propres à la vue (rural, gestion). Elles précèdent la liste habituelle de la personne, sans l’effacer. */
+export function PersonalActions({defaults,first=[],view="clinique"}:{defaults:QuickTool[];first?:QuickTool[];view?:string}){
  const {user,can,establishment}=useDemo();
  const t=useTranslations("sidebar");
- const key="cliva.shortcuts."+establishment?.id+"."+user?.id;
+ const base="cliva.shortcuts."+establishment?.id+"."+user?.id;
+ const key=view==="clinique"?base:base+"."+view;
  const [config,setConfig]=useState<{key:string;list:string[]}|null>(null);
  const [editing,setEditing]=useState(false);
  const [query,setQuery]=useState("");
  const [warning,warn]=useState(false);
+ const lead=first.filter(x=>can(x.module,x.action??"create")&&canOpenPath(can,x.href));
  const tools=defaults.filter(x=>can(x.module,x.action??"create")&&canOpenPath(can,x.href));
  const pages=NAV_GROUPS.flatMap(g=>g.items.flatMap(i=>(i.subItems?.length?i.subItems:i.path?[{path:i.path,key:i.key}]:[]).filter(s=>s.path!=="/"&&canOpenPath(can,s.path)).map(s=>({href:s.path,label:s.path==="/stock/calculateur"?"Calculateur de dose":s.path==="/stock"?t("items.stock"):t("items."+s.key),icon:i.icon}))));
  const calc=pages.find(p=>p.href==="/stock/calculateur");
- const all=[...new Map([...pages,...tools].map(x=>[x.href,x])).values()];
+ const all=[...new Map([...pages,...tools,...lead].map(x=>[x.href,x])).values()];
  const starter=[...tools];if(calc)starter.splice(Math.min(8,starter.length),0,{...calc,module:"stock",label:"Calculateur de dose"});
- const initial=starter.slice(0,9).map(x=>x.href);
+ let usual=starter.map(x=>x.href);
+ if(lead.length)try{if(typeof window!=="undefined"){const list=JSON.parse(localStorage.getItem(base)??"null");if(Array.isArray(list))usual=list;}}catch{}
+ const initial=[...new Set([...lead.map(x=>x.href),...usual])].filter(h=>all.some(x=>x.href===h)).slice(0,9);
  let stored=config?.key===key?config.list:null;
  try{if(!stored&&typeof window!=="undefined"){const list=JSON.parse(localStorage.getItem(key)??"null");if(Array.isArray(list))stored=list;}}catch{}
  const current=[...new Set(stored??initial)].filter(h=>all.some(x=>x.href===h)).slice(0,9);
@@ -218,6 +224,7 @@ export function GroupVisit({patient,ids,change}:{patient:Patient;ids:string[];ch
  const others=db.patients.filter(p=>p.ownerId===patient.ownerId&&p.species===patient.species&&p.id!==patient.id&&!p.archived&&p.vitalStatus==="vivant");
  return <details className="cr-panel sm:col-span-2"><summary>Consultation groupée · {ids.length+1} animal(aux)</summary>
  <p>Enregistrez chaque petit comme patient, même sans sa mère. Seuls le motif, la date et le praticien sont repris dans les autres brouillons. Complétez séparément les examens, actes et traitements.</p>
+ <Link className="underline" href={"/consultations/groupe?client="+patient.ownerId}>Voir tous les animaux ensemble : ouvrir la visite groupée</Link>
  {others.map(p=><label key={p.id} className="cr-line"><input type="checkbox" checked={ids.includes(p.id)} onChange={e=>change(e.target.checked?[...ids,p.id]:ids.filter(id=>id!==p.id))}/>{p.name} · {p.code}</label>)}</details>
 }
 export function FamilyPanel({patient:p}:{patient:Patient}){
@@ -294,7 +301,7 @@ export function VisitActs({visit}:{visit:Consultation}){
  const [lines,set]=useState<Consultation["acts"]|null>(null);
  const others=visit.visitGroup?db.consultations.filter(x=>x.visitGroup===visit.visitGroup&&x.id!==visit.id):[];
  return <div className="print:hidden">
- {others.length>0&&<p>Consultation groupée {others.map(x=><Link key={x.id} className="underline mx-1" href={"/consultations/"+x.id}>{db.patients.find(p=>p.id===x.patientId)?.name} · {x.code}</Link>)}</p>}
+ {others.length>0&&<p><Link className="underline font-medium" href={"/consultations/groupe?visite="+visit.visitGroup}>Voir toute la visite groupée</Link> · {others.map(x=><Link key={x.id} className="underline mx-1" href={"/consultations/"+x.id}>{db.patients.find(p=>p.id===x.patientId)?.name} · {x.code}</Link>)}</p>}
  {!visit.invoiceId&&!visit.legacy&&(can("consultations","create")||can("facturation","create"))&&<Button variant="outline" size="xs" onClick={()=>set(visit.acts)}>Corriger les actes</Button>}
  {lines&&<AppModal isOpen title="Actes facturables" onClose={()=>set(null)} footer={<Button size="sm" onClick={()=>{if(run(setActs,{id:visit.id,acts:lines}).ok)set(null)}}>Enregistrer</Button>}>
  <div className="cr-form">{lines.map((line,i)=>{

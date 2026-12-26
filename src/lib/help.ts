@@ -47,6 +47,12 @@ const H: Record<string, PageHelp> = {
     what: "Le compte rendu de l'examen, les actes réalisés et la facture.",
     steps: ["Choisissez l'animal.", "Remplissez le motif, l'examen et le diagnostic.", "Ajoutez les actes et produits : la facture se prépare toute seule.", "Validez pour enregistrer."],
   },
+  "/consultations/groupe": {
+    title: "Visite groupée",
+    what: "Vacciner ou consulter plusieurs animaux d'un même client en une seule saisie.",
+    steps: ["Choisissez le client, puis cochez les animaux présents.", "Choisissez le vaccin une fois par espèce ; changez-le pour un seul animal si besoin.", "Pour chaque animal, indiquez s'il est apte ou non, puis enregistrez."],
+    tip: "Chaque animal garde sa fiche et son carnet. Une seule facture peut être préparée pour tout le groupe.",
+  },
   "/consultations/domicile": {
     title: "Consultations à domicile",
     what: "Les urgences et visites chez le client.",

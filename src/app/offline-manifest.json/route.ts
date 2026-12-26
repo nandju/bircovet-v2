@@ -1,6 +1,20 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+/** Chargement à la demande (ex. table Ciqual, 1,1 Mo) : jamais préchargé — le
+ *  précache garde l'interface de base, pas les données consultées rarement.
+ *  Le chunk qui l'embarque est repéré par le libellé de version du fichier. */
+const LAZY_MARKERS = ["Ciqual 2025 (Anses"];
+function isLazyChunk(absPath: string): boolean {
+  if (!absPath.endsWith(".js")) return false;
+  try {
+    const c = readFileSync(absPath, "utf8");
+    return LAZY_MARKERS.some((m) => c.includes(m));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Manifeste hors ligne lu par public/sw.js : identifiant du build, routes de
  * l'application (tirées du manifeste du build Next) et fichiers /_next/static.
@@ -14,7 +28,11 @@ const NEXT_DIR = path.join(/* turbopackIgnore: true */ process.cwd(), ".next");
 
 function listFiles(dir: string, base: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-    e.isDirectory() ? listFiles(path.join(dir, e.name), `${base}/${e.name}`) : e.name.endsWith(".map") ? [] : [`${base}/${e.name}`],
+    e.isDirectory()
+      ? listFiles(path.join(dir, e.name), `${base}/${e.name}`)
+      : e.name.endsWith(".map") || isLazyChunk(path.join(dir, e.name))
+        ? []
+        : [`${base}/${e.name}`],
   );
 }
 

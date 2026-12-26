@@ -75,7 +75,7 @@ export function VaccineVials({children}:{children:ReactNode}){
  </div></section></div>
 }
 
-export function CompactBlock({title,editing,children}:{title:string;editing:boolean;children:ReactNode}){
+export function CompactBlock({title,editing,label=true,children}:{title:string;editing:boolean;/** Faux si le bloc affiche déjà son propre titre. */label?:boolean;children:ReactNode}){
  const ref=useRef<HTMLDivElement>(null);
  const [folded,setFolded]=useState(false);
  useEffect(()=>{
@@ -92,7 +92,7 @@ export function CompactBlock({title,editing,children}:{title:string;editing:bool
   return ()=>{watch.disconnect();parent.style.gridRowEnd="";grid.classList.remove("cv-fit")};
  },[editing,children]);
  return <div ref={ref} className="cv-block">
- {!editing&&<button className="cv-fold print:hidden" type="button" aria-expanded={!folded} onClick={()=>setFolded(!folded)}>{folded?"▸ ":"▾ "}{title}</button>}
+ {!editing&&label&&<button className="cv-fold print:hidden" type="button" aria-expanded={!folded} onClick={()=>setFolded(!folded)}>{folded?"▸ ":"▾ "}{title}</button>}
  <div className={editing?"pointer-events-none select-none":folded?"cv-hide":""}>{children}</div>
  </div>
 }

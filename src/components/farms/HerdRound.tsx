@@ -47,7 +47,7 @@ function DoseEditor({line,plan,change,remove,preparing=false}:{preparing?:boolea
     <p>{preparing?"Définissez les doses par animal. Les effectifs seront saisis à chaque visite.":bundle?"Comptez chaque animal une seule fois. Laissez vide toute catégorie absente.":"Choisissez un produit et renseignez la quantité réellement utilisée par animal."}</p>
     <div className="cr-grid">
       {bundle&&<label>Libellé du forfait<input value={line.label} onChange={e=>change({label:e.target.value})}/></label>}
-      <label>Prix par {bundle?"animal":unit} (F CFA)<input type="number" min="0" value={line.unitPrice||""} onChange={e=>change({unitPrice:Number(e.target.value)})}/></label>
+      <label>Prix par {bundle?"animal":unit} (FCFA)<input type="number" min="0" value={line.unitPrice||""} onChange={e=>change({unitPrice:Number(e.target.value)})}/></label>
     </div>
     {groups.map((g,i)=><div key={i} className="cr-grid">
       <label>Catégorie<input value={g.label} onChange={e=>group(i,{label:e.target.value})}/></label>
@@ -148,7 +148,7 @@ function RoundCharges({lines,change,extra=0}:{extra?:number;lines:RoundCharge[];
       return <div key={i} className="cr-grid">
         <label>{l.productId?"Produit · "+available+" disponible(s)":"Acte"}<input value={l.label} disabled={!!(l.productId||l.tariffId)} onChange={e=>update(i,{label:e.target.value})}/></label>
         <label>{l.productId?"Unités de stock utilisées":"Nombre d’actes"}<input type="number" min="1" step="1" value={l.qty||""} onChange={e=>update(i,{qty:Number(e.target.value)})}/>{l.productId&&l.qty>available&&<strong>Stock insuffisant pour valider</strong>}</label>
-        <label>Prix unitaire (F CFA)<input type="number" min="0" disabled={!!l.productId} value={l.unitPrice} onChange={e=>update(i,{unitPrice:Number(e.target.value)})}/></label>
+        <label>Prix unitaire (FCFA)<input type="number" min="0" disabled={!!l.productId} value={l.unitPrice} onChange={e=>update(i,{unitPrice:Number(e.target.value)})}/></label>
         <button type="button" className="underline" onClick={()=>change(lines.filter((_,j)=>j!==i))}>Retirer · {formatXOF(l.qty*l.unitPrice)}</button>
       </div>;
     })}
@@ -284,7 +284,7 @@ function RecoveryBoard({farm,visit,change}:{farm:Farm;visit:RoundInput;change:(i
           <DoseEditor line={price} plan={price.plan} change={x=>setPrice({...price,...x})} remove={()=>setPrice(basic)}/></>:<>
           <div className="cr-grid">
             <label>Produit utilisé<input value={current.note} onChange={e=>update({...current,note:e.target.value})}/></label>
-            {price&&<label>Prix par animal (F CFA)<input type="number" min={1} value={price.unitPrice||""} onChange={e=>setPrice({...price,unitPrice:Number(e.target.value)})}/></label>}
+            {price&&<label>Prix par animal (FCFA)<input type="number" min={1} value={price.unitPrice||""} onChange={e=>setPrice({...price,unitPrice:Number(e.target.value)})}/></label>}
           </div>
           <p>Pour déduire le stock, ajoutez les produits en rubrique 11 ou choisissez un forfait avec doses.</p>
           </>}
@@ -294,6 +294,9 @@ function RecoveryBoard({farm,visit,change}:{farm:Farm;visit:RoundInput;change:(i
     })}
   </div>
 }
+
+/** « 1 cas ouvert », « 2 cas ouverts ». */
+const nb=(n:number,un:string,des:string)=>n+" "+(n>1?des:un);
 
 function VisitReviewPanel({farm,review,date,change}:{farm:Farm;review:FarmReview;date:string;change:(r:FarmReview)=>void}){
   const {db}=useDemo();
@@ -416,7 +419,7 @@ function RuralTests({v,set,farm}:{v:RoundInput;set:(patch:Partial<RoundInput>)=>
         <label>Examen demandé<input disabled={!!t.tariffId} value={t.name} onChange={e=>patch(i,{name:e.target.value})}/></label>
         <label>Laboratoire<input value={t.lab} onChange={e=>patch(i,{lab:e.target.value})}/></label>
         <label>Hypothèse à vérifier<input value={t.suspicion} onChange={e=>patch(i,{suspicion:e.target.value})}/></label>
-        {billing&&<label>À facturer (F CFA) · 0 si inclus<input type="number" min={0} value={t.price} onChange={e=>patch(i,{price:Number(e.target.value)})}/></label>}
+        {billing&&<label>À facturer (FCFA) · 0 si inclus<input type="number" min={0} value={t.price} onChange={e=>patch(i,{price:Number(e.target.value)})}/></label>}
       </div>
       <button type="button" className="underline" onClick={()=>set({tests:tests.filter((_,j)=>i!==j)})}>Retirer l’examen</button>
     </div>)}
@@ -667,19 +670,18 @@ export function RuralHub({farm,mission}:{farm?:Farm;mission?:Mission}){
   const team=db.users.filter(u=>u.active&&!["editeur","confrere"].includes(u.roleId));
   return <section className="cr-panel cr-form">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <strong><FarmIcon label="Cheptel"/>{m?"Dossier terrain · "+f.name:"Activité de l’exploitation"}</strong>
+      <strong><FarmIcon label="Cheptel"/>{m?"Dossier terrain · "+f.name:"Échanges, examens et factures liées"}</strong>
       {m&&m.farmIds.length>1&&<select aria-label="Exploitation de la mission" value={fid} onChange={e=>{choose(e.target.value);pickInv("");pickVisit("");setTest("");edit({...contact,note:""})}}>{db.farms.filter(x=>m.farmIds.includes(x.id)).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select>}
       {m&&approve&&canEdit&&<HerdRound key={f.id} quick farm={f} missionId={m.id} onOpen={()=>{}}/>}
-      {!m&&can("missions","read")&&<Link className="underline" href="/missions">Visites, missions et urgences</Link>}
-      {can("missions","read")&&<Link className="underline" href="/missions/rapports">Rapports d’activités rurales</Link>}
+      {m&&can("missions","read")&&<Link className="underline" href="/missions/rapports">Rapports d’activités rurales</Link>}
     </div>
-    <div className="flex flex-wrap gap-3">
+    {m&&<div className="flex flex-wrap gap-3">
       <span><FarmIcon label="Cheptel"/>{f.lots.filter(l=>l.status==="actif").reduce((n,l)=>n+currentHeadcount(f,l.id),0)} animaux</span>
-      <span><FarmIcon label="Santé et prises"/>{cases.filter(x=>x.status==="en_cours").length} cas ouverts</span>
-      <span><FarmIcon label="Prophylaxie"/>{plans.length} programmes actifs</span>
-      <span><FarmIcon label="Analyses"/>{tests.filter(t=>t.lab?.status!=="resultat").length} résultats attendus</span>
-      <span><FarmIcon label="Programmes"/>{tasks.length} actions en cours</span>
-    </div>
+      <span><FarmIcon label="Santé et prises"/>{nb(cases.filter(x=>x.status==="en_cours").length,"cas ouvert","cas ouverts")}</span>
+      <span><FarmIcon label="Prophylaxie"/>{nb(plans.length,"programme actif","programmes actifs")}</span>
+      <span><FarmIcon label="Analyses"/>{nb(tests.filter(t=>t.lab?.status!=="resultat").length,"résultat attendu","résultats attendus")}</span>
+      <span><FarmIcon label="Programmes"/>{nb(tasks.length,"action en cours","actions en cours")}</span>
+    </div>}
     <details><summary className="cursor-pointer font-medium"><FarmIcon label="Contacts"/>Échanges, demandes et urgences · {messages.length}</summary>
       {canEdit&&<div className="cr-form mt-3">
         <div className="cr-grid">
@@ -692,7 +694,7 @@ export function RuralHub({farm,mission}:{farm?:Farm;mission?:Mission}){
             <option value="">Consigner seulement</option><option value="task">Déléguer ou rappeler</option><option value="quote">Confier la préparation du devis</option>{canBill&&<option value="estimate">Créer un devis brouillon</option>}
             {can("missions","create")&&<><option value="visite">Planifier une visite</option><option value="mission">Planifier une mission</option><option value="urgence">Ouvrir une urgence</option></>}
           </select></label>
-          {contact.target==="estimate"&&<label>Montant du devis (F CFA)<input type="number" min={1} value={contact.amount||""} onChange={e=>patch({amount:Number(e.target.value)})}/></label>}
+          {contact.target==="estimate"&&<label>Montant du devis (FCFA)<input type="number" min={1} value={contact.amount||""} onChange={e=>patch({amount:Number(e.target.value)})}/></label>}
           {contact.target&&contact.target!=="estimate"&&<label>Responsable<select value={contact.leader} onChange={e=>patch({leader:e.target.value})}>{team.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
           {contact.target==="urgence"?<label>Gravité<select value={contact.severity||"moderee"} onChange={e=>patch({severity:e.target.value as RuralAction["severity"]})}><option value="moderee">Modérée</option><option value="grave">Grave</option><option value="vitale">Vitale</option></select></label>:contact.target&&contact.target!=="estimate"&&<label>Échéance<input type="date" value={contact.date} onChange={e=>patch({date:e.target.value})}/></label>}
         </div>
@@ -822,7 +824,7 @@ export function RuralReports(){
     headers=["Date","Mission","Responsable","Statut","Objectif","Actions","Rapport"];
     body=missions.map(m=>[m.date,m.code,userName(db,m.leaderId),m.validation||m.status,m.objective,m.actionItems.map(a=>a.label+(a.done?" ✓":"")).join("\n"),m.report]);
   }else if(mode==="Facturation"&&figures){
-    headers=["Date","Facture","Client","Statut","Total F CFA","Solde F CFA"];
+    headers=["Date","Facture","Client","Statut","Total FCFA","Solde FCFA"];
     body=invoices.map(i=>[i.date,i.code,i.payerName,i.status,invoiceTotal(i),invoiceBalance(db,i)]);
   }
   const grouped=Array.from(new Set(data.map(r=>r.i.kind))).map(k=>{

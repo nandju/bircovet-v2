@@ -220,6 +220,9 @@ export const COLLECTIONS: CollectionSpec[] = [
   { key: "herdTemplates", model: "DataHerdTemplate", table: "herd_templates", index: ["name"], scalars: [S("name", "label"), S("archived", "archived", "bool")], fks: [] },
   // Nouveautés v106-3 : fiches du soir (« Rapports individuels »), une ligne par journée (idField « day »).
   { key: "staffBriefs", model: "DataStaffBrief", table: "staff_briefs", idField: "day", index: ["day"], scalars: [S("day", "day", "date"), S("at", "at", "date")], fks: [] },
+  // Nouveautés v119 : validations des posologies d’antidotes — objets uniques (une ligne « current »), comme bonusRules.
+  { key: "toxValidation", model: "DataToxValidation", table: "tox_validation", objectRow: "current", index: [], scalars: [S("hash", "hash"), S("at", "at", "date"), S("by_id", "byId")], fks: [] },
+  { key: "toxFarmValidation", model: "DataToxFarmValidation", table: "tox_farm_validation", objectRow: "current", index: [], scalars: [S("hash", "hash"), S("at", "at", "date"), S("by_id", "byId")], fks: [] },
 ];
 
 /** Tables singleton (une ligne par clinique ; contenu intégral en jsonb). */
@@ -238,4 +241,6 @@ export const KV_TABLES = [
   { key: "counters", model: "DataCounter", table: "counters", value: "int" },
   // alertLog : Record<string, ISODate> (déduplication des alertes)
   { key: "alertLog", model: "DataAlertLog", table: "alert_log", value: "text" },
+  // agendaAlertLog : Record<idAlerte, jour d’envoi> — déduplication des alertes d’agenda (v119).
+  { key: "agendaAlertLog", model: "DataAgendaAlertLog", table: "agenda_alert_log", value: "text" },
 ] as const;

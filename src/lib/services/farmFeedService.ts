@@ -72,12 +72,13 @@ export const loadFeedDefaults: Service<void, number> = (db, ctx) =>
  */
 export const applyReferenceFeeds: Service<void, number> = (db, ctx) =>
   produce(db, (d) => {
+    if (!REFERENCE_FEEDS.length) fail("Les tables Feedipedia ne sont pas incluses dans cette version.");
     d.feedIngredients ??= [];
     let n = 0;
     for (const ref of REFERENCE_FEEDS) {
       const cur = d.feedIngredients.find((i) => i.name.toLowerCase() === ref.name.toLowerCase());
       if (cur) {
-        Object.assign(cur, { ...ref, name: cur.name, uf: cur.uf, mad: cur.mad, price: cur.price, maxVol: cur.maxVol, maxPorc: cur.maxPorc, note: cur.note, ruminantOnly: cur.ruminantOnly, updatedAt: ctx.now });
+        Object.assign(cur, { ...ref, name: cur.name, uf: cur.uf, mad: cur.mad, price: cur.price, maxVol: cur.maxVol, maxPorc: cur.maxPorc, note: cur.note ?? ref.note, ruminantOnly: cur.ruminantOnly, updatedAt: ctx.now });
       } else {
         const seed = FEED_DEFAULTS.find((e) => e.name.toLowerCase() === ref.name.toLowerCase());
         d.feedIngredients.push({ ...(seed ?? {}), ...ref, id: uid("fi"), active: true, updatedAt: ctx.now } as FeedIngredient);

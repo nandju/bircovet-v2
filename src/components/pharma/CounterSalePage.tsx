@@ -27,8 +27,8 @@ import type { Client, PaymentMethod } from "@/lib/types";
 import { cn } from "@/utils";
 import { netFromPct, pctFromNet } from "@/components/billing/ItemPicker";
 import { PrescriptionModal } from "@/components/prescriptions/PrescriptionModals";
-import { useEffect, useMemo, useState } from "react";
-import CounterRxPanel, { type RxServe } from "./CounterRxPanel";
+import { useEffect, useMemo, useRef, useState } from "react";
+import CounterRxPanel, { ordersToServe, type RxServe } from "./CounterRxPanel";
 import { useQueryParam } from "@/hooks/useQueryFlag";
 import { activeBirthdayOffer } from "@/lib/birthdays";
 import { invoiceBalance } from "@/lib/calc";
@@ -50,7 +50,8 @@ export default function CounterSalePage() {
   const [q, setQ] = useState("");
   const [client, setClient] = useState<Client | null>(null);
   const [nc, setNc] = useState({ name: "", phone: "", city: "", referredBy: "", acquisition: "" });
-  const [herdOpen, setHerdOpen] = useState(true);
+  /** Bloc élevage : ouvert seul pour un client éleveur, replié pour les autres. null = automatique. */
+  const [herdToggle, setHerdToggle] = useState<boolean | null>(null);
   const [herd, setHerd] = useState<Record<string, string>>({});
   const [farm, setFarm] = useState({ name: "", location: "" });
   const [pq, setPq] = useState("");
@@ -65,6 +66,9 @@ export default function CounterSalePage() {
   const [split, setSplit] = useState<{ method: PaymentMethod; amount: string; operator?: MobileOperator } | null>(null);
   const [done, setDone] = useState<{ code: string; total: number; clientName: string; clientId?: string; invoiceId?: string; lines: Line[] } | null>(null);
   const [rxOpen, setRxOpen] = useState(false);
+  /** Au comptoir, la vente passe d'abord : la liste des ordonnances s'ouvre à la demande. */
+  const [rxList, setRxList] = useState(false);
+  const clientOrders = useMemo(() => (client ? ordersToServe(db, client.id).length : 0), [db, client]);
   /** Ordonnance chargée : lignes non prises (rappel) et factures de consultation réglées en même temps. */
   const [served, setServed] = useState<{ orderCode: string; skipped: { id: string; name: string; line: Line }[]; settle: string[] } | null>(null);
   const qClient = useQueryParam("client");
@@ -107,6 +111,7 @@ export default function CounterSalePage() {
     setClient(c);
     setLines(r.lines);choosePaper(paperForBasket(db,r.lines)||"");
     setServed({ orderCode: r.orderCode, skipped: [], settle: r.settleInvoiceIds });
+    setRxList(false);
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   };
   /** Retirer une ligne du panier : si elle vient de l'ordonnance, elle part dans « non pris » (rappel). */
@@ -124,6 +129,23 @@ export default function CounterSalePage() {
   const firstDue = Math.max(0, total - splitAmt);
   const firstPaid = Math.min(recv || firstDue, firstDue);
   const paidAll = firstPaid + splitAmt;
+  const isFarmer = !!client && activitiesOf(db, client).includes("rente");
+  const herdOpen = herdToggle ?? isFarmer;
+  const payRef = useRef<HTMLDivElement>(null);
+  /** Curseur dans la recherche sur ordinateur seulement ; sur téléphone, le clavier cacherait l'écran. */
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (window.matchMedia("(min-width: 1024px) and (pointer: fine)").matches) searchRef.current?.focus({ preventScroll: true });
+  }, []);
+  /** Le raccourci « Aller au paiement » disparaît dès que le paiement est à l'écran. */
+  const [payVisible, setPayVisible] = useState(false);
+  useEffect(() => {
+    const el = payRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setPayVisible(e.isIntersecting), { rootMargin: "0px 0px -120px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   const herdList = HERD_SPECIES.map((s) => ({ species: s, count: Number(herd[s] || 0) })).filter((h) => h.count > 0);
   const stockOf = (id: string) => (establishment ? productStock(db, id, establishment.id, today) : 0);
 
@@ -159,6 +181,7 @@ export default function CounterSalePage() {
     setWk({ name: "", phone: "" });
     setNc({ name: "", phone: "", city: "", referredBy: "", acquisition: "" });
     setHerd({});
+    setHerdToggle(null);
     setFarm({ name: "", location: "" });
     setLines([]);
     setSpecies("");
@@ -224,7 +247,7 @@ export default function CounterSalePage() {
         />
       )}
 
-      {!served && <CounterRxPanel clientId={mode === "existant" ? client?.id : undefined} onServe={serve} />}
+      {!served && <div id="ordonnances-a-servir" className="scroll-mt-24"><CounterRxPanel clientId={mode === "existant" ? client?.id : undefined} onServe={serve} open={rxList} onToggle={setRxList} /></div>}
       {served && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-brand-200 bg-brand-25 px-4 py-3 text-sm dark:border-brand-900 dark:bg-brand-500/10">
           <span className="text-brand-800 dark:text-brand-200">Ordonnance <strong>{served.orderCode}</strong> chargée : retirez ce que le client ne prend pas aujourd&apos;hui, il sera rappelé.</span>
@@ -239,7 +262,7 @@ export default function CounterSalePage() {
             <h2 className="text-base font-semibold text-gray-800 dark:text-white/90">1. Client</h2>
             <div role="group" aria-label="Type de client" className="grid grid-cols-3 rounded-lg border border-gray-200 p-0.5 dark:border-gray-800">
               {(["existant", "nouveau", "passage"] as Mode[]).map((m) => (
-                <button key={m} onClick={() => { setMode(m); setClient(null); }} aria-pressed={mode === m} className={cn("rounded-md px-2 py-1.5 text-theme-xs font-medium whitespace-nowrap transition", mode === m ? "bg-gray-800 text-white dark:bg-white/15" : "text-gray-600 dark:text-gray-400")}>
+                <button key={m} onClick={() => { setMode(m); setClient(null); setHerdToggle(null); }} aria-pressed={mode === m} className={cn("rounded-md px-2 py-1.5 text-theme-xs font-medium whitespace-nowrap transition", mode === m ? "bg-gray-800 text-white dark:bg-white/15" : "text-gray-600 dark:text-gray-400")}>
                   {m === "existant" ? "Déjà client" : m === "nouveau" ? "Nouveau" : "De passage"}
                 </button>
               ))}
@@ -255,11 +278,17 @@ export default function CounterSalePage() {
                       <Link href={`/clients/${client.id}`} className="text-sm font-semibold text-gray-800 hover:underline dark:text-white/90">{client.name}</Link>
                       <p className="text-theme-xs text-gray-600 dark:text-gray-400">{client.phoneCode} {client.phone} · {client.city}</p>
                     </div>
-                    <button onClick={() => setClient(null)} className="text-theme-xs font-medium text-brand-600">Changer</button>
+                    <button onClick={() => { setClient(null); setHerdToggle(null); }} className="text-theme-xs font-medium text-brand-600">Changer</button>
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1">
                     {activitiesOf(db, client).map((a) => <span key={a} className={cn("rounded-full px-1.5 py-0.5 text-[11px] font-medium", ACTIVITY_META[a].cls)}>{ACTIVITY_META[a].short}</span>)}
                   </div>
+                  {clientOrders > 0 && !served && (
+                    <div data-testid="client-rx" className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-warning-50 px-2.5 py-1 text-theme-sm text-warning-800 dark:bg-warning-500/10 dark:text-warning-300">
+                      <span>{clientOrders > 1 ? `${clientOrders} ordonnances à servir` : "1 ordonnance à servir"}</span>
+                      <button type="button" className="min-h-9 font-semibold underline" onClick={() => { setRxList(true); document.getElementById("ordonnances-a-servir")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>Voir et servir</button>
+                    </div>
+                  )}
                   {offer && (
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-success-50 px-2.5 py-1.5 text-theme-xs text-success-800 dark:bg-success-500/10 dark:text-success-300">
                       <span>🎂 Offre anniversaire de {offer.patient.name} : {offer.settings.offer || `${offer.settings.discountPct} %`} (jusqu&apos;au {offer.action.until?.split("-").reverse().join("/")})</span>
@@ -270,7 +299,7 @@ export default function CounterSalePage() {
                 </div>
               ) : (
                 <>
-                  <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Téléphone, nom ou nom de la ferme" aria-label="Rechercher un client" className={input} autoFocus />
+                  <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Téléphone, nom ou nom de la ferme" aria-label="Rechercher un client" className={input} ref={searchRef} />
                   <ul className="space-y-1">
                     {matches.map((c) => (
                       <li key={c.id}>
@@ -331,10 +360,10 @@ export default function CounterSalePage() {
 
           {mode !== "passage" && (
             <div className="rounded-xl border border-orange-200 bg-orange-25 dark:border-orange-900 dark:bg-orange-500/5">
-              <button onClick={() => setHerdOpen(!herdOpen)} aria-expanded={herdOpen} className="flex w-full items-center justify-between px-3 py-2.5 text-start">
+              <button onClick={() => setHerdToggle(!herdOpen)} aria-expanded={herdOpen} className="flex w-full items-center justify-between px-3 py-2.5 text-start">
                 <span>
-                  <span className="block text-sm font-semibold text-orange-900 dark:text-orange-200">Profil éleveur</span>
-                  <span className="block text-theme-xs text-orange-800/80 dark:text-orange-300/80">Quel cheptel, quel effectif, où se trouve la ferme</span>
+                  <span className="block text-sm font-semibold text-orange-900 dark:text-orange-200">{isFarmer || herdOpen ? "Profil éleveur" : "Le client est éleveur ?"}</span>
+                  <span className="block text-theme-xs text-orange-800/80 dark:text-orange-300/80">{!herdOpen && herdList.length ? herdList.map((h) => `${h.species} ${h.count}`).join(" · ") : isFarmer || herdOpen ? "Quel cheptel, quel effectif, où se trouve la ferme" : "Ajouter son cheptel et sa ferme (facultatif)"}</span>
                 </span>
                 <span className={cn("text-orange-700 transition-transform", herdOpen && "rotate-180")}>▾</span>
               </button>
@@ -462,7 +491,7 @@ export default function CounterSalePage() {
           </div>
 
           {mode!=="passage"&&<CounterFarmLink clientId={client?.id} newFarm={!!herdList.length} value={farmTarget} change={setFarmTarget} species={species} purpose={purpose}/>}
-          <div className="space-y-3 rounded-xl bg-gray-50 p-3 dark:bg-white/5">
+          <div ref={payRef} className="scroll-mt-24 space-y-3 rounded-xl bg-gray-50 p-3 dark:bg-white/5">
             {settleInv.length > 0 && (
               <div className="space-y-1 text-theme-sm">
                 <p className="flex justify-between"><span className="text-gray-600 dark:text-gray-400">Médicaments et produits</span><span className="tabular-nums">{formatXOF(salesTotal)}</span></p>
@@ -539,6 +568,15 @@ export default function CounterSalePage() {
           </div>
         </section>
       </div>
+      {combined.length > 0 && !payVisible && (
+        <div data-testid="cart-bar" className="fixed start-3 end-20 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-98 flex items-center justify-between gap-3 rounded-2xl bg-gray-900 py-2 ps-4 pe-2 text-white shadow-theme-lg md:hidden dark:bg-gray-800 print:hidden">
+          <span className="min-w-0 text-theme-xs">
+            <span className="block text-gray-300">{combined.length} article{combined.length > 1 ? "s" : ""}</span>
+            <strong className="block text-base tabular-nums">{formatXOF(total)}</strong>
+          </span>
+          <button type="button" onClick={() => payRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} className="min-h-11 rounded-xl bg-brand-500 px-4 text-sm font-semibold">Aller au paiement</button>
+        </div>
+      )}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_22rem]">
         <CounterSalesToday />
         <StockOutCard />

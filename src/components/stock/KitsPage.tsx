@@ -82,7 +82,7 @@ export default function KitsPage() {
           <EmptyState title={manager ? "Aucune trousse pour l'instant" : "Aucune trousse ne vous est confiée"} description={manager ? "Créez une trousse par assistant (ou pour vous-même) et des caisses pour le terrain, puis dotez-les depuis le stock." : "Demandez au DG de vous en confier une."} action={isDg && <Button size="sm" onClick={() => setModal({ type: "kit" })}>Créer une trousse</Button>} />
         </section>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[18rem_1fr]">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
           <nav className="space-y-2" aria-label="Trousses">
             {kits.map((x) => {
               const exp = kitExpiring(x, today).length;

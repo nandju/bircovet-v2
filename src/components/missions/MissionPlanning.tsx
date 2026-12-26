@@ -136,7 +136,7 @@ export function EstimateCard({ m }: { m: Mission }) {
         {editable && <Button size="sm" variant="outline" onClick={() => save(true)}>Marquer remise</Button>}
         {editable && <Button size="sm" onClick={() => save()}>Enregistrer</Button>}
       </div>
-      <PrintFrame open={print} onClose={() => setPrint(false)} title={`Estimation ${m.code}`}>
+      <PrintFrame footer={false} open={print} onClose={() => setPrint(false)} title={`Estimation ${m.code}`}>
         <PrintHeader forClient title="Estimation des frais d'intervention" sub={<p>{m.code} · {RURAL_LABEL[ruralTypeOf(m)]} prévue le {formatDate(m.date)}</p>} />
         <p className="mt-3 text-[11px]">Pour : <strong>{client || "—"}</strong>{m.farmIds.length ? ` · ${m.farmIds.map((f) => db.farms.find((x) => x.id === f)?.name).join(", ")}` : ""}</p>
         {m.departAt && <p className="text-[11px]">Arrivée prévue : {formatDateTime(m.departAt)} (départ du cabinet)</p>}
@@ -235,7 +235,7 @@ export function MissionPrints({ m }: { m: Mission }) {
         </div>
       </PrintFrame>
 
-      <PrintFrame open={open === "consignes"} onClose={close} title={`Consignes ${m.code}`}>
+      <PrintFrame footer={false} open={open === "consignes"} onClose={close} title={`Consignes ${m.code}`}>
         <PrintHeader forClient title="Consignes avant notre passage" sub={<p>{m.code} · {RURAL_LABEL[ruralTypeOf(m)]}</p>} />
         <p className="mt-3 text-[12px]">À l&apos;attention de <strong>{client || "l'éleveur"}</strong>{farms.length ? ` — ${farms.map((f) => f.name).join(", ")}` : ""}</p>
         <p className="text-[12px]">Passage prévu le <strong>{formatDate(m.date)}</strong>{m.departAt ? <> (départ du cabinet à {m.departAt.slice(11, 16)})</> : null}. Équipe : {team.join(", ")}.</p>

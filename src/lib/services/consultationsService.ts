@@ -202,6 +202,9 @@ export const updateConsultation: Service<{ id: string; patch: Partial<Consultati
     if (patch.administered) {
       if (ctx.offline && JSON.stringify(before.map((x) => [x.id, x.qty, x.productId])) !== JSON.stringify(patch.administered.map((x) => [x.id, x.qty, x.productId]))) fail("Soins administrés : le prélèvement dans les flacons demande d'être en ligne.");
       syncAdministered(d, ctx, c, before);
+      // Soin retiré de la fiche : son rappel disparaît du carnet.
+      const owner = d.patients.find((p) => p.id === c.patientId);
+      if (owner) owner.vaccinations = owner.vaccinations.filter((v) => !v.careId || v.consultationId !== c.id || c.administered?.some((a) => a.id === v.careId));
     }
     if (patch.vaccines) syncVaccines(d, ctx, c, vaccinesBefore);
     syncExamResults(d, ctx, c);
@@ -253,6 +256,9 @@ export const submitConsultation: Service<{ id: string }> = (db, ctx, { id }) =>
     return { message: "Consultation soumise à la validation du vétérinaire responsable." };
   });
 
+/** v112 : conclusions des actes préventifs sur un animal examiné et apte. */
+export const PREVENTIVE_DIAGNOSES = ["Animal apte à la vaccination", "Animal apte au traitement préventif"];
+
 export const validateConsultation: Service<{ id: string }> = (db, ctx, { id }) =>
   produce(db, (d) => {
     requireRole(ctx, CLINICAL_VALIDATORS, "validation clinique");
@@ -267,7 +273,9 @@ export const validateConsultation: Service<{ id: string }> = (db, ctx, { id }) =
     c.validatedAt = ctx.now;
     audit(d, ctx, { module: "Consultations", action: "Validation clinique", target: c.code, oldValue: "En attente", newValue: "Validé", decision: `Validé par ${ctx.user.name}` });
     if (seenByOf(c) !== ctx.user.id) notify(d, ctx, { title: `Consultation validée : ${c.code}`, body: `Validée par ${ctx.user.name}.`, level: "succes", link: `/consultations/${c.id}`, toUserIds: [seenByOf(c)] });
-    if (settingsOf(d).autoStart.consultation) {
+    // Visite groupée : les animaux simplement vaccinés ou traités en prévention partagent un seul suivi, pour ne pas envoyer dix messages au même client.
+    const shared = !!c.visitGroup && PREVENTIVE_DIAGNOSES.includes(c.diagnosis) && d.followUps?.some((f) => f.status === "actif" && f.source === "consultation" && d.consultations.some((x) => x.id === f.sourceId && x.visitGroup === c.visitGroup));
+    if (!shared && settingsOf(d).autoStart.consultation) {
       const pat = d.patients.find((p) => p.id === c.patientId);
       startPlanInDraft(d, ctx, { clientId: c.clientId, patientId: c.patientId, source: "consultation", sourceId: c.id, label: `Consultation ${c.code} — ${pat?.name ?? "patient"}`, motif: c.reason, startDate: c.date.slice(0, 10), ownerId: c.vetId });
       return { message: `Consultation validée par ${ctx.user.name}. Suivi client programmé (J0 à J120).` };
