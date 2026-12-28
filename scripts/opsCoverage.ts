@@ -80,6 +80,17 @@ function serviceImports(src: string): Array<[string, string]> {
   return out;
 }
 
+/** Imports de namespace depuis un module de service : [fichier, alias] (import * as S). */
+function serviceNamespaces(src: string): Array<[string, string]> {
+  const out: Array<[string, string]> = [];
+  for (const m of src.matchAll(/import\s+\*\s+as\s+(\w+)\s+from\s+["']([^"']+)["']/g)) {
+    const mod = /(?:^|\/)services\/(\w+)$|^\.\/(\w+Service)$/.exec(m[2]);
+    const file = mod?.[1] ?? mod?.[2];
+    if (file) out.push([file, m[1]]);
+  }
+  return out;
+}
+
 const countUses = (src: string, local: string) => (src.match(new RegExp(`\\b${local}\\b`, "g")) ?? []).length;
 
 export function screenOpsCoverage(): Coverage {
@@ -89,10 +100,24 @@ export function screenOpsCoverage(): Coverage {
   for (const file of screenDirs.flatMap((d) => walk(d))) {
     const src = fs.readFileSync(file, "utf8");
     for (const [key, local] of serviceImports(src)) if (services.has(key) && countUses(src, local) > 1) called.add(key);
+    // Import de namespace : chaque S.fonction utilisée compte comme un appel.
+    for (const [file2, alias] of serviceNamespaces(src)) {
+      for (const u of src.matchAll(new RegExp(`\\b${alias}\\.(\\w+)`, "g"))) {
+        const key = `${file2}.${u[1]}`;
+        if (services.has(key)) called.add(key);
+      }
+    }
   }
   const reg = fs.readFileSync(path.join(SERVICES_DIR, "registry.ts"), "utf8");
   const declared = new Set<string>();
   for (const [key, local] of serviceImports(reg)) if (services.has(key) && new RegExp(`(?:op|opW|opT)\\(\\s*${local}\\s*[,)]`).test(reg)) declared.add(key);
+  // Déclaration via namespace : op(alias.fonction, …).
+  for (const [file, alias] of serviceNamespaces(reg)) {
+    for (const m of reg.matchAll(new RegExp(`(?:op|opW|opT)\\(\\s*${alias}\\.(\\w+)\\s*[,)]`, "g"))) {
+      const key = `${file}.${m[1]}`;
+      if (services.has(key)) declared.add(key);
+    }
+  }
   const excluded = [...called].filter((k) => k in NOT_IN_API).sort();
   const missing = [...called].filter((k) => !declared.has(k) && !(k in NOT_IN_API)).sort();
   return { called: [...called].sort(), declared: [...declared].sort(), missing, excluded };
@@ -138,6 +163,12 @@ function registryOpNames(): Map<string, string> {
     const key = byLocal.get(m[2]);
     if (key) out.set(key, m[1]);
   }
+  // Même résolution pour les déclarations via namespace : "op": op(alias.fn, …).
+  for (const [file, alias] of serviceNamespaces(reg)) {
+    for (const m of reg.matchAll(new RegExp(`"([\\w.]+)":\\s*(?:op|opW|opT)\\(\\s*${alias}\\.(\\w+)\\s*[,)]`, "g"))) {
+      out.set(`${file}.${m[2]}`, m[1]);
+    }
+  }
   return out;
 }
 
@@ -148,10 +179,12 @@ export function automaticRuns(): AutoRun[] {
   for (const file of dirs.flatMap((d) => walk(d))) {
     const src = fs.readFileSync(file, "utf8");
     const imports = new Map(serviceImports(src).map(([key, local]) => [local, key]));
+    const namespaces = new Map(serviceNamespaces(src).map(([file2, alias]) => [alias, file2]));
     for (const body of callBodies(src, /\b(?:useEffect|useLayoutEffect|setInterval)\(/g)) {
       for (const call of callBodies(body, /\b(?:run|runRef\.current)\(/g)) {
-        const local = /^\(\s*(\w+)/.exec(call)?.[1] ?? "";
-        const key = imports.get(local);
+        const arg = /^\(\s*(?:(\w+)\.)?(\w+)/.exec(call);
+        // run(fn) ou run(alias.fn) : nom local direct ou membre d'un namespace de service.
+        const key = arg ? (arg[1] && namespaces.has(arg[1]) ? `${namespaces.get(arg[1])}.${arg[2]}` : imports.get(arg[2])) : undefined;
         out.push({ file: path.relative(ROOT, file), op: key ? names.get(key) : undefined, flagged: /auto:\s*true/.test(call), snippet: call.slice(0, 80) });
       }
     }
