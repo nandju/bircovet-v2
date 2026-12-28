@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FEATURES, licenceState } from "../../../src/lib/licence";
+import { FEATURES, licenceState, neverExpires } from "../../../src/lib/licence";
 import { useConsole } from "../ctx";
 import { can, revokeKey, today } from "../store";
 import type { IssuedKey } from "../types";
@@ -31,7 +31,7 @@ export default function Licences() {
             { h: "Clé", r: (k) => <span><span className="block font-mono text-xs">{k.id}</span><span className="text-xs text-gray-500">délivrée le {fdate(k.issuedAt)}</span></span> },
             { h: "Clinique", r: (k) => db.clinics.find((c) => c.id === k.clinicId)?.name ?? k.payload.clinicName },
             { h: "Formule", r: (k) => <span>{k.payload.plan}<span className="block text-xs text-gray-500">{k.payload.features.length}/{FEATURES.length} fonctions · {k.payload.maxUsers || "∞"} util. · {k.payload.maxSites || "∞"} site(s)</span></span> },
-            { h: "Jusqu'au", r: (k) => { if (k.revokedAt) return <Badge tone="gray">Révoquée</Badge>; const s = licenceState(k.payload, t); return <span>{fdate(k.payload.expiresAt)} <Badge tone={STATE[s.state][1]}>{STATE[s.state][0]}</Badge></span>; } },
+            { h: "Jusqu'au", r: (k) => { if (k.revokedAt) return <Badge tone="gray">Révoquée</Badge>; if (neverExpires(k.payload)) return <Badge tone="green">À vie</Badge>; const s = licenceState(k.payload, t); return <span>{fdate(k.payload.expiresAt)} <Badge tone={STATE[s.state][1]}>{STATE[s.state][0]}</Badge></span>; } },
             { h: "", r: (k) => <span className="flex gap-1"><Btn small kind="outline" onClick={() => void navigator.clipboard?.writeText(k.key).then(() => toast("Clé copiée."))}>Copier</Btn>{!k.revokedAt && can(me, "revoquer") && <Btn small kind="danger" onClick={() => { setRevoke(k); setReason(""); }}>Révoquer</Btn>}</span> },
           ]}
         />

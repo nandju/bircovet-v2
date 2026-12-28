@@ -1,3 +1,4 @@
+import { vaccineKey } from "../preventionStatus";
 import {necError} from "../condition";
 import { isMapsUrl } from "../birthInput";
 import { uid } from "../format";
@@ -85,6 +86,98 @@ export const addVaccination: Service<{ patientId: string; vac: Omit<Vaccination,
     if (!vac.name.trim()) fail("Nom du vaccin requis.");
     p.vaccinations.unshift({ ...vac, id: uid("vac"), authorId: ctx.user.id });
     return { message: vac.nextDue ? "Vaccination enregistrée ; rappel configuré à la date saisie." : "Vaccination enregistrée (aucun rappel automatique)." };
+  });
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+export interface SettleReminderInput {
+  patientId: string;
+  vaccinationId: string;
+  /** carnet : noté ici, sans stock ; lie : déjà enregistré sous un autre nom ; date : rappel déplacé ; arret : plus de rappel. */
+  how: "carnet" | "lie" | "date" | "arret";
+  date?: string;
+  nextDue?: string;
+  lotRef?: string;
+  byId?: string;
+  consultationId?: string;
+  reason?: string;
+}
+/** v125 : rappel de vaccin réglé depuis l'agenda, les rappels ou la fiche de l'animal. */
+export const settleVaccineReminder: Service<SettleReminderInput> = (db, ctx, input) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "vet", "assistant"], "suivi des rappels de vaccin");
+    const p = must(d.patients.find((x) => x.id === input.patientId), "Animal introuvable.");
+    const v = must(p.vaccinations.find((x) => x.id === input.vaccinationId), "Vaccin introuvable.");
+    const today = ctx.now.slice(0, 10), key = vaccineKey(v.name);
+    const note = (action: string, newValue: string) => audit(d, ctx, { module: "Patients", action, target: `${p.name} · ${v.name}`, oldValue: v.nextDue?.slice(0, 10), newValue });
+    // Les injections plus anciennes du même vaccin ne doivent pas faire revenir le rappel.
+    const close = (why: "fait" | "arret") => {
+      for (const x of p.vaccinations)
+        if (x.nextDue && (x.id === v.id || (vaccineKey(x.name) === key && x.date <= v.date))) {
+          x.closedDue = { due: x.nextDue, why, at: ctx.now, byId: ctx.user.id, reason: input.reason?.trim() || undefined };
+          x.nextDue = undefined;
+        }
+    };
+    if (input.how === "lie") {
+      const by = input.byId ? p.vaccinations.find((x) => x.id === input.byId) : p.vaccinations.find((x) => !!input.consultationId && x.consultationId === input.consultationId);
+      if (!by || by.id === v.id) fail("Vaccin du carnet introuvable.");
+      if (by.date.slice(0, 10) < v.date.slice(0, 10)) fail("Ce vaccin a été fait avant : il ne peut pas répondre à ce rappel.");
+      if (v.nextDue) { note("Rappel de vaccin fait", `${by.name} du ${by.date.slice(0, 10)}`); close("fait"); }
+      return { message: `Rappel fermé : ${by.name} fait le ${by.date.slice(0, 10).split("-").reverse().join("/")}.${by.nextDue ? "" : " Aucun prochain rappel n'est prévu."}` };
+    }
+    if (!v.nextDue) fail("Ce rappel est déjà fermé.");
+    if (input.how === "date") {
+      if (!DAY.test(input.nextDue ?? "")) fail("Indiquez la nouvelle date.");
+      if (input.nextDue! <= v.date.slice(0, 10)) fail("Le rappel doit être après la date du vaccin.");
+      note("Date de rappel corrigée", input.nextDue!);
+      v.nextDue = input.nextDue;
+      return { message: `Rappel déplacé au ${input.nextDue!.split("-").reverse().join("/")}.` };
+    }
+    if (input.how === "arret") {
+      note("Rappel de vaccin arrêté", input.reason?.trim() || "sans motif");
+      close("arret");
+      return { message: "Rappel arrêté. Le vaccin reste dans le carnet." };
+    }
+    if (!DAY.test(input.date ?? "")) fail("Indiquez la date du vaccin.");
+    if (input.date! > today) fail("La date du vaccin ne peut pas être dans le futur.");
+    if (input.date! <= v.date.slice(0, 10)) fail(`Ce vaccin est déjà noté le ${v.date.slice(0, 10).split("-").reverse().join("/")} : indiquez une date plus récente.`);
+    if (input.nextDue && input.nextDue <= input.date!) fail("Le prochain rappel doit être après la date du vaccin.");
+    note("Rappel de vaccin fait", `carnet, ${input.date}`);
+    close("fait");
+    p.vaccinations.unshift({ id: uid("vac"), name: v.name, date: input.date!, nextDue: input.nextDue || undefined, lotRef: input.lotRef?.trim() || undefined, authorId: ctx.user.id });
+    return { message: `Vaccin noté dans le carnet.${input.nextDue ? ` Prochain rappel le ${input.nextDue.split("-").reverse().join("/")}.` : " Aucun prochain rappel."}` };
+  });
+
+/** Rétablir un rappel fermé par erreur. */
+export const reopenVaccineReminder: Service<{ patientId: string; vaccinationId: string }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "vet", "assistant"], "suivi des rappels de vaccin");
+    const p = must(d.patients.find((x) => x.id === input.patientId), "Animal introuvable.");
+    const v = must(p.vaccinations.find((x) => x.id === input.vaccinationId), "Vaccin introuvable.");
+    if (!v.closedDue) fail("Ce rappel n'est pas fermé.");
+    if (p.vaccinations.some((x) => x.id !== v.id && vaccineKey(x.name) === vaccineKey(v.name) && x.date > v.date)) fail("Le même vaccin a été refait depuis : corrigez plutôt la ligne la plus récente.");
+    v.nextDue = v.closedDue.due;
+    v.closedDue = undefined;
+    audit(d, ctx, { module: "Patients", action: "Rappel de vaccin rétabli", target: `${p.name} · ${v.name}`, newValue: v.nextDue });
+    return { message: "Rappel rétabli." };
+  });
+
+/** Corriger une ligne du carnet saisie à la main (faute de nom, date, lot, rappel). */
+export const correctVaccination: Service<{ patientId: string; vaccinationId: string; name: string; date: string; lotRef?: string; nextDue?: string }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "vet", "assistant"], "correction du carnet");
+    const p = must(d.patients.find((x) => x.id === input.patientId), "Animal introuvable.");
+    const v = must(p.vaccinations.find((x) => x.id === input.vaccinationId), "Vaccin introuvable.");
+    if (v.consultationId) fail("Ce vaccin vient d'une consultation : corrigez-le sur sa fiche (le stock suit).");
+    if (d.prophylaxisPlans?.some((x) => x.steps.some((s) => s.logId === v.id))) fail("Ce vaccin vient d'un programme de prophylaxie : corrigez-le dans le programme.");
+    if (!input.name.trim()) fail("Nom du vaccin requis.");
+    if (!DAY.test(input.date) || input.date > ctx.now.slice(0, 10)) fail("Date du vaccin invalide.");
+    if (input.nextDue && input.nextDue <= input.date) fail("Le prochain rappel doit être après la date du vaccin.");
+    const text = (x: { name: string; date: string; lotRef?: string; nextDue?: string }) => [x.name, x.date.slice(0, 10), x.lotRef, x.nextDue && `rappel ${x.nextDue.slice(0, 10)}`].filter(Boolean).join(" · ");
+    const old = text(v);
+    v.name = input.name.trim(); v.date = input.date; v.lotRef = input.lotRef?.trim() || undefined; v.nextDue = input.nextDue || undefined;
+    if (v.nextDue) v.closedDue = undefined;
+    audit(d, ctx, { module: "Patients", action: "Carnet de vaccination corrigé", target: p.name, oldValue: old, newValue: text(v) });
+    return { message: "Vaccin corrigé." };
   });
 
 export const addPatientNote: Service<{ patientId: string; text: string }> = (db, ctx, { patientId, text }) =>

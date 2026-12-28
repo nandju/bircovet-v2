@@ -1,7 +1,8 @@
-import { ALL_FEATURES, signLicence, type FeatureKey, type LicencePayload, type UsageCounters } from "../../src/lib/licence";
+import { buildPolicy, defaultRule, policyDigest, readFeedbackCodes, type ExtraPage, type OpenRule } from "../../src/lib/opening";
+import { ALL_FEATURES, NO_EXPIRY, signLicence, signPayload, type FeatureKey, type LicencePayload, type UsageCounters } from "../../src/lib/licence";
 import { DEMO_PRIVATE_KEY } from "./demoKey";
 import { issueTrialAccess, readTrialRequestCode, type TrialRequest } from "../../src/lib/demoAccess";
-import type { Ad, AuditRow, Clinic, ConsoleDB, Member, MemberRole, Payment, Plan, Trial, UsageRow } from "./types";
+import type { Ad, AuditRow, Clinic, ClinicDiscount, ConsoleDB, Job, JobKind, Member, MemberRole, Payment, Plan, Trial, UsageRow } from "./types";
 
 const KEY = "cliva.console.v1";
 export const uid = (p: string) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -14,15 +15,15 @@ export const addMonths = (month: string, n: number) => {
 };
 
 /* ───── Droits ───── */
-export type Action = "voir" | "paiements" | "licences" | "revoquer" | "cliniques" | "formules" | "equipe" | "stats" | "publicites" | "essais";
+export type Action = "voir" | "paiements" | "licences" | "revoquer" | "cliniques" | "formules" | "equipe" | "stats" | "publicites" | "essais" | "ouverture" | "maintenance";
 export const ROLE_LABEL: Record<MemberRole, string> = { proprietaire: "Propriétaire", developpeur: "Développeur", assistant_paiements: "Assistant paiements et licences", lecture: "Lecture seule" };
 const RIGHTS: Record<MemberRole, Action[]> = {
-  proprietaire: ["voir", "paiements", "licences", "revoquer", "cliniques", "formules", "equipe", "stats", "publicites", "essais"],
-  developpeur: ["voir", "licences", "stats", "cliniques", "publicites", "essais"],
-  assistant_paiements: ["voir", "paiements", "licences", "stats", "essais"],
+  proprietaire: ["voir", "paiements", "licences", "revoquer", "cliniques", "formules", "equipe", "stats", "publicites", "essais", "ouverture", "maintenance"],
+  developpeur: ["voir", "licences", "stats", "cliniques", "publicites", "essais", "ouverture", "maintenance"],
+  assistant_paiements: ["voir", "paiements", "licences", "stats", "essais", "maintenance"],
   lecture: ["voir", "stats"],
 };
-export const ACTION_LABEL: Record<Action, string> = { voir: "Voir les cliniques et les chiffres", paiements: "Enregistrer des paiements", licences: "Délivrer des clés de licence", revoquer: "Révoquer une clé", cliniques: "Créer et modifier les cliniques", formules: "Modifier les formules", equipe: "Gérer l'équipe", stats: "Voir les statistiques d'usage", publicites: "Créer et diffuser les publicités", essais: "Valider les demandes d'essai de la démo" };
+export const ACTION_LABEL: Record<Action, string> = { voir: "Voir les cliniques et les chiffres", paiements: "Enregistrer des paiements", licences: "Délivrer des clés de licence", revoquer: "Révoquer une clé", cliniques: "Créer et modifier les cliniques", formules: "Modifier les formules", equipe: "Gérer l'équipe", stats: "Voir les statistiques d'usage", publicites: "Créer et diffuser les publicités", essais: "Valider les demandes d'essai de la démo", maintenance: "Gérer la maintenance et les interventions", ouverture: "Ouvrir, fermer ou mettre à l'essai des pages et des fonctions" };
 export const can = (m: Member | undefined, a: Action) => !!m && m.active && RIGHTS[m.role].includes(a);
 export const RIGHTS_TABLE = RIGHTS;
 
@@ -34,24 +35,30 @@ export function extendCoverage(paidUntil: string | undefined, from: string, peri
   else d.setUTCMonth(d.getUTCMonth() + periods);
   return d.toISOString().slice(0, 10);
 }
-export type Cover = "a_jour" | "a_renouveler" | "en_retard" | "sans";
-export function cover(c: Pick<Clinic, "paidUntil">, t: string, grace: number): { state: Cover; days: number | null } {
+/** Clinique qui a tout acheté : des fonctions à vie et aucun abonnement. */
+export const lifeOnly = (c: Pick<Clinic, "lifetime" | "subscription">) => !!c.lifetime?.length && c.subscription === 0;
+export type Cover = "a_vie" | "a_jour" | "a_renouveler" | "en_retard" | "sans";
+export function cover(c: Pick<Clinic, "paidUntil"> & Partial<Pick<Clinic, "lifetime" | "subscription">>, t: string, grace: number): { state: Cover; days: number | null } {
+  if (lifeOnly({ lifetime: c.lifetime, subscription: c.subscription ?? 1 })) return { state: "a_vie", days: null };
   if (!c.paidUntil) return { state: "sans", days: null };
   const days = Math.round((Date.parse(`${c.paidUntil}T00:00:00Z`) - Date.parse(`${t}T00:00:00Z`)) / 86_400_000);
   if (days > 30) return { state: "a_jour", days };
   if (days >= -grace) return { state: "a_renouveler", days };
   return { state: "en_retard", days };
 }
-export const COVER_LABEL: Record<Cover, string> = { a_jour: "À jour", a_renouveler: "À renouveler", en_retard: "En retard", sans: "Sans abonnement" };
+export const COVER_LABEL: Record<Cover, string> = { a_vie: "À vie", a_jour: "À jour", a_renouveler: "À renouveler", en_retard: "En retard", sans: "Sans abonnement" };
 
 export function featuresOf(db: ConsoleDB, c: Clinic): FeatureKey[] {
   const plan = db.plans.find((p) => p.id === c.planId);
-  const set = new Set<FeatureKey>(plan?.features ?? []);
+  const set = new Set<FeatureKey>(lifeOnly(c) ? [] : plan?.features ?? []);
   c.featuresOn.forEach((f) => set.add(f));
   c.featuresOff.forEach((f) => set.delete(f));
+  c.lifetime?.forEach((f) => set.add(f)); // acheté à vie : jamais retiré
   return ALL_FEATURES.filter((f) => set.has(f));
 }
 export const licencePaid = (db: ConsoleDB, clinicId: string) => db.payments.filter((p) => p.clinicId === clinicId && p.kind === "licence").reduce((s, p) => s + p.amount, 0);
+/** Reste à payer sur l'installation : une remise accordée compte comme réglée. */
+export const licenceLeft = (db: ConsoleDB, c: Clinic) => Math.max(0, c.licencePrice - db.payments.filter((p) => p.clinicId === c.id && p.kind === "licence").reduce((s, p) => s + p.amount + (p.discount ?? 0), 0));
 /** Revenu mensuel récurrent (abonnements des cliniques actives, ramenés au mois). */
 /** Prix par défaut d'un utilisateur supplémentaire, par mois (F). */
 export const EXTRA_USER_PRICE = 10000;
@@ -61,14 +68,44 @@ export function clinicUsers(db: ConsoleDB, c: Clinic): number {
   const base = c.maxUsers ?? p?.maxUsers ?? 0;
   return base === 0 ? 0 : base + (c.extraUsers ?? 0);
 }
-/** Montant dû par période : abonnement + utilisateurs supplémentaires (prix mensuel, ×12 à l'année). */
-export function clinicDue(db: ConsoleDB, c: Clinic): number {
+/** Maintenance ramenée au mois. */
+export const maintenanceMonthly = (c: Clinic) => (c.maintenance ? (c.maintenance.period === "annuel" ? c.maintenance.amount / 12 : c.maintenance.amount) : 0);
+/** Prix d'une période sans remise : abonnement + utilisateurs supplémentaires (prix mensuel, ×12 à l'année). */
+export function clinicGross(db: ConsoleDB, c: Clinic): number {
+  if (lifeOnly(c)) return 0;
   const p = db.plans.find((x) => x.id === c.planId);
   const unlimited = (c.maxUsers ?? p?.maxUsers ?? 0) === 0;
   const extra = unlimited ? 0 : (c.extraUsers ?? 0) * (p?.extraUserPrice ?? EXTRA_USER_PRICE);
   return c.subscription + extra * (c.period === "annuel" ? 12 : 1);
 }
-export const mrr = (db: ConsoleDB) => db.clinics.filter((c) => c.status === "actif").reduce((s, c) => s + (c.period === "annuel" ? clinicDue(db, c) / 12 : clinicDue(db, c)), 0);
+/** Remise en francs sur un prix, jamais plus que le prix. */
+export const discountOf = (price: number, mode: "pct" | "montant", value: number) => Math.min(price, Math.max(0, Math.round(mode === "pct" ? (price * value) / 100 : value)));
+/** Remise durable encore valable pour une période qui commence ce jour-là. */
+export const discountOn = (c: Clinic, on = today()) => (c.discount && c.discount.value > 0 && (!c.discount.until || on <= c.discount.until) ? c.discount : undefined);
+/** Montant dû pour la période qui commence ce jour-là, remise déduite. */
+export function clinicDue(db: ConsoleDB, c: Clinic, on = today()): number {
+  const g = clinicGross(db, c);
+  const d = discountOn(c, on);
+  return d ? g - discountOf(g, d.mode, d.value) : g;
+}
+/** Montant dû pour plusieurs périodes à la suite : la remise s'arrête à sa date. */
+export function dueFor(db: ConsoleDB, c: Clinic, periods: number, from = today()): number {
+  let sum = 0;
+  for (let i = 0; i < periods; i++) sum += clinicDue(db, c, i ? extendCoverage(c.paidUntil, from, c.period, i) : c.paidUntil && c.paidUntil > from ? c.paidUntil : from);
+  return sum;
+}
+/** Ce qu'une clinique paie, comparé au prix de sa formule (mêmes utilisateurs en plus), le tout ramené au mois. */
+export function planCompare(db: ConsoleDB, c: Clinic, on = today()) {
+  const p = db.plans.find((x) => x.id === c.planId);
+  const month = (v: number, period: "mensuel" | "annuel") => (period === "annuel" ? v / 12 : v);
+  const extras = month(clinicGross(db, c) - (lifeOnly(c) ? 0 : c.subscription), c.period);
+  const normal = Math.round((p ? month(p.subscription, p.period) : month(c.subscription, c.period)) + extras);
+  const pays = Math.round(month(clinicDue(db, c, on), c.period));
+  const given = db.payments.filter((x) => x.clinicId === c.id).reduce((s, x) => s + (x.discount ?? 0), 0);
+  return { normal, pays, off: normal - pays, pct: normal ? Math.round(((normal - pays) / normal) * 1000) / 10 : 0, agreed: Math.round(month(clinicGross(db, c), c.period)) !== normal, given };
+}
+export const discountText = (d: ClinicDiscount) => `${d.mode === "pct" ? `${String(d.value).replace(".", ",")} %` : `${d.value.toLocaleString("fr-FR")} F`}${d.until ? ` jusqu'au ${d.until.split("-").reverse().join("/")}` : ""}`;
+export const mrr = (db: ConsoleDB) => db.clinics.filter((c) => c.status === "actif").reduce((s, c) => s + (c.period === "annuel" ? clinicDue(db, c) / 12 : clinicDue(db, c)) + maintenanceMonthly(c), 0);
 
 /* ───── Données d'exemple ───── */
 function seed(): ConsoleDB {
@@ -114,10 +151,30 @@ function seed(): ConsoleDB {
       usage.push({ clinicId: c.id, month, animalsTotal: Math.round(600 * f), animalsSeen: Math.round(cons * 0.8), newAnimals: Math.round(cons * 0.2), consultations: cons, vaccinations: Math.round(cons * 0.45), hospitalisations: Math.round(cons * 0.06), necropsies: c.id === "cl-5" ? 3 : 0, prescriptions: Math.round(cons * 0.7), activeUsers: Math.max(1, Math.round(4 * f)), sites: 1, species: c.id === "cl-5" ? { Bovin: Math.round(cons * 0.4), Volaille: Math.round(cons * 0.3), Chien: Math.round(cons * 0.3) } : { Chien: Math.round(cons * 0.55), Chat: Math.round(cons * 0.3), NAC: Math.round(cons * 0.05) }, appVersion: "v68", ...demoSanitary(c.id, i, f), ads: { "pub-demo-1": { v: Math.round(300 * f * (7 - i) / 6), c: Math.round(9 * f * (7 - i) / 6) }, ...(c.id === "cl-5" ? { "pub-demo-2": { v: Math.round(120 * (7 - i) / 6), c: Math.round(6 * (7 - i) / 6) } } : {}) }, missions: c.id === "cl-5" ? 4 + (i % 3) : i % 2, farmVaccinated: c.id === "cl-5" ? Math.round(900 * f) : 0, pharmacySales: Math.round(cons * 1.6), diagnosed: Math.round(cons * 0.6), suspected: Math.round(cons * 0.25), pathologies: c.id === "cl-5" ? { "Newcastle (exemple)": { d: 2, s: 3 }, "Coccidiose (exemple)": { d: Math.round(5 * f), s: 2 }, "Trypanosomose (exemple)": { d: 3, s: 2 } } : { "Parvovirose (exemple)": { d: Math.round(6 * f), s: 2 }, "Gale (exemple)": { d: Math.round(8 * f), s: 1 }, "Ehrlichiose (exemple)": { d: Math.round(3 * f), s: Math.round(4 * f) }, "Coryza du chat (exemple)": { d: Math.round(4 * f), s: 1 } }, receivedAt: `${addMonths(month, 1)}-01T06:00:00Z` });
     }
   }
+  demoPages(usage);
   return { version: 1, editorName: "Éditeur Cliva", graceDays: 15, members: [owner, { id: "m-dev", name: "Développeur (exemple)", email: "dev@exemple.ci", role: "developpeur", active: true, createdAt: t }, { id: "m-pay", name: "Assistant paiements (exemple)", email: "paiements@exemple.ci", role: "assistant_paiements", active: true, createdAt: t }], plans, clinics, payments, keys: [], usage, audit: [], trials: demoTrials(), ads: [
     { id: "pub-demo-1", title: "Vaccin antirabique : offre cliniques", sponsor: "Laboratoire partenaire (exemple)", text: "Conditionnement 10 doses, remise sur les commandes groupées (offre fictive).", link: "https://example.com", placements: ["dashboard", "pharmacie"], active: true, clinicIds: [], cities: [], price: 150000, createdAt: `${addMonths(m0, -6)}-01` },
     { id: "pub-demo-2", title: "Aliment ponte démarrage", sponsor: "Distributeur d'aliments (exemple)", text: "Nouveau prémix disponible chez votre fournisseur (offre fictive).", placements: ["dashboard"], active: true, clinicIds: ["cl-5"], cities: [], createdAt: `${addMonths(m0, -3)}-01` },
   ] };
+}
+
+/** Pages utilisées d'exemple (inventées), sur les seuls compteurs d'exemple qui n'en ont pas. */
+function demoPages(usage: UsageRow[]) {
+  // page : [ouvertures, enregistrements, refus] pour 100 consultations ; « rural » = seulement la clinique rurale.
+  const P: Record<string, [number, number, number, ("rural" | "peu" | "baisse")?]> = {
+    "/": [260, 0, 0], "/patients": [240, 60, 4], "/consultations": [170, 95, 9], "/stock/vente": [150, 120, 11], "/agenda": [140, 45, 3], "/clients": [90, 22, 2], "/facturation": [85, 48, 6], "/finances/caisses": [52, 24, 9], "/stock/catalogue": [48, 14, 1], "/prescriptions": [44, 30, 2], "/relation-client/rappels": [40, 18, 1, "baisse"], "/stock/inventaires": [14, 12, 6], "/finances/depenses": [30, 21, 2], "/facturation/fne": [26, 15, 7], "/hospitalisation": [18, 14, 1], "/achats/receptions": [12, 9, 1], "/rapports/journee": [22, 0, 0],
+    "/reproduction": [6, 3, 0, "peu"], "/alimentation": [9, 2, 0, "peu"], "/lexique": [4, 0, 0, "peu"], "/consultations/cas-cliniques": [3, 1, 0, "peu"], "/exploitations": [70, 32, 3, "rural"], "/missions": [55, 26, 2, "rural"], "/exploitations/suivi": [34, 28, 8, "rural"],
+  };
+  const last = usage.reduce((m, u) => (u.month > m ? u.month : m), "");
+  for (const u of usage) {
+    if (u.pages || !/^cl-[1-5]$/.test(u.clinicId) || !u.receivedAt.endsWith("-01T06:00:00Z")) continue;
+    u.pages = {};
+    for (const [id, [n, s, e, tag]] of Object.entries(P)) {
+      if ((tag === "rural" && u.clinicId !== "cl-5") || (tag === "peu" && u.clinicId !== "cl-1")) continue;
+      const k = (u.consultations / 100) * (tag === "baisse" && u.month === last ? 0.4 : 1);
+      u.pages[id] = { n: Math.round(n * k), u: Math.min(u.activeUsers, Math.max(1, Math.round(n / 40))), s: Math.round(s * k), e: Math.round(e * k) };
+    }
+  }
 }
 
 /** Demandes d'essai d'exemple (inventées) : une en attente, une validée en cours, une devenue cliente. */
@@ -163,6 +220,8 @@ export function load(): ConsoleDB {
       for (const p of db.plans) if (p.maxUsers > 0 && p.extraUserPrice == null) p.extraUserPrice = EXTRA_USER_PRICE;
       // Console v2 : demandes d'essai d'exemple si la démonstration n'en a jamais eu.
       if (!db.trials) db.trials = demoTrials();
+      // v124 : pages utilisées d'exemple, seulement sur les compteurs d'exemple.
+      demoPages(db.usage);
       return db;
     }
   } catch {
@@ -197,17 +256,29 @@ const copy = (db: ConsoleDB): ConsoleDB => structuredClone(db);
 export function saveClinic(db0: ConsoleDB, me: Member, c: Clinic): [ConsoleDB, string] {
   need(me, "cliniques");
   if (!c.name.trim()) fail("Nom de la clinique requis.");
+  if (c.discount) {
+    const d = c.discount;
+    if (!(d.value > 0)) c = { ...c, discount: undefined };
+    else if (d.mode === "pct" && d.value > 100) fail("Une remise ne dépasse pas 100 %.");
+    else if (d.mode === "montant" && d.value > clinicGross(db0, c)) fail("La remise dépasse le prix de l'abonnement.");
+  }
   const db = copy(db0);
   const i = db.clinics.findIndex((x) => x.id === c.id);
   if (i >= 0) db.clinics[i] = c;
   else db.clinics.push({ ...c, id: c.id || uid("cl"), code: `CLI-${String(db.clinics.length + 1).padStart(3, "0")}`, createdAt: today() });
   log(db, me, i >= 0 ? "Clinique modifiée" : "Clinique créée", c.name);
+  const was = i >= 0 ? db0.clinics[i]!.discount : undefined;
+  if (JSON.stringify(was) !== JSON.stringify(c.discount)) log(db, me, c.discount ? "Remise sur l'abonnement" : "Remise retirée", `${c.name}${c.discount ? ` · ${discountText(c.discount)}${c.discount.reason ? ` · ${c.discount.reason}` : ""}` : ""}`);
   return [db, i >= 0 ? "Clinique enregistrée." : "Clinique créée."];
 }
 
-export function recordPayment(db0: ConsoleDB, me: Member, p: Omit<Payment, "id" | "byId">): [ConsoleDB, string] {
+export function recordPayment(db0: ConsoleDB, me: Member, p: Omit<Payment, "id" | "byId">, stopSubscription = false): [ConsoleDB, string] {
   need(me, "paiements");
-  if (!(p.amount > 0)) fail("Montant requis.");
+  const disc = Math.round(p.discount ?? 0);
+  if (!(disc >= 0) || !(p.amount >= 0)) fail("Montant ou remise invalide.");
+  if (!(p.amount > 0) && !disc) fail("Montant requis.");
+  p = { ...p, discount: disc || undefined, discountReason: (disc && p.discountReason?.trim()) || undefined };
+  if (p.kind === "vie" && !p.features?.length) fail("Cochez les fonctions achetées à vie.");
   const db = copy(db0);
   const c = db.clinics.find((x) => x.id === p.clinicId) ?? fail("Clinique introuvable.");
   if (p.reference.trim() && db.payments.some((x) => x.clinicId === c.id && x.reference === p.reference.trim())) fail("Cette référence est déjà enregistrée pour cette clinique.");
@@ -218,7 +289,25 @@ export function recordPayment(db0: ConsoleDB, me: Member, p: Omit<Payment, "id" 
     if (c.status === "prospect" || c.status === "suspendu") c.status = "actif";
     msg = `Paiement enregistré : abonnement couvert jusqu'au ${c.paidUntil.split("-").reverse().join("/")}. Délivrez la nouvelle clé de licence.`;
   }
-  log(db, me, "Paiement enregistré", `${c.name} · ${p.amount} F · ${p.kind}`);
+  if (p.kind === "vie") {
+    c.lifetime = ALL_FEATURES.filter((f) => c.lifetime?.includes(f) || p.features!.includes(f));
+    if (stopSubscription) { c.subscription = 0; c.extraUsers = undefined; }
+    if (c.status === "prospect" || c.status === "suspendu") c.status = "actif";
+    msg = "Achat à vie enregistré. Délivrez la nouvelle clé de licence.";
+  }
+  if (p.kind === "maintenance") {
+    if (!c.maintenance) fail("Réglez d'abord le contrat de maintenance de cette clinique.");
+    const m = c.maintenance!;
+    m.paidUntil = extendCoverage(m.paidUntil, p.date, m.period, Math.max(1, p.periods));
+    msg = `Maintenance payée jusqu'au ${m.paidUntil.split("-").reverse().join("/")}. Délivrez la nouvelle clé pour que la clinique le voie.`;
+  }
+  if (p.kind === "intervention") {
+    const j = db.jobs?.find((x) => x.id === p.jobId && x.clinicId === c.id) ?? fail("Intervention introuvable.");
+    if (j.paid) fail("Cette intervention est déjà réglée.");
+    j.paid = true;
+    msg = "Intervention réglée.";
+  }
+  log(db, me, "Paiement enregistré", `${c.name} · ${p.amount} F · ${p.kind}${disc ? ` · remise ${disc} F${p.discountReason ? ` (${p.discountReason})` : ""}` : ""}`);
   return [db, msg];
 }
 
@@ -227,10 +316,12 @@ export async function issueKey(db0: ConsoleDB, me: Member, input: { clinicId: st
   const db = copy(db0);
   const c = db.clinics.find((x) => x.id === input.clinicId) ?? fail("Clinique introuvable.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.expiresAt)) fail("Date d'échéance requise.");
-  const payload: LicencePayload = { v: 1, id: `LIC-${c.code}-${Date.now().toString(36).toUpperCase()}`, clinicId: c.id, clinicName: c.name, plan: input.plan, features: input.features, maxUsers: input.maxUsers, maxSites: input.maxSites, issuedAt: new Date().toISOString(), expiresAt: input.expiresAt, graceDays: db.graceDays };
+  if (lifeOnly(c)) input = { ...input, expiresAt: NO_EXPIRY };
+  const life = { lifetime: c.lifetime?.length ? c.lifetime : undefined, maintenanceUntil: c.maintenance?.paidUntil };
+  const payload: LicencePayload = { ...life, v: 1, id: `LIC-${c.code}-${Date.now().toString(36).toUpperCase()}`, clinicId: c.id, clinicName: c.name, plan: input.plan, features: input.features, maxUsers: input.maxUsers, maxSites: input.maxSites, issuedAt: new Date().toISOString(), expiresAt: input.expiresAt, graceDays: db.graceDays };
   const key = await signWithEditorKey(payload);
   db.keys.unshift({ id: payload.id, clinicId: c.id, payload, key, issuedAt: payload.issuedAt, byId: me.id });
-  log(db, me, "Clé de licence délivrée", `${c.name} · ${payload.plan} · jusqu'au ${payload.expiresAt}`);
+  log(db, me, "Clé de licence délivrée", `${c.name} · ${payload.plan} · ${payload.expiresAt === NO_EXPIRY ? "à vie" : `jusqu'au ${payload.expiresAt}`}`);
   return [db, "Clé délivrée : copiez-la et envoyez-la à la clinique.", key];
 }
 
@@ -409,4 +500,169 @@ export function refuseTrial(db0: ConsoleDB, me: Member, id: string, note: string
   t.note = note.trim() || undefined;
   log(db, me, "Demande d'essai refusée", t.request.org);
   return [db, "Demande refusée."];
+}
+
+/* ───── Ouverture des pages et des fonctions, pages ajoutées, avis des pilotes ───── */
+
+export const ruleOf = (db: ConsoleDB, id: string): OpenRule => db.rules?.[id] ?? defaultRule(id);
+/** Cliniques qui utilisent Cliva : elles reçoivent un réglage. */
+export const liveClinics = (db: ConsoleDB) => db.clinics.filter((c) => c.status === "actif" || c.status === "interne" || c.status === "suspendu");
+export const policyFor = (db: ConsoleDB, c: Clinic, now = new Date().toISOString()) => buildPolicy(db.rules ?? {}, db.extraPages ?? [], c, now, undefined, db.notices ?? []);
+/** Cliniques dont le réglage envoyé n'est plus le bon. Sans aucune règle, une clinique jamais réglée est déjà à jour. */
+export function staleClinics(db: ConsoleDB): Clinic[] {
+  return liveClinics(db).filter((c) => {
+    const p = policyFor(db, c), sent = db.openings?.find((o) => o.clinicId === c.id);
+    return sent ? sent.digest !== policyDigest(p) : p.closed.length + p.pilots.length + p.pages.length + (p.notices?.length ?? 0) > 0;
+  });
+}
+
+export function saveRules(db0: ConsoleDB, me: Member, ids: string[], rule: OpenRule, label: string): [ConsoleDB, string] {
+  need(me, "ouverture");
+  if (rule.state === "formules" && !rule.plans?.length && !rule.clinics?.length) fail("Cochez au moins une formule.");
+  if (rule.state === "pilote" && !rule.clinics?.length) fail("Choisissez au moins une clinique pilote.");
+  const db = copy(db0);
+  db.rules = { ...(db.rules ?? {}) };
+  const clean: OpenRule = { state: rule.state };
+  if (rule.state === "formules") clean.plans = rule.plans ?? [];
+  if ((rule.state === "formules" || rule.state === "pilote") && rule.clinics?.length) clean.clinics = rule.clinics;
+  if (rule.state !== "ferme" && rule.state !== "pilote" && rule.except?.length) clean.except = rule.except.filter((x) => !clean.clinics?.includes(x));
+  if (rule.state === "pilote" && rule.note?.trim()) clean.note = rule.note.trim();
+  if (rule.state !== "ouvert" || clean.except?.length) clean.strict = rule.strict || undefined;
+  for (const id of ids) {
+    if (JSON.stringify(clean) === JSON.stringify(defaultRule(id))) delete db.rules[id];
+    else db.rules[id] = structuredClone(clean);
+  }
+  log(db, me, `Ouverture : ${STATE_LABEL[rule.state].toLowerCase()}`, label);
+  const n = staleClinics(db).length;
+  return [db, n ? `Enregistré. ${n} clinique(s) attendent ce réglage : envoyez-le.` : "Enregistré."];
+}
+export const STATE_LABEL: Record<OpenRule["state"], string> = { ouvert: "Ouvert à tous", formules: "Selon la formule", pilote: "À l'essai", ferme: "Fermé" };
+
+export function saveExtraPage(db0: ConsoleDB, me: Member, p: ExtraPage): [ConsoleDB, string] {
+  need(me, "ouverture");
+  if (!p.label.trim()) fail("Donnez un nom à la page.");
+  if (!p.text.trim()) fail("Écrivez le texte de la page.");
+  if (p.group.startsWith("+") && !p.group.slice(1).trim()) fail("Donnez un nom à la nouvelle rubrique.");
+  if (p.link && !/^https:\/\//.test(p.link)) fail("Le lien doit commencer par https://");
+  const db = copy(db0);
+  const row = { ...p, id: p.id || uid("page"), label: p.label.trim(), text: p.text.trim(), link: p.link?.trim() || undefined };
+  const i = (db.extraPages ??= []).findIndex((x) => x.id === row.id);
+  if (i >= 0) db.extraPages[i] = row; else db.extraPages.push(row);
+  log(db, me, i >= 0 ? "Page ajoutée modifiée" : "Page ajoutée", row.label);
+  return [db, "Page enregistrée. Envoyez le réglage aux cliniques."];
+}
+export function removeExtraPage(db0: ConsoleDB, me: Member, id: string): [ConsoleDB, string] {
+  need(me, "ouverture");
+  const db = copy(db0);
+  const p = db.extraPages?.find((x) => x.id === id) ?? fail("Page introuvable.");
+  db.extraPages = db.extraPages!.filter((x) => x.id !== id);
+  log(db, me, "Page ajoutée retirée", p.label);
+  return [db, "Page retirée. Envoyez le réglage aux cliniques."];
+}
+
+const consoleApi = () => (globalThis as { CLIVA_CONSOLE_API?: string }).CLIVA_CONSOLE_API;
+/** Signe le réglage de chaque clinique. Avec le serveur, il part tout seul ; sinon la console donne un code à copier. */
+export async function publishOpenings(db0: ConsoleDB, me: Member, clinicIds: string[]): Promise<[ConsoleDB, string]> {
+  need(me, "ouverture");
+  const db = copy(db0);
+  const api = consoleApi();
+  for (const id of clinicIds) {
+    const c = db.clinics.find((x) => x.id === id) ?? fail("Clinique introuvable.");
+    const p = policyFor(db, c);
+    let key: string, issuedAt = p.issuedAt;
+    if (api) {
+      const r = await fetch(`${api}/api/plateforme/ouvertures`, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(p) });
+      if (!r.ok) fail(`Le serveur a refusé le réglage de ${c.name}.`);
+      ({ key, issuedAt } = (await r.json()) as { key: string; issuedAt: string });
+    } else key = await signPayload(p, DEMO_PRIVATE_KEY);
+    db.openings = [...(db.openings ?? []).filter((o) => o.clinicId !== id), { clinicId: id, key, digest: policyDigest(p), issuedAt }];
+    log(db, me, "Réglage d'ouverture préparé", c.name);
+  }
+  return [db, api ? `Réglage envoyé à ${clinicIds.length} clinique(s).` : `${clinicIds.length} code(s) prêt(s) : copiez-les pour les cliniques.`];
+}
+
+export function importFeedback(db0: ConsoleDB, me: Member, text: string): [ConsoleDB, string] {
+  need(me, "ouverture");
+  const found = readFeedbackCodes(text);
+  if (!found.length) fail("Aucun avis trouvé (le code commence par CLIVA-AVIS.).");
+  const db = copy(db0);
+  const known = new Set((db.feedback ??= []).map((f) => f.id));
+  const fresh = found.filter((f) => !known.has(f.id));
+  if (!fresh.length) fail("Ces avis sont déjà dans la liste.");
+  db.feedback.unshift(...fresh.map((f) => ({ ...f, status: "nouveau" as const, receivedAt: new Date().toISOString() })));
+  log(db, me, "Avis de pilote reçu", `${fresh.length} avis`);
+  return [db, `${fresh.length} avis ajouté(s).`];
+}
+export async function setFeedbackStatus(db0: ConsoleDB, me: Member, id: string, status: "nouveau" | "en_cours" | "traite"): Promise<[ConsoleDB, string]> {
+  need(me, "ouverture");
+  const db = copy(db0);
+  const f = db.feedback?.find((x) => x.id === id) ?? fail("Avis introuvable.");
+  const api = consoleApi();
+  if (api && !(await fetch(`${api}/api/plateforme/retours/${encodeURIComponent(id)}/etat`, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ status }) })).ok) fail("Le serveur a refusé.");
+  f.status = status;
+  return [db, "Avis mis à jour."];
+}
+/** Avec le serveur : récupère les avis reçus. */
+export async function pullFeedback(db0: ConsoleDB): Promise<ConsoleDB | null> {
+  const api = consoleApi();
+  if (!api) return null;
+  const r = await fetch(`${api}/api/plateforme/retours`, { credentials: "include" });
+  if (!r.ok) return null;
+  const rows = (await r.json()) as { id: string; target: string; feedback: import("../../src/lib/opening").PilotFeedback; status: "nouveau" | "en_cours" | "traite"; received_at: string }[];
+  return { ...db0, feedback: rows.map((x) => ({ ...x.feedback, id: x.id, clinicId: x.target, status: x.status, receivedAt: x.received_at })) };
+}
+
+/* ───── Maintenance : contrats, interventions, annonces ───── */
+
+export const JOB_LABEL: Record<JobKind, string> = { aide: "Aide", correction: "Correction", mise_a_jour: "Mise à jour", formation: "Formation", visite: "Visite sur place" };
+export type MaintState = "sans" | "a_jour" | "a_renouveler" | "terminee";
+export const MAINT_LABEL: Record<MaintState, string> = { sans: "Sans contrat", a_jour: "À jour", a_renouveler: "À renouveler", terminee: "Terminée" };
+export function maintenanceOf(c: Clinic, t = today()): { state: MaintState; days: number | null } {
+  const until = c.maintenance?.paidUntil;
+  if (!c.maintenance) return { state: "sans", days: null };
+  if (!until) return { state: "terminee", days: null };
+  const days = Math.round((Date.parse(until) - Date.parse(t)) / 86_400_000);
+  return { state: days < 0 ? "terminee" : days <= 30 ? "a_renouveler" : "a_jour", days };
+}
+export const jobLate = (j: Job, t = today()) => j.status !== "fait" && j.dueOn < t;
+
+export function saveMaintenance(db0: ConsoleDB, me: Member, clinicId: string, m: { amount: number; period: "mensuel" | "annuel" } | null): [ConsoleDB, string] {
+  need(me, "maintenance");
+  if (m && !(m.amount >= 0)) fail("Montant invalide.");
+  const db = copy(db0);
+  const c = db.clinics.find((x) => x.id === clinicId) ?? fail("Clinique introuvable.");
+  c.maintenance = m ? { ...m, paidUntil: c.maintenance?.paidUntil } : undefined;
+  log(db, me, m ? "Contrat de maintenance réglé" : "Contrat de maintenance retiré", c.name);
+  return [db, "Contrat enregistré."];
+}
+export function saveJob(db0: ConsoleDB, me: Member, j: Omit<Job, "byId" | "createdAt">): [ConsoleDB, string] {
+  need(me, "maintenance");
+  const db = copy(db0);
+  const c = db.clinics.find((x) => x.id === j.clinicId) ?? fail("Choisissez la clinique.");
+  if (!j.title.trim()) fail("Dites en quelques mots ce qu'il faut faire.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(j.dueOn)) fail("Date requise.");
+  if (!j.covered && j.amount !== undefined && !(j.amount >= 0)) fail("Montant invalide.");
+  const list = (db.jobs ??= []), i = list.findIndex((x) => x.id === j.id), old = list[i];
+  const row: Job = { ...j, title: j.title.trim(), report: j.report?.trim() || undefined, amount: j.covered ? undefined : j.amount, doneOn: j.status === "fait" ? old?.doneOn ?? today() : undefined, id: j.id || uid("int"), byId: old?.byId ?? me.id, createdAt: old?.createdAt ?? new Date().toISOString() };
+  if (old) list[i] = row; else list.unshift(row);
+  log(db, me, old ? "Intervention modifiée" : "Intervention ajoutée", `${c.name} · ${row.title}`);
+  return [db, "Intervention enregistrée."];
+}
+export function saveNotice(db0: ConsoleDB, me: Member, n: NonNullable<ConsoleDB["notices"]>[number]): [ConsoleDB, string] {
+  need(me, "ouverture");
+  const at = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+  if (!at.test(n.from) || !at.test(n.to)) fail("Indiquez le début et la fin.");
+  if (n.to <= n.from) fail("La fin doit être après le début.");
+  if (!n.text.trim()) fail("Écrivez le message.");
+  const db = copy(db0);
+  const row = { ...n, id: n.id || uid("ann"), text: n.text.trim() };
+  db.notices = [row, ...(db.notices ?? []).filter((x) => x.id !== row.id)];
+  log(db, me, "Annonce de maintenance", row.text);
+  return [db, "Annonce enregistrée. Envoyez-la aux cliniques."];
+}
+export function removeNotice(db0: ConsoleDB, me: Member, id: string): [ConsoleDB, string] {
+  need(me, "ouverture");
+  const db = copy(db0);
+  db.notices = (db.notices ?? []).filter((x) => x.id !== id);
+  return [db, "Annonce retirée. Envoyez le réglage aux cliniques."];
 }

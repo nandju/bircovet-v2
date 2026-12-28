@@ -76,7 +76,15 @@ export interface LicencePayload {
   expiresAt: string;
   /** Jours de tolérance après l'échéance avant le retour aux fonctions de base. */
   graceDays: number;
+  /** v123 : fonctions achetées à vie. Elles restent ouvertes même quand l'abonnement s'arrête. */
+  lifetime?: FeatureKey[];
+  /** v123 : fin du contrat de maintenance (aide, interventions). N'arrête aucune fonction. */
+  maintenanceUntil?: string;
 }
+
+/** Échéance écrite dans une clé sans abonnement : elle ne se périme pas (lisible aussi par les anciennes versions). */
+export const NO_EXPIRY = "9999-12-31";
+export const neverExpires = (p: Pick<LicencePayload, "expiresAt">) => p.expiresAt === NO_EXPIRY;
 
 export type LicenceState = "valide" | "a_renouveler" | "tolerance" | "echue";
 
@@ -92,7 +100,8 @@ export function licenceState(p: Pick<LicencePayload, "expiresAt" | "graceDays">,
 export function activeFeatures(p: LicencePayload | undefined, today: string, revoked?: string[]): Set<FeatureKey> {
   if (!p) return new Set(ALL_FEATURES);
   if (revoked?.includes(p.id)) return new Set(BASE_FEATURES);
-  return new Set(licenceState(p, today).state === "echue" ? BASE_FEATURES : p.features);
+  const life = (p.lifetime ?? []).filter((f) => ALL_FEATURES.includes(f));
+  return new Set([...(licenceState(p, today).state === "echue" ? BASE_FEATURES : p.features), ...life]);
 }
 
 export function featureForPath(path: string): FeatureDef | undefined {
@@ -225,6 +234,8 @@ export interface UsageCounters {
   pairs?: Record<string, number>;
   /** Vues et clics cumulés des publicités de l'éditeur affichées dans la clinique. */
   ads?: Record<string, { v: number; c: number }>;
+  /** v124 : pages utilisées : ouvertures (n), personnes différentes (u), enregistrements (s), refus (e). */
+  pages?: Record<string, { n: number; u: number; s: number; e: number }>;
 }
 
 /* ───── État courant (appliqué au rendu, comme les réglages de rôles) ───── */

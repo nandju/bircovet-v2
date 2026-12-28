@@ -57,7 +57,7 @@ describe("Clés de licence signées par le serveur de l'éditeur", () => {
     assert.deepEqual(mine.body.revoked_keys, ["LIC-A-1"]);
   });
   it("compteurs d'usage : seuls les nombres arrivent chez l'éditeur", async () => {
-    const r = await call("POST", "/api/plateforme/usage", "clinique-A", "dg", { month: "2026-11", consultations: 42, vaccinations: 18, animalsSeen: 30, species: { Chien: 20 }, clientName: "Mme Secret", notes: "dossier", missions: 3, pharmacySales: 55, diagnosed: 12, suspected: 4, pathologies: { Parvovirose: { d: 3, s: 1, patient: "Rex" } } });
+    const r = await call("POST", "/api/plateforme/usage", "clinique-A", "dg", { month: "2026-11", consultations: 42, vaccinations: 18, animalsSeen: 30, species: { Chien: 20 }, clientName: "Mme Secret", notes: "dossier", missions: 3, pharmacySales: 55, pages: { "/patients": { n: 9, u: 2, s: 4, e: 1, who: ["Mme Secret"] }, "<script>": { n: 1 } }, diagnosed: 12, suspected: 4, pathologies: { Parvovirose: { d: 3, s: 1, patient: "Rex" } } });
     assert.equal(r.status, 200, JSON.stringify(r.body));
     for (let i = 0; i < 4; i++) await k.runOutboxOnce(new Date(Date.now() + i * 600_000));
     const u = await call("GET", "/api/plateforme/usage?mois=2026-11", "editeur", "editeur_tech");
@@ -65,6 +65,7 @@ describe("Clés de licence signées par le serveur de l'éditeur", () => {
     assert.equal(rows[0]?.target, "clinique-A");
     assert.equal(rows[0]?.counters.consultations, 42);
     assert.equal(rows[0]?.counters.pharmacySales, 55);
+    assert.deepEqual(rows[0]?.counters.pages, { "/patients": { n: 9, u: 2, s: 4, e: 1 } });
     assert.deepEqual((rows[0]?.counters.pathologies as Record<string, unknown>).Parvovirose, { d: 3, s: 1 });
     assert.ok(!JSON.stringify(rows).includes("Rex"), "aucun champ inattendu dans les maladies");
     assert.ok(!JSON.stringify(rows).includes("Secret") && !JSON.stringify(rows).includes("dossier"));

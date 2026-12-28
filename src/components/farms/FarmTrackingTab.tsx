@@ -1,4 +1,5 @@
 "use client";
+import CountStepper from "@/components/common/CountStepper";
 import {birdPreset} from "@/lib/bandDose";
 import {lotHeadcount} from "@/lib/care";
 import {BdBird,BdLibrary} from "../prophylaxis/BandTools";
@@ -333,7 +334,7 @@ function BatchCard({ b }: { b: ReproBatch }) {
                 <td className="py-1.5 pe-3 font-medium">{f.label}</td>
                 <td className="py-1.5 pe-3"><input type="checkbox" aria-label="Chaleurs vues" disabled={!edit} checked={!!f.heatSeen} onChange={(e) => upd(f.id, { heatSeen: e.target.checked })} /></td>
                 <td className="py-1.5 pe-3 whitespace-nowrap">
-                  {f.services.map((s) => <span key={s} className="me-1 inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-theme-xs text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">{formatDate(s)}{edit && <button type="button" aria-label="Retirer" onClick={() => upd(f.id, { services: f.services.filter((x) => x !== s) })}>×</button>}</span>)}
+                  {f.services.map((s) => <span key={s} className="me-1 inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-theme-xs text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">{formatDate(s)}{(f.serviceCounts?.[s] ?? 1) > 1 && !edit ? ` × ${f.serviceCounts![s]}` : ""}{edit && <CountStepper label={`Nombre le ${formatDate(s)}`} value={f.serviceCounts?.[s] ?? 1} onChange={(n) => upd(f.id, { serviceCounts: { ...(f.serviceCounts ?? {}), [s]: n } })} />}{edit && <button type="button" aria-label="Retirer" onClick={() => upd(f.id, { services: f.services.filter((x) => x !== s) })}>×</button>}</span>)}
                   {edit && (f.services.includes(aiDay <= todayIso() ? aiDay : todayIso()) ? (
                     <input type="date" aria-label="Autre insémination" className={cn(inp, "inline-block h-7 w-36 text-theme-xs")} max={todayIso()} value="" onChange={(e) => e.target.value && upd(f.id, { services: [...f.services, e.target.value] })} />
                   ) : (

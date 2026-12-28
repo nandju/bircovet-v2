@@ -1,5 +1,6 @@
 "use client";
 
+import { lastVaccines } from "@/lib/preventionStatus";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import { CheckField, SelectField, TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
@@ -44,7 +45,7 @@ export default function GoogleAgendaPage() {
     const in60 = addDays(today, 60);
     for (const pt of db.patients)
       if (!pt.archived && pt.vitalStatus === "vivant")
-        for (const v of pt.vaccinations ?? []) if (v.nextDue && v.nextDue >= today && v.nextDue <= in60) out.push({ kind: "Rappel de vaccin", ref: `vaccin:${pt.id}:${v.id}`, event: eventFromVaccineRecall(db, pt.id, v.name, v.nextDue), recurrence: { freq: "YEARLY", interval: 1, count: 3 } });
+        for (const v of lastVaccines(pt)) if (v.nextDue && v.nextDue >= today && v.nextDue <= in60) out.push({ kind: "Rappel de vaccin", ref: `vaccin:${pt.id}:${v.id}`, event: eventFromVaccineRecall(db, pt.id, v.name, v.nextDue), recurrence: { freq: "YEARLY", interval: 1, count: 3 } });
     return out.sort((a, b) => a.event.start.localeCompare(b.event.start));
   }, [db, user, today, st.privacy]);
 

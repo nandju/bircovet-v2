@@ -1,5 +1,8 @@
 "use client";
 
+import AnimalSwitch from "@/components/common/AnimalSwitch";
+import PilotStrip from "@/components/common/PilotStrip";
+import { zoneOpen } from "@/components/common/Zone";
 import AppModal from "@/components/common/AppModal";
 import ComponentCard from "@/components/common/ComponentCard";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -53,7 +56,9 @@ export default function ToxPage({ domain = "compagnie" }: { domain?: ToxDomain }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [param]);
   const v = toxValidationOf(db, domain);
-  const doses = usableToxDoses(db, species);
+  // « Antidotes et posologies » peut être fermé ou mis à l'essai par l'éditeur ; produits et signes restent visibles.
+  const dosesOpen = zoneOpen("z:antidotes");
+  const doses = dosesOpen ? usableToxDoses(db, species) : [];
   const isVet = user?.roleId === "dg" || user?.roleId === "vet";
   const words = normalize(q).split(/\s+/).filter(Boolean);
   const products = content.products.filter((p) => (!p.species || p.species.includes(species)) && words.every((w) => normalize(`${p.name} ${p.examples} ${p.signs}`).includes(w)));
@@ -62,7 +67,8 @@ export default function ToxPage({ domain = "compagnie" }: { domain?: ToxDomain }
 
   return (
     <div className="space-y-4">
-      <PageBreadcrumb pageTitle="Intoxications et antidotes" subtitle={farm ? "Animaux d'élevage : produits toxiques, signes, antidotes et posologies" : "Chien et chat : produits toxiques, signes, antidotes et posologies"} trail={[farm ? { label: "Exploitations", href: "/exploitations" } : { label: "Clinique", href: "/consultations" }]} />
+      <PageBreadcrumb pageTitle="Intoxications et antidotes" subtitle={farm ? "Animaux d'élevage : produits toxiques, signes, antidotes et posologies" : "Chien et chat : produits toxiques, signes, antidotes et posologies"} trail={[{ label: "Toutes espèces", href: farm ? "/exploitations/intoxications" : "/intoxications" }]} />
+      <AnimalSwitch page="intoxications" farm={farm} />
       <ComponentCard title={farm ? "Animaux" : "Animal"}>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className={cn(farm && "col-span-2")}>
@@ -78,7 +84,8 @@ export default function ToxPage({ domain = "compagnie" }: { domain?: ToxDomain }
         {pt && pt.allergies.length > 0 && <p className="text-sm font-medium text-error-700 dark:text-error-300">Allergies connues : {pt.allergies.join(", ")}</p>}
       </ComponentCard>
 
-      {v ? (
+      <PilotStrip id="z:antidotes" />
+      {!dosesOpen ? null : v ? (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-gray-600 dark:text-gray-400">
           <p>Posologies validées par {userName(db, v.byId)} le {formatDate(v.at.slice(0, 10))}. Vérifiez l&apos;étiquette du flacon.</p>
           <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => setPrint(true)}>Fiche à afficher (PDF)</Button>{isVet && <><Button size="sm" variant="ghost" onClick={() => setValidate(true)}>Revoir</Button><Button size="sm" variant="ghost" onClick={() => run(withdrawTox, { domain })}>Retirer la validation</Button></>}</div>
@@ -116,7 +123,7 @@ export default function ToxPage({ domain = "compagnie" }: { domain?: ToxDomain }
           </ComponentCard>
         </div>
         <div className="space-y-4">
-          {v && !doses.length && <ComponentCard title="Antidotes"><p className="text-sm text-gray-600 dark:text-gray-400">Aucune dose sourcée pour cette espèce. Retirez la source et traitez les signes.</p></ComponentCard>}
+          {dosesOpen && v && !doses.length && <ComponentCard title="Antidotes"><p className="text-sm text-gray-600 dark:text-gray-400">Aucune dose sourcée pour cette espèce. Retirez la source et traitez les signes.</p></ComponentCard>}
           {(Object.keys(KINDS) as (keyof typeof KINDS)[]).map((k) => {
             const l = doses.filter((d) => d.kind === k);
             return l.length > 0 && <ComponentCard key={k} title={KINDS[k]}><div className="space-y-3">{l.map((d) => <DoseCard key={`${d.id}-${d.min}-${d.max}-${v?.conc?.[d.drug] ?? ""}`} d={d} kg={kg} count={farm && count > 1 ? Math.floor(count) : 1} clinic={v?.conc?.[d.drug]} />)}</div></ComponentCard>;

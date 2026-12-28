@@ -2537,7 +2537,7 @@ test("v61 : CLIVA AI lit l'activité de la clinique, selon les droits", () => {
 
 test("v62 : agenda (anniversaires, prophylaxie), naissance souple, conseils en liste, délais d'attente", () => {
   const pat = db.patients.find((p) => !p.archived && p.vitalStatus === "vivant")!;
-  const bday = `${Number(today.slice(0, 4)) - 3}${addDaysT(today, 5).slice(4)}`;
+  const bday = `${Number(addDaysT(today, 5).slice(0, 4)) - 3}${addDaysT(today, 5).slice(4)}`;
   ok(updatePatient(db, ctx(DG), { id: pat.id, patch: { birthDate: bday, birthPrecision: "jour", birthDateEstimated: false } }), "date exacte");
   const r = agendaReminders(db, today, addDaysT(today, 10), today);
   check(r.some((x) => x.kind === "anniversaire" && x.id.includes(pat.id) && x.date === addDaysT(today, 5) && /3 ans/.test(x.title)), "anniversaire dans l'agenda");
@@ -5067,6 +5067,317 @@ test("v119 : intoxications des animaux d'élevage", () => {
   check(usableToxDoses(farm.db, "bovin").length === F.doses.filter((d) => d.species.includes("bovin")).length && usableToxDoses(farm.db, "chat").length === 8, "les deux validations coexistent");
   const w = withdrawTox(farm.db, c, { domain: "elevage" });
   check(w.ok && usableToxDoses(w.db, "bovin").length === 0 && usableToxDoses(w.db, "chat").length === 8, "retrait séparé");
+});
+import * as RP from "../src/lib/services/reproService";
+import { caseAlerts, caseDates, caseSteps, kinship, labourTimers, ownerLabourText, reproTotals, stageOf } from "../src/lib/reproCase";
+import { guideHash, REPRO_GUIDE, REPRO_SOURCES, type ReproKey } from "../src/lib/reproGuide";
+import { setPregnancy as rpPreg } from "../src/lib/services/heatService";
+test("v120 : dossier de reproduction, du projet à la portée", () => {
+  const base = createSeed(new Date());
+  type C = Parameters<typeof RP.createRepro>[1];
+  const C = (now: string, role = "vet") => ({ user: base.users.find((u) => u.roleId === role)!, now, establishmentId: base.establishments[0]!.id }) as C;
+  const ok = <T,>(r: { ok: true; db: DemoDB; data?: T } | { ok: false; error: string }) => { if (!r.ok) throw new Error(r.error); return r; };
+  const dogs = base.patients.filter((p) => /chien/i.test(p.species) && p.vitalStatus === "vivant" && !p.archived);
+  const f = dogs[0]!, m = dogs[1]!;
+  Object.assign(f, { sex: "femelle", heats: [], motherId: undefined, litterId: undefined });
+  Object.assign(m, { sex: "male", motherId: undefined, litterId: undefined, ownerId: base.clients.find((x) => x.id !== f.ownerId)!.id });
+  base.litters = (base.litters ?? []).filter((l) => l.motherId !== f.id);
+  check(!RP.createRepro(base, C("2026-01-05T09:00"), { femaleId: m.id }).ok, "un mâle n'est pas une femelle");
+  const a = ok(RP.createRepro(base, C("2026-01-05T09:00"), { femaleId: f.id, maleId: m.id, agreement: { kind: "petit", note: "premier choix" } }));
+  const id = a.data!, get = (d: DemoDB) => d.reproCases!.find((x) => x.id === id)!;
+  check(!RP.createRepro(a.db, C("2026-01-05T09:00"), { femaleId: f.id }).ok, "un seul dossier en cours par femelle");
+  check(!RP.startLabour(a.db, C("2026-01-05T09:00"), { id, at: "2026-01-05T09:00" }).ok, "pas de mise bas sans saillie");
+  let d = ok(RP.addReproMating(a.db, C("2026-01-10T09:00"), { id, date: "2026-01-10", kind: "saillie" })).db;
+  check(d.patients.find((p) => p.id === f.id)!.heats![0]!.matings[0]!.maleId === m.id, "saillie dans les chaleurs, liée au mâle");
+  check(caseDates(d, get(d)).due === "2026-03-14" && caseDates(d, get(d)).dueFrom === "2026-03-08", "63 jours, au plus tôt 57");
+  const z = ok(RP.setDayZero(ok(RP.addProgesterone(d, C("2026-01-10T10:00"), { id, date: "2026-01-06", value: 2.1 })).db, C("2026-01-10T10:00"), { id, date: "2026-01-06" })).db;
+  check(caseDates(z, get(z)).due === "2026-03-12" && caseDates(z, get(z)).by === "progesterone", "65 jours après la hausse");
+  check(caseSteps(d, get(d), "2026-01-10").find((s) => s.key === "echo")!.date === "2026-02-07", "échographie à 28 jours");
+  check(caseAlerts(d, "2026-02-06T08:00").some((x) => x.includes("Échographie")) && !caseAlerts(d, "2026-01-20T08:00").length, "alerte deux jours avant");
+  const h = d.patients.find((p) => p.id === f.id)!.heats![0]!;
+  const empty = ok(rpPreg(d, C("2026-02-07T10:00"), { patientId: f.id, heatId: h.id, date: "2026-02-07", result: "vide" })).db;
+  check(stageOf(empty, get(empty)) === "vide" && !caseAlerts(empty, "2026-02-21T08:00").length, "non gestante : plus de rappels");
+  d = ok(rpPreg(d, C("2026-02-07T10:00"), { patientId: f.id, heatId: h.id, date: "2026-02-07", result: "gestante" })).db;
+  const day = (t: string) => `2026-03-13T${t}`;
+  d = ok(RP.startLabour(d, C(day("08:00")), { id, at: day("08:00") })).db;
+  d = ok(RP.markLabour(d, C(day("10:00")), { id, what: "strongAt", at: day("10:00") })).db;
+  const first = (now: string) => labourTimers(d, get(d), day(now)).find((t) => t.key === "first")!;
+  check(!first("10:59").over && first("11:01").over, "alerte après 1 h d'efforts");
+  check(!RP.addBirth(d, C(day("10:30")), { id, at: day("12:00"), sex: "male", state: "vivant" }).ok, "pas d'heure future");
+  d = ok(RP.addBirth(d, C(day("10:40")), { id, at: day("10:40"), sex: "male", state: "vivant", mark: "collier rouge", weightG: 380 })).db;
+  check(!RP.addBirth(d, C(day("11:10")), { id, at: day("11:10"), sex: "femelle", state: "vivant", mark: "Collier rouge" }).ok, "deux petits, deux marques");
+  d = ok(RP.addBirth(d, C(day("11:10")), { id, at: day("11:10"), sex: "femelle", state: "faible", mark: "collier bleu", weightG: 260 })).db;
+  d = ok(RP.addBirth(d, C(day("11:40")), { id, at: day("11:40"), sex: "inconnu", state: "mort" })).db;
+  check(labourTimers(d, get(d), day("13:41")).find((t) => t.key === "next")!.over && caseAlerts(d, day("13:41")).some((x) => x.includes("tout de suite")), "plus de 2 h entre deux petits");
+  const n = d.patients.length;
+  d = ok(RP.endLabour(d, C(day("12:30")), { id, at: day("12:30") })).db;
+  const L = d.litters!.find((l) => l.id === get(d).litterId)!, young = d.patients.filter((p) => p.litterId === L.id);
+  check(d.patients.length === n + 2 && L.stillborn === 1 && L.fatherId === m.id && young.every((p) => p.fatherId === m.id && p.motherId === f.id), "portée créée, père et mère liés");
+  check(young.find((p) => p.mark === "collier bleu")!.alerts.includes("Faible à la naissance") && young.find((p) => p.mark === "collier rouge")!.vitals[0]!.weightKg === 0.38, "petit faible signalé, poids repris");
+  check(stageOf(d, get(d)) === "suites" && caseSteps(d, get(d), "2026-03-13").some((s) => s.key === "n14" && s.date === "2026-03-27"), "suivi des petits daté de la naissance");
+  check(kinship(d, young[0]!.id, m.id)!.related && kinship(d, young[0]!.id, young[1]!.id)!.related && !kinship(d, f.id, m.id)!.related, "parenté");
+  const tf = reproTotals(d, "femelle").find((r) => r.patientId === f.id)!, tm = reproTotals(d, "male").find((r) => r.patientId === m.id)!;
+  check([tf, tm].every((r) => r.mated === 1 && r.pregnant === 1 && r.births === 1 && r.alive === 2 && r.stillborn === 1), "bilans femelle et mâle");
+  check(ownerLabourText(d, get(d)) === undefined, "message d'urgence fermé avant validation");
+  check(!RP.validateReproGuide(d, C(day("13:00"), "accueil"), { key: "chien", hash: guideHash("chien"), hours: {} }).ok, "seul un vétérinaire valide");
+  const v = ok(RP.validateReproGuide(d, C(day("13:00")), { key: "chien", hash: guideHash("chien"), hours: { next: 1.5 } })).db;
+  check(ownerLabourText(v, get(v))!.includes("1 h 30"), "délai corrigé repris dans le message");
+  check(ok(RP.closeRepro(d, C(day("14:00")), { id, result: "termine" })).db.reproCases![0]!.closed!.result === "termine", "clôture");
+});
+test("v120 : repères des huit espèces, jument comprise", () => {
+  for (const k of Object.keys(REPRO_GUIDE) as ReproKey[]) {
+    const g = REPRO_GUIDE[k];
+    check(new Set(g.steps.map((s) => s.key)).size === g.steps.length && [...g.steps, ...g.limits].every((x) => !!REPRO_SOURCES[x.src]), `${k} : étapes uniques et sourcées`);
+  }
+  check(REPRO_GUIDE.equide.steps.some((s) => s.key === "echo14") && REPRO_GUIDE.equide.limits.find((l) => l.key === "placenta")!.hours === 3 && Object.keys(REPRO_GUIDE).length === 8, "jument : jumeaux, placenta à 3 h");
+});
+import * as OP from "../src/lib/opening";
+import { installOpening, sendPilotFeedback } from "../src/lib/services/openingService";
+import { applyFeatures as opFeatures } from "../src/lib/licence";
+import { NAV_DATA } from "../src/lib/navData";
+import * as CS from "../console/src/store";
+import { moduleUse } from "../console/src/analytics";
+import * as PS from "../src/lib/services/patientsService";
+import * as PRS from "../src/lib/services/prophylaxisService";
+import { energyWarning } from "../src/lib/petNutrition";
+import * as LS from "../src/lib/services/licenceService";
+import frMessages from "../src/messages/fr.json";
+test("v121 : menu par animaux, libellés complets, adresses uniques", () => {
+  const items = frMessages.sidebar.items as Record<string, string>, groups = frMessages.sidebar.groups as Record<string, string>;
+  check(NAV_DATA.every((g) => !!groups[g.key] && g.items.every((i) => !!items[i.key] && (i.subItems ?? []).every((s) => !!items[s.key]))), "un libellé pour chaque entrée");
+  check(new Set(OP.OPENABLE_PAGES.map((p) => p.id)).size === OP.OPENABLE_PAGES.length, "une adresse, une entrée");
+  const all = NAV_DATA.find((g) => g.key === "toutes")!;
+  check(["reproduction", "poisoningAll", "nutritionAll", "preventionAdvice", "campaigns"].every((k) => all.items.some((i) => i.key === k)) && groups.clinique === "Animaux de compagnie" && groups.rural === "Animaux de rente", "rubriques demandées");
+  check(OP.ALWAYS_OPEN.every((id) => id === "/" || OP.OPENABLE_PAGES.some((p) => p.id === id)), "pages protégées connues");
+});
+test("v121 : ouvrir, fermer, mettre à l'essai par clinique", () => {
+  const A = { id: "cl-a", planId: "pro" }, B = { id: "cl-b", planId: "base" }, now = "2026-12-26T18:00:00.000Z";
+  const rules: Record<string, OP.OpenRule> = { "/campagnes": { state: "ferme", strict: true }, "/reproduction": { state: "pilote", clinics: ["cl-a"], note: "Testez la jument" }, "/lexique": { state: "formules", plans: ["pro"], clinics: ["cl-b"], except: ["cl-a"] }, "/administration/licences": { state: "ferme" }, "/exploitations/intoxications": { state: "pilote", clinics: ["cl-b"] } };
+  const pages: OP.ExtraPage[] = [{ id: "page-1", label: "Tarifs", group: "pilotage", text: "x", active: true, plans: ["pro"] }, { id: "page-2", label: "Cachée", group: "+Aide", text: "x", active: false }];
+  const pa = OP.buildPolicy(rules, pages, A, now), pb = OP.buildPolicy(rules, pages, B, now);
+  check(pa.closed.includes("/campagnes") && pa.pilots[0]!.id === "/reproduction" && pb.closed.includes("/reproduction"), "fermé, pilote, non pilote");
+  check(pa.closed.includes("/lexique") && !pb.closed.includes("/lexique") && !pa.closed.includes("/administration/licences"), "formule, exceptions, page protégée");
+  check(pa.pages.length === 1 && pb.pages.length === 0, "page ajoutée selon la formule");
+  const fresh = ["/partage"], pf = OP.buildPolicy({}, [], A, now, fresh);
+  check(pf.closed.includes("/partage") && OP.buildPolicy({ "/partage": { state: "ouvert" } }, [], A, now, fresh).opened.includes("/partage"), "une nouveauté est fermée tant qu'on ne l'ouvre pas");
+  OP.applyOpening(null, false); check(!OP.entryClosed("/partage", fresh), "sans clé : tout est ouvert (éditeur, démonstration)");
+  OP.applyOpening(null, true); check(OP.entryClosed("/partage", fresh) && !OP.entryClosed("/partage"), "client sans réglage : nouveauté fermée");
+  opFeatures(new Set());
+  OP.applyOpening(pa, true);
+  check(OP.pathBlocked("/campagnes/abc")?.strict === true && !OP.pathBlocked("/reproduction/rep-1") && OP.pathBlocked("/exploitations/intoxications")?.kind === "ferme" && !OP.pathBlocked("/administration/licences"), "adresses bloquées");
+  OP.applyOpening(pb, true); check(!OP.pathBlocked("/exploitations/intoxications") && OP.pathBlocked("/exploitations")?.kind === "formule", "un essai s'ouvre hors formule, sans ouvrir le reste");
+  OP.applyOpening(pb, true, true); check(OP.pathBlocked("/exploitations/intoxications")?.kind === "formule", "clé échue : l'essai ne contourne plus la formule");
+  opFeatures(null); OP.applyOpening(null, false);
+
+  const base = createSeed(new Date());
+  type C = Parameters<typeof installOpening>[1];
+  const ctx = (role: string) => ({ user: base.users.find((u) => u.roleId === role)!, now: "2026-12-26T18:05:00", establishmentId: base.establishments[0]!.id }) as C;
+  check(!installOpening(base, ctx("vet"), { policy: pa }).ok, "réservé au directeur");
+  const i = installOpening(base, ctx("dg"), { policy: pa });
+  if (!i.ok) throw new Error(i.error);
+  check(!installOpening(i.db, ctx("dg"), { policy: pb }).ok && !installOpening(i.db, ctx("dg"), { policy: { ...pa, issuedAt: "2026-12-20T00:00:00.000Z" } }).ok, "ni celui d'une autre clinique, ni un ancien");
+  check(!sendPilotFeedback(i.db, ctx("vet"), { entryId: "/campagnes", label: "x", rating: "bien", text: "" }).ok && !sendPilotFeedback(i.db, ctx("vet"), { entryId: "/reproduction", label: "x", rating: "bloque", text: " " }).ok, "avis : seulement à l'essai, et expliqué");
+  const f = sendPilotFeedback(i.db, ctx("vet"), { entryId: "/reproduction", label: "Reproduction", rating: "ameliorer", text: "Ajouter l'ânesse é" });
+  if (!f.ok) throw new Error(f.error);
+  check(OP.readFeedbackCodes(`Bonjour ${OP.feedbackCode(f.data!)} merci`)[0]!.text === "Ajouter l'ânesse é", "code d'avis relu");
+
+  let c = CS.reset(); const me = c.members[0]!, dev = c.members[2]!;
+  check(CS.staleClinics(c).length === 0, "console : rien à envoyer au départ");
+  let refused = false; try { CS.saveRules(c, dev, ["/campagnes"], { state: "ferme" }, "x"); } catch { refused = true; } check(refused, "l'assistant paiements ne règle rien");
+  c = CS.saveRules(c, me, ["/reproduction"], { state: "pilote", clinics: ["cl-4"] }, "Reproduction")[0];
+  check(CS.staleClinics(c).length === CS.liveClinics(c).length, "toutes attendent le réglage");
+  c = CS.saveRules(c, me, ["/reproduction"], { state: "ouvert" }, "Reproduction")[0];
+  check(!c.rules!["/reproduction"] && !CS.staleClinics(c).length, "retour à l'état normal");
+  c = CS.importFeedback(c, me, OP.feedbackCode(f.data!))[0]; check(c.feedback!.length === 1, "avis importé");
+});
+import { ownerCalendarText as rpText, plannedOf } from "../src/lib/reproCase";
+test("v122 : accouplements répétés, prévus et rappelés", () => {
+  const base = createSeed(new Date());
+  const C = (now: string) => ({ user: base.users.find((u) => u.roleId === "vet")!, now, establishmentId: base.establishments[0]!.id }) as Parameters<typeof RP.createRepro>[1];
+  const ok = <T,>(r: { ok: true; db: DemoDB; data?: T } | { ok: false; error: string }) => { if (!r.ok) throw new Error(r.error); return r; };
+  const f = base.patients.find((p) => /chien/i.test(p.species) && p.vitalStatus === "vivant" && !p.archived)!;
+  Object.assign(f, { sex: "femelle", heats: [] }); base.litters = [];
+  const a = ok(RP.createRepro(base, C("2026-01-10T08:00"), { femaleId: f.id, maleName: "Rex" })), id = a.data!, get = (d: DemoDB) => d.reproCases!.find((x) => x.id === id)!;
+  let d = ok(RP.addReproMating(a.db, C("2026-01-10T18:00"), { id, date: "2026-01-10", time: "17:30", kind: "saillie" })).db;
+  check(!RP.addReproMating(d, C("2026-01-10T18:00"), { id, date: "2026-01-10", time: "17:30", kind: "saillie" }).ok && !RP.addReproMating(d, C("2026-01-10T18:00"), { id, date: "2026-01-10", time: "19:00", kind: "saillie" }).ok, "ni doublon ni heure future");
+  const events = (d.agendaEvents ?? []).length;
+  d = ok(RP.planMating(d, C("2026-01-10T18:00"), { id, at: "2026-01-12T17:30", kind: "saillie" })).db;
+  check(d.agendaEvents!.length === events + 1 && d.agendaEvents!.some((e) => e.title.includes("2e accouplement") && e.start.startsWith("2026-01-12T17:30")), "rappel à l'agenda, à la bonne heure");
+  check(!RP.planMating(d, C("2026-01-10T18:00"), { id, at: "2026-01-10T10:00", kind: "saillie" }).ok, "pas dans le passé");
+  check(!caseAlerts(d, "2026-01-10T18:00").some((x) => x.includes("accouplement")) && caseAlerts(d, "2026-01-11T09:00").some((x) => x.includes("2e accouplement (12/01/2026 à 17 h 30)")) && caseAlerts(d, "2026-01-12T18:00").some((x) => x.includes("à faire ou à noter")), "rappel la veille, puis à noter");
+  check(rpText(d, get(d), "2026-01-10").includes("12/01/2026 à 17 h 30 : 2e accouplement"), "dans le message au propriétaire");
+  const x = ok(RP.cancelPlannedMating(d, C("2026-01-11T09:00"), { id, plannedId: get(d).planned![0]!.id })).db;
+  check(!get(x).planned!.length && x.agendaEvents!.length === events, "retiré, rappel compris");
+  d = ok(RP.addReproMating(d, C("2026-01-12T18:00"), { id, date: "2026-01-12", time: "17:30", kind: "saillie", plannedId: get(d).planned![0]!.id })).db;
+  const t = caseDates(d, get(d));
+  check(!plannedOf(d, get(d)).length && d.agendaEvents!.length === events && t.due === "2026-03-16" && t.dueFrom === "2026-03-08" && t.dueTo === "2026-03-25", "date depuis le dernier, période depuis le premier");
+  check(reproTotals(d, "male").find((r) => r.name === "Rex")!.mated === 1, "deux saillies, une seule tentative dans les résultats");
+  const p2 = ok(RP.planMating(d, C("2026-01-12T18:00"), { id, at: "2026-01-14T17:30", kind: "saillie" })).db, h = p2.patients.find((p) => p.id === f.id)!.heats![0]!;
+  const g = ok(rpPreg(p2, C("2026-02-08T10:00"), { patientId: f.id, heatId: h.id, date: "2026-02-08", result: "gestante" })).db;
+  check(!caseAlerts(g, "2026-02-08T10:00").some((y) => y.includes("3e accouplement")) && g.agendaEvents!.length === events, "gestante : plus de rappel d'accouplement");
+});
+import { setMatingCount } from "../src/lib/services/heatService";
+import { createReproBatch as rbNew, updateReproFemale as rbUpd } from "../src/lib/services/herdTrackingService";
+import * as LI from "../src/lib/licence";
+test("v123 : nombre de saillies, à la saisie ou après, toutes espèces", () => {
+  const base = createSeed(new Date());
+  const C = (now: string) => ({ user: base.users.find((u) => u.roleId === "dg")!, now, establishmentId: base.establishments[0]!.id }) as Parameters<typeof RP.createRepro>[1];
+  const ok = <T,>(r: { ok: true; db: DemoDB; data?: T } | { ok: false; error: string }) => { if (!r.ok) throw new Error(r.error); return r; };
+  const p0 = base.patients.find((p) => p.vitalStatus === "vivant" && !p.archived)!;
+  for (const species of ["Chien", "Chat", "Équidé", "Bovin", "Ovin", "Caprin", "Porcin", "Lapin"]) {
+    const db = structuredClone(base); db.litters = [];
+    Object.assign(db.patients.find((p) => p.id === p0.id)!, { species, sex: "femelle", heats: [] });
+    const a = ok(RP.createRepro(db, C("2026-01-10T08:00"), { femaleId: p0.id })), id = a.data!;
+    check(!RP.addReproMating(a.db, C("2026-01-10T18:00"), { id, date: "2026-01-10", count: 0, kind: "saillie" }).ok && !RP.addReproMating(a.db, C("2026-01-10T18:00"), { id, date: "2026-01-10", count: 51, kind: "saillie" }).ok, "de 1 à 50");
+    let d = ok(RP.addReproMating(a.db, C("2026-01-10T18:00"), { id, date: "2026-01-10", count: 3, kind: "saillie" })).db;
+    const c = d.reproCases!.find((x) => x.id === id)!, h = d.patients.find((p) => p.id === p0.id)!.heats![0]!;
+    d = ok(setMatingCount(d, C("2026-01-10T19:00"), { patientId: p0.id, heatId: h.id, matingId: h.matings[0]!.id, count: 4 })).db;
+    d = ok(RP.planMating(d, C("2026-01-10T19:00"), { id, at: "2026-01-11T08:00", kind: "saillie" })).db;
+    check(d.agendaEvents!.some((e) => e.title.includes("5e accouplement")) && !!caseDates(d, d.reproCases!.find((x) => x.id === c.id)!).due, `${species} : 4 saillies comptées, la suivante est la 5e`);
+  }
+  const farm = base.farms[0]!, b = ok(rbNew(base, C("2026-01-20T08:00"), { farmId: farm.id, species: "Ovin", protocol: "x", startDate: "2026-01-10", method: "saillie", semen: "", females: ["B1"] }));
+  const fem = b.db.reproBatches!.find((x) => x.id === b.data)!.females[0]!;
+  const f = (d: DemoDB) => d.reproBatches!.find((x) => x.id === b.data)!.females[0]!;
+  const d1 = ok(rbUpd(b.db, C("2026-01-20T08:00"), { batchId: b.data!, femaleId: fem.id, patch: { services: ["2026-01-12"], serviceCounts: { "2026-01-12": 3 } } })).db;
+  check(f(d1).serviceCounts!["2026-01-12"] === 3 && !Object.keys(f(ok(rbUpd(d1, C("2026-01-20T08:00"), { batchId: b.data!, femaleId: fem.id, patch: { services: [] } })).db).serviceCounts!).length, "lot d'élevage : nombre par date, retiré avec la date");
+});
+test("console : remises de l'éditeur (paiement, abonnement jusqu'à une date, installation)", () => {
+  let d: ReturnType<typeof CS.load> = CS.reset();
+  const me = d.members[0]!;
+  const c = () => d.clinics.find((x) => x.id === "cl-4")!;
+  const gross = CS.clinicGross(d, c());
+  [d] = CS.saveClinic(d, me, { ...c(), discount: { mode: "pct", value: 20, until: CS.extendCoverage(c().paidUntil, today, "mensuel", 1) } });
+  check(CS.clinicDue(d, c()) === gross * 0.8, "20 % sur l'abonnement");
+  check(CS.dueFor(d, c(), 3, today) === gross * 0.8 * 2 + gross, "la remise s'arrête à sa date");
+  const cmp = CS.planCompare(d, c());
+  check(cmp.normal === gross && cmp.pays === gross * 0.8 && cmp.pct === 20 && !cmp.agreed, "comparaison au prix de la formule");
+  check(CS.planCompare(d, { ...c(), discount: undefined, period: "annuel", subscription: gross * 10 }).pct === 16.7, "prix annuel convenu ramené au mois");
+  let refused = 0;
+  for (const bad of [{ mode: "pct" as const, value: 120 }, { mode: "montant" as const, value: gross + 1 }]) try { CS.saveClinic(d, me, { ...c(), discount: bad }); } catch { refused++; }
+  check(refused === 2, "remise trop grande refusée");
+  const base = { clinicId: "cl-6", method: "especes" as const, reference: "", periods: 0, date: today };
+  [d] = CS.recordPayment(d, me, { ...base, kind: "licence", amount: 200000, discount: 50000, discountReason: "lancement" });
+  const six = d.clinics.find((x) => x.id === "cl-6")!;
+  check(CS.licencePaid(d, "cl-6") === 200000 && CS.licenceLeft(d, six) === 0, "installation soldée par la remise, sans gonfler les recettes");
+  [d] = CS.recordPayment(d, me, { ...base, kind: "abonnement", periods: 1, amount: 0, discount: 50000 });
+  check(!!d.clinics.find((x) => x.id === "cl-6")!.paidUntil, "mois offert : couverture prolongée");
+  let zero = false;
+  try { CS.recordPayment(d, me, { ...base, kind: "abonnement", periods: 1, amount: 0 }); } catch { zero = true; }
+  check(zero, "montant nul sans remise refusé");
+});
+
+test("v126 : une alerte lue ne revient pas quand seul son texte change (jours de retard, montant), ni après les réglages", () => {
+  let d = structuredClone(db);
+  d.settings.alertRules = []; d.alertSeen = undefined; d.notifications = [];
+  const me = d.users.find((u) => u.id === DG)!;
+  const on = (n: number) => ({ ...ctx(DG), now: new Date(Date.parse(ctx(DG).now) + n * 864e5).toISOString() });
+  const step = (r: ServiceResult<unknown>) => { if (!r.ok) throw new Error(r.error); d = r.db; };
+  const unread = (rule: string) => d.notifications.filter((n) => n.rule === rule && notifVisibleTo(n, me) && !isNotifRead(n, me.id)).length;
+  const bill = d.bills![0]!;
+  d.bills = [{ ...structuredClone(bill), id: "sb-126", code: "FF-126", kind: "prestation", status: "ouverte", amount: 50000, lines: [], receptionId: undefined, payAsSold: false, dueDate: addDaysT(today, -5), payments: [] } as unknown as typeof bill];
+  step(runAlertScan(d, on(0), {}));
+  check(unread("fournisseur_retard") === 1, "facture fournisseur en retard signalée");
+  const text = d.notifications.find((n) => n.rule === "fournisseur_retard")!.body;
+  step(markNotificationsRead(d, on(0), undefined));
+  for (const n of [1, 2, 3, 20]) { step(runAlertScan(d, on(n), {})); check(unread("fournisseur_retard") === 0, `lue : ne revient pas après ${n} jour(s)`); }
+  check(d.notifications.find((n) => n.rule === "fournisseur_retard")!.body !== text, "le texte est tenu à jour");
+  step(markNotificationsRead(d, on(20), undefined));
+  step(saveAlertRules(d, on(20), rulesOf(d))); step(runAlertScan(d, on(20), {}));
+  check(d.notifications.every((n) => !n.rule || !notifVisibleTo(n, me) || isNotifRead(n, me.id)), "réglages enregistrés sans changement : tout reste lu");
+  d.alertSeen = Object.fromEntries(Object.entries(d.alertSeen!).map(([k, v]) => [k, { labels: ["ancien texte"], at: v.at }]));
+  step(runAlertScan(d, on(20), {}));
+  check(unread("fournisseur_retard") === 0, "mise à jour de Cliva : pas de rafale");
+  d.bills!.push({ ...structuredClone(d.bills![0]!), id: "sb-127", code: "FF-127" });
+  step(runAlertScan(d, on(20), {}));
+  check(unread("fournisseur_retard") === 1, "une vraie nouveauté est toujours signalée");
+});
+
+test("v126 : cendres ou cellulose manquantes signalées (énergie surestimée)", () => {
+  const f = { species: "chien" as const, form: "sec" as const, values: { proteines: 26, matieres_grasses: 15, cellulose: 3, cendres: 7, humidite: 10 } };
+  const full = analyzeFood(f), no = analyzeFood({ ...f, values: { ...f.values, cendres: undefined } });
+  check(Math.round(full.me / 10) === 372 && !energyWarning(full), "étiquette complète : pas d'alerte");
+  check(no.me > full.me + 200 && /cendres manquent/.test(energyWarning(no)!), "sans cendres : énergie trop haute, alerte");
+  check(!energyWarning(analyzeFood({ ...f, values: { proteines: 26, matieres_grasses: 15 }, knownMe: 3700 })), "énergie du fabricant : pas d'alerte");
+});
+
+test("v125 : rappel de vaccin réglé depuis l'agenda (fait, autre nom, date, arrêt, programme)", () => {
+  const D = (n: number) => addDaysT(today, n);
+  const p0 = db.patients.find((x) => x.vitalStatus === "vivant" && !x.archived)!;
+  const start = (): DemoDB => { const d = structuredClone(db); const p = d.patients.find((x) => x.id === p0.id)!; p.vaccinations = [{ id: "v-new", name: "Vaccin rage", date: D(-2), authorId: "u" }, { id: "v-old", name: "Rabisin", date: D(-370), nextDue: D(-5), authorId: "u" }, { id: "v-older", name: "RABISIN ", date: D(-740), nextDue: D(-370), authorId: "u" }]; return d; };
+  const shown = (d: DemoDB) => agendaReminders(d, D(-40), D(500), today).filter((x) => x.kind === "vaccin" && x.target?.patientId === p0.id);
+  const vax = (d: DemoDB) => d.patients.find((x) => x.id === p0.id)!.vaccinations;
+  const go = (r: ReturnType<typeof PS.settleVaccineReminder>) => { if (!r.ok) throw new Error(r.error); return r.db; };
+  const base = { patientId: p0.id, vaccinationId: "v-old" };
+  check(shown(start()).length === 1 && clientNextActions(start(), p0.ownerId, today).filter((x) => x.key === "vac-v-older").length === 0, "un seul rappel, l'ancienne injection ne compte plus");
+  const linked = go(PS.settleVaccineReminder(start(), ctx(DG), { ...base, how: "lie", byId: "v-new" }));
+  check(shown(linked).length === 0 && vax(linked).length === 3 && preventionStatus(linked.patients.find((x) => x.id === p0.id)!, today).late.length === 0, "fait sous un autre nom : fermé partout, sans doublon");
+  const back = go(PS.reopenVaccineReminder(linked, ctx(DG), base));
+  check(shown(back)[0]?.target?.vaccinationId === "v-old", "rappel rétabli");
+  const done = go(PS.settleVaccineReminder(start(), ctx(DG), { ...base, how: "carnet", date: today, nextDue: D(365) }));
+  check(shown(done).length === 1 && shown(done)[0]!.date === D(365) && done.movements.length === db.movements.length && done.invoices.length === db.invoices.length, "noté au carnet : prochain rappel, stock et factures inchangés");
+  check(shown(go(PS.settleVaccineReminder(start(), ctx(DG), { ...base, how: "date", nextDue: D(9) })))[0]?.date === D(9), "date corrigée");
+  check(shown(go(PS.settleVaccineReminder(start(), ctx(DG), { ...base, how: "arret" }))).length === 0, "rappel arrêté");
+  check(!PS.settleVaccineReminder(start(), ctx(DG), { ...base, how: "carnet", date: D(1) }).ok && !PS.settleVaccineReminder(start(), ctx(DG), { ...base, how: "carnet", date: D(-400) }).ok, "dates impossibles refusées");
+  const fixed = go(PS.correctVaccination(start(), ctx(DG), { patientId: p0.id, vaccinationId: "v-new", name: "Rabisin", date: D(-2) }));
+  check(shown(fixed).length === 0, "nom corrigé : l'ancien rappel tombe");
+  const pl = start();
+  pl.prophylaxisPlans = [{ id: "pp", code: "PRO-X", name: "Chien", species: "Chien", target: "patient", patientId: p0.id, startDate: D(-30), startLabel: "début", status: "en_cours", createdAt: today, createdById: "u", steps: [{ id: "s1", day: 1, kind: "vaccination", label: "Rage", dueDate: D(-3), status: "a_faire" }] } as unknown as NonNullable<DemoDB["prophylaxisPlans"]>[number]];
+  const lk = PRS.linkProphyStep(pl, ctx(DG), { planId: "pp", stepId: "s1", vaccinationId: "v-new" });
+  check(lk.ok && lk.db.prophylaxisPlans![0]!.status === "termine" && vax(lk.db).length === 3, "action de programme reliée au carnet");
+  const un = lk.ok ? PRS.undoProphyStep(lk.db, ctx(DG), { planId: "pp", stepId: "s1" }) : lk;
+  check(un.ok && vax(un.db).length === 3 && un.db.prophylaxisPlans![0]!.steps[0]!.status === "a_faire", "annuler ne supprime pas le vaccin du carnet");
+});
+
+test("v124 : pages utilisées (comptage, coupure par le DG, lecture dans la console)", () => {
+  const m = today.slice(0, 7), b: Parameters<typeof LS.addPageUse>[2]["months"] = { [m]: { "/patients": { n: 8, s: 2, e: 6 }, "/patients/p-1": { n: 5, s: 0, e: 0 }, "/inconnu": { n: 3, s: 0, e: 0 } }, "2099-01": { "/patients": { n: 1, s: 0, e: 0 } } };
+  let d = structuredClone(db);
+  d.pageUse = undefined;
+  const go = (r: ReturnType<typeof LS.addPageUse>) => { if (!r.ok) throw new Error(r.error); d = r.db; };
+  go(LS.addPageUse(d, ctx(DG), { months: b })); go(LS.addPageUse(d, ctx(DG), { months: b }));
+  const p = usageCounters(d, m).pages!;
+  check(JSON.stringify(p) === JSON.stringify({ "/patients": { n: 16, u: 1, s: 4, e: 12 } }), "pages du menu seulement, additionnées, sans identité");
+  let c = CS.reset();
+  c = { ...c, usage: [{ ...c.usage[0]!, clinicId: "cl-1", month: m, pages: p }] };
+  const r = moduleUse(c, m).rows.find((x) => x.id === "/patients")!;
+  check(r.n === 16 && r.flags.some((f) => f.kind === "refus"), "refus signalés dans la console");
+  go(LS.setSharePageUse(d, ctx(DG), { on: false }));
+  const before = JSON.stringify(d.pageUse);
+  go(LS.addPageUse(d, ctx(DG), { months: b }));
+  check(usageCounters(d, m).pages === undefined && JSON.stringify(d.pageUse) === before, "coupé : ni compté ni envoyé");
+});
+
+test("v123 : licence à vie, maintenance, interventions et annonces", () => {
+  const p: LI.LicencePayload = { v: 1, id: "x", clinicId: "c", clinicName: "c", plan: "p", features: ["crm", "elevage"], maxUsers: 0, maxSites: 0, issuedAt: "2026-01-01", expiresAt: "2026-01-31", graceDays: 15, lifetime: ["crm"], maintenanceUntil: "2026-02-01" };
+  check([...LI.activeFeatures(p, "2026-06-01")].join() === "crm" && LI.activeFeatures(p, "2026-01-05").has("elevage"), "abonnement fini : il reste ce qui est acheté à vie");
+  check(LI.activeFeatures(p, "2026-06-01", ["x"]).size === 0, "clé révoquée");
+  check(LI.licenceState({ expiresAt: LI.NO_EXPIRY, graceDays: 0 }, "2050-01-01").state === "valide", "à vie : ne se périme pas");
+  let c = CS.reset(); const me = c.members[0]!, id = "cl-3";
+  const cl = () => c.clinics.find((x) => x.id === id)!;
+  const pay = { clinicId: id, amount: 1000, method: "especes" as const, date: CS.today(), periods: 0 };
+  const no = (f: () => unknown) => { try { f(); return false; } catch { return true; } };
+  check(no(() => CS.recordPayment(c, me, { ...pay, kind: "vie", reference: "a" })) && no(() => CS.recordPayment(c, me, { ...pay, kind: "maintenance", reference: "b", periods: 1 })), "fonctions et contrat exigés");
+  const before = CS.mrr(c);
+  c = CS.recordPayment(c, me, { ...pay, kind: "vie", reference: "v1", features: ["elevage", "crm"] }, true)[0];
+  check(CS.lifeOnly(cl()) && CS.featuresOf(c, cl()).join() === "elevage,crm" && CS.cover(cl(), CS.today(), 15).state === "a_vie" && CS.clinicDue(c, cl()) === 0 && CS.mrr(c) < before, "tout acheté : plus d'abonnement, jamais en retard");
+  c = CS.saveMaintenance(c, me, id, { amount: 120000, period: "annuel" })[0];
+  check(CS.maintenanceOf(cl()).state === "terminee", "contrat sans paiement : pas couvert");
+  c = CS.recordPayment(c, me, { ...pay, kind: "maintenance", reference: "m1", periods: 1 })[0];
+  check(CS.maintenanceOf(cl()).state === "a_jour" && CS.maintenanceMonthly(cl()) === 10000 && !!cl().maintenance!.paidUntil, "un an de maintenance");
+  c = CS.saveJob(c, me, { id: "", clinicId: id, kind: "visite", title: "Imprimante", dueOn: "2026-01-01", status: "a_faire", covered: false, amount: 5000 })[0];
+  const j = c.jobs![0]!; check(CS.jobLate(j), "intervention en retard signalée");
+  c = CS.recordPayment(c, me, { ...pay, kind: "intervention", reference: "i1", amount: 5000, jobId: j.id })[0];
+  check(!!c.jobs![0]!.paid && no(() => CS.recordPayment(c, me, { ...pay, kind: "intervention", reference: "i2", jobId: j.id })), "réglée une seule fois");
+  check(!CS.staleClinics(c).length, "rien à envoyer avant l'annonce");
+  c = CS.saveNotice(c, me, { id: "", text: "Coupure", from: "2026-12-28T22:00", to: "2026-12-28T23:00", clinics: [id] })[0];
+  check(CS.staleClinics(c).map((x) => x.id).join() === id, "annonce : seulement la clinique visée");
+  const pol = OP.cleanPolicy(CS.policyFor(c, cl()))!;
+  OP.applyOpening(pol, true);
+  check(!OP.activeNotices("2026-12-26T10:00").length && OP.activeNotices("2026-12-27T10:00").length === 1 && OP.activeNotices("2026-12-28T22:30").length === 1 && !OP.activeNotices("2026-12-28T23:01").length, "visible 48 h avant, jusqu'à la fin");
+  OP.applyOpening(null, false);
+  pending.push(CS.issueKey(c, me, { clinicId: id, features: CS.featuresOf(c, cl()), maxUsers: 0, maxSites: 0, expiresAt: "2026-01-01", plan: "Vita" }).then(async ([, , key]) => {
+    const q = await LI.verifyLicenceKey(key, LI.DEMO_PUBLIC_KEY);
+    check(!!q && LI.neverExpires(q) && q.lifetime!.length === 2 && !!q.maintenanceUntil, "clé à vie signée");
+  }));
 });
 void Promise.all(pending).then(() => {
   console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);

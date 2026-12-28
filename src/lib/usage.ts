@@ -40,6 +40,7 @@ export function usageCounters(db: DemoDB, month: string): UsageCounters {
     pathologies: db.settings.shareHealthStats ? health.pathologies : undefined,
     ...sanitaryStats(db, month, health.pathologies),
     ads: Object.fromEntries((db.announcements ?? []).filter((a) => a.fromEditor).map((a) => [a.id.replace(/^ed-/, ""), { v: a.views, c: a.clicks }])),
+    pages: db.settings.sharePageUse === false ? undefined : Object.fromEntries(Object.entries(db.pageUse?.find((x) => x.month === month)?.pages ?? {}).map(([k, p]) => [k, { n: p.n, u: p.who.length, s: p.s, e: p.e }])),
   };
 }
 
@@ -201,4 +202,26 @@ function moleculeNamer(db: DemoDB) {
     cache.set(productId, out);
     return out;
   };
+}
+
+/** Réglage d'ouverture signé par l'éditeur, déposé sur le serveur pour cette clinique (null sans serveur ou sans réglage). */
+export async function fetchOpening(): Promise<string | null> {
+  const conf = loadServerConf();
+  if (!conf?.url || !conf.token) return null;
+  try {
+    const r = await fetch(`${conf.url}/api/plateforme/mon-ouverture`, { headers: { authorization: `Bearer ${conf.token}` } });
+    return r.ok ? (((await r.json()) as { key?: string | null }).key ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+/** Envoie un avis sur une fonction à l'essai (false : pas de serveur, l'avis se copie en code). */
+export async function postFeedback(f: import("./opening").PilotFeedback): Promise<boolean> {
+  const conf = loadServerConf();
+  if (!conf?.url || !conf.token) return false;
+  try {
+    return (await fetch(`${conf.url}/api/plateforme/retours`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${conf.token}` }, body: JSON.stringify(f) })).ok;
+  } catch {
+    return false;
+  }
 }

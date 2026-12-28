@@ -12,6 +12,8 @@ import { addDays, daysBetween, formatDate, formatDateTime, formatXOF } from "@/l
 import type { TaskInput } from "@/lib/services/tasksService";
 import { useMemo, useState } from "react";
 import { MessageModal, TaskModal } from "./CrmModals";
+import { VaccineReminderModal } from "@/components/patients/ReminderActions";
+import { lastVaccines } from "@/lib/preventionStatus";
 import { repurchaseItems, repurchaseStockNeeds } from "@/lib/repurchase";
 
 interface Item {
@@ -23,15 +25,18 @@ interface Item {
   vars: Record<string, string>;
   templateId: string;
   task: Partial<TaskInput>;
+  vaccine?: { patientId: string; vaccinationId: string };
 }
 
 export default function RemindersPage() {
   const { db, today, can } = useDemo();
   const [msg, setMsg] = useState<{ clientId: string; vars: Record<string, string>; templateId?: string } | null>(null);
+  const [all, setAll] = useState<Set<string>>(new Set());
+  const [vac, setVac] = useState<Item["vaccine"] | null>(null);
   const [taskPreset, setTaskPreset] = useState<Partial<TaskInput> | null>(null);
 
   const sections = useMemo(() => {
-    const rep = (db.treatments ?? [])
+    const rep: Item[] = (db.treatments ?? [])
       .filter((t) => t.repeatIndex && t.status === "prevu" && t.startDate <= addDays(today, 30))
       .sort((a, b) => a.startDate.localeCompare(b.startDate))
       .map((t) => {
@@ -40,8 +45,9 @@ export default function RemindersPage() {
       });
     const vac: Item[] = db.patients
       .filter((p) => p.vitalStatus === "vivant")
-      .flatMap((p) => p.vaccinations.filter((v) => v.nextDue && v.nextDue <= addDays(today, 30)).map((v) => ({ p, v })))
-      .map(({ p, v }) => ({ key: `vac-${v.id}`, clientId: p.ownerId, title: `${p.name} — ${v.name}`, sub: `Rappel saisi pour le ${formatDate(v.nextDue)}${v.nextDue! < today ? " (dépassé)" : ""} · ${clientName(db, p.ownerId)}`, href: `/patients/${p.id}`, vars: { client: clientName(db, p.ownerId), patient: p.name, date: formatDate(v.nextDue) }, templateId: "tpl-2", task: { title: `Rappel vaccinal — ${p.name}`, category: "rappel", clientId: p.ownerId, patientId: p.id } }));
+      .flatMap((p) => lastVaccines(p).filter((v) => v.nextDue && v.nextDue <= addDays(today, 30)).map((v) => ({ p, v })))
+      .sort((a, b) => b.v.nextDue!.localeCompare(a.v.nextDue!))
+      .map(({ p, v }) => ({ vaccine: { patientId: p.id, vaccinationId: v.id }, key: `vac-${v.id}`, clientId: p.ownerId, title: `${p.name} — ${v.name}`, sub: `Rappel saisi pour le ${formatDate(v.nextDue)}${v.nextDue! < today ? " (dépassé)" : ""} · ${clientName(db, p.ownerId)}`, href: `/patients/${p.id}`, vars: { client: clientName(db, p.ownerId), patient: p.name, date: formatDate(v.nextDue) }, templateId: "tpl-2", task: { title: `Rappel vaccinal — ${p.name}`, category: "rappel", clientId: p.ownerId, patientId: p.id } }));
     const rdv: Item[] = db.appointments
       .filter((a) => !!a.clientId && a.start.slice(0, 10) > today && a.start.slice(0, 10) <= addDays(today, 3) && a.status !== "annule" && a.reminder.enabled)
       .map((a) => ({ key: `rdv-${a.id}`, clientId: a.clientId, title: `${patientName(db, a.patientId)} — ${a.reason}`, sub: `${formatDateTime(a.start)} · rappel ${a.reminder.channel} ${a.reminder.offsetHours} h avant${a.reminder.simulatedAt ? " · déjà simulé" : ""}`, href: "/agenda", vars: { client: clientName(db, a.clientId), patient: patientName(db, a.patientId), date: formatDateTime(a.start) }, templateId: "tpl-1", task: { title: `Rappel RDV — ${patientName(db, a.patientId)}`, category: "rappel", clientId: a.clientId } }));
@@ -96,18 +102,20 @@ export default function RemindersPage() {
               <EmptyState title="Rien à traiter" />
             ) : (
               <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-                {s.items.slice(0, 8).map((it) => (
+                {(all.has(s.title) ? s.items : s.items.slice(0, 8)).map((it) => (
                   <li key={it.key} className="flex flex-wrap items-center justify-between gap-2 px-2 py-2.5">
                     <span className="min-w-0">
                       {it.href ? <Link href={it.href} className="block truncate text-sm font-medium text-gray-800 hover:underline dark:text-white/90">{it.title}</Link> : <span className="text-sm font-medium">{it.title}</span>}
                       <span className="block text-theme-xs text-gray-500">{it.sub}</span>
                     </span>
                     <span className="flex gap-1">
+                      {it.vaccine && can("patients", "update") && <Button size="xs" variant="outline" onClick={() => setVac(it.vaccine!)}>Fait ou à corriger</Button>}
                       <Button size="xs" variant="soft" onClick={() => setMsg({ clientId: it.clientId, vars: it.vars, templateId: it.templateId })}>Message</Button>
                       {can("relation", "update") && <Button size="xs" variant="ghost" onClick={() => setTaskPreset(it.task)}>Tâche</Button>}
                     </span>
                   </li>
                 ))}
+                {s.items.length > 8 && !all.has(s.title) && <li className="px-2 pt-2.5"><Button size="xs" variant="ghost" onClick={() => setAll(new Set([...all, s.title]))}>Tout voir ({s.items.length})</Button></li>}
               </ul>
             )}
           </ComponentCard>
@@ -123,6 +131,7 @@ export default function RemindersPage() {
           ))}
         </ul>
       </ComponentCard>
+      <VaccineReminderModal target={vac ?? null} onClose={() => setVac(null)} />
       <MessageModal target={msg} onClose={() => setMsg(null)} />
       <TaskModal isOpen={!!taskPreset} onClose={() => setTaskPreset(null)} preset={taskPreset ?? undefined} />
     </div>

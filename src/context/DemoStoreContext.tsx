@@ -7,6 +7,7 @@
  * - données absentes / corrompues / d'une ancienne version → jeu initial restauré.
  * Point d'intégration backend : remplacer `run` par des appels API.
  */
+import { countAction } from "@/lib/pageUse";
 import {clCloseDay} from "@/lib/dailyOps";
 import { maintenanceRefusal } from "@/lib/services/guard";
 import {reviewBeforeRun} from "@/lib/removal";
@@ -23,7 +24,8 @@ import type { ActionCtx, DemoDB, Establishment, ServiceResult, SessionState, Use
 import { idbGet, idbSet, requestPersistence } from "@/lib/idb";
 import { installGlobalHandlers, reportIncident } from "@/lib/incidents";
 import { downloadText } from "@/utils/export";
-import { activeFeatures, applyFeatures } from "@/lib/licence";
+import { activeFeatures, applyFeatures, licenceState } from "@/lib/licence";
+import { applyOpening } from "@/lib/opening";
 import { markNotificationsRead as markReadSvc } from "@/lib/services/notificationsService";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import ServerGate from "./ServerGate";
@@ -340,9 +342,10 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         // Bug dans une action : rien n'est enregistré (le service travaille sur une copie), l'application continue.
         const inc = reportIncident({ kind: "action", scope: scopeOfPath(), message: e instanceof Error ? e.message : String(e), error: e, where: svc.name || "service", role: user.roleId });
         const err = `Une erreur inattendue a empêché cette action. Vos données n'ont pas été modifiées. Incident noté (réf. ${inc.id.slice(-6)}).`;
-        if (!opts?.silent) toast.show("error", err);
+        if (!opts?.silent) { countAction(false); toast.show("error", err); }
         return { ok: false, error: err };
       }
+      if (!opts?.silent) countAction(r.ok);
       if (r.ok) {
         if (serverMode) publish(safeRefresh(r.db, now.slice(0, 10)));
         else persist(safeRefresh(r.db, now.slice(0, 10)));
@@ -375,6 +378,8 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   // Réglages du DG (droits, libellés) appliqués avant tout rendu.
   applyRoleSettings(db?.settings.permissions, db?.settings.roleLabels, db?.settings.subRoles, db?.settings.hiddenPages, user?.roleId);
   applyFeatures(db?.settings.licence ? activeFeatures(db.settings.licence.payload, new Date().toISOString().slice(0, 10), db.settings.revokedLicenceIds) : null);
+  const lic = db?.settings.licence?.payload;
+  applyOpening(db?.settings.opening?.policy, !!lic, !!lic && (licenceState(lic, new Date().toISOString().slice(0, 10)).state === "echue" || !!db?.settings.revokedLicenceIds?.includes(lic.id)));
   applyLabelOverrides({ category: db?.settings.categoryLabels ?? {} });
   applyCategoryList(db?.settings.productCategories);
   const value = useMemo<DemoStore | null>(() => {

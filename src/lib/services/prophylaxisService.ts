@@ -188,6 +188,21 @@ export const markProphyStepDone: Service<{ planId: string; stepId: string; date:
     return { message: `« ${s.label} » noté comme fait.${p.status === "termine" ? " Programme terminé." : ""}` };
   });
 
+/** v125 : l'action a été faite et le vaccin est déjà au carnet : on les relie, sans doublon ni stock. */
+export const linkProphyStep: Service<{ planId: string; stepId: string; vaccinationId: string }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    requireRole(ctx, [...APPLY], "réalisation d'une action de prophylaxie");
+    const p = plan(d, input.planId);
+    const s = step(p, input.stepId);
+    if (s.status !== "a_faire") fail("Cette action n'est plus à faire.");
+    const v = must(d.patients.find((x) => x.id === p.patientId)?.vaccinations.find((x) => x.id === input.vaccinationId), "Vaccin du carnet introuvable.");
+    if (p.steps.some((x) => x.logId === v.id || x.linkedVaccinationId === v.id)) fail("Ce vaccin répond déjà à une autre action du programme.");
+    Object.assign(s, { status: "fait", doneDate: v.date.slice(0, 10), doneById: ctx.user.id, linkedVaccinationId: v.id, lotRef: v.lotRef, doneNote: `Déjà au carnet : ${v.name}` });
+    autoClose(p, ctx.now.slice(0, 10));
+    audit(d, ctx, { module: "exploitations", action: "update", target: `${p.code} : ${s.label} relié au carnet (${v.name})` });
+    return { message: `« ${s.label} » noté comme fait le ${v.date.slice(0, 10).split("-").reverse().join("/")}.` };
+  });
+
 /** Annuler la réalisation (erreur de saisie) : l'action revient « à faire » et sa trace est retirée. */
 export const undoProphyStep: Service<{ planId: string; stepId: string }> = (db, ctx, { planId, stepId }) =>
   produce(db, (d) => {
@@ -206,7 +221,7 @@ export const undoProphyStep: Service<{ planId: string; stepId: string }> = (db, 
       if (f?.interventions) f.interventions = f.interventions.filter((i) => i.id !== s.logId);
     }
     bdUndo(d,s);
-    Object.assign(s, { status: "a_faire", doneDate: undefined, doneById: undefined, doneNote: undefined, lotRef: undefined, logId: undefined });
+    Object.assign(s, { status: "a_faire", doneDate: undefined, doneById: undefined, doneNote: undefined, lotRef: undefined, logId: undefined, linkedVaccinationId: undefined });
     if (p.status === "termine") {
       p.status = "en_cours";
       p.closedAt = undefined;

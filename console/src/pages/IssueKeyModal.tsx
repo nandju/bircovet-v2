@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { FEATURES, type FeatureKey } from "../../../src/lib/licence";
 import { useConsole } from "../ctx";
-import { clinicUsers, featuresOf, issueKey, today } from "../store";
+import { clinicUsers, featuresOf, issueKey, lifeOnly, today } from "../store";
 import type { Clinic } from "../types";
 import { Btn, Field, inputCls, Modal } from "../ui";
 
@@ -45,7 +45,7 @@ export default function IssueKeyModal({ clinic, onClose }: { clinic?: Clinic; on
         <>
           <Field label="Clinique"><select className={inputCls} value={clinicId} onChange={(e) => pick(e.target.value)}>{db.clinics.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <Field label="Valable jusqu'au" hint="Par défaut : fin de l'abonnement payé"><input type="date" className={inputCls} value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} /></Field>
+            {c && lifeOnly(c) ? <Field label="Valable"><p className="h-10 content-center text-sm font-medium">À vie</p></Field> : <Field label="Valable jusqu'au" hint="Par défaut : fin de l'abonnement payé"><input type="date" className={inputCls} value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} /></Field>}
             <Field label="Utilisateurs (0 = illimité)"><input type="number" min={0} className={inputCls} value={maxUsers} onChange={(e) => setMaxUsers(Number(e.target.value))} /></Field>
             <Field label="Sites (0 = illimité)"><input type="number" min={0} className={inputCls} value={maxSites} onChange={(e) => setMaxSites(Number(e.target.value))} /></Field>
           </div>
@@ -53,12 +53,12 @@ export default function IssueKeyModal({ clinic, onClose }: { clinic?: Clinic; on
           <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
             {FEATURES.map((f) => (
               <label key={f.key} className="flex items-center gap-2 rounded-lg border border-gray-100 px-2.5 py-1.5 text-sm">
-                <input type="checkbox" checked={features.includes(f.key)} onChange={(e) => setFeatures(e.target.checked ? [...features, f.key] : features.filter((x) => x !== f.key))} />
-                {f.label}
+                <input type="checkbox" disabled={!!c?.lifetime?.includes(f.key)} checked={features.includes(f.key)} onChange={(e) => setFeatures(e.target.checked ? [...features, f.key] : features.filter((x) => x !== f.key))} />
+                {f.label}{c?.lifetime?.includes(f.key) ? " (à vie)" : ""}
               </label>
             ))}
           </div>
-          <p className="text-xs text-gray-500">Le cœur de Cliva (patients, consultations, ordonnances, facturation, stock, caisse) est toujours inclus. Après l&apos;échéance et {db.graceDays} jours de tolérance, la clinique revient au cœur : ses données restent consultables.</p>
+          <p className="text-xs text-gray-500">Le cœur de Cliva (patients, consultations, ordonnances, facturation, stock, caisse) est toujours inclus. Après l&apos;échéance et {db.graceDays} jours de tolérance, la clinique revient au cœur{c?.lifetime?.length ? " et à ses fonctions achetées à vie" : ""} : ses données restent consultables.</p>
         </>
       )}
     </Modal>

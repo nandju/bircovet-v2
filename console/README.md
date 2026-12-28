@@ -76,3 +76,10 @@ Page Analyses : par période et par zone (ville de la clinique), maladies à dé
 départ à valider avec les services vétérinaires officiels), campagnes, vaccinations par maladie visée,
 molécules dispensées, et croisements maladie × molécule (où, quand). Ces nombres n'arrivent que des cliniques
 dont le DG a accepté le partage des statistiques sanitaires.
+
+## Ouvert ou fermé (v121)
+
+- Catalogue des pages : `src/lib/navData.ts` (le menu de Cliva) ; fonctions dans les pages : `ZONES` dans `src/lib/opening.ts`, entourées de `<Zone id="…">` dans l'application.
+- Livrer une nouveauté sans la montrer : ajouter son adresse (ou sa zone) à `NEW_ENTRIES`. Elle reste fermée chez les clients jusqu'à ce que la console l'ouvre ou la mette à l'essai.
+- Le réglage de chaque clinique est signé avec la clé de l'éditeur. Avec le serveur : `POST /api/plateforme/ouvertures`, puis l'application le lit (`/mon-ouverture`) à l'ouverture et toutes les 30 minutes, sur le poste du directeur. Sans serveur : code à coller dans « Licence et abonnement ».
+- Fermer masque la page ; ce n'est pas une barrière de sécurité, et rien n'est effacé.

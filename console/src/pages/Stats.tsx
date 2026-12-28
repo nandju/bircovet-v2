@@ -82,6 +82,7 @@ export default function Stats() {
         <Card title="Modules utilisés">
           <p className="mb-3 text-xs text-gray-500">Part des cliniques qui s&apos;en sont servies dans le mois. Un module peu utilisé : formation à proposer, ou fonction à revoir.</p>
           <div className="space-y-2.5">{adoption(rows).map((x) => <Meter key={x.label} label={x.label} value={x.value} tone={x.value >= 60 ? "brand" : x.value >= 30 ? "amber" : "red"} />)}</div>
+          <button type="button" className="mt-3 text-sm font-medium text-brand-700 underline" onClick={() => go("/modules")}>Voir page par page, et quoi améliorer</button>
         </Card>
         <Card title="Places utilisées">
           <p className="mb-3 text-xs text-gray-500">Utilisateurs actifs sur utilisateurs prévus par la formule. À 90 % et plus : proposer des utilisateurs supplémentaires ; sous 40 % : accompagner la prise en main.</p>

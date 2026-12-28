@@ -1,7 +1,7 @@
 "use client";
 
 import {FastMenu} from "@/components/prescriptions/FastMenu";
-import { pathNotInPlan } from "@/lib/licence";
+import { extraPages, pathBlocked } from "@/lib/opening";
 import { disabledModule } from "@/lib/services/healthService";
 import { universe } from "@/lib/universe";
 import ClivaLogo from "@/components/common/ClivaLogo";
@@ -12,15 +12,30 @@ import { Link, usePathname } from "@/i18n/navigation";
 import { ActivityIcon, BuildingIcon, CalenderIcon, ChevronDownIcon, ContactIcon, FarmIcon, GroupIcon, HorizontaLDots, SettingsIcon, ShieldIcon, StethoscopeIcon, WalletIcon } from "@/icons";
 
 /** Icône de chaque rubrique du menu. */
-const GROUP_ICON: Record<string, React.ReactNode> = { plateforme: <BuildingIcon />, pilotage: <ActivityIcon />, agenda: <CalenderIcon />, clientele: <ContactIcon />, clinique: <StethoscopeIcon />, prevention: <ShieldIcon />, rural: <FarmIcon />, gestion: <WalletIcon />, relation: <GroupIcon />, admin: <SettingsIcon /> };
+const GROUP_ICON: Record<string, React.ReactNode> = { plateforme: <BuildingIcon />, pilotage: <ActivityIcon />, agenda: <CalenderIcon />, clientele: <ContactIcon />, clinique: <StethoscopeIcon />, toutes: <ShieldIcon />, rural: <FarmIcon />, gestion: <WalletIcon />, relation: <GroupIcon />, admin: <SettingsIcon /> };
 import { cn } from "@/utils";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 import { useSidebar } from "../context/SidebarContext";
-import { NAV_GROUPS, type NavItem, pageHidden } from "./navigation";
+import { DocsIcon } from "@/icons";
+import { NAV_GROUPS, navEntryForPath, type NavGroup, type NavItem, pageHidden } from "./navigation";
 import SidebarWidget from "./SidebarWidget";
 
 const matches = (pathname: string, path: string) => (path === "/" ? pathname === "/" : pathname === path || pathname.startsWith(`${path}/`));
+
+/** Ajoute au menu les pages d'information de l'éditeur, dans une rubrique existante ou nouvelle. */
+function withExtra(groups: NavGroup[]): NavGroup[] {
+  const out = groups.map((g) => ({ ...g, items: [...g.items] }));
+  for (const p of extraPages()) {
+    const item: NavItem = { key: `x-${p.id}`, label: p.label, icon: <DocsIcon />, module: "dashboard", path: `/infos/${p.id}` };
+    const name = p.group.startsWith("+") ? p.group.slice(1).trim() : "";
+    const key = name ? `x-${name}` : p.group;
+    let g = out.find((x) => x.key === key);
+    if (!g && name) out.splice(Math.max(0, out.length - 1), 0, (g = { key, label: name, items: [] }));
+    (g ?? out[0]!).items.push(item);
+  }
+  return out;
+}
 
 const AppSidebar: React.FC = () => {
   const { isExpanded, isMobileOpen, isHovered, setIsHovered } = useSidebar();
@@ -59,17 +74,17 @@ const AppSidebar: React.FC = () => {
 
   const groups = useMemo(
     () =>
-      NAV_GROUPS.map((g) => ({
+      withExtra(NAV_GROUPS.map((g) => ({
         ...g,
         items: g.items
           .filter((it) => can(it.module) || (it.orModule && can(it.orModule)) || it.subItems?.some((s) => s.module && can(s.module)))
           .filter((it) => user?.roleId === "dg" || !disabledModule(db, it.module))
           .filter((it) => !simple || SIMPLE_MENU.has(it.key))
           .filter((it) => !it.figures || can(it.module, "figures"))
-          .filter((it) => !it.path || it.subItems || (!pageHidden(user?.roleId, it.path) && !pathNotInPlan(it.path)))
-          .map((it) => ({ ...it, subItems: it.subItems?.filter((s) => (can(s.module ?? it.module) || (s.key === "payments" && can("finances", "figures")) || (!s.module && !!it.orModule && can(it.orModule))) && (!s.figures || can(s.module ?? it.module, "figures")) && (!simple || SIMPLE_MENU.has(s.key)) && !pageHidden(user?.roleId, s.path) && !pathNotInPlan(s.path)) }))
+          .filter((it) => !it.path || it.subItems || (!pageHidden(user?.roleId, it.path) && !pathBlocked(it.path)))
+          .map((it) => ({ ...it, subItems: it.subItems?.filter((s) => (can(s.module ?? it.module) || (s.key === "payments" && can("finances", "figures")) || (!s.module && !!it.orModule && can(it.orModule))) && (!s.figures || can(s.module ?? it.module, "figures")) && (!simple || SIMPLE_MENU.has(s.key)) && !pageHidden(user?.roleId, s.path) && !pathBlocked(s.path)) }))
           .filter((it) => !it.subItems || it.subItems.length > 0),
-      })).filter((g) => g.items.length),
+      }))).filter((g) => g.items.length),
     [can, simple, db, user],
   );
 
@@ -116,12 +131,12 @@ const AppSidebar: React.FC = () => {
         </li>
       );
     }
-    const active = nav.path ? matches(pathname, nav.path) : false;
+    const active = nav.label ? pathname === nav.path : nav.path ? matches(pathname, nav.path) && (nav.path === "/" || navEntryForPath(pathname) === nav.path) : false;
     return (
       <li key={nav.key}>
-        <Link href={nav.path ?? "/"} className={cn("group menu-item", active ? "menu-item-active" : "menu-item-inactive", !showText && "xl:justify-center")} title={!showText ? t(`items.${nav.key}`) : undefined}>
+        <Link href={nav.path ?? "/"} className={cn("group menu-item", active ? "menu-item-active" : "menu-item-inactive", !showText && "xl:justify-center")} title={!showText ? (nav.label ?? t(`items.${nav.key}`)) : undefined}>
           <span className={cn("[&>svg]:size-5.5", active ? "menu-item-icon-active" : "menu-item-icon-inactive")}>{nav.icon}</span>
-          {showText && <span className="menu-item-text truncate">{t(`items.${nav.key}`)}</span>}
+          {showText && <span className="menu-item-text truncate">{nav.label ?? t(`items.${nav.key}`)}</span>}
           {showText && Badge(nav.key)}
         </Link>
       </li>
@@ -146,7 +161,7 @@ const AppSidebar: React.FC = () => {
         </Link>
       </div>
       <div className="no-scrollbar flex flex-1 flex-col overflow-y-auto pb-6 duration-300 ease-linear">
-        {showText&&<FastMenu groups={groups} label={key=>t(`items.${key}`)}/>}
+        {showText&&<FastMenu groups={groups} label={key=>groups.flatMap(g=>g.items).find(i=>i.key===key)?.label??t(`items.${key}`)}/>}
         <nav className="mb-6">
           {showText && (
             <div className="mb-3 flex justify-end gap-3 px-3 text-[11px] text-cream-100/45">
@@ -167,12 +182,12 @@ const AppSidebar: React.FC = () => {
                         {GROUP_ICON[g.key] ?? null}
                         <span className={cn("absolute -end-0.5 -top-0.5 size-1.5 rounded-full", universe(g.key).dot)} />
                       </span>
-                      <span className="truncate">{t(`groups.${g.key}`)}</span>
+                      <span className="truncate">{(g.label ?? t(`groups.${g.key}`))}</span>
                       {isFolded && pending > 0 && <span className="rounded-full bg-error-500 px-1.5 text-[10px] leading-4 font-semibold text-white normal-case">{pending}</span>}
                       <ChevronDownIcon className={cn("ms-auto size-4 shrink-0 opacity-60 transition-transform group-hover/sec:opacity-100", isFolded && "-rotate-90")} />
                     </button>
                   ) : (
-                    <h2 className="mb-2 flex justify-center text-cream-100/40 [&>svg]:size-4" title={t(`groups.${g.key}`)}>{GROUP_ICON[g.key] ?? <HorizontaLDots />}</h2>
+                    <h2 className="mb-2 flex justify-center text-cream-100/40 [&>svg]:size-4" title={(g.label ?? t(`groups.${g.key}`))}>{GROUP_ICON[g.key] ?? <HorizontaLDots />}</h2>
                   )}
                   {!isFolded && <ul className="flex flex-col gap-0.5">{g.items.map(renderItem)}</ul>}
                 </div>

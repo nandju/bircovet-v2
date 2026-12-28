@@ -1,6 +1,7 @@
 "use client";
 
 import { waText } from "@/lib/humanText";
+import ReminderActions from "@/components/patients/ReminderActions";
 import AppModal from "@/components/common/AppModal";
 import { TextAreaField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
@@ -35,7 +36,7 @@ export default function ReminderModal({ reminder, onClose }: { reminder: AgendaR
       description={reminder.title}
       footer={
         <>
-          <Button size="sm" variant="outline" onClick={() => router.push(reminder.path)}>{reminder.kind==="tache"?"Ouvrir la tâche":"Ouvrir la fiche"}</Button>
+          <Button size="sm" variant="outline" onClick={() => router.push(reminder.path)}>{reminder.kind==="tache"?"Ouvrir la tâche":reminder.kind==="prophylaxie"?"Ouvrir le programme":"Ouvrir la fiche"}</Button>
           {client && <Button size="sm" variant="outline" onClick={() => note("appel")}>J&apos;ai appelé</Button>}
           {client && <Button size="sm" onClick={() => note("whatsapp")}>Message envoyé</Button>}
         </>
@@ -43,6 +44,8 @@ export default function ReminderModal({ reminder, onClose }: { reminder: AgendaR
     >
       <div className="space-y-3">
         <p className={cn("rounded-xl px-3 py-2 text-sm", REMINDER_KINDS[reminder.kind].chip)}>{reminder.detail}</p>
+        {reminder.target && <ReminderActions target={reminder.target} onDone={onClose} />}
+        {reminder.target && client && <p className="border-t border-gray-100 pt-3 text-sm font-medium text-gray-800 dark:border-gray-800 dark:text-white/90">Pas encore fait ? Prévenez le client</p>}
         {client ? (
           <>
             <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -56,7 +59,7 @@ export default function ReminderModal({ reminder, onClose }: { reminder: AgendaR
                 Ouvrir WhatsApp avec ce message
               </a>
             )}
-            <p className="text-theme-xs text-gray-500">Après l&apos;appel ou l&apos;envoi, notez-le : le contact s&apos;ajoute à l&apos;historique du client.</p>
+            <p className="text-theme-xs text-gray-500">Après l&apos;appel ou l&apos;envoi, notez-le : le contact s&apos;ajoute à l&apos;historique du client.{reminder.target ? " Cela ne ferme pas le rappel." : ""}</p>
           </>
         ) : (
           reminder.kind==="tache"?null:<p className="text-sm text-gray-500">Aucun client rattaché.</p>

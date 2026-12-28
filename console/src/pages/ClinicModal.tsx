@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { ALL_FEATURES, FEATURES } from "../../../src/lib/licence";
 import { useConsole } from "../ctx";
-import { clinicDue, clinicUsers, saveClinic } from "../store";
+import { clinicDue, clinicGross, clinicUsers, discountOn, saveClinic } from "../store";
 import type { Clinic } from "../types";
 import { Btn, Field, fcfa, inputCls, Modal } from "../ui";
+import { DiscountField } from "./PaymentModal";
 import { STATUS_LABEL } from "./Clinics";
 
 export default function ClinicModal({ clinic, onClose }: { clinic: Clinic | null; onClose: () => void }) {
@@ -35,7 +36,15 @@ export default function ClinicModal({ clinic, onClose }: { clinic: Clinic | null
         <Field label="Utilisateurs supplémentaires" hint={plan && (c.maxUsers ?? plan.maxUsers) ? `${fcfa(plan.extraUserPrice ?? 10000)} par mois chacun` : "Formule à utilisateurs illimités"}><input type="number" min={0} className={inputCls} value={c.extraUsers ?? 0} disabled={!plan || !(c.maxUsers ?? plan.maxUsers)} onChange={(e) => set({ extraUsers: Number(e.target.value) || undefined })} /></Field>
         <Field label="Sites max (0 = formule)"><input type="number" min={0} className={inputCls} value={c.maxSites ?? 0} onChange={(e) => set({ maxSites: Number(e.target.value) || undefined })} /></Field>
       </div>
-      <p className="rounded-lg bg-gray-50 px-3 py-2 text-sm">Montant dû par {c.period === "annuel" ? "an" : "mois"} : <strong>{fcfa(clinicDue(db, c))}</strong> · {clinicUsers(db, c) || "∞"} utilisateur(s) autorisé(s)</p>
+      <fieldset className="rounded-lg border border-gray-200 px-3 pb-3 pt-1">
+        <legend className="px-1 text-sm font-medium text-gray-700">Remise sur l&apos;abonnement</legend>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <DiscountField label="Remise" mode={c.discount?.mode ?? "pct"} value={c.discount?.value ?? 0} onChange={(mode, value) => set({ discount: value || c.discount || mode !== "pct" ? { ...c.discount, mode, value } : undefined })} />
+          <Field label="Jusqu'au" hint="Vide : sans date de fin"><input type="date" className={inputCls} disabled={!c.discount} value={c.discount?.until ?? ""} onChange={(e) => set({ discount: { ...c.discount!, until: e.target.value || undefined } })} /></Field>
+          <Field label="Motif de la remise"><input className={inputCls} disabled={!c.discount} value={c.discount?.reason ?? ""} onChange={(e) => set({ discount: { ...c.discount!, reason: e.target.value || undefined } })} /></Field>
+        </div>
+      </fieldset>
+      <p className="rounded-lg bg-gray-50 px-3 py-2 text-sm">Montant dû par {c.period === "annuel" ? "an" : "mois"} : <strong>{fcfa(clinicDue(db, c))}</strong>{discountOn(c) ? ` au lieu de ${fcfa(clinicGross(db, c))}` : ""} · {clinicUsers(db, c) || "∞"} utilisateur(s) autorisé(s)</p>
       <div>
         <p className="mb-1 text-sm font-medium text-gray-700">Fonctions activées pour cette clinique</p>
         <p className="mb-2 text-xs text-gray-500">Par défaut celles de la formule ; cochez ou décochez pour un ajustement propre à cette clinique. La clinique reçoit le changement avec sa prochaine clé.</p>
@@ -47,6 +56,11 @@ export default function ClinicModal({ clinic, onClose }: { clinic: Clinic | null
             </label>
           ))}
         </div>
+      </div>
+      <div>
+        <p className="mb-1 text-sm font-medium text-gray-700">Achetées à vie</p>
+        <p className="mb-2 text-xs text-gray-500">Se remplit avec un paiement « Achat à vie ». À corriger ici seulement en cas d&apos;erreur. Sans abonnement (montant à 0), la clinique garde ces fonctions et le cœur de Cliva.</p>
+        <div className="flex flex-wrap gap-1.5">{FEATURES.map((f) => { const on = !!c.lifetime?.includes(f.key); return <button key={f.key} type="button" aria-pressed={on} onClick={() => set({ lifetime: on ? c.lifetime!.filter((x) => x !== f.key) : [...(c.lifetime ?? []), f.key] })} className={`rounded-full border px-2.5 py-1 text-xs ${on ? "border-brand-500 bg-brand-50 font-medium text-brand-700" : "border-gray-200 text-gray-600"}`}>{f.label}</button>; })}</div>
       </div>
       <Field label="Notes"><textarea className={`${inputCls} h-auto py-2`} rows={2} value={c.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
     </Modal>

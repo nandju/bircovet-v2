@@ -13,11 +13,13 @@
 import { randomUUID, webcrypto } from "node:crypto";
 import * as licNs from "../../../src/lib/licence.ts";
 import type { LicencePayload, UsageCounters } from "../../../src/lib/licence.ts";
+import * as openNs from "../../../src/lib/opening.ts";
 import * as trialNs from "../../../src/lib/demoAccess.ts";
 import type { TrialRequest } from "../../../src/lib/demoAccess.ts";
 
 // Le fichier de l'application est chargé en CommonJS : ses fonctions peuvent arriver sous « default ».
-const { signLicence } = ((licNs as unknown as { default?: typeof licNs }).default ?? licNs) as typeof licNs;
+const { signLicence, signPayload } = ((licNs as unknown as { default?: typeof licNs }).default ?? licNs) as typeof licNs;
+const { cleanPolicy, cleanFeedback } = ((openNs as unknown as { default?: typeof openNs }).default ?? openNs) as typeof openNs;
 const { cleanTrialRequest, issueTrialAccess } = ((trialNs as unknown as { default?: typeof trialNs }).default ?? trialNs) as typeof trialNs;
 import { pushOutbox, rls, type Sql } from "../core/db.ts";
 import { fail, must } from "../core/errors.ts";
@@ -199,6 +201,25 @@ CREATE TABLE plat_trials (
 );
 ${rls("plat_trials")}`,
     },
+    {
+      name: "005_ouverture",
+      sql: `
+CREATE TABLE plat_openings (
+  clinic_id text NOT NULL, target text NOT NULL, policy jsonb NOT NULL, key text NOT NULL, issued_by text NOT NULL, issued_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (clinic_id, target)
+);
+CREATE TABLE clinic_opening (
+  clinic_id text PRIMARY KEY, key text NOT NULL, issued_at timestamptz NOT NULL, updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE plat_feedback (
+  clinic_id text NOT NULL, id text NOT NULL, target text NOT NULL, feedback jsonb NOT NULL,
+  status text NOT NULL DEFAULT 'nouveau' CHECK (status IN ('nouveau','en_cours','traite')), received_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (clinic_id, id)
+);
+${rls("plat_openings")}
+${rls("clinic_opening")}
+${rls("plat_feedback")}`,
+    },
   ],
   routes(r) {
     /* ───── Éditeur ───── */
@@ -273,7 +294,7 @@ ${rls("plat_trials")}`,
         t.requireRole("editeur", "editeur_tech", "editeur_paiements");
         if (!LICENCE_KEY) fail("Signature des licences non configurée (LICENCE_PRIVATE_KEY).");
         const p = body as LicencePayload;
-        if (p?.v !== 1 || !p.id || !p.clinicId || !/^\d{4}-\d{2}-\d{2}$/.test(p.expiresAt ?? "") || !Array.isArray(p.features)) fail("Contenu de licence invalide.");
+        if (p?.v !== 1 || !p.id || !p.clinicId || !/^\d{4}-\d{2}-\d{2}$/.test(p.expiresAt ?? "") || !Array.isArray(p.features) || (p.lifetime !== undefined && !Array.isArray(p.lifetime)) || (p.maintenanceUntil !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(p.maintenanceUntil))) fail("Contenu de licence invalide.");
         must(await clinicOf(t.sql, p.clinicId), "Cabinet introuvable.");
         const payload: LicencePayload = { ...p, issuedAt: t.ctx.now.toISOString() };
         const key = await signLicence(payload, LICENCE_KEY, webcrypto.subtle as unknown as SubtleCrypto);
@@ -398,6 +419,48 @@ ${rls("plat_trials")}`,
     /** Cabinet : publicités reçues de l'éditeur (lecture seule, dans son espace). */
     r.get("/publicites-recues", async (_i, t) => t.sql.query("SELECT id, ad FROM clinic_ads ORDER BY updated_at DESC"));
 
+    /* ───── Ouverture : pages et fonctions ouvertes, fermées ou à l'essai, par clinique ───── */
+    r.post("/ouvertures", async ({ body }, t) => {
+      t.requireRole("editeur", "editeur_tech");
+      if (!LICENCE_KEY) fail("Signature non configurée (LICENCE_PRIVATE_KEY).");
+      const p = cleanPolicy({ ...(body as object), issuedAt: t.ctx.now.toISOString() });
+      if (!p) return fail("Réglage invalide.");
+      const c = must(await clinicOf(t.sql, p.clinicId), "Cabinet introuvable.");
+      const key = await signPayload(p, LICENCE_KEY, webcrypto.subtle as unknown as SubtleCrypto);
+      await t.sql.query(
+        `INSERT INTO plat_openings (clinic_id, target, policy, key, issued_by, issued_at) VALUES ($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (clinic_id, target) DO UPDATE SET policy = $3, key = $4, issued_by = $5, issued_at = $6`,
+        [EDITOR_TENANT, c.id, JSON.stringify(p), key, t.ctx.userId, p.issuedAt],
+      );
+      await pushOutbox(t.sql, c.id, "plateforme.ouverture", { key, issuedAt: p.issuedAt });
+      await t.audit("Réglage d'ouverture envoyé", c.id, { fermes: p.closed.length, essais: p.pilots.length, pages: p.pages.length });
+      return { key, issuedAt: p.issuedAt };
+    });
+    r.get("/ouvertures", async (_i, t) => {
+      t.requireRole(...EDITOR_TEAM);
+      return t.sql.query("SELECT target, policy, issued_at FROM plat_openings ORDER BY target");
+    });
+    r.get("/retours", async (_i, t) => {
+      t.requireRole(...EDITOR_TEAM);
+      return t.sql.query("SELECT id, target, feedback, status, received_at FROM plat_feedback ORDER BY received_at DESC LIMIT 500");
+    });
+    r.post("/retours/:id/etat", async ({ params, body }, t) => {
+      t.requireRole("editeur", "editeur_tech");
+      const status = String((body as { status?: string })?.status ?? "");
+      if (!["nouveau", "en_cours", "traite"].includes(status)) fail("État inconnu.");
+      must((await t.sql.query("UPDATE plat_feedback SET status = $2 WHERE id = $1 RETURNING id", [params.id, status]))[0], "Avis introuvable.");
+      return { ok: true };
+    });
+    /** Cabinet : son réglage, signé (l'application vérifie la signature). */
+    r.get("/mon-ouverture", async (_i, t) => ({ key: (await t.sql.query<{ key: string }>("SELECT key FROM clinic_opening"))[0]?.key ?? null }));
+    /** Cabinet : avis sur une fonction à l'essai, déposé dans l'espace éditeur. L'identité de la clinique vient de sa session. */
+    r.post("/retours", async ({ body }, t) => {
+      const f = cleanFeedback(body);
+      if (!f) return fail("Avis illisible.");
+      await t.outbox.push("plateforme.retour", { clinicId: t.ctx.clinicId, feedback: { ...f, clinicId: t.ctx.clinicId } }, { clinicId: EDITOR_TENANT });
+      return { statut: "envoye" };
+    });
+
     /* ───── Cabinet : compteurs d'usage (nombres seulement) déposés dans l'espace éditeur ───── */
     r.post(
       "/usage",
@@ -416,7 +479,8 @@ ${rls("plat_trials")}`,
         const counts = (o: unknown, max: number) => (o && typeof o === "object" ? Object.fromEntries(Object.entries(o).slice(0, max).map(([k, v]) => [key(k), num(v)])) : undefined);
         const pairsDS = (o: unknown, max: number) => (o && typeof o === "object" ? Object.fromEntries(Object.entries(o).slice(0, max).map(([k, v]) => [key(k, 60), { d: num((v as { d?: unknown })?.d), s: num((v as { s?: unknown })?.s) }])) : undefined);
         const campaigns = u.campaigns && typeof u.campaigns === "object" ? Object.fromEntries(Object.entries(u.campaigns).slice(0, 20).map(([k, v]) => [key(k, 60), { kind: key(String((v as { kind?: unknown })?.kind ?? ""), 20), acts: num((v as { acts?: unknown })?.acts) }])) : undefined;
-        const clean = { month: u.month, animalsTotal: num(u.animalsTotal), animalsSeen: num(u.animalsSeen), newAnimals: num(u.newAnimals), consultations: num(u.consultations), vaccinations: num(u.vaccinations), hospitalisations: num(u.hospitalisations), necropsies: num(u.necropsies), prescriptions: num(u.prescriptions), activeUsers: num(u.activeUsers), sites: num(u.sites), species, appVersion: String(u.appVersion ?? "").slice(0, 20), missions: num(u.missions), farmVaccinated: num(u.farmVaccinated), pharmacySales: num(u.pharmacySales), diagnosed: num(u.diagnosed), suspected: num(u.suspected), pathologies, ads, campaigns, vaccinesByDisease: counts(u.vaccinesByDisease, 30), mdo: pairsDS(u.mdo, 20), molecules: counts(u.molecules, 40), pairs: counts(u.pairs, 60) };
+        const pages = u.pages && typeof u.pages === "object" ? Object.fromEntries(Object.entries(u.pages).filter(([k]) => /^\/[a-z0-9/-]{0,60}$/.test(k)).slice(0, 200).map(([k, v]) => { const x = (v ?? {}) as Record<string, unknown>; return [k, { n: num(x.n), u: num(x.u), s: num(x.s), e: num(x.e) }]; })) : undefined;
+        const clean = { pages, month: u.month, animalsTotal: num(u.animalsTotal), animalsSeen: num(u.animalsSeen), newAnimals: num(u.newAnimals), consultations: num(u.consultations), vaccinations: num(u.vaccinations), hospitalisations: num(u.hospitalisations), necropsies: num(u.necropsies), prescriptions: num(u.prescriptions), activeUsers: num(u.activeUsers), sites: num(u.sites), species, appVersion: String(u.appVersion ?? "").slice(0, 20), missions: num(u.missions), farmVaccinated: num(u.farmVaccinated), pharmacySales: num(u.pharmacySales), diagnosed: num(u.diagnosed), suspected: num(u.suspected), pathologies, ads, campaigns, vaccinesByDisease: counts(u.vaccinesByDisease, 30), mdo: pairsDS(u.mdo, 20), molecules: counts(u.molecules, 40), pairs: counts(u.pairs, 60) };
         await t.outbox.push("plateforme.usage", { clinicId: t.ctx.clinicId, counters: clean }, { clinicId: EDITOR_TENANT });
         return { statut: "envoye" };
       },
@@ -445,6 +509,23 @@ ${rls("plat_trials")}`,
     );
   },
   jobs: {
+    /** Réglage d'ouverture rangé dans l'espace de la clinique ; un envoi en retard n'écrase pas un plus récent. */
+    async "plateforme.ouverture"(payload, jc) {
+      const p = payload as { key: string; issuedAt: string };
+      await jc.tx(async (sql) => {
+        await sql.query(
+          `INSERT INTO clinic_opening (clinic_id, key, issued_at) VALUES ($1,$2,$3)
+           ON CONFLICT (clinic_id) DO UPDATE SET key = $2, issued_at = $3, updated_at = now() WHERE clinic_opening.issued_at <= $3`,
+          [jc.clinicId, p.key, p.issuedAt],
+        );
+      });
+    },
+    async "plateforme.retour"(payload, jc) {
+      const p = payload as { clinicId: string; feedback: { id: string } };
+      await jc.tx(async (sql) => {
+        await sql.query("INSERT INTO plat_feedback (clinic_id, id, target, feedback) VALUES ($1,$2,$3,$4) ON CONFLICT (clinic_id, id) DO NOTHING", [EDITOR_TENANT, `${p.clinicId}:${p.feedback.id}`, p.clinicId, JSON.stringify(p.feedback)]);
+      });
+    },
     /** Compteurs d'usage d'une clinique, rangés dans l'espace éditeur (un enregistrement par mois). */
     async "plateforme.usage"(payload, jc) {
       const b = payload as { clinicId: string; counters: UsageCounters };

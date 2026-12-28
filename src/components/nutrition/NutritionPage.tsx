@@ -1,7 +1,9 @@
 "use client";
 
+import AnimalSwitch from "@/components/common/AnimalSwitch";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import Button from "@/components/ui/button/Button";
+import Zone, { zoneOpen } from "@/components/common/Zone";
 import Tabs from "@/components/ui/tabs/Tabs";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useToast } from "@/context/ToastContext";
@@ -43,15 +45,16 @@ export default function NutritionPage() {
   };
   return (
     <div className="space-y-4">
-      <PageBreadcrumb pageTitle="Alimentation chien et chat" subtitle="Besoin énergétique, besoins nutritionnels, quantité d'aliment et aliments conseillés" trail={[{ label: "Clinique", href: "/consultations" }]} />
+      <PageBreadcrumb pageTitle="Alimentation chien et chat" subtitle="Besoin énergétique, besoins nutritionnels, quantité d'aliment et aliments conseillés" trail={[{ label: "Toutes espèces", href: "/alimentation" }]} />
+      <AnimalSwitch page="alimentation" farm={false} />
       <Tabs
         active={tab}
         onChange={setTab}
         tabs={[
           { key: "ration", label: "Calcul de ration" },
-          { key: "menagere", label: "Ration ménagère" },
-          { key: "ingredients", label: "Ingrédients" },
-          { key: "aliments", label: "Base des aliments", count: (db.petFoods ?? []).filter((f) => f.active).length },
+          ...(zoneOpen("z:ration-menagere") ? [{ key: "menagere", label: "Ration ménagère" }] : []),
+          ...(zoneOpen("z:ciqual") ? [{ key: "ingredients", label: "Ingrédients" }] : []),
+          ...(zoneOpen("z:base-aliments") ? [{ key: "aliments", label: "Base des aliments", count: (db.petFoods ?? []).filter((f) => f.active).length }] : []),
           { key: "reperes", label: "Repères et sources" },
         ]}
       />
@@ -59,9 +62,9 @@ export default function NutritionPage() {
       {needs && !ciqual && (failed
         ? <div className="rounded-2xl border border-gray-200 p-6 text-sm dark:border-gray-800"><p>La table des aliments n&apos;a pas pu être chargée. Elle demande une connexion la première fois.</p><Button size="sm" className="mt-3" onClick={() => setFailed(false)}>Réessayer</Button></div>
         : <p className="p-6 text-sm text-gray-500" role="status">Chargement de la table des aliments…</p>)}
-      {tab === "menagere" && ciqual && <HomeRation c={ciqual} draft={home} setDraft={setHome} />}
-      {tab === "ingredients" && ciqual && <CiqualBrowser c={ciqual} picked={picked} setPicked={setPicked} onUse={use} />}
-      {tab === "aliments" && <FoodLibrary onUse={(id) => { setFoodId(id); setTab("ration"); }} />}
+      {tab === "menagere" && ciqual && <Zone id="z:ration-menagere"><HomeRation c={ciqual} draft={home} setDraft={setHome} /></Zone>}
+      {tab === "ingredients" && ciqual && <Zone id="z:ciqual"><CiqualBrowser c={ciqual} picked={picked} setPicked={setPicked} onUse={use} /></Zone>}
+      {tab === "aliments" && <Zone id="z:base-aliments"><FoodLibrary onUse={(id) => { setFoodId(id); setTab("ration"); }} /></Zone>}
       {tab === "reperes" && <NutritionReference />}
     </div>
   );

@@ -6,6 +6,8 @@ import { RecordActions } from "@/components/common/WorkTools";
 
 import LittersCard from "@/components/litters/LittersCard";
 import HeatCard from "@/components/litters/HeatCard";
+import Zone from "@/components/common/Zone";
+import ReproCard from "@/components/repro/ReproCard";
 import { normText, weightVsBreed } from "@/lib/breedNorms";
 import { useQueryParam } from "@/hooks/useQueryFlag";
 import PatientLabResults from "@/components/lab/PatientLabResults";
@@ -51,7 +53,7 @@ import { clientName, productName, userName } from "@/lib/calc";
 import { ageFrom, formatDate, formatDateTime } from "@/lib/format";
 import { labelOf } from "@/lib/labels";
 import { delivered, remaining } from "@/lib/services/prescriptionsService";
-import { addPatientNote } from "@/lib/services/patientsService";
+import { addPatientNote, reopenVaccineReminder } from "@/lib/services/patientsService";
 import { cn } from "@/utils";
 import { useState } from "react";
 import PatientProphylaxis from "@/components/prophylaxis/PatientProphylaxis";
@@ -59,7 +61,10 @@ import PatientFormModal from "./PatientFormModal";
 import PatientMedia from "./PatientMedia";
 import WeightChart from "./WeightChart";
 import PatientNutritionCard from "@/components/nutrition/PatientNutritionCard";
-import { DeathDialog, TransferModal, VaccinationModal, VitalModal } from "./PatientModals";
+import { VaccineReminderModal } from "./ReminderActions";
+import { lastVaccines } from "@/lib/preventionStatus";
+import type { Vaccination } from "@/lib/types";
+import { CorrectVaccinationModal, DeathDialog, TransferModal, VaccinationModal, VitalModal } from "./PatientModals";
 import { baseRole } from "@/lib/permissions";
 
 export default function PatientDetail({ id }: { id: string }) {
@@ -70,6 +75,8 @@ export default function PatientDetail({ id }: { id: string }) {
   const edit = useModal();
   const vital = useModal();
   const vac = useModal();
+  const [vacRem, setVacRem] = useState<{ patientId: string; vaccinationId: string } | null>(null);
+  const [vacFix, setVacFix] = useState<Vaccination | null>(null);
   const transfer = useModal();
   const death = useModal();
   const p = db.patients.find((x) => x.id === id);
@@ -83,6 +90,8 @@ export default function PatientDetail({ id }: { id: string }) {
   const lastVital = p.vitals[p.vitals.length - 1];
   const vnorm = vitalNorm(p.species, { overrides: db.settings.vitalNorms, ageMonths: p.birthDate ? (new Date(today).getTime() - new Date(p.birthDate).getTime()) / (30.44 * 864e5) : undefined });
   const dead = p.vitalStatus === "decede";
+  const lastIds = new Set(lastVaccines(p).map((v) => v.id));
+  const planLogs = new Set((db.prophylaxisPlans ?? []).filter((x) => x.patientId === p.id).flatMap((x) => x.steps.map((s) => s.logId)));
   const readOnly = user?.roleId === "confrere";
   const owner = db.clients.find((x) => x.id === p.ownerId);
 
@@ -319,10 +328,11 @@ export default function PatientDetail({ id }: { id: string }) {
       {tab === "carnet" && <HealthBook patientId={p.id} />}
       {tab === "rapports" && <PatientReports patient={p} />}
       {tab === "analyses" && <PatientLabResults patient={p} />}
-      {tab === "general" && <LittersCard patient={p} />}
-      {tab === "general" && <HeatCard patient={p} />}
-      {tab === "general" && p.vitalStatus !== "decede" && <PatientReminderCard patient={p} />}
-      {tab === "vaccins" && <PatientProphylaxis patientId={p.id} species={p.species} />}
+      {tab === "general" && <Zone id="z:portees"><LittersCard patient={p} /></Zone>}
+      {tab === "general" && <Zone id="z:chaleurs"><HeatCard patient={p} /></Zone>}
+      {tab === "general" && <Zone id="z:dossiers-repro"><ReproCard patient={p} /></Zone>}
+      {tab === "general" && p.vitalStatus !== "decede" && <Zone id="z:rappels-patient"><PatientReminderCard patient={p} /></Zone>}
+      {tab === "vaccins" && <Zone id="z:prophylaxie-patient"><PatientProphylaxis patientId={p.id} species={p.species} /></Zone>}
       {tab === "vaccins" && (
         <ComponentCard
           title="Vaccinations et rappels"
@@ -348,9 +358,16 @@ export default function PatientDetail({ id }: { id: string }) {
               {
                 key: "r",
                 header: "Prochain rappel",
-                render: (v) => (v.nextDue ? <span className={cn(v.nextDue < today && "font-medium text-error-600")}>{formatDate(v.nextDue)}{v.nextDue < today && " (dépassé)"}</span> : "Aucun"),
+                render: (v) => (v.nextDue ? <span className={cn(v.nextDue < today && lastIds.has(v.id) && "font-medium text-error-600")}>{formatDate(v.nextDue)}{v.nextDue < today && lastIds.has(v.id) && " (dépassé)"}</span> : v.closedDue ? <span className="text-gray-500">{v.closedDue.why === "fait" ? "Fait" : "Arrêté"}</span> : "Aucun"),
               },
               { key: "a", header: "Auteur", render: (v) => userName(db, v.authorId) },
+              ...(!readOnly && !dead && can("patients", "update") ? [{ key: "x", header: "", render: (v: Vaccination) => (
+                <span className="flex flex-wrap gap-1">
+                  {v.nextDue && lastIds.has(v.id) && <Button size="xs" variant="outline" onClick={() => setVacRem({ patientId: p.id, vaccinationId: v.id })}>Fait ou à corriger</Button>}
+                  {v.closedDue && lastIds.has(v.id) && <Button size="xs" variant="ghost" onClick={() => run(reopenVaccineReminder, { patientId: p.id, vaccinationId: v.id })}>Rétablir le rappel</Button>}
+                  {!v.consultationId && !planLogs.has(v.id) && <Button size="xs" variant="ghost" onClick={() => setVacFix(v)}>Corriger</Button>}
+                </span>
+              ) }] : []),
             ]}
             emptyTitle="Aucune vaccination enregistrée"
           />
@@ -398,6 +415,8 @@ export default function PatientDetail({ id }: { id: string }) {
 
       <PatientFormModal isOpen={edit.isOpen} onClose={edit.closeModal} patient={p} />
       <VitalModal patient={p} isOpen={vital.isOpen} onClose={vital.closeModal} />
+      <VaccineReminderModal target={vacRem} onClose={() => setVacRem(null)} />
+      {vacFix && <CorrectVaccinationModal key={vacFix.id} patientId={p.id} vac={vacFix} onClose={() => setVacFix(null)} />}
       <VaccinationModal patient={p} isOpen={vac.isOpen} onClose={vac.closeModal} />
       <TransferModal patient={p} isOpen={transfer.isOpen} onClose={transfer.closeModal} />
       <DeathDialog patient={p} isOpen={death.isOpen} onClose={death.closeModal} />

@@ -2,6 +2,7 @@
  * Vue d'ensemble d'un client : ce qui l'attend et ce qu'il faut lui proposer, tiré de tous les modules
  * (alimentation, vaccins, contrôles, factures, devis, tâches, suivi). Sert à la fiche client et aux relances.
  */
+import { lastVaccines } from "./preventionStatus";
 import { clientName, invoiceBalance, patientName } from "./calc";
 import { addDays, formatDate, formatXOF } from "./format";
 import { repurchaseItems } from "./repurchase";
@@ -46,7 +47,7 @@ export function clientNextActions(db: DemoDB, clientId: string, today: string): 
     });
   }
   for (const p of pets)
-    for (const v of p.vaccinations.filter((x) => x.nextDue && x.nextDue <= addDays(today, 45)))
+    for (const v of lastVaccines(p).filter((x) => x.nextDue && x.nextDue <= addDays(today, 45)))
       out.push({ key: `vac-${v.id}`, kind: "vaccin", label: `${p.name} : ${v.name}`, detail: `rappel le ${formatDate(v.nextDue)}`, date: v.nextDue, href: `/patients/${p.id}`, tone: tone(v.nextDue, today), templateId: "tpl-2", vars: { client: name, patient: p.name, date: formatDate(v.nextDue) } });
   for (const c of db.consultations.filter((x) => x.clientId === clientId && x.followUpDate && x.followUpDate >= addDays(today, -14) && x.followUpDate <= addDays(today, 30)))
     out.push({ key: `ctl-${c.id}`, kind: "controle", label: `${patientName(db, c.patientId)} : contrôle`, detail: `après ${c.code}, prévu le ${formatDate(c.followUpDate)}`, date: c.followUpDate, href: `/consultations/${c.id}`, tone: tone(c.followUpDate, today), templateId: "tpl-4", vars: { client: name, patient: patientName(db, c.patientId) } });

@@ -17,6 +17,7 @@ import type { ProphylaxisProgram } from "@/lib/types";
 import { cn } from "@/utils";
 import { useState } from "react";
 import AssignModal, { type AssignPrefill } from "./AssignModal";
+import { useQueryParam } from "@/hooks/useQueryFlag";
 import PlanDetail, { SheetModeToggle } from "./PlanDetail";
 import PlanList from "./PlanList";
 import ProphySchema from "./ProphySchema";
@@ -98,7 +99,8 @@ export default function ProphylaxisPage() {
   const [status, setStatus] = useState<"en_cours" | "fini">("en_cours");
   const [assign, setAssign] = useState<AssignPrefill | null>(null);
   const [edit, setEdit] = useState<ProgramInput | null>(null);
-  const [planId, setPlanId] = useState<string | null>(null);
+  const asked = useQueryParam("programme");
+  const [planId, setPlanId] = useState<string | null>(asked);
   const [printPg, setPrintPg] = useState<ProphylaxisProgram | null>(null);
   const [sheet, setSheet] = useState<"schema" | "tableau">("schema");
   const [showArchived, setShowArchived] = useState(false);

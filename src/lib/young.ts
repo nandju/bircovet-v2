@@ -96,7 +96,7 @@ export const YOUNG_PROFILES: Record<YoungKey, YoungProfile> = {
     exam: [T, FR, MUC, COLO, UMB, DIAR, HYD, VIG],
     routine: ["Désinfection du cordon", "Colostrum vérifié", "Identification (boucle)", "Vermifuge", "Vaccin"],
     heatSigns: ["recherche le bélier", "frétillement de la queue", "vulve rouge", "accepte le bélier"],
-    cycleDays: 17, gestationDays: 150,
+    cycleDays: 17, gestationDays: 147,
     cycleNote: "Repères usuels, à valider selon la race.",
     advice: ["Agnelage, chevrotage : les nouveau-nés", "Vêlage, agnelage ou mise bas difficile", "Repérer les chaleurs en élevage"],
   },

@@ -1,5 +1,7 @@
 /** Suivi des chaleurs : épisodes, saillies ou IA, diagnostic de gestation ; repères de l'espèce. */
 import { uid } from "../format";
+import { matingCountOk } from "../repro";
+import { dropPlans } from "../reproCase";
 import type { HeatRecord } from "../types";
 import { YOUNG_PROFILES, youngKey } from "../young";
 import { audit, fail, must, produce, requireRole, today, type Service } from "./core";
@@ -20,16 +22,28 @@ export const addHeat: Service<{ patientId: string; date: string; endDate?: strin
     return { message: `Chaleurs de ${p.name} notées.`, data: id };
   });
 
-export const addMating: Service<{ patientId: string; heatId: string; date: string; kind: "saillie" | "ia"; male?: string }> = (db, ctx, input) =>
+export const addMating: Service<{ patientId: string; heatId: string; date: string; kind: "saillie" | "ia"; male?: string; time?: string; count?: number }> = (db, ctx, input) =>
   produce(db, (d) => {
     requireRole(ctx, [...ROLES], "saillie");
     const p = must(d.patients.find((x) => x.id === input.patientId), "Animal introuvable.");
     const h = must(p.heats?.find((x) => x.id === input.heatId), "Épisode de chaleurs introuvable.");
     if (!DAY.test(input.date) || input.date > today(ctx)) fail("Date invalide.");
     if (input.date < h.date) fail("La saillie précède le début des chaleurs.");
-    h.matings.push({ id: uid("mat"), date: input.date, kind: input.kind, male: input.male?.trim() || undefined });
-    h.matings.sort((a, b) => a.date.localeCompare(b.date));
+    if (input.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.time)) fail("Heure invalide.");
+    if (!matingCountOk(input.count)) fail("Nombre de saillies : de 1 à 50.");
+    h.matings.push({ id: uid("mat"), date: input.date, time: input.time || undefined, count: input.count && input.count > 1 ? input.count : undefined, kind: input.kind, male: input.male?.trim() || undefined });
+    h.matings.sort((a, b) => `${a.date}${a.time ?? ""}`.localeCompare(`${b.date}${b.time ?? ""}`));
     return { message: input.kind === "ia" ? "Insémination notée." : "Saillie notée." };
+  });
+
+/** Corrige le nombre de saillies d'une ligne, chez toutes les espèces. */
+export const setMatingCount: Service<{ patientId: string; heatId: string; matingId: string; count: number }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    requireRole(ctx, [...ROLES], "saillie");
+    if (!matingCountOk(input.count)) fail("Nombre de saillies : de 1 à 50.");
+    const h = must(d.patients.find((x) => x.id === input.patientId)?.heats?.find((x) => x.id === input.heatId), "Épisode de chaleurs introuvable.");
+    must(h.matings.find((m) => m.id === input.matingId), "Saillie introuvable.").count = input.count > 1 ? input.count : undefined;
+    if ((d.reproCases ?? []).some((c) => c.heatId === h.id && c.closed)) fail("Ce dossier de reproduction est clos.");
   });
 
 export const setPregnancy: Service<{ patientId: string; heatId: string; date: string; result: "gestante" | "vide" | "douteux"; method?: string }> = (db, ctx, input) =>
@@ -38,6 +52,8 @@ export const setPregnancy: Service<{ patientId: string; heatId: string; date: st
     const p = must(d.patients.find((x) => x.id === input.patientId), "Animal introuvable.");
     const h = must(p.heats?.find((x) => x.id === input.heatId), "Épisode de chaleurs introuvable.");
     if (!DAY.test(input.date) || input.date > today(ctx) || input.date < h.date) fail("Date du diagnostic invalide.");
+    // Contrôle fait : les accouplements encore prévus n'ont plus lieu d'être.
+    if (input.result !== "douteux") for (const c of d.reproCases ?? []) if (c.femaleId === p.id && c.heatId === h.id) dropPlans(d, c);
     h.pregnancy = { date: input.date, result: input.result, method: input.method?.trim() || undefined };
     audit(d, ctx, { module: "Patients", action: "Diagnostic de gestation", target: p.name, newValue: input.result });
     return { message: input.result === "gestante" ? `${p.name} est notée gestante.` : input.result === "vide" ? `${p.name} est notée vide.` : "Diagnostic noté comme douteux : à refaire." };

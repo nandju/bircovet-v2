@@ -8,7 +8,7 @@ import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { PlusIcon } from "@/icons";
 import { formatXOF, normalize } from "@/lib/format";
-import { analyzeFood, FOOD_NUTRIENTS, FOOD_STAGES } from "@/lib/petNutrition";
+import { analyzeFood, energyWarning, FOOD_NUTRIENTS, FOOD_STAGES } from "@/lib/petNutrition";
 import { loadPetFoodExamples, savePetFood, setPetFoodActive, type PetFoodInput } from "@/lib/services/nutritionService";
 import type { PetFood, PetFoodNutrient, PetFoodStage, Product } from "@/lib/types";
 import { cn } from "@/utils";
@@ -61,7 +61,7 @@ export default function FoodLibrary({ onUse }: { onUse?: (foodId: string) => voi
         <label className="flex items-center gap-1.5 text-theme-sm"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Archivés</label>
         <span className="ms-auto text-theme-xs text-gray-500">{rows.length} aliment(s)</span>
       </div>
-      <div className="custom-scrollbar overflow-x-auto">
+      <div className="custom-scrollbar relative overflow-x-auto">
         <table className="min-w-full text-sm">
           <thead>
             <tr className="border-b border-gray-100 text-theme-xs text-gray-500 dark:border-gray-800">
@@ -83,6 +83,7 @@ export default function FoodLibrary({ onUse }: { onUse?: (foodId: string) => voi
                   <span className="block text-theme-xs text-gray-500">
                     {f.species === "chien" ? "Chien" : "Chat"} · {FORM_LABEL[f.form]}{f.sizes ? ` · ${f.sizes}` : ""}
                     {f.example && <span className="ms-1 text-warning-700 dark:text-warning-300">· exemple, à vérifier sur le sac</span>}
+                    {energyWarning(a) && <span className="ms-1 text-warning-700 dark:text-warning-300">· {a.missing.join(" et ")} à compléter</span>}
                     {f.productId && <span className="ms-1 text-success-700 dark:text-success-300">· en pharmacie</span>}
                   </span>
                 </td>
@@ -193,6 +194,8 @@ function FoodModal({ value, onClose }: { value: PetFoodInput; onClose: () => voi
         <aside className="h-fit rounded-2xl bg-gray-50 p-4 text-sm dark:bg-white/3">
           <p className="mb-2 font-semibold text-gray-900 dark:text-white">Calcul en direct</p>
           {a ? (
+            <>
+            {energyWarning(a) && <p role="alert" className="mb-2 rounded-xl bg-warning-50 p-2.5 text-theme-xs text-warning-800 dark:bg-warning-500/10 dark:text-warning-300">{energyWarning(a)}</p>}
             <dl className="space-y-1.5">
               <Row l="Énergie NRC 2006" v={`${f1(a.meNrc, 0)} kcal/kg`} />
               <Row l="Énergie retenue" v={`${f1(a.me, 0)} kcal/kg (${a.meSource})`} strong />
@@ -209,6 +212,7 @@ function FoodModal({ value, onClose }: { value: PetFoodInput; onClose: () => voi
               <Row l="Protéines / phosphore (RPP)" v={f1(a.rpp, 0)} />
               {v.knownMe && Math.abs(v.knownMe - a.meNrc) / a.meNrc > 0.1 && <p className="mt-2 text-theme-xs text-warning-700 dark:text-warning-300">L&apos;énergie annoncée s&apos;écarte de plus de 10 % du calcul NRC : vérifiez l&apos;humidité et les valeurs saisies.</p>}
             </dl>
+            </>
           ) : (
             <p className="text-theme-xs text-gray-500">Saisissez au moins les protéines et les matières grasses.</p>
           )}

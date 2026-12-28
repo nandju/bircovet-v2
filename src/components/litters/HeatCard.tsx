@@ -7,6 +7,9 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { formatDate } from "@/lib/format";
 import { baseRole } from "@/lib/permissions";
 import { forecast, HEAT_METHODS, heatsOf } from "@/lib/repro";
+import CountStepper from "@/components/common/CountStepper";
+import { matingsText } from "@/lib/repro";
+import { setMatingCount } from "@/lib/services/heatService";
 import { addHeat, addMating, deleteHeat, saveReproRefs, setPregnancy } from "@/lib/services/heatService";
 import type { HeatRecord, Patient } from "@/lib/types";
 import { profileOf, reproRefs } from "@/lib/young";
@@ -22,7 +25,7 @@ export default function HeatCard({ patient }: { patient: Patient }) {
   const prof = profileOf(patient);
   const [adding, setAdding] = useState(false);
   const [h, setH] = useState({ date: today, endDate: "", signs: new Set<string>(), other: "", method: "observation" as HeatRecord["method"], result: "", note: "" });
-  const [mating, setMating] = useState<{ heatId: string; date: string; kind: "saillie" | "ia"; male: string } | null>(null);
+  const [mating, setMating] = useState<{ heatId: string; date: string; time: string; count: number; kind: "saillie" | "ia"; male: string } | null>(null);
   const [preg, setPreg] = useState<{ heatId: string; date: string; result: "gestante" | "vide" | "douteux"; method: string } | null>(null);
   const [refs, setRefs] = useState<{ cycle: string; gestation: string } | null>(null);
   if (patient.sex !== "femelle" || prof.mode === "lot" || patient.vitalStatus !== "vivant") return null;
@@ -88,19 +91,21 @@ export default function HeatCard({ patient }: { patient: Patient }) {
                 </div>
                 {x.signs.length > 0 && <p className="mt-1 text-theme-xs text-gray-600">Signes : {x.signs.join(", ")}</p>}
                 {x.note && <p className="text-theme-xs text-gray-600">{x.note}</p>}
-                {x.matings.length > 0 && <p className="mt-1 text-theme-xs">{x.matings.map((m) => `${m.kind === "ia" ? "IA" : "Saillie"} le ${formatDate(m.date)}${m.male ? ` (${m.male})` : ""}`).join(" · ")}</p>}
+                {x.matings.length > 0 && <ul className="mt-1.5 space-y-1 text-theme-xs">{x.matings.map((m) => <li key={m.id} className="flex flex-wrap items-center gap-2"><span>{matingsText(m.count ?? 1, m.kind)} le {formatDate(m.date)}{m.time ? ` à ${m.time.replace(":", " h ")}` : ""}{m.male ? ` (${m.male})` : ""}</span>{canEdit && <CountStepper label="Nombre de saillies" value={m.count ?? 1} onChange={(count) => run(setMatingCount, { patientId: patient.id, heatId: x.id, matingId: m.id, count }, { silent: true })} />}</li>)}</ul>}
                 {canEdit && (
                   <div className="mt-2 flex flex-wrap gap-2">
-                    <Button size="xs" variant="outline" onClick={() => setMating({ heatId: x.id, date: today, kind: "saillie", male: "" })}>+ Saillie ou IA</Button>
+                    <Button size="xs" variant="outline" onClick={() => setMating({ heatId: x.id, date: today, time: "", count: 1, kind: "saillie", male: "" })}>+ Saillie ou IA</Button>
                     {x.matings.length > 0 && <Button size="xs" variant="outline" onClick={() => setPreg({ heatId: x.id, date: today, result: "gestante", method: "" })}>Diagnostic de gestation</Button>}
                   </div>
                 )}
                 {mating?.heatId === x.id && (
                   <div className="mt-2 flex flex-wrap items-end gap-2 text-theme-xs text-gray-600">
                     <label>Date<input type="date" value={mating.date} min={x.date} max={today} onChange={(e) => setMating({ ...mating, date: e.target.value })} className={`${inp} mt-0.5 block`} /></label>
+                    <label>Heure<input type="time" value={mating.time} onChange={(e) => setMating({ ...mating, time: e.target.value })} className={`${inp} mt-0.5 block`} /></label>
                     <label>Type<select value={mating.kind} onChange={(e) => setMating({ ...mating, kind: e.target.value as "saillie" | "ia" })} className={`${inp} mt-0.5 block`}><option value="saillie">Saillie</option><option value="ia">Insémination</option></select></label>
+                    <span>Combien de fois<span className="mt-0.5 block"><CountStepper label="Combien de fois" value={mating.count} onChange={(count) => setMating({ ...mating, count })} /></span></span>
                     <label>Mâle ou semence<input value={mating.male} onChange={(e) => setMating({ ...mating, male: e.target.value })} className={`${inp} mt-0.5 block w-40`} /></label>
-                    <Button size="xs" onClick={() => { if (run(addMating, { patientId: patient.id, heatId: x.id, date: mating.date, kind: mating.kind, male: mating.male }).ok) setMating(null); }}>Ajouter</Button>
+                    <Button size="xs" onClick={() => { if (run(addMating, { patientId: patient.id, heatId: x.id, date: mating.date, time: mating.time || undefined, count: mating.count, kind: mating.kind, male: mating.male }).ok) setMating(null); }}>Ajouter</Button>
                   </div>
                 )}
                 {preg?.heatId === x.id && (

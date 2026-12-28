@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 
-export const fcfa = (n: number) => `${Math.round(n).toLocaleString("fr-FR")} F`;
+export const fcfa = (n: number) => `${Math.round(n).toLocaleString("fr-FR")}\u00a0F`;
 export const fdate = (d?: string) => (d ? d.slice(0, 10).split("-").reverse().join("/") : "—");
 export const cx = (...a: (string | false | undefined | null)[]) => a.filter(Boolean).join(" ");
 
@@ -164,6 +164,9 @@ export function Meter({ label, value, max = 100, suffix = " %", tone = "brand", 
 
 /** Icônes au trait (une graisse). */
 export const Icon = {
+  wrench: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M14.5 6.5a4 4 0 0 1 5-3.9l-2.6 2.6 1.9 1.9 2.6-2.6a4 4 0 0 1-5.3 4.9L8 17.500a2 2 0 1 1-2.900-2.900l8.100-8.100z" /></svg>,
+  toggle: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="7" width="20" height="10" rx="5" /><circle cx="17" cy="12" r="2.5" /></svg>,
+  chat: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 5h16v11H9l-5 4z" /><path d="m9 11 2 2 4-4" /></svg>,
   home: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" /></svg>,
   clinic: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 21V8l8-5 8 5v13" /><path d="M9 21v-5h6v5M12 8v5M9.5 10.5h5" /></svg>,
   trial: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16v12H8l-4 4z" /><path d="M8 9h8M8 12h5" /></svg>,

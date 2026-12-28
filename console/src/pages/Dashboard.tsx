@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { forecast, funnel, health, HEALTH_LABEL, monthlyDue, months, mrrSeries, paidIn, pct, upcoming, usageIn, usageSum } from "../analytics";
 import { useConsole } from "../ctx";
-import { addMonths, COVER_LABEL, cover, licencePaid, monthOf, mrr, today } from "../store";
+import { addMonths, COVER_LABEL, cover, licenceLeft, monthOf, mrr, today } from "../store";
 import { AreaChart, Badge, Card, cx, Donut, fcfa, fdate, Icon, Kpi, Meter, monthLabel, Table } from "../ui";
 
 type Curve = "revenus" | "consultations" | "animaux";
@@ -25,7 +25,7 @@ export default function Dashboard() {
   const seenS = ms6.map((m) => usageSum(usageIn(db, m), "animalsSeen"));
   const vacS = ms6.map((m) => usageSum(usageIn(db, m), "vaccinations"));
   const newThisMonth = db.clinics.filter((c) => c.status === "actif" && c.createdAt.slice(0, 7) === m0).length;
-  const licenceDue = billed.reduce((s, c) => s + Math.max(0, c.licencePrice - licencePaid(db, c.id)), 0);
+  const licenceDue = billed.reduce((s, c) => s + licenceLeft(db, c), 0);
   const arpa = billed.length ? mrr(db) / billed.length : 0;
   const fc = forecast(db, t);
   const up = upcoming(db, 30, t);
@@ -95,7 +95,7 @@ export default function Dashboard() {
             {up.slice(0, 6).map((e, i) => (
               <li key={i} className="flex items-center gap-3 py-2 text-sm">
                 <span className="w-14 shrink-0 tabular-nums text-gray-500">{fdate(e.date).slice(0, 5)}</span>
-                <Badge tone={e.kind === "essai" ? "blue" : "amber"}>{e.kind === "essai" ? "Fin d'essai" : "Renouvellement"}</Badge>
+                <Badge tone={e.kind === "essai" ? "blue" : "amber"}>{e.kind === "essai" ? "Fin d'essai" : e.kind === "maintenance" ? "Maintenance" : "Renouvellement"}</Badge>
                 <button type="button" className="min-w-0 flex-1 truncate text-start font-medium hover:underline" onClick={() => go(e.clinicId ? `/cliniques/${e.clinicId}` : "/essais")}>{e.label}</button>
                 {e.amount !== undefined && <span className="shrink-0 tabular-nums text-gray-700">{fcfa(e.amount)}</span>}
               </li>

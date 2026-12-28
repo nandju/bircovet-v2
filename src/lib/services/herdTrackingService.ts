@@ -1,3 +1,4 @@
+import { matingCountOk } from "../repro";
 import {necError} from "../condition";
 /** v100 : relevés d'aliment, d'eau et de poids ; pesées du cheptel ; lots de reproduction (synchronisation, IA). */
 import { uid } from "../format";
@@ -118,6 +119,12 @@ export const updateReproFemale: Service<{ batchId: string; femaleId: string; pat
     if (patch.services) {
       if (patch.services.some((x) => !DAY.test(x) || x > today(ctx))) fail("Date d'insémination ou de saillie invalide.");
       patch.services = [...new Set(patch.services)].sort();
+    }
+    if (patch.serviceCounts || patch.services) {
+      const dates = patch.services ?? f.services;
+      const counts = patch.serviceCounts ?? f.serviceCounts ?? {};
+      if (Object.values(counts).some((n) => !matingCountOk(n))) fail("Nombre de saillies : de 1 à 50.");
+      patch.serviceCounts = Object.fromEntries(Object.entries(counts).filter(([k, n]) => dates.includes(k) && n > 1));
     }
     for (const k of ["resultDate", "birthDate"] as const) if (patch[k] && (!DAY.test(patch[k]!) || patch[k]! > today(ctx))) fail("Date invalide.");
     if (patch.bornAlive !== undefined && (patch.bornAlive < 0 || patch.bornAlive > 40)) fail("Nés vivants : nombre invalide.");

@@ -22,7 +22,7 @@ export default function Trials() {
   const last = (x: Trial) => x.accesses[0];
   const msgFor = (x: Trial, k: string, until: string) =>
     `Bonjour ${x.request.name}, votre accès d'essai à Cliva est prêt, valable jusqu'au ${until.split("-").reverse().join("/")}.\n\n1. Ouvrez la démo : ${DEMO_URL}\n2. Onglet « J'ai un code d'accès », collez ce code :\n\n${k}\n\nBonne découverte !`;
-  const waTo = (phone: string, m: string) => `https://wa.me/${phone.replace(/\D/g, "").replace(/^0/, "225")}?text=${encodeURIComponent(m)}`;
+  const waTo = (phone: string, m: string) => `https://wa.me/${phone.replace(/\D/g, "").replace(/^0/, "2250")}?text=${encodeURIComponent(m)}`;
   const counts = { att: trials.filter((x) => x.status === "en_attente").length, ok: trials.filter((x) => x.status === "valide" && last(x) && last(x)!.until >= t).length };
   return (
     <>

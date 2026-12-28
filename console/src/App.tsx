@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ConsoleCtx } from "./ctx";
-import { can, cover, load, reset, ROLE_LABEL, save, today, type Action } from "./store";
+import { can, cover, jobLate, load, reset, ROLE_LABEL, save, staleClinics, today, type Action } from "./store";
 import type { ConsoleDB, Member } from "./types";
 import { cx, Icon } from "./ui";
 import TopBar from "./TopBar";
@@ -16,6 +16,10 @@ import Journal from "./pages/Journal";
 import Ads from "./pages/Ads";
 import Analyses from "./pages/Analyses";
 import Trials from "./pages/Trials";
+import Openings from "./pages/Openings";
+import Feedback from "./pages/Feedback";
+import Modules from "./pages/Modules";
+import Maintenance from "./pages/Maintenance";
 import ClivaWordmark from "../../src/components/common/ClivaWordmark";
 
 const NAV: { group: string; items: { path: string; label: string; need: Action; icon: React.ReactNode; badge?: (db: ConsoleDB) => number }[] }[] = [
@@ -31,8 +35,14 @@ const NAV: { group: string; items: { path: string; label: string; need: Action; 
   ] },
   { group: "Abonnements", items: [
     { path: "/paiements", label: "Paiements", need: "voir", icon: Icon.wallet, badge: (db) => db.clinics.filter((c) => c.status === "actif" && cover(c, today(), db.graceDays).state === "en_retard").length },
+    { path: "/maintenance", label: "Maintenance", need: "voir", icon: Icon.wrench, badge: (db) => (db.jobs ?? []).filter((j) => jobLate(j)).length },
     { path: "/licences", label: "Clés de licence", need: "voir", icon: Icon.key },
     { path: "/formules", label: "Formules", need: "voir", icon: Icon.plan },
+  ] },
+  { group: "Produit", items: [
+    { path: "/modules", label: "Modules utilisés", need: "stats", icon: Icon.pulse },
+    { path: "/ouverture", label: "Ouvert ou fermé", need: "voir", icon: Icon.toggle, badge: (db) => staleClinics(db).length },
+    { path: "/retours", label: "Avis des pilotes", need: "voir", icon: Icon.chat, badge: (db) => (db.feedback ?? []).filter((f) => f.status === "nouveau").length },
   ] },
   { group: "Équipe", items: [
     { path: "/equipe", label: "Équipe et accès", need: "voir", icon: Icon.team },
@@ -89,6 +99,10 @@ export default function App() {
   else if (path === "/essais") page = <Trials />;
   else if (path === "/formules") page = <Plans />;
   else if (path === "/equipe") page = <Team />;
+  else if (path === "/modules") page = can(me, "stats") ? <Modules /> : <p>Accès réservé.</p>;
+  else if (path === "/ouverture") page = <Openings />;
+  else if (path === "/maintenance") page = <Maintenance />;
+  else if (path === "/retours") page = <Feedback />;
   else if (path === "/journal") page = <Journal />;
   else page = <Dashboard />;
   return (

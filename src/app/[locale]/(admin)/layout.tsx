@@ -2,7 +2,11 @@
 
 import { setMaintenance } from "@/lib/services/healthService";
 import type { Settings } from "@/lib/types";
-import { pathNotInPlan } from "@/lib/licence";
+import { pathBlocked, pilotOf } from "@/lib/opening";
+import EditorNotices from "@/components/common/EditorNotices";
+import PageUseTracker from "@/components/common/PageUseTracker";
+import PilotStrip from "@/components/common/PilotStrip";
+import Zone from "@/components/common/Zone";
 import AccessDenied from "@/components/common/AccessDenied";
 import ErrorBoundary from "@/components/common/ErrorBoundary";
 import { ALWAYS_ON, disabledModule, setModuleDisabled } from "@/lib/services/healthService";
@@ -18,7 +22,7 @@ import AppHeader from "@/layout/AppHeader";
 import AppSidebar from "@/layout/AppSidebar";
 import Backdrop from "@/layout/Backdrop";
 import BottomBar from "@/layout/BottomBar";
-import { altModuleForPath, figuresForPath, moduleForPath, pageHidden } from "@/layout/navigation";
+import { altModuleForPath, figuresForPath, moduleForPath, navEntryForPath, pageHidden } from "@/layout/navigation";
 import { MODULE_LABELS } from "@/lib/permissions";
 import { cn } from "@/utils";
 import React, { Suspense, useEffect, useState } from "react";
@@ -51,7 +55,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const allowed = (!mod || can(mod) || (!!alt && can(alt))) && figuresOk && !pageHidden(user.roleId, pathname);
   const off = disabledModule(db, mod);
   // Fonction hors abonnement : retirée du menu ; les données déjà saisies restent consultables.
-  const notInPlan = pathNotInPlan(pathname);
+  const blocked = pathBlocked(pathname);
+  const pilot = pilotOf(navEntryForPath(pathname));
   const scope = mod ? MODULE_LABELS[mod] : "Page";
   const maint = db.settings.maintenance;
 
@@ -71,8 +76,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <MaintenanceClosed m={maint} />
           ) : !allowed ? (
             <AccessDenied what={mod ? MODULE_LABELS[mod] : undefined} figures={!figuresOk} />
-          ) : notInPlan && !seeAnyway ? (
-            <NotInPlan label={notInPlan.label} description={notInPlan.description} onView={() => setSeeAnyway(pathname)} />
+          ) : blocked && !(seeAnyway && !blocked.strict) ? (
+            blocked.feature ? <NotInPlan label={blocked.feature.label} description={blocked.feature.description} onView={() => setSeeAnyway(pathname)} /> : <PageClosed onView={blocked.strict ? undefined : () => setSeeAnyway(pathname)} />
           ) : off && user.roleId !== "dg" ? (
             <ModuleOff label={scope} reason={off.reason} />
           ) : (
@@ -80,6 +85,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               {off && <ModuleOff label={scope} reason={off.reason} compact onEnable={() => run(setModuleDisabled, { module: mod!, disabled: false })} />}
               <ErrorBoundary scope={scope} resetKey={pathname} role={user.roleId} onDisable={user.roleId === "dg" && mod && !ALWAYS_ON.includes(mod) ? () => run(setModuleDisabled, { module: mod, disabled: true, reason: "Écran en erreur, coupé depuis le message d'incident" }) : undefined}>
                 <CrashProbe mod={mod} />
+                <EditorNotices />
+                {pilot && <div className="mb-4 print:hidden"><PilotStrip id={pilot.id} /></div>}
                 <Suspense fallback={null}>{children}</Suspense>
               </ErrorBoundary>
             </>
@@ -87,12 +94,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </main>
       </div>
       <ErrorBoundary scope="Barre du bas" variant="silent" role={user.roleId}><BottomBar /></ErrorBoundary>
-      <ErrorBoundary scope="Assistant" variant="silent" role={user.roleId}>{allowed && user.roleId !== "editeur" && <MiniMarc />}</ErrorBoundary>
+      <ErrorBoundary scope="Assistant" variant="silent" role={user.roleId}>{allowed && user.roleId !== "editeur" && <Zone id="z:assistant-bulle"><MiniMarc /></Zone>}</ErrorBoundary>
       <ErrorBoundary scope="Centre d'alertes" variant="silent" role={user.roleId}>{user.roleId !== "editeur" && <AlertCenter />}</ErrorBoundary>
       <ErrorBoundary scope="Filigrane" variant="silent">
         <Watermark />
       </ErrorBoundary>
       <ErrorBoundary scope="Visite guidée" variant="silent">{user.roleId !== "editeur" && <WelcomeTour />}</ErrorBoundary>
+      <ErrorBoundary scope="Pages utilisées" variant="silent">{user.roleId !== "editeur" && <PageUseTracker />}</ErrorBoundary>
       <ErrorBoundary scope="Licence" variant="silent">{user.roleId === "dg" && <LicenceBanner />}</ErrorBoundary>
     </div>
   );
@@ -152,6 +160,17 @@ function CrashProbe({ mod }: { mod: string | null }) {
     throw new Error(`Panne simulée du module « ${mod} » (test de la cloison)`);
   }
   return null;
+}
+
+/** Page fermée par l'éditeur : les données déjà saisies restent consultables, sauf fermeture totale. */
+function PageClosed({ onView }: { onView?: () => void }) {
+  return (
+    <div role="status" data-testid="page-closed" className="mx-auto max-w-xl rounded-3xl border border-gray-200 bg-white p-6 text-center shadow-cliva dark:border-gray-800 dark:bg-white/3">
+      <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Cette page n&apos;est pas ouverte dans votre clinique</h2>
+      <p className="mt-1 text-theme-sm text-gray-600 dark:text-gray-400">Rien n&apos;est effacé. Pour l&apos;ouvrir, contactez l&apos;éditeur de Cliva.</p>
+      {onView && <button type="button" onClick={onView} className="mt-4 text-theme-sm font-medium text-brand-600 underline">Consulter mes données déjà enregistrées</button>}
+    </div>
+  );
 }
 
 /** Écran d'une fonction non incluse dans l'abonnement : jamais un mur, les données restent visibles. */
