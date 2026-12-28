@@ -13,6 +13,8 @@ import { necText } from "@/lib/condition";
 import { waNumber } from "@/lib/followup";
 import { formatDate } from "@/lib/format";
 import { CLINICAL_VALIDATORS, roleIn } from "@/lib/permissions";
+import { counterDueOf } from "@/lib/counterDue";
+import { sendToCounter } from "@/lib/services/counterDueService";
 import { finishGroupVisit, groupConsultations } from "@/lib/services/groupVisitService";
 import { rxDrugName } from "@/lib/services/prescriptionsService";
 import type { Consultation, DemoDB } from "@/lib/types";
@@ -72,6 +74,7 @@ export default function GroupVisitDone({ groupId, actions }: { groupId: string; 
           {wa && <a href={`https://wa.me/${wa}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center rounded-lg border border-gray-300 px-4 text-sm font-medium dark:border-gray-700">Résumé par WhatsApp</a>}
           {invoiceIds.map((id) => <Link key={id} href={`/facturation/factures/${id}`} className="inline-flex min-h-10 items-center rounded-lg border border-gray-300 px-4 text-sm font-medium dark:border-gray-700">Ouvrir la facture</Link>)}
           {!invoiceIds.length && can("facturation", "create") && list.some((c) => c.acts.length) && <Link href="/facturation/regroupee" className="inline-flex min-h-10 items-center rounded-lg border border-gray-300 px-4 text-sm font-medium dark:border-gray-700">Facturation regroupée</Link>}
+          {counterDueOf(db, list).total > 0 && (list.some((c) => c.counter && !c.counter.closedAt) ? <span className="self-center text-sm text-success-700 dark:text-success-300">Envoyé au comptoir</span> : <Button size="sm" variant="accent" onClick={() => run(sendToCounter, { consultationIds: list.map((c) => c.id) })}>Envoyer au comptoir</Button>)}
           {actions}
         </div>
       </ComponentCard>

@@ -39,7 +39,7 @@ export function ProphySheet({ p }: { p: ProphylaxisPlan }) {
   const main = (x: ProphyPlanStep) => (x.products ?? []).filter((l) => l.role === "principal");
   return (
     <div className="text-[11px] leading-snug">
-      <PrintHeader forClient title={`Programme de prophylaxie ${p.code}`} sub={<p className="font-semibold">{p.name}</p>} />
+      <PrintHeader forClient title={`${p.protocol ? "Protocole" : "Programme de prophylaxie"} ${p.code}`} sub={<p className="font-semibold">{p.name}</p>} />
       <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1">
         <p><strong>Pour :</strong> {planTarget(db, p)}</p>
         <p><strong>{f ? "Éleveur" : "Propriétaire"} :</strong> {owner || "—"}</p>
@@ -102,7 +102,7 @@ export function ProphySheet({ p }: { p: ProphylaxisPlan }) {
         </div>
       )}
       {p.note && <p className="mt-3 whitespace-pre-line"><strong>Remarques :</strong> {p.note}</p>}
-      <p className="mt-4 text-[10px] text-gray-600">Respectez les dates, les doses et les délais d&apos;attente (lait, œufs, viande) indiqués par votre vétérinaire. En cas de mortalité, de baisse d&apos;appétit ou de ponte, appelez le cabinet sans attendre la prochaine action.</p>
+      {!p.protocol && <p className="mt-4 text-[10px] text-gray-600">Respectez les dates, les doses et les délais d&apos;attente (lait, œufs, viande) indiqués par votre vétérinaire. En cas de mortalité, de baisse d&apos;appétit ou de ponte, appelez le cabinet sans attendre la prochaine action.</p>}
     </div>
   );
 }
@@ -123,7 +123,7 @@ export function ProphySchemaSheet({ p }: { p: ProphylaxisPlan }) {
       startLabel={`${p.startLabel} · ${formatDate(p.startDate)}`}
       header={
         <>
-          <PrintHeader forClient title="Programme de prophylaxie" sub={<p className="font-semibold">{p.name} · {p.code}</p>} />
+          <PrintHeader forClient title={p.protocol ? "Protocole" : "Programme de prophylaxie"} sub={<p className="font-semibold">{p.name} · {p.code}</p>} />
           <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-0.5 rounded-xl bg-gray-50 px-3 py-2" style={{ printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}>
             <p><strong>Pour :</strong> {planTarget(db, p)}</p>
             <p><strong>{f ? "Éleveur" : "Propriétaire"} :</strong> {owner || "—"}</p>
@@ -305,7 +305,7 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
                       <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", PROPHY_KIND[x.kind].tone)}>{PROPHY_KIND[x.kind].label}</span>
                       <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", STEP_STATE[st].tone)}>{STEP_STATE[st].label}{x.doneDate ? ` le ${formatDate(x.doneDate)}` : ""}</span>
                     </p>
-                    <p className="mt-1 text-sm font-medium text-gray-800 dark:text-white/90">{x.label}</p>
+                    <p className="mt-1 text-sm font-medium text-gray-800 dark:text-white/90">{x.label}{x.price ? <span className="font-normal text-gray-500"> · {formatXOF(x.price)}</span> : null}</p>
                     <p className="text-theme-xs text-gray-500">{[x.product, bdInstructions(x), x.route, x.note, x.lotRef && `lot ${x.lotRef}`, x.doneNote, x.doneById && `par ${userName(db, x.doneById)}`].filter(Boolean).join(" · ")}</p>
                     {(x.products ?? []).length > 0 && st !== "annule" && (() => {
                       const prin = (x.products ?? []).filter((l) => l.role === "principal");

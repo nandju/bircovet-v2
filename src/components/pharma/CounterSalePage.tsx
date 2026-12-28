@@ -28,6 +28,9 @@ import { cn } from "@/utils";
 import { netFromPct, pctFromNet } from "@/components/billing/ItemPicker";
 import { PrescriptionModal } from "@/components/prescriptions/PrescriptionModals";
 import { useEffect, useMemo, useRef, useState } from "react";
+import ConfirmDialog from "@/components/common/ConfirmDialog";
+import CounterDuePanel from "./CounterDuePanel";
+import { counterQueue } from "@/lib/counterDue";
 import CounterRxPanel, { ordersToServe, type RxServe } from "./CounterRxPanel";
 import { useQueryParam } from "@/hooks/useQueryFlag";
 import { activeBirthdayOffer } from "@/lib/birthdays";
@@ -65,6 +68,7 @@ export default function CounterSalePage() {
   /** v102 : une partie payée par un autre moyen (ex. le reste en Mobile Money). */
   const [split, setSplit] = useState<{ method: PaymentMethod; amount: string; operator?: MobileOperator } | null>(null);
   const [done, setDone] = useState<{ code: string; total: number; clientName: string; clientId?: string; invoiceId?: string; lines: Line[] } | null>(null);
+  const [later, setLater] = useState<string | null>(null);
   const [rxOpen, setRxOpen] = useState(false);
   /** Au comptoir, la vente passe d'abord : la liste des ordonnances s'ouvre à la demande. */
   const [rxList, setRxList] = useState(false);
@@ -104,6 +108,7 @@ export default function CounterSalePage() {
   const settleInv = (served?.settle ?? []).map((id) => db.invoices.find((i) => i.id === id)).filter((i): i is NonNullable<typeof i> => !!i).map((i) => ({ inv: i, due: Math.max(0, invoiceBalance(db, i)) })).filter((x) => x.due > 0);
   const total = salesTotal + settleInv.reduce((s, x) => s + x.due, 0);
   const offer = client ? activeBirthdayOffer(db, client.id, today) : null;
+  const inDue = useMemo(() => new Set(counterQueue(db, establishment?.id).flatMap((x) => x.consultations.map((c) => c.id))), [db, establishment?.id]);
   const serve = (r: RxServe) => {
     const c = db.clients.find((x) => x.id === r.clientId);
     if (!c) return;
@@ -127,7 +132,7 @@ export default function CounterSalePage() {
   const splitAccount = split ? accountFor(split.method) : undefined;
   /** Part du premier moyen : ce qui reste après l'autre moyen. */
   const firstDue = Math.max(0, total - splitAmt);
-  const firstPaid = Math.min(recv || firstDue, firstDue);
+  const firstPaid = Math.min(received.trim() ? recv : firstDue, firstDue);
   const paidAll = firstPaid + splitAmt;
   const isFarmer = !!client && activitiesOf(db, client).includes("rente");
   const herdOpen = herdToggle ?? isFarmer;
@@ -201,7 +206,7 @@ export default function CounterSalePage() {
       paperVisit:paper?{id:paper.id,version:JSON.stringify(paper.acts)}:undefined,
       rxSkipped: served?.skipped.map((x) => x.id),
       settleInvoiceIds: settleInv.map((x) => x.inv.id),
-      payment: { method, operator: method === "mobile_money" ? operator : undefined, accountId: account?.id ?? "", amount: split ? firstPaid : Math.min(recv || total, total) },
+      payment: { method, operator: method === "mobile_money" ? operator : undefined, accountId: account?.id ?? "", amount: split ? firstPaid : Math.min(received.trim() ? recv : total, total) },
       extraPayments: split && splitAmt > 0 ? [{ method: split.method, operator: split.method === "mobile_money" ? split.operator : undefined, accountId: splitAccount?.id ?? "", amount: splitAmt }] : undefined,
       taxIds,
       species: species || undefined,
@@ -247,7 +252,8 @@ export default function CounterSalePage() {
         />
       )}
 
-      {!served && <div id="ordonnances-a-servir" className="scroll-mt-24"><CounterRxPanel clientId={mode === "existant" ? client?.id : undefined} onServe={serve} open={rxList} onToggle={setRxList} /></div>}
+      {!served && <CounterDuePanel onServe={serve} />}
+      {!served && <div id="ordonnances-a-servir" className="scroll-mt-24"><CounterRxPanel hide={inDue} clientId={mode === "existant" ? client?.id : undefined} onServe={serve} open={rxList} onToggle={setRxList} /></div>}
       {served && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-brand-200 bg-brand-25 px-4 py-3 text-sm dark:border-brand-900 dark:bg-brand-500/10">
           <span className="text-brand-800 dark:text-brand-200">Ordonnance <strong>{served.orderCode}</strong> chargée : retirez ce que le client ne prend pas aujourd&apos;hui, il sera rappelé.</span>
@@ -497,7 +503,7 @@ export default function CounterSalePage() {
                 <p className="flex justify-between"><span className="text-gray-600 dark:text-gray-400">Médicaments et produits</span><span className="tabular-nums">{formatXOF(salesTotal)}</span></p>
                 {settleInv.map((x) => (
                   <p key={x.inv.id} className="flex items-center justify-between gap-2">
-                    <span className="text-gray-600 dark:text-gray-400">Consultation {x.inv.code} (reste dû) <button type="button" onClick={() => served && setServed({ ...served, settle: served.settle.filter((id) => id !== x.inv.id) })} className="ms-1 text-[11px] font-medium text-error-600 hover:underline">ne pas encaisser ici</button></span>
+                    <span className="text-gray-600 dark:text-gray-400">Consultation {x.inv.code} (reste dû) <button type="button" onClick={() => setLater(x.inv.id)} className="ms-1 text-theme-xs font-medium text-gray-600 underline dark:text-gray-400">Payer les actes plus tard</button></span>
                     <span className="tabular-nums">{formatXOF(x.due)}</span>
                   </p>
                 ))}
@@ -527,7 +533,7 @@ export default function CounterSalePage() {
               <input inputMode="numeric" aria-label="Montant reçu" placeholder={`Reçu (${(split ? firstDue : total).toLocaleString("fr-FR")})`} value={received} onChange={(e) => setReceived(e.target.value.replace(/[^\d\s]/g, ""))} className="h-10 w-40 rounded-lg border border-gray-300 bg-white px-3 text-sm tabular-nums dark:border-gray-700 dark:bg-gray-900 dark:text-white/90" />
               {!split && recv > total && <span className="text-sm text-gray-600 dark:text-gray-400">Monnaie : <strong className="tabular-nums">{formatXOF(recv - total)}</strong></span>}
               {split && recv > firstDue && <span className="text-sm text-gray-600 dark:text-gray-400">Monnaie : <strong className="tabular-nums">{formatXOF(recv - firstDue)}</strong></span>}
-              {!split && recv > 0 && recv < total && mode !== "passage" && <span className="text-sm text-warning-700 dark:text-warning-400">Reste dû : <strong className="tabular-nums">{formatXOF(total - recv)}</strong></span>}
+              {!split && received.trim() && recv < total && mode !== "passage" && <span className="text-sm text-warning-700 dark:text-warning-400">Reste dû : <strong className="tabular-nums">{formatXOF(total - recv)}</strong></span>}
             </div>
             {method === "mobile_money" && <MobileOperatorPicker value={operator} onChange={setOperator} />}
             {!split ? (
@@ -562,6 +568,7 @@ export default function CounterSalePage() {
           </div>
         </section>
       </div>
+      <ConfirmDialog isOpen={!!later} onClose={() => setLater(null)} title="Payer les actes plus tard ?" confirmLabel="Oui, plus tard" message="Le client ne paie maintenant que les médicaments. Les actes restent dus et la consultation reste dans « À régler »." onConfirm={() => { if (served) setServed({ ...served, settle: served.settle.filter((id) => id !== later) }); return true; }} />
       {combined.length > 0 && !payVisible && (
         <div data-testid="cart-bar" className="fixed start-3 end-20 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-98 flex items-center justify-between gap-3 rounded-2xl bg-gray-900 py-2 ps-4 pe-2 text-white shadow-theme-lg md:hidden dark:bg-gray-800 print:hidden">
           <span className="min-w-0 text-theme-xs">

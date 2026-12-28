@@ -28,6 +28,7 @@ const BY_FILE: Record<string, Rule> = {
   clinicUseService: ["stock", "consultations", "hospitalisation"],
   consignmentsService: ["achats", "stock"],
   consultationsService: ["consultations"],
+  counterDueService: ["consultations", "facturation", "encaissement"],
   counterSaleService: ["facturation", "stock", "prescriptions"],
   documentsService: ["documents"],
   drugIndexService: ["prescriptions", "consultations", "stock"],

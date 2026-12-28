@@ -1,3 +1,5 @@
+import { counterQueue } from "@/lib/counterDue";
+import { can } from "@/lib/permissions";
 import { casesDue } from "@/lib/care";
 import { proofCount } from "@/lib/projects";
 import { dueActions } from "@/lib/prophylaxis";
@@ -23,5 +25,7 @@ export function navBadges(db: DemoDB, user: User | null | undefined): Record<str
   if (isDG && appr) out.approvals = appr;
   const noProof = db.expenses.filter((e) => e.status !== "rejetee" && proofCount(e) === 0 && (isDG || !e.confidential)).length;
   if ((isDG || baseRole(user.roleId) === "accueil" || baseRole(user.roleId) === "comptable") && noProof) out.expenses = noProof;
+  const due = can(user.roleId, "encaissement", "create") ? counterQueue(db).length : 0;
+  if (due) out.stockSale = due;
   return out;
 }

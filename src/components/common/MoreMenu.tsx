@@ -11,6 +11,8 @@ export interface MoreItem {
   /** Lien vers un autre site (plan, itinéraire). */
   external?: boolean;
   onClick?: () => void;
+  /** Action à part, en rouge sous un trait (suppression). */
+  danger?: boolean;
 }
 
 /** Actions moins fréquentes d'une fiche, rangées derrière un seul bouton. */
@@ -42,7 +44,7 @@ export default function MoreMenu({ items, label = "Autres actions" }: { items: M
           x.href ? (
             x.external ? <a key={x.label} href={x.href} target="_blank" rel="noopener noreferrer" className={cls} onClick={() => setOpen(false)}>{body(x)}</a> : <Link key={x.label} href={x.href} className={cls} onClick={() => setOpen(false)}>{body(x)}</Link>
           ) : (
-            <button key={x.label} type="button" className={cls} onClick={() => { setOpen(false); x.onClick?.(); }}>{body(x)}</button>
+            <button key={x.label} type="button" className={x.danger ? `${cls} mt-1 rounded-t-none border-t border-gray-200 text-error-600! dark:border-gray-700` : cls} onClick={() => { setOpen(false); x.onClick?.(); }}>{body(x)}</button>
           ),
         )}
       </Dropdown>

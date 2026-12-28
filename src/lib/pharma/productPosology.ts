@@ -3,6 +3,7 @@
  * (d'après la notice) devient une recommandation calculable, retrouvée par le nom commercial ou le nom en pharmacie.
  */
 import type { DemoDB, Product, ProductDose } from "../types";
+import { purposeLabel } from "./purpose";
 import { norm, speciesOf, type Molecule, type Posology, type SpeciesCode } from "./model";
 
 export const DOSE_UNITS_CALC = ["mg/kg", "µg/kg", "g/kg", "mL/kg", "UI/kg", "mg/L", "g/L"] as const;
@@ -15,7 +16,8 @@ export function dosePosology(p: Product, d: ProductDose, i: number): Posology {
     id: `${PRODUCT_MOL}${p.id}-${i}`,
     ficheId: p.id,
     species: d.species,
-    scheme: `Fiche du produit · ${d.purpose === "prevention" ? "Prévention" : d.purpose === "traitement" ? "Traitement" : "Usage non précisé"}${d.note ? ` · ${d.note}` : ""}`,
+    purpose: d.purpose,
+    scheme: `Fiche du produit · ${purposeLabel(d.purpose) || "Usage non précisé"}${d.note ? ` · ${d.note}` : ""}`,
     min: d.min,
     max,
     unit: d.unit,

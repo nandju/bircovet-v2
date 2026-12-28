@@ -1,6 +1,7 @@
 "use client";
 
-import { noDoseReason, suggestDose } from "@/lib/pharma/suggest";
+import PurposeChip from "@/components/pharma/PurposeChip";
+import { noDoseReason, suggestDoses } from "@/lib/pharma/suggest";
 import ComponentCard from "@/components/common/ComponentCard";
 import Thumb from "@/components/common/Thumb";
 import Button from "@/components/ui/button/Button";
@@ -110,20 +111,23 @@ export default function AdministeredEditor({ value: v, onChange, locked }: { val
                 </label>
               </div>
               {(() => {
-                const sug = !locked && !recorded ? suggestDose(db, p, species, kg, it.route) : null;
-                if (!sug) {
+                const sugs = !locked && !recorded ? suggestDoses(db, p, species, kg, it.route) : [];
+                if (!sugs.length) {
                   if (locked || recorded || !p) return null;
                   const why = kg ? noDoseReason(db, p, species) : "Pesez l'animal (constantes) pour obtenir la dose au poids.";
                   return why ? <p className="mt-1.5 text-[11px] text-gray-500">{why}</p> : null;
                 }
-                const same = Math.abs(sug.qty - it.qty) < 0.005;
-                return (
-                  <div data-testid="dose-suggestion" className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-brand-25 px-3 py-1.5 text-theme-xs text-brand-800 dark:bg-brand-500/10 dark:text-brand-300">
-                    <span>Pour {kg?.toLocaleString("fr-FR")} kg : <strong>{sug.text}</strong> <span className="opacity-75">({sug.detail})</span></span>
-                    {sug.warning && <span className="text-warning-700">{sug.warning}</span>}
-                    {same ? <span className="font-medium">✓ quantité retenue</span> : <button type="button" onClick={() => set(it.id, { qty: sug.qty }, p?.clinicUse?.pricing === "unite")} className="rounded-full bg-accent-400 px-2.5 py-0.5 font-medium text-brand-800 hover:bg-accent-300">Prendre {sug.text}</button>}
-                  </div>
-                );
+                return sugs.map((sug, k) => {
+                  const same = Math.abs(sug.qty - it.qty) < 0.005;
+                  return (
+                    <div key={k} data-testid="dose-suggestion" className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-brand-25 px-3 py-1.5 text-theme-xs text-brand-800 dark:bg-brand-500/10 dark:text-brand-300">
+                      <PurposeChip purpose={sug.purpose} sure={sug.sure} />
+                      <span>Pour {kg?.toLocaleString("fr-FR")} kg : <strong>{sug.text}</strong> <span className="opacity-75">({sug.detail})</span></span>
+                      {sug.warning && <span className="text-warning-700">{sug.warning}</span>}
+                      {same ? <span className="font-medium">✓ quantité retenue</span> : <button type="button" onClick={() => set(it.id, { qty: sug.qty }, p?.clinicUse?.pricing === "unite")} className="rounded-full bg-accent-400 px-2.5 py-0.5 font-medium text-brand-800 hover:bg-accent-300">Prendre {sug.text}</button>}
+                    </div>
+                  );
+                });
               })()}
               <p className="mt-1.5 text-[11px] text-gray-500">
                 {p?.clinicUse && (p.clinicUse.pricing === "unite" ? `Tarif ${species ?? ""} : ${formatXOF(injectionPrice(p.clinicUse, species, 1))} par ${unit}` : `Tarif ${species ?? "par défaut"} : ${formatXOF(injectionPrice(p.clinicUse, species, it.qty))} l'injection`)}

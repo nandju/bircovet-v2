@@ -88,7 +88,7 @@ export function buildInvoice(d: DemoDB, ctx: ActionCtx, i: { clientId: string; l
 
 /* ---------------- Devis ---------------- */
 
-export const createQuote: Service<{ clientId: string; patientId?: string; lines: InvoiceLine[]; validDays: number; notes: string; packageId?: string; prospect?: Quote["prospect"] }, string> = (db, ctx, input) =>
+export const createQuote: Service<{ clientId: string; patientId?: string; lines: InvoiceLine[]; validDays: number; notes: string; packageId?: string; protocol?: Quote["protocol"]; prospect?: Quote["prospect"] }, string> = (db, ctx, input) =>
   produce(db, (d) => {
     checkLines(input.lines);
     checkFloors(ctx, input.lines);
@@ -97,7 +97,7 @@ export const createQuote: Service<{ clientId: string; patientId?: string; lines:
     if (!prospect) must(d.clients.find((c) => c.id === input.clientId), "Client introuvable.");
     const id = uid("quo");
     const code = nextCode(d, "quote", d.settings.quotePrefix);
-    d.quotes.unshift({ id, code, clientId: prospect ? "" : input.clientId, patientId: prospect ? undefined : input.patientId, establishmentId: ctx.establishmentId, date: today(ctx), validUntil: addDays(today(ctx), input.validDays || 30), lines: input.lines, status: "brouillon", authorId: ctx.user.id, notes: input.notes, packageId: input.packageId, ...(prospect ? { prospect } : {}) });
+    d.quotes.unshift({ id, code, clientId: prospect ? "" : input.clientId, patientId: prospect ? undefined : input.patientId, establishmentId: ctx.establishmentId, date: today(ctx), validUntil: addDays(today(ctx), input.validDays || 30), lines: input.lines, status: "brouillon", authorId: ctx.user.id, notes: input.notes, packageId: input.packageId, protocol: input.protocol, ...(prospect ? { prospect } : {}) });
     audit(d, ctx, { module: "Facturation", action: "Création de devis", target: code });
     return { message: `Devis ${code} créé.`, data: id };
   });
@@ -274,34 +274,38 @@ function issueHerdStock(d:DemoDB,ctx:ActionCtx,inv:Invoice) {
   }
 }
 
+/** Contrôles et validation d'un brouillon (prix plancher, remise, stock d'élevage). Le droit de valider est vérifié par l'appelant. */
+export function validateDraft(d: DemoDB, ctx: ActionCtx, inv: Invoice): { message: string } {
+  if (inv.status !== "brouillon" && inv.status !== "a_valider") fail("Facture déjà validée.");
+  if (ctx.user.roleId !== "dg" && belowFloor(inv.lines).length && !inv.quoteId) fail("Un acte est sous son prix plancher : validation DG requise.");
+  const disc = maxDiscountOutsideTariff(inv.lines);
+  if (disc > d.settings.discountDelegationPct) {
+    if (ctx.user.roleId !== "dg") fail(`Remise de ${disc} % hors délégation (${d.settings.discountDelegationPct} %) : validation DG requise.`);
+    inv.discountApprovedById = ctx.user.id;
+  }
+  if(inv.dispatchPayers){
+    const rows=inv.dispatchPayers;
+    if(new Set(rows.map(r=>r.bl)).size!==inv.dispatchRefs?.length||rows.reduce((a,r)=>a+r.amount,0)!==invoiceTotal(inv))
+      fail("Le total de la facture doit correspondre aux BL, taxes comprises.");
+    for(const row of rows){
+      const payment=d.payments.find(p=>p.clientId===row.clientId&&p.amount===row.amount&&p.allocations.length===1&&p.allocations[0].dispatchRef===row.bl);
+      if(!payment||payment.allocations[0].invoiceId||payment.allocations[0].amount!==row.amount)fail("Enregistrez le règlement de "+row.bl+" dans Reconditionnement avant de valider.");
+      payment.allocations[0].invoiceId=inv.id;
+    }
+  }
+  issueHerdStock(d,ctx,inv);
+  inv.status = "validee";
+  inv.validatedById = ctx.user.id;
+  inv.validatedAt = ctx.now;
+  audit(d, ctx, { module: "Facturation", action: "Validation de facture", target: inv.code, newValue: String(docTotal(inv.lines)), decision: `Validée par ${ctx.user.name}${inv.discountApprovedById ? " (remise hors délégation approuvée DG)" : ""}` });
+  return { message: `Facture ${inv.code} validée. Toute correction passera désormais par un avoir.` };
+}
+
 export const validateInvoice: Service<{ id: string }> = (db, ctx, { id }) =>
   produce(db, (d) => {
     if (!billingOperator(ctx, db.invoices.find((i) => i.id === id), true)) requireRole(ctx, ["dg", "accueil"], "validation de facture");
     requireOnline(ctx, "Validation de facture");
-    const inv = must(d.invoices.find((x) => x.id === id));
-    if (inv.status !== "brouillon" && inv.status !== "a_valider") fail("Facture déjà validée.");
-    if (ctx.user.roleId !== "dg" && belowFloor(inv.lines).length && !inv.quoteId) fail("Un acte est sous son prix plancher : validation DG requise.");
-    const disc = maxDiscountOutsideTariff(inv.lines);
-    if (disc > d.settings.discountDelegationPct) {
-      if (ctx.user.roleId !== "dg") fail(`Remise de ${disc} % hors délégation (${d.settings.discountDelegationPct} %) : validation DG requise.`);
-      inv.discountApprovedById = ctx.user.id;
-    }
-    if(inv.dispatchPayers){
-      const rows=inv.dispatchPayers;
-      if(new Set(rows.map(r=>r.bl)).size!==inv.dispatchRefs?.length||rows.reduce((a,r)=>a+r.amount,0)!==invoiceTotal(inv))
-        fail("Le total de la facture doit correspondre aux BL, taxes comprises.");
-      for(const row of rows){
-        const payment=d.payments.find(p=>p.clientId===row.clientId&&p.amount===row.amount&&p.allocations.length===1&&p.allocations[0].dispatchRef===row.bl);
-        if(!payment||payment.allocations[0].invoiceId||payment.allocations[0].amount!==row.amount)fail("Enregistrez le règlement de "+row.bl+" dans Reconditionnement avant de valider.");
-        payment.allocations[0].invoiceId=inv.id;
-      }
-    }
-    issueHerdStock(d,ctx,inv);
-    inv.status = "validee";
-    inv.validatedById = ctx.user.id;
-    inv.validatedAt = ctx.now;
-    audit(d, ctx, { module: "Facturation", action: "Validation de facture", target: inv.code, newValue: String(docTotal(inv.lines)), decision: `Validée par ${ctx.user.name}${inv.discountApprovedById ? " (remise hors délégation approuvée DG)" : ""}` });
-    return { message: `Facture ${inv.code} validée. Toute correction passera désormais par un avoir.` };
+    return validateDraft(d, ctx, must(d.invoices.find((x) => x.id === id)));
   });
 
 export const cancelInvoice: Service<{ id: string; reason: string;remove?:boolean }> = (db, ctx, { id, reason, remove }) =>
@@ -387,49 +391,50 @@ export function billableConsultations(db: DemoDB, clientId: string) {
 export const clinicRxToBill = (db: Pick<DemoDB, "prescriptions" | "products">, consultationId: string) =>
   db.prescriptions.filter((rx) => rx.consultationId === consultationId && !rx.external && !!rx.productId && rx.status !== "annulee" && !rx.saleInvoiceId && !rx.billedInvoiceId && db.products.some((p) => p.id === rx.productId));
 
-export const createGroupedInvoice: Service<{ clientId: string; consultationIds: string[]; split?: boolean }, string> = (db, ctx, { clientId, consultationIds, split }) =>
-  produce(db, (d) => {
-    if (!billingOperator(ctx)) requireRole(ctx, ["dg", "vet", "accueil"], "facturation");
-    if (!consultationIds.length) fail("Sélectionnez au moins une visite.");
-    const unique = Array.from(new Set(consultationIds));
-    if (unique.length !== consultationIds.length) fail("Une visite a été sélectionnée deux fois.");
-    const lines: InvoiceLine[] = [];
-    const billed: string[] = [];
-    for (const cid of unique) {
-      const c = must(d.consultations.find((x) => x.id === cid));
-      if (c.clientId !== clientId) fail(`${c.code} n'appartient pas à ce payeur.`);
-      if (c.invoiceId) fail(`La visite ${c.code} est déjà facturée.`);
-      if (c.legacy) fail(`La visite ${c.code} est hors comptabilité (facturée avant Cliva).`);
-      const pName = d.patients.find((p) => p.id === c.patientId)?.name ?? "";
-      // Produits injectés ou administrés : une ligne « Soins » pour le client (le détail reste dans le dossier médical),
-      // sauf si la clinique choisit de les détailler.
-      const careIds = new Set((c.administered ?? []).map((x) => x.id));
-      const grouped = !d.settings.careInvoiceDetail && careIds.size > 0;
-      let care = 0;
-      for (const a of c.acts) {
-        if (grouped && careIds.has(a.id)) {
-          care += a.qty * a.unitPrice;
-          continue;
-        }
-        lines.push({ id: uid("il"), label: `${a.label} — ${pName} (${c.date.slice(0, 10)})`, kind: "service", qty: a.qty, unitPrice: a.unitPrice, discountPct: 0, source: { kind: "consultation", id: c.id, label: c.code }, tariffId: a.tariffId, floorUnit: a.floorUnit });
+interface GroupedInput { clientId: string; consultationIds: string[]; split?: boolean; /** v128 : sans les médicaments, vendus au comptoir (le stock sort à la vente). */ actsOnly?: boolean }
+export function groupedInvoice(d: DemoDB, ctx: ActionCtx, { clientId, consultationIds, split, actsOnly }: GroupedInput): { message: string; data: string } {
+  if (!billingOperator(ctx)) requireRole(ctx, ["dg", "vet", "accueil"], "facturation");
+  if (!consultationIds.length) fail("Sélectionnez au moins une visite.");
+  const unique = Array.from(new Set(consultationIds));
+  if (unique.length !== consultationIds.length) fail("Une visite a été sélectionnée deux fois.");
+  const lines: InvoiceLine[] = [];
+  const billed: string[] = [];
+  for (const cid of unique) {
+    const c = must(d.consultations.find((x) => x.id === cid));
+    if (c.clientId !== clientId) fail(`${c.code} n'appartient pas à ce payeur.`);
+    if (c.invoiceId) fail(`La visite ${c.code} est déjà facturée.`);
+    if (c.legacy) fail(`La visite ${c.code} est hors comptabilité (facturée avant Cliva).`);
+    const pName = d.patients.find((p) => p.id === c.patientId)?.name ?? "";
+    // Produits injectés ou administrés : une ligne « Soins » pour le client (le détail reste dans le dossier médical),
+    // sauf si la clinique choisit de les détailler.
+    const careIds = new Set((c.administered ?? []).map((x) => x.id));
+    const grouped = !d.settings.careInvoiceDetail && careIds.size > 0;
+    let care = 0;
+    for (const a of c.acts) {
+      if (grouped && careIds.has(a.id)) {
+        care += a.qty * a.unitPrice;
+        continue;
       }
-      if (grouped && care > 0) lines.push({ id: uid("il"), label: `Soins — ${pName} (${c.date.slice(0, 10)})`, kind: "service", qty: 1, unitPrice: Math.round(care), discountPct: 0, source: { kind: "consultation", id: c.id, label: c.code } });
-      // Produits de l'ordonnance fournis par la clinique : facturés avec la consultation (ceux à acheter en pharmacie, non).
-      for (const rx of clinicRxToBill(d, c.id)) {
-        const prod = d.products.find((p) => p.id === rx.productId)!;
-        lines.push({ id: uid("il"), label: `${prod.brandName ?? prod.name} — ${pName} (ordonnance ${rx.orderCode ?? rx.code})`, kind: "produit", productId: prod.id, qty: rx.quantity, unitPrice: rxUnitPrice(d, rx), discountPct: 0, source: { kind: "consultation", id: c.id, label: c.code } });
-        billed.push(rx.id);
-      }
+      lines.push({ id: uid("il"), label: `${a.label} — ${pName} (${c.date.slice(0, 10)})`, kind: "service", qty: a.qty, unitPrice: a.unitPrice, discountPct: 0, source: { kind: "consultation", id: c.id, label: c.code }, tariffId: a.tariffId, floorUnit: a.floorUnit });
     }
-    const invId = buildInvoice(d, ctx, { clientId, lines, notes: `Facture regroupée de ${unique.length} visite(s)` });
-    for (const id of billed) { const rx = d.prescriptions.find((x) => x.id === id); if (rx) rx.billedInvoiceId = invId; }
-    const inv = d.invoices.find((x) => x.id === invId)!;
-    if ((split ?? d.settings.splitSales) && inv.lines.some((l) => l.kind === "produit") && inv.lines.some((l) => l.kind !== "produit")) {
-      const second = splitDraft(d, ctx, invId);
-      return { message: `Deux documents créés : ${inv.code} (consultation et actes) et ${d.invoices.find((x) => x.id === second)!.code} (pharmacie et produits).`, data: invId };
+    if (grouped && care > 0) lines.push({ id: uid("il"), label: `Soins — ${pName} (${c.date.slice(0, 10)})`, kind: "service", qty: 1, unitPrice: Math.round(care), discountPct: 0, source: { kind: "consultation", id: c.id, label: c.code } });
+    // Produits de l'ordonnance fournis par la clinique : facturés avec la consultation (ceux à acheter en pharmacie, non).
+    for (const rx of actsOnly ? [] : clinicRxToBill(d, c.id)) {
+      const prod = d.products.find((p) => p.id === rx.productId)!;
+      lines.push({ id: uid("il"), label: `${prod.brandName ?? prod.name} — ${pName} (ordonnance ${rx.orderCode ?? rx.code})`, kind: "produit", productId: prod.id, qty: rx.quantity, unitPrice: rxUnitPrice(d, rx), discountPct: 0, source: { kind: "consultation", id: c.id, label: c.code } });
+      billed.push(rx.id);
     }
-    return { message: `Document de vente créé (${unique.length} visite(s)).`, data: invId };
-  });
+  }
+  const invId = buildInvoice(d, ctx, { clientId, lines, notes: `Facture regroupée de ${unique.length} visite(s)` });
+  for (const id of billed) { const rx = d.prescriptions.find((x) => x.id === id); if (rx) rx.billedInvoiceId = invId; }
+  const inv = d.invoices.find((x) => x.id === invId)!;
+  if ((split ?? d.settings.splitSales) && inv.lines.some((l) => l.kind === "produit") && inv.lines.some((l) => l.kind !== "produit")) {
+    const second = splitDraft(d, ctx, invId);
+    return { message: `Deux documents créés : ${inv.code} (consultation et actes) et ${d.invoices.find((x) => x.id === second)!.code} (pharmacie et produits).`, data: invId };
+  }
+  return { message: `Document de vente créé (${unique.length} visite(s)).`, data: invId };
+}
+export const createGroupedInvoice: Service<GroupedInput, string> = (db, ctx, input) => produce(db, (d) => groupedInvoice(d, ctx, input));
 
 /* ---------------- Pro forma (document commercial non engageant) ---------------- */
 

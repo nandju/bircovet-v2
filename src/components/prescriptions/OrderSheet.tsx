@@ -1,5 +1,6 @@
 "use client";
 
+import { purposeLabel } from "@/lib/pharma/purpose";
 import { rxDrugName } from "@/lib/services/prescriptionsService";
 import { PrintFrame, PrintHeader } from "@/components/print/PrintSheet";
 import { useDemo } from "@/context/DemoStoreContext";
@@ -37,7 +38,7 @@ export function OrderSheet({ lines }: { lines: Prescription[] }) {
           return (
             <li key={l.id} className="break-inside-avoid border-b border-gray-300 pb-2">
               <p className="text-[12.5px] font-bold">{i + 1}. {rxDrugName(db, l)}{l.form ? ` — ${l.form}` : ""}{l.external ? <span className="ms-2 rounded border border-gray-500 px-1 text-[10px] font-semibold">À acheter en pharmacie</span> : null}</p>
-              <p><strong>{l.dose}</strong>{l.route ? ` · voie ${l.route}` : ""}{l.frequency ? ` · ${l.frequency}` : ""}{l.duration ? ` · pendant ${l.duration}` : ""}</p>
+              <p>{l.purpose ? `${purposeLabel(l.purpose)} : ` : ""}<strong>{l.dose}</strong>{l.route ? ` · voie ${l.route}` : ""}{l.frequency ? ` · ${l.frequency}` : ""}{l.duration ? ` · pendant ${l.duration}` : ""}</p>
               <p>Quantité : {l.quantity} {p && !l.genericOnly ? p.saleUnit?.toLowerCase() ?? "" : l.quantity > 1 ? "boîtes ou flacons" : "boîte ou flacon"}</p>
               {l.instructions && <p className="whitespace-pre-line text-gray-700">{l.instructions}</p>}
               {wd && <p className="font-semibold">{wd}</p>}

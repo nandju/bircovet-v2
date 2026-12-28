@@ -1,5 +1,7 @@
 "use client";
 
+import PurposeChip from "@/components/pharma/PurposeChip";
+import { purposeFromText } from "@/lib/pharma/purpose";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import { PrintFrame, PrintHeader } from "@/components/print/PrintSheet";
 import Button from "@/components/ui/button/Button";
@@ -56,7 +58,7 @@ function IndexTable({ groups, onEdit, print = false }: { groups: DrugIndexEntry[
                 )}
               </td>
               <td className={cn(td, "text-gray-700 dark:text-gray-300")}>{e.indication}</td>
-              <td className={cn(td, "tabular-nums text-gray-800 dark:text-white/90")}>{e.dosage}{e.note && <span className="block text-theme-xs text-gray-500">{e.note}</span>}</td>
+              <td className={cn(td, "tabular-nums text-gray-800 dark:text-white/90")}>{e.dosage} <PurposeChip purpose={purposeFromText(e.indication)} sure={false} />{e.note && <span className="block text-theme-xs text-gray-500">{e.note}</span>}</td>
               <td className={cn(td, "text-gray-700 dark:text-gray-300")}>{e.route}</td>
               <td className={cn(td, "text-gray-600 dark:text-gray-400")}>{e.amm}</td>
               {!print && onEdit && (

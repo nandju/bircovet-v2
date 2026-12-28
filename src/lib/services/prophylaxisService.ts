@@ -1,6 +1,8 @@
 import {birdAdjust,birdSafe,birdRefresh,type BirdProfile,bdTake,bdUndo,bdClean} from "../bandDose";
 import { applyMovement } from "./inventoryService";
-import { addDays, uid } from "../format";
+import { addDays, daysBetween, uid } from "../format";
+import { sortSteps, stepAmount, stepDate } from "../stagedProtocol";
+import { packageLines, patientProfile } from "../tariffs";
 import { PROPHY_KIND, scheduleSteps, startsAtOne } from "../prophylaxis";
 import type { DemoDB, ProphylaxisPlan, ProphylaxisProgram, ProphyPlanStep, ProphyProduct, ProphyStepTemplate, ProphyTarget } from "../types";
 import { audit, fail, must, nextCode, produce, requireRole, type Service } from "./core";
@@ -152,6 +154,53 @@ export const assignProphylaxis: Service<AssignInput, string> = (db, ctx, input) 
 const plan = (d: DemoDB, id: string) => must((d.prophylaxisPlans ?? []).find((x) => x.id === id), "Programme introuvable.");
 const step = (p: ProphylaxisPlan, id: string) => must(p.steps.find((x) => x.id === id), "Action introuvable.");
 
+/**
+ * v129 : protocole par étapes mis au dossier de l'animal, depuis un devis ou un modèle.
+ * Chaque étape devient une action datée : rappel dans l'agenda, à noter faite le moment venu.
+ */
+export const startProtocol: Service<{ quoteId?: string; packageId?: string; patientId: string; startDate: string; dates?: Record<string, string> }, string> = (db, ctx, input) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "vet", "assistant", "accueil"], "mise au dossier d'un protocole");
+    const DAY = /^\d{4}-\d{2}-\d{2}$/;
+    if (!DAY.test(input.startDate)) fail("Indiquez la date de départ.");
+    const pt = must(d.patients.find((x) => x.id === input.patientId), "Choisissez l'animal.");
+    if (pt.vitalStatus !== "vivant") fail("Cet animal n'est plus suivi.");
+    const q = input.quoteId ? must(d.quotes.find((x) => x.id === input.quoteId), "Devis introuvable.") : undefined;
+    const pkg = q ? undefined : must((d.carePackages ?? []).find((x) => x.id === input.packageId), "Choisissez un protocole.");
+    const src = q ? q.protocol?.steps : pkg?.steps;
+    if (!src?.length) fail("Ce document ne contient pas d'étapes.");
+    if (q) {
+      if (q.clientId && q.clientId !== pt.ownerId) fail("Cet animal n'appartient pas au client du devis.");
+      if (q.status === "refuse") fail("Ce devis a été refusé.");
+      if ((d.prophylaxisPlans ?? []).some((x) => x.protocol?.quoteId === q.id && x.status !== "arrete")) fail("Ce protocole est déjà au dossier.");
+      q.clientId = pt.ownerId;
+      q.patientId = pt.id;
+      if (q.status === "brouillon" || q.status === "envoye") q.status = "accepte";
+    }
+    const lines = q ? q.lines : packageLines(d, pkg!, patientProfile(d, pt));
+    const steps: ProphyPlanStep[] = sortSteps(src!).map((s) => {
+      const dueDate = input.dates?.[s.id] ?? stepDate(input.startDate, s);
+      if (!DAY.test(dueDate) || dueDate < input.startDate) fail(`Date invalide pour « ${s.title} ».`);
+      return { id: uid("pps"), day: daysBetween(input.startDate, dueDate), kind: s.kind, label: s.title, note: s.why, price: stepAmount(lines, s.id) || undefined, dueDate, status: "a_faire" as const };
+    }).sort((a, b) => a.day - b.day);
+    const id = uid("ppl"), code = nextCode(d, "prophyPlan", "PPX"), name = q?.protocol?.name ?? pkg!.name;
+    (d.prophylaxisPlans ??= []).unshift({ id, code, name, species: pt.species, target: "patient", patientId: pt.id, count: 1, startDate: input.startDate, startLabel: "jour 0", protocol: { packageId: pkg?.id ?? q?.packageId, quoteId: q?.id }, steps, status: "en_cours", vetId: ctx.user.id, createdAt: ctx.now.slice(0, 10), createdById: ctx.user.id });
+    audit(d, ctx, { module: "Patients", action: "Protocole mis au dossier", target: `${pt.name} · ${name} (${code})`, newValue: `${steps.length} étape(s)` });
+    return { message: `Protocole au dossier de ${pt.name} : ${steps.length} étape(s), avec leurs rappels dans l'agenda.`, data: id };
+  });
+
+/** Protocole : une étape faite en retard repousse les suivantes, pour ne jamais raccourcir un délai. */
+function keepDelays(p: ProphylaxisPlan, s: ProphyPlanStep, date: string): number {
+  if (!p.protocol) return 0;
+  let moved = 0;
+  for (const x of p.steps) {
+    if (x.status !== "a_faire" || x.day <= s.day) continue;
+    const min = addDays(date, x.day - s.day);
+    if (x.dueDate < min) { x.dueDate = min; moved++; }
+  }
+  return moved;
+}
+
 /** Noter une action comme faite : elle rejoint l'historique de l'élevage ou le carnet du patient. */
 export const markProphyStepDone: Service<{ planId: string; stepId: string; date: string; note?: string; lotRef?: string; product?: string; bandUses?:import("../bandDose").BandUse[];bandStock?:boolean }> = (db, ctx, input) =>
   produce(db, (d) => {
@@ -163,6 +212,7 @@ export const markProphyStepDone: Service<{ planId: string; stepId: string; date:
     if (input.date > ctx.now.slice(0, 10)) fail("La date de réalisation ne peut pas être dans le futur.");
     bdTake(d,ctx,p,s,input);
     s.status = "fait";
+    const moved = keepDelays(p, s, input.date);
     s.doneDate = input.date;
     s.doneById = ctx.user.id;
     s.doneNote = input.note?.trim() || undefined;
@@ -185,7 +235,7 @@ export const markProphyStepDone: Service<{ planId: string; stepId: string; date:
     }
     autoClose(p, ctx.now.slice(0, 10));
     audit(d, ctx, { module: "exploitations", action: "update", target: `${p.code} : ${s.label} fait le ${input.date}` });
-    return { message: `« ${s.label} » noté comme fait.${p.status === "termine" ? " Programme terminé." : ""}` };
+    return { message: `« ${s.label} » noté comme fait.${moved ? ` ${moved} étape(s) suivante(s) décalée(s) pour garder les délais.` : ""}${p.status === "termine" ? " Terminé." : ""}` };
   });
 
 /** v125 : l'action a été faite et le vaccin est déjà au carnet : on les relie, sans doublon ni stock. */
@@ -198,6 +248,7 @@ export const linkProphyStep: Service<{ planId: string; stepId: string; vaccinati
     const v = must(d.patients.find((x) => x.id === p.patientId)?.vaccinations.find((x) => x.id === input.vaccinationId), "Vaccin du carnet introuvable.");
     if (p.steps.some((x) => x.logId === v.id || x.linkedVaccinationId === v.id)) fail("Ce vaccin répond déjà à une autre action du programme.");
     Object.assign(s, { status: "fait", doneDate: v.date.slice(0, 10), doneById: ctx.user.id, linkedVaccinationId: v.id, lotRef: v.lotRef, doneNote: `Déjà au carnet : ${v.name}` });
+    keepDelays(p, s, s.doneDate!);
     autoClose(p, ctx.now.slice(0, 10));
     audit(d, ctx, { module: "exploitations", action: "update", target: `${p.code} : ${s.label} relié au carnet (${v.name})` });
     return { message: `« ${s.label} » noté comme fait le ${v.date.slice(0, 10).split("-").reverse().join("/")}.` };

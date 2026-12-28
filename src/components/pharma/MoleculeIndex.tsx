@@ -1,5 +1,8 @@
 "use client";
 
+import type { Molecule } from "@/lib/pharma/model";
+import type { DemoDB } from "@/lib/types";
+import { purposeOf } from "@/lib/pharma/purpose";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import Button from "@/components/ui/button/Button";
 import Tabs from "@/components/ui/tabs/Tabs";
@@ -21,6 +24,9 @@ export const STATUS_CHIP: Record<MoleculeStatus, string> = {
   retire: "bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-300",
 };
 
+type UseFilter = "" | "prevention" | "traitement" | "a_classer";
+const matchesUse = (db: DemoDB, m: Molecule, use: UseFilter) => !use || m.posologies.some((p) => { const x = purposeOf(db, p); return use === "a_classer" ? !x.sure : x.purpose === use || x.purpose === "les_deux"; });
+
 function IndexTab() {
   const { db, can } = useDemo();
   const [q, setQ] = useState("");
@@ -28,11 +34,12 @@ function IndexTab() {
   const [fam, setFam] = useState("");
   const [st, setSt] = useState<MoleculeStatus | "">("");
   const [inStock, setInStock] = useState(false);
+  const [use, setUse] = useState<UseFilter>("");
   const [create, setCreate] = useState(false);
   const molecules = useMemo(() => allMolecules(db), [db]);
   const index = useMemo(() => molecules.map((m) => ({ m, text: searchText(m, productsWith(db, m.id).map((p) => `${p.name} ${p.brandName ?? ""}`)) })), [molecules, db]);
   const needle = norm(q.trim());
-  const list = index.filter(({ m, text }) => (!needle || text.includes(needle)) && (!sp || m.species.includes(sp)) && (!fam || m.family === fam) && (!st || statusOf(db, m.id) === st) && (!inStock || productsWith(db, m.id).length > 0)).map((x) => x.m);
+  const list = index.filter(({ m, text }) => (!needle || text.includes(needle)) && (!sp || m.species.includes(sp)) && (!fam || m.family === fam) && matchesUse(db, m, use) && (!st || statusOf(db, m.id) === st) && (!inStock || productsWith(db, m.id).length > 0)).map((x) => x.m);
   const counts = { total: molecules.length, posos: molecules.reduce((s, m) => s + m.posologies.length, 0), valid: molecules.filter((m) => statusOf(db, m.id) === "valide").length };
 
   return (
@@ -70,6 +77,12 @@ function IndexTab() {
             {(Object.keys(STATUS_LABELS) as MoleculeStatus[]).map((s) => (
               <option key={s} value={s}>{STATUS_LABELS[s]}</option>
             ))}
+          </select>
+          <select value={use} onChange={(e) => setUse(e.target.value as typeof use)} aria-label="Usage" className="h-9 rounded-lg border border-gray-300 bg-transparent px-2 text-sm dark:border-gray-700 dark:text-white/90">
+            <option value="">Tous les usages</option>
+            <option value="prevention">Préventif</option>
+            <option value="traitement">Curatif</option>
+            <option value="a_classer">Usage à classer</option>
           </select>
           <label className="flex items-center gap-1.5 text-sm text-gray-600 dark:text-gray-400">
             <input type="checkbox" checked={inStock} onChange={(e) => setInStock(e.target.checked)} className="size-4 rounded border-gray-300" />

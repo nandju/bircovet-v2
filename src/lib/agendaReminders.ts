@@ -116,11 +116,11 @@ export function agendaReminders(db: DemoDB, from: string, to: string, today: str
         date: shown,
         late,
         title: `${s.label} · ${target}`,
-        detail: `${plan.name} (${plan.code}) : ${s.label}${s.product ? `, ${s.product}` : ""}, prévu le ${fr(date)}${late ? " (en retard)" : ""}. Client : ${clientName(clientId)}.`,
+        detail: `${plan.name} (${plan.code}) : ${s.label}${s.product ? `, ${s.product}` : ""}, prévu le ${fr(date)}${late ? " (en retard)" : ""}.${plan.protocol && s.note ? ` ${s.note}` : ""} Client : ${clientName(clientId)}.`,
         clientId,
         path: `/prophylaxie?programme=${plan.id}`,
         target: { planId: plan.id, stepId: s.id },
-        message: `Bonjour ${clientName(clientId)}, nous vous rappelons l'étape « ${s.label} »${s.product ? ` (${s.product})` : ""} du programme ${plan.name} pour ${target}, prévue le ${fr(date)}. Appelez-nous pour convenir du passage ou du rendez-vous.\n${sign}`,
+        message: `Bonjour ${clientName(clientId)}, nous vous rappelons l'étape « ${s.label} »${s.product ? ` (${s.product})` : ""} ${plan.protocol ? "du protocole" : "du programme"} ${plan.name} pour ${target}, prévue le ${fr(date)}. Appelez-nous pour convenir du passage ou du rendez-vous.\n${sign}`,
       });
     }
   }

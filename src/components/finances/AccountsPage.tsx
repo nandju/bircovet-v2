@@ -1,6 +1,7 @@
 "use client";
 
 import { Link } from "@/i18n/navigation";
+import CashJournal from "./CashJournal";
 import AppModal from "@/components/common/AppModal";
 import ComponentCard from "@/components/common/ComponentCard";
 import DemoNotice from "@/components/common/DemoNotice";
@@ -11,11 +12,11 @@ import DataTable from "@/components/tables/DataTable";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useOptions } from "@/hooks/useOptions";
-import { accountBalance, accountName, clientName, userName } from "@/lib/calc";
+import { accountBalance, accountName, userName } from "@/lib/calc";
 import { formatDate, formatXOF } from "@/lib/format";
 import { closeCash, createAccount, createAccountTransfer, setOpeningBalance } from "@/lib/services/financesService";
 import { cn } from "@/utils";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 type Modal = null | "transfer" | "closing" | "opening";
 
@@ -23,25 +24,12 @@ export default function AccountsPage() {
   const { db, run, user, can, today } = useDemo();
   const opts = useOptions();
   const isDG = user?.roleId === "dg";
-  const [selected, setSelected] = useState(db.accounts[0]?.id ?? "");
+  const [selected, setSelected] = useState((db.accounts.find((a) => a.type === "caisse") ?? db.accounts[0])?.id ?? "");
   const [modal, setModal] = useState<Modal>(null);
   const [newAcc, setNewAcc] = useState<{ name: string; type: "caisse" | "banque" | "mobile_money"; establishmentId: string; openingBalance: number; provider: string } | null>(null);
   const [tr, setTr] = useState({ fromAccountId: "", toAccountId: "", amount: NaN, fees: 0, note: "" });
   const [cl, setCl] = useState({ accountId: "", counted: NaN, note: "", adjust: true });
   const [op, setOp] = useState({ accountId: "", amount: NaN, date: "" });
-
-  const history = useMemo(() => {
-    const acc = db.accounts.find((a) => a.id === selected);
-    if (!acc) return [];
-    const rows: { id: string; date: string; label: string; amount: number; kind: string }[] = [{ id: "open", date: acc.openingDate, label: "Solde d'ouverture", amount: acc.openingBalance, kind: "Ouverture" }];
-    db.payments.filter((p) => p.accountId === selected).forEach((p) => rows.push({ id: p.id, date: p.date, label: `${p.code} — ${clientName(db, p.clientId)}`, amount: p.amount, kind: "Encaissement" }));
-    db.expenses.filter((e) => e.accountId === selected && e.status === "approuvee" && (isDG || !e.confidential)).forEach((e) => rows.push({ id: e.id, date: e.date, label: `${e.code} — ${e.label}`, amount: -e.amount, kind: "Dépense" }));
-    db.accountTransfers.forEach((t) => {
-      if (t.fromAccountId === selected) rows.push({ id: `${t.id}-o`, date: t.date, label: `${t.code} vers ${accountName(db, t.toAccountId)}${t.fees ? ` (frais ${formatXOF(t.fees)})` : ""}`, amount: -(t.amount + t.fees), kind: "Transfert" });
-      if (t.toAccountId === selected) rows.push({ id: `${t.id}-i`, date: t.date, label: `${t.code} depuis ${accountName(db, t.fromAccountId)}`, amount: t.amount, kind: "Transfert" });
-    });
-    return rows;
-  }, [db, selected, isDG]);
 
   return (
     <div className="space-y-4 md:space-y-6">
@@ -81,19 +69,7 @@ export default function AccountsPage() {
           </button>
         ))}
       </div>
-      <ComponentCard title={`Historique — ${accountName(db, selected)}`}>
-        <DataTable
-          rows={history}
-          rowKey={(r) => r.id}
-          initialSort={{ key: "d", dir: "desc" }}
-          columns={[
-            { key: "d", header: "Date", primary: true, sortValue: (r) => r.date, render: (r) => formatDate(r.date) },
-            { key: "k", header: "Type", render: (r) => r.kind },
-            { key: "l", header: "Libellé", render: (r) => r.label },
-            { key: "a", header: "Montant", align: "end", sortValue: (r) => r.amount, render: (r) => <span className={r.amount >= 0 ? "text-success-600" : "text-error-600"}>{r.amount >= 0 ? "+" : ""}{formatXOF(r.amount)}</span> },
-          ]}
-        />
-      </ComponentCard>
+      {selected && <CashJournal key={selected} accountId={selected} />}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
         <ComponentCard title="Transferts entre comptes">
           <DataTable rows={db.accountTransfers} rowKey={(t) => t.id} pageSize={5} columns={[{ key: "c", header: "Réf.", primary: true, render: (t) => t.code }, { key: "d", header: "Date", render: (t) => formatDate(t.date) }, { key: "w", header: "De → vers", render: (t) => `${accountName(db, t.fromAccountId)} → ${accountName(db, t.toAccountId)}` }, { key: "a", header: "Montant", align: "end", render: (t) => formatXOF(t.amount) }]} emptyTitle="Aucun transfert" />

@@ -20,6 +20,8 @@ import {
 import type { ActTariff, CarePackage } from "@/lib/types";
 import { cn } from "@/utils";
 import { useState } from "react";
+import { sortSteps, whenLabel } from "@/lib/stagedProtocol";
+import ProtocolEditorModal from "./ProtocolEditorModal";
 import QuickQuoteModal from "./QuickQuoteModal";
 import { PackageModal, TariffModal } from "./TariffModals";
 
@@ -34,6 +36,7 @@ export default function TariffsPage() {
   const [editAct, setEditAct] = useState<ActTariff | "new" | null>(null);
   const [editPkg, setEditPkg] = useState<CarePackage | "new" | null>(null);
   const [quote, setQuote] = useState<CarePackage | "any" | null>(null);
+  const [proto, setProto] = useState<CarePackage | "new" | null>(null);
   const found = searchTariffs(db, q);
   const empty = !(db.tariffs ?? []).length && !(db.carePackages ?? []).length;
   const range = (t: ActTariff) => {
@@ -57,6 +60,7 @@ export default function TariffsPage() {
                 Devis rapide
               </Button>
             )}
+            {isDg && tab === "forfaits" && <Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => setProto("new")}>Protocole par étapes</Button>}
             {isDg && (
               <Button
                 size="sm"
@@ -88,6 +92,7 @@ export default function TariffsPage() {
                   <Button size="sm" onClick={() => run(loadTariffExamples, {})}>
                     Charger les exemples
                   </Button>
+                  <Button size="sm" variant="outline" onClick={() => setProto("new")}>Créer un protocole par étapes</Button>
                   <Button
                     size="sm"
                     variant="outline"
@@ -152,7 +157,7 @@ export default function TariffsPage() {
                             {p.name}
                           </h3>
                           <p className="text-theme-xs text-gray-500">
-                            {p.code} · {tariffCategoryLabel(p.category)}
+                            {p.code} · {p.steps ? "Protocole par étapes · " : ""}{tariffCategoryLabel(p.category)}
                             {p.status !== "actif" ? " · inactif" : ""}
                           </p>
                         </div>
@@ -169,7 +174,8 @@ export default function TariffsPage() {
                         </div>
                       </div>
                       <ul className="mt-3 flex-1 space-y-1 text-theme-sm">
-                        {PHASES.map((ph) => {
+                        {p.steps && sortSteps(p.steps).map((x) => <li key={x.id}><span className="font-medium text-gray-700 dark:text-gray-300">{whenLabel(x)} : </span><span className="text-gray-600 dark:text-gray-400">{x.title}</span></li>)}
+                        {!p.steps && PHASES.map((ph) => {
                           const ls = p.lines.filter(
                             (l) => l.phase === ph.value,
                           );
@@ -203,7 +209,7 @@ export default function TariffsPage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => setEditPkg(p)}
+                            onClick={() => (p.steps ? setProto(p) : setEditPkg(p))}
                           >
                             Modifier
                           </Button>
@@ -317,6 +323,7 @@ export default function TariffsPage() {
         tariff={editAct && editAct !== "new" ? editAct : undefined}
         onClose={() => setEditAct(null)}
       />
+      {proto && <ProtocolEditorModal pkg={proto === "new" ? undefined : proto} onClose={() => setProto(null)} />}
       <PackageModal
         isOpen={!!editPkg}
         pkg={editPkg && editPkg !== "new" ? editPkg : undefined}

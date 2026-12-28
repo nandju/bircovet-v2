@@ -56,6 +56,8 @@ export interface Posology {
   id: string;
   ficheId: string;
   species: SpeciesCode;
+  /** v131 : usage écrit sur la fiche du produit. */
+  purpose?: import("../types").DosePurpose;
   /** Libellé du schéma (charge, entretien, forme LA…), précédé de la présentation si besoin. */
   scheme: string;
   min: number;

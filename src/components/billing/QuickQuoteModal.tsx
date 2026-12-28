@@ -19,6 +19,8 @@ import {
 } from "@/lib/tariffs";
 import type { CarePackage } from "@/lib/types";
 import { useEffect, useMemo, useState } from "react";
+import { protocolText } from "@/lib/stagedProtocol";
+import ProtocolTable from "./ProtocolTable";
 import { negoTone } from "./TariffModals";
 
 /**
@@ -47,6 +49,7 @@ export default function QuickQuoteModal({
   const [optional, setOptional] = useState<string[]>([]);
   const [target, setTarget] = useState(Number.NaN);
   const [copied, setCopied] = useState(false);
+  const [start, setStart] = useState("");
   useEffect(() => {
     if (!isOpen) return;
     setPkgId(pkg?.id ?? "");
@@ -57,6 +60,7 @@ export default function QuickQuoteModal({
     setOptional([]);
     setTarget(Number.NaN);
     setCopied(false);
+    setStart("");
   }, [isOpen, pkg]);
 
   const p = (db.carePackages ?? []).find((x) => x.id === pkgId);
@@ -90,6 +94,7 @@ export default function QuickQuoteModal({
     );
 
   const text = () => {
+    if (p?.steps?.length) return [protocolText(`${p.name}${patient ? ` — ${patient.name}` : ""}`, p.steps, lines, start || undefined), p.clientNote ? `\n${p.clientNote}` : "", `Devis indicatif, valable ${p.validDays} jours, sous réserve de l'examen de l'animal.`].filter(Boolean).join("\n");
     const out = [
       `${p?.name}${patient ? ` — ${patient.name}` : profile.species ? ` — ${profile.species}${profile.weightKg ? ` ${profile.weightKg} kg` : ""}` : ""}`,
     ];
@@ -126,6 +131,7 @@ export default function QuickQuoteModal({
         .filter(Boolean)
         .join("\n"),
       packageId: p.id,
+      protocol: p.steps?.length ? { name: p.name, startDate: start || undefined, steps: p.steps } : undefined,
     });
     if (r.ok && r.data) {
       onClose();
@@ -168,7 +174,7 @@ export default function QuickQuoteModal({
       <div className="space-y-4">
         <FormGrid cols={3}>
           <SelectField
-            label="Forfait"
+            label="Forfait ou protocole"
             value={pkgId}
             onChange={(x) => {
               setPkgId(x);
@@ -222,6 +228,7 @@ export default function QuickQuoteModal({
                 : "Annoncé par le client, à confirmer"
             }
           />
+          {!!p?.steps?.length && <TextField label="Jour 0 (facultatif)" type="date" value={start} onChange={setStart} hint="Avec une date, le devis montre le jour de chaque étape" />}
         </FormGrid>
         {unknownWeight && (
           <p className="rounded-xl bg-warning-50 px-3 py-2 text-theme-sm text-warning-700 dark:bg-warning-500/10 dark:text-warning-300">
@@ -231,7 +238,8 @@ export default function QuickQuoteModal({
         )}
         {p && (
           <div className="space-y-3">
-            {PHASES.map((ph) => {
+            {!!p.steps?.length && <ProtocolTable steps={p.steps} lines={lines} start={start || undefined} />}
+            {!p.steps?.length && PHASES.map((ph) => {
               const pl = p.lines.filter((l) => l.phase === ph.value);
               if (!pl.length) return null;
               return (

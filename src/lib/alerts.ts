@@ -2,6 +2,7 @@
  * Alertes paramétrables : chaque règle peut être activée, réglée (seuil),
  * adressée à des rôles et/ou à la personne concernée, avec ou sans push.
  */
+import { unbilledActs } from "./counterDue";
 import { invoiceBalance, isActiveInvoice } from "./calc";
 import { addDays } from "./format";
 import { repackStats } from "./repack";
@@ -46,6 +47,7 @@ export const ALERT_DEFS: AlertDef[] = [
   { key: "reproduction", group: "Clinique", label: "Chaleurs et mises bas attendues", desc: "Femelles suivies : chaleurs attendues dans les jours qui viennent, mise bas prévue après une saillie (repères à valider).", level: "info", link: "/patients", defaults: R(["dg", "vet"], 0, false) },
   { key: "portee_poids", group: "Clinique", label: "Petit d'une portée à surveiller", desc: "Petit qui perd du poids ou pèse nettement moins que la moyenne de sa portée (repère indicatif, à valider).", level: "alerte", link: "/patients", defaults: R(["dg", "vet"], 0, false) },
   { key: "recond_seuil", group: "Pharmacie et finances", label: "Reconditionnement : prix du flacon atteint", desc: "Les ventes au détail ont rapporté le prix du conditionnement entier : à constater, et le surplus à mettre de côté.", level: "info", link: "/stock/reconditionnement", defaults: R(["dg"], 0, false) },
+  { key: "consult_non_facturee", group: "Pharmacie et finances", label: "Consultation non facturée", desc: "En fin de journée (à partir de N heures), consultations des 30 derniers jours dont les actes ne sont sur aucune facture.", unit: "heure du soir", level: "alerte", link: "/stock/vente?regler=1", defaults: R(["dg", "accueil", "assistant"], 18, false) },
   { key: "fne_manquante", group: "Pharmacie et finances", label: "Numéro FNE à saisir", desc: "Factures validées (ventes rapides au comptoir comprises) sans numéro FNE depuis N heures.", unit: "heure(s)", level: "alerte", link: "/stock/vente", defaults: R(["dg", "accueil"], 2, false) },
   { key: "impayes", group: "Pharmacie et finances", label: "Factures impayées", desc: "Factures échues depuis plus de N jours.", unit: "jour(s)", level: "alerte", link: "/finances/creances", defaults: R(["dg", "comptable"], 15, false, false) },
   { key: "dossier_admin", group: "Personnel et communication", label: "Dossiers administratifs à échéance", desc: "Dossiers en retard ou dont l'échéance tombe dans les N prochains jours (patente, TVA, CNPS, assurances…).", unit: "jour(s)", level: "alerte", link: "/dossiers-admin", defaults: R(["dg"], 30, false) },
@@ -146,6 +148,12 @@ function collect(db: DemoDB, r: AlertRule, now: string): AlertItem[] {
       return openBills(db, today).filter((s) => !s.overdue && s.bill.kind !== "depot_vente" && s.daysToDue <= n).map((s) => ({ label: `${s.supplier?.name} — ${s.remaining.toLocaleString("fr-FR")} FCFA le ${s.bill.dueDate.slice(8, 10)}/${s.bill.dueDate.slice(5, 7)}`, keys: [`${s.bill.id}:${s.bill.dueDate}`] }));
     case "fournisseur_payable":
       return openBills(db, today).filter((s) => s.bill.payAsSold && s.bill.kind !== "prestation" && Math.min(s.payableNow, s.remaining) >= Math.max(1, n)).map((s) => ({ label: `${s.supplier?.name} : ${Math.min(s.payableNow, s.remaining).toLocaleString("fr-FR")} FCFA couverts par les ventes (${s.bill.lines.filter((l) => soldQty(db, s.bill, l.productId) > 0).map((l) => db.products.find((p) => p.id === l.productId)?.name).slice(0, 2).join(", ")})`, keys: [s.bill.id] }));
+    case "consult_non_facturee": {
+      const evening = Number(now.slice(11, 13)) >= n;
+      return db.consultations
+        .filter((c) => unbilledActs(c) > 0 && c.date.slice(0, 10) >= addDays(today, -30) && (c.date.slice(0, 10) < today || (evening && c.date.slice(0, 10) === today)))
+        .map((c) => ({ label: `${db.patients.find((p) => p.id === c.patientId)?.name ?? c.code} (${db.clients.find((x) => x.id === c.clientId)?.name ?? ""})`, keys: [c.id] }));
+    }
     case "fne_manquante":
       return db.invoices.filter((i) => i.kind === "facture" && isActiveInvoice(i) && !i.fneNumber && i.date >= addDays(today, -7) && (new Date(now).getTime() - new Date(i.validatedAt ?? `${i.date}T08:00`).getTime()) / 3600000 >= n).map((i) => ({ label: `${i.code} — ${db.clients.find((c) => c.id === i.clientId)?.name ?? ""}` }));
     case "impayes":

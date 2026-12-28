@@ -4,6 +4,9 @@ import { BillActions, VisitActs } from "@/components/common/WorkTools";
 import ConsultationDriveCard from "./ConsultationDriveCard";
 import TravelFeeCard from "@/components/common/TravelFeeCard";
 
+import MoreMenu, { type MoreItem } from "@/components/common/MoreMenu";
+import { removalMode } from "@/lib/removal";
+import FinishVisitModal from "./FinishVisitModal";
 import ExamReportModal from "@/components/reports/ExamReportModal";
 import LabResultModal from "@/components/lab/LabResultModal";
 import DocFooter from "@/components/print/DocFooter";
@@ -52,6 +55,8 @@ import {
   validateConsultation,
   type ConsultationInput,
 } from "@/lib/services/consultationsService";
+import { counterDueOf } from "@/lib/counterDue";
+import { recallFromCounter, sendToCounter } from "@/lib/services/counterDueService";
 import { clinicRxToBill, createGroupedInvoice } from "@/lib/services/invoicesService";
 import { rxUnitPrice } from "@/lib/services/prescriptionsService";
 import type { Prescription } from "@/lib/types";
@@ -93,6 +98,8 @@ export default function ConsultationDetail({ id }: { id: string }) {
   const [ownerMode,setOwnerMode]=useState(false);
   const [amend, setAmend] = useState<{ diagnosis: string; reason: string } | null>(null);
   const [rxDraft, setRxDraft] = useState<RxDraft>(emptyRx);
+  const [consent, setConsent] = useState(false);
+  const [recap, setRecap] = useState(false);
   const [payInvoice, setPayInvoice] = useState<string | null>(null);
   const toast = useToast();
   useEffect(() => {
@@ -126,6 +133,56 @@ export default function ConsultationDetail({ id }: { id: string }) {
     return true;
   };
 
+  const due = counterDueOf(db, [c]);
+  const atCounter = !!c.counter && !c.counter.closedAt && due.total > 0;
+  const canFinish = !!editing && (isVetResp || c.status === "brouillon");
+  const canSend = !c.legacy && !atCounter && due.total > 0 && (can("consultations", "create") || can("facturation", "create"));
+  const openRecap = () => {
+    const problem = editing ? rxProblem(rxDraft) : "";
+    if (problem) return toast.show("error", problem);
+    setRecap(true);
+  };
+  /** Enregistre, valide (ou soumet au vétérinaire), puis envoie les prix au comptoir. */
+  const finishAndSend = (send: boolean, note: string) => {
+    if (canFinish) {
+      if (!saveDraft(true)) return;
+      if (!(isVetResp ? run(validateConsultation, { id: c.id }) : run(submitConsultation, { id: c.id })).ok) return;
+    }
+    if (send && !run(sendToCounter, { consultationIds: [c.id], note }).ok) return;
+    setRecap(false);
+  };
+  const recapActs = c.legacy || c.invoiceId || c.financialStatus === "regle_avance" ? [] : editing ? draft.acts : c.acts;
+  const drafted = editing ? rxFilled(rxDraft) : [];
+  const medName = (pid?: string) => { const p = db.products.find((x) => x.id === pid); return p?.brandName ?? p?.name ?? "Produit"; };
+  const recapMeds = c.legacy ? [] : [
+    ...due.meds.map((m) => ({ id: m.rx.id, label: medName(m.rx.productId), qty: m.qty, price: m.price })),
+    ...drafted.filter((l) => l.productId && !l.external).map((l, i) => ({ id: `d${i}`, label: medName(l.productId), qty: l.quantity, price: l.unitPrice ?? db.products.find((p) => p.id === l.productId)?.salePrice ?? 0 })),
+  ];
+  const stay = db.hospitalizations.find((x) => x.consultationId === c.id) ?? db.hospitalizations.find((x) => x.patientId === c.patientId && x.status === "en_cours");
+  const billable = !c.invoiceId && !c.legacy && c.financialStatus !== "regle_avance" && can("facturation", "create") && c.acts.length > 0;
+  const canValidateBill = user?.roleId === "dg" || (!!user && baseRole(user.roleId) === "accueil");
+  const bill = (pay: boolean) => {
+    const r = run(createGroupedInvoice, { clientId: c.clientId, consultationIds: [c.id] }, { silent: pay });
+    if (!r.ok || !r.data) return;
+    if (pay && run(validateInvoice, { id: r.data }, { silent: true }).ok) setPayInvoice(r.data);
+    else router.push(`/facturation/factures/${r.data}`);
+  };
+  const removal = removalMode(db, user, "consultation");
+  /** Tout ce qui ne sert pas à chaque visite. */
+  const menu: MoreItem[] = [
+    { label: "Compte rendu propriétaire · PDF", onClick: () => { setOwnerMode(true); setSheet(true); } },
+    { label: "Consentement à signer", onClick: () => setConsent(true) },
+    ...(stay && can("hospitalisation") ? [{ label: `Séjour ${stay.code}`, href: `/hospitalisation/${stay.id}` }] : can("hospitalisation", "create") && db.patients.find((p) => p.id === c.patientId)?.vitalStatus !== "decede" ? [{ label: "Hospitaliser", href: `/hospitalisation?consultation=${c.id}` }] : []),
+    ...(c.status !== "valide" && isVetResp ? [{ label: "Valider sans envoyer au comptoir", onClick: () => { if (saveDraft(true)) run(validateConsultation, { id: c.id }); } }] : []),
+    ...(editing && c.status === "brouillon" ? [{ label: "Soumettre à validation", hint: "Le vétérinaire responsable validera", onClick: () => { if (saveDraft(true)) run(submitConsultation, { id: c.id }); } }] : []),
+    ...(c.status === "a_valider" && isVetResp ? [{ label: "Renvoyer en brouillon", onClick: ret.openModal }] : []),
+    ...(editing && canSend ? [{ label: "Envoyer au comptoir sans terminer", hint: "Le client paie avant la fin", onClick: () => { if (saveDraft(true)) run(sendToCounter, { consultationIds: [c.id] }); } }] : []),
+    ...(billable ? [{ label: "Facturer", onClick: () => bill(false) }] : []),
+    ...(billable && canValidateBill && can("encaissement", "create") ? [{ label: "Facturer et encaisser ici", hint: formatXOF(total), onClick: () => bill(true) }] : []),
+    { label: "Imprimer l'écran", onClick: printPage },
+    ...(removal === "role" && can("consultations", "delete") ? [{ label: "Supprimer la consultation", danger: true, onClick: () => setDel(true) }] : []),
+  ];
+
   return (
     <div className="space-y-4 md:space-y-6">
       {!sheet && <PageLetterhead forClient title={`Consultation n° ${c.code}`} sub={<p>du {formatDate(c.date)}</p>} />}
@@ -143,46 +200,7 @@ export default function ConsultationDetail({ id }: { id: string }) {
             <Button size="sm" variant="outline" startIcon={<PrinterIcon />} onClick={() => {setOwnerMode(false);setSheet(true)}}>
               Fiche médicale
             </Button>
-            <Button size="sm" variant="outline" onClick={()=>{setOwnerMode(true);setSheet(true)}}>
-              Compte rendu propriétaire · PDF
-            </Button>
-            <Button size="sm" variant="ghost" onClick={printPage}>
-              Imprimer l&apos;écran
-            </Button>
-            <ConsentButton patientId={c.patientId} act={c.diagnosis ? `prise en charge de : ${c.diagnosis}` : ""} />
-            {(() => {
-              const stay = db.hospitalizations.find((x) => x.consultationId === c.id) ?? db.hospitalizations.find((x) => x.patientId === c.patientId && x.status === "en_cours");
-              if (stay && can("hospitalisation")) return <Link href={`/hospitalisation/${stay.id}`} className="inline-flex items-center rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300">Séjour {stay.code}</Link>;
-              if (can("hospitalisation", "create") && db.patients.find((p) => p.id === c.patientId)?.vitalStatus !== "decede") return <Link href={`/hospitalisation?consultation=${c.id}`} className="inline-flex items-center rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300">Hospitaliser</Link>;
-              return null;
-            })()}
-            {editing && (
-              <>
-                <Button size="sm" variant="outline" onClick={() => saveDraft()}>
-                  Enregistrer le brouillon
-                </Button>
-                {c.status === "brouillon" && (
-                  <Button size="sm" variant="secondary" onClick={() => { if (saveDraft(true)) run(submitConsultation, { id: c.id }); }}>
-                    Soumettre à validation
-                  </Button>
-                )}
-              </>
-            )}
-            {c.status !== "valide" && isVetResp && (
-              <Button size="sm" onClick={() => { if (saveDraft(true)) run(validateConsultation, { id: c.id }); }}>
-                Valider (vétérinaire responsable)
-              </Button>
-            )}
-            {c.status === "a_valider" && isVetResp && (
-              <Button size="sm" variant="ghost" onClick={ret.openModal}>
-                Renvoyer en brouillon
-              </Button>
-            )}
-            <RemovalGate kind="consultation" id={c.id}>{can("consultations", "delete") && (
-              <Button size="sm" variant="danger" onClick={() => setDel(true)}>
-                Supprimer
-              </Button>
-            )}</RemovalGate>
+            <MoreMenu items={menu} />
           </>
         }
       />
@@ -207,24 +225,13 @@ export default function ConsultationDetail({ id }: { id: string }) {
         <StatusBadge kind="clinical" value={c.status} size="md" />
         <span className="ms-3 text-sm text-gray-500">Statut financier :</span>
         <StatusBadge kind="financial" value={c.financialStatus} size="md" />
+        {atCounter ? (
+          <span className="flex flex-wrap items-center gap-2 text-sm text-success-700 dark:text-success-300" data-testid="at-counter">Au comptoir : {formatXOF(due.total)} à régler <button type="button" className="text-theme-xs text-gray-500 underline" onClick={() => run(recallFromCounter, { consultationIds: [c.id] })}>Reprendre</button></span>
+        ) : null}
         {(() => {
           // Raccourcis : facturer, encaisser, voir la facture, sans descendre en bas de la fiche.
           const inv = c.invoiceId ? db.invoices.find((i) => i.id === c.invoiceId) : undefined;
           const bal = inv && inv.kind === "facture" && inv.status !== "brouillon" && inv.status !== "annulee" ? invoiceBalance(db, inv) : 0;
-          const canBill = can("facturation", "create");
-          const canValidate = user?.roleId === "dg" || (!!user && baseRole(user.roleId) === "accueil");
-          if (!inv && !c.legacy && c.financialStatus !== "regle_avance" && canBill && c.acts.length > 0)
-            return (
-              <span className="flex flex-wrap gap-2" data-testid="quick-billing">
-                <Button size="xs" variant="outline" onClick={() => { const r = run(createGroupedInvoice, { clientId: c.clientId, consultationIds: [c.id] }); if (r.ok && r.data) router.push(`/facturation/factures/${r.data}`); }}>Facturer</Button>
-                {canValidate && can("encaissement", "create") && <Button size="xs" variant="accent" onClick={() => {
-                  const r = run(createGroupedInvoice, { clientId: c.clientId, consultationIds: [c.id] }, { silent: true });
-                  if (!r.ok || !r.data) return;
-                  if (canValidate && run(validateInvoice, { id: r.data }, { silent: true }).ok) setPayInvoice(r.data);
-                  else router.push(`/facturation/factures/${r.data}`);
-                }}>Facturer et encaisser ({formatXOF(total)})</Button>}
-              </span>
-            );
           if (inv && bal > 0 && can("encaissement", "create"))
             return (
               <span className="flex flex-wrap gap-2" data-testid="quick-billing">
@@ -238,6 +245,20 @@ export default function ConsultationDetail({ id }: { id: string }) {
         {c.syncStatus && <StatusBadge kind="sync" value={c.syncStatus} />}
       </div>
 
+      {consent && <ConsentButton patientId={c.patientId} act={c.diagnosis ? `prise en charge de : ${c.diagnosis}` : ""} onClosed={() => setConsent(false)} />}
+      {recap && (
+        <FinishVisitModal
+          title={canFinish ? "Terminer la consultation" : "Envoyer au comptoir"}
+          acts={recapActs.map((x) => ({ id: x.id, label: x.label, qty: x.qty, price: x.unitPrice }))}
+          meds={recapMeds}
+          invoices={due.invoices.map((x) => ({ id: x.inv.id, code: x.inv.code, due: x.due }))}
+          outside={drafted.filter((l) => !l.productId || l.external).length + prescriptions.filter((r) => r.external && r.status !== "annulee").length}
+          blocking={canFinish && isVetResp && !draft?.diagnosis.trim() ? "Écrivez le diagnostic retenu avant de terminer." : undefined}
+          finishing={canFinish}
+          onClose={() => setRecap(false)}
+          onConfirm={finishAndSend}
+        />
+      )}
       {payInvoice && <PaymentModal isOpen onClose={() => setPayInvoice(null)} invoiceId={payInvoice} />}
 
       {!editing && prescriptions.length > 0 && (
@@ -440,6 +461,15 @@ export default function ConsultationDetail({ id }: { id: string }) {
       <ComponentCard title="Examens et documents" className="print:hidden">
         <LinkedDocuments refs={[{ kind: "consultation", id: c.id }]} addTo={{ kind: "consultation", id: c.id }} />
       </ComponentCard>
+
+      {removal !== "role" && <div className="flex justify-end print:hidden"><RemovalGate kind="consultation" id={c.id} /></div>}
+      {(editing || canSend) && (
+        <div data-testid="visit-bar" className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 me-16 flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-gray-200 bg-white p-2 shadow-theme-lg md:bottom-4 md:ms-auto md:me-20 md:w-fit md:p-3 dark:border-gray-800 dark:bg-gray-900 print:hidden">
+          {editing && <Button size="sm" variant="outline" className="max-sm:flex-1" onClick={() => saveDraft()}>Enregistrer</Button>}
+          {canFinish ? <Button size="sm" variant="accent" className="max-sm:flex-1" onClick={openRecap}>{c.legacy ? "Terminer" : <><span className="sm:hidden">Terminer</span><span className="max-sm:hidden">Terminer et envoyer au comptoir</span></>}</Button>
+            : canSend && !editing ? <Button size="sm" variant="accent" className="max-sm:flex-1" onClick={openRecap}>Envoyer au comptoir · {formatXOF(due.total)}</Button> : null}
+        </div>
+      )}
 
       <PrescriptionModal isOpen={rx.isOpen} onClose={rx.closeModal} patientId={c.patientId} consultationId={c.id} />
       <DeliveryModal prescription={deliver} onClose={() => setDeliver(null)} />

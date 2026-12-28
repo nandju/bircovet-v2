@@ -1,4 +1,5 @@
 import type { LabelDose, Product } from "../types";
+import { purposeLabel } from "./purpose";
 
 /** Unités qu'on fractionne au quart (comprimés sécables), au dixième (liquides), ou pas du tout (pipettes, sachets). */
 const QUARTER = /compri|cp\b|tablet|gélule|gelule/i;
@@ -21,11 +22,16 @@ export interface LabelDoseResult {
   warning?: string;
 }
 
-/** Dose du fabricant pour un poids : « 2 ½ comprimés » pour 12 kg à 1 cp / 5 kg. */
-export function labelDoseFor(p: Pick<Product, "labelDoses">, kg: number, species?: string): LabelDoseResult | null {
-  if (!(kg > 0) || !p.labelDoses?.length) return null;
-  const s = (species ?? "").toLowerCase();
-  const d = p.labelDoses.find((x) => x.species && s && x.species.toLowerCase().includes(s.slice(0, 4))) ?? p.labelDoses.find((x) => !x.species) ?? p.labelDoses[0]!;
+const ALIAS: Record<string, string[]> = { equide: ["equi", "chev", "cheval", "jument", "ane"], bovin: ["bovi", "vache", "veau", "boeuf"], ovin: ["ovin", "mout", "agne", "breb"], caprin: ["capr", "chevre"], porcin: ["porc", "truie"], volaille: ["vola", "poul", "dind", "pint", "cana"] };
+const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+/** La dose est-elle écrite pour cette espèce ? */
+function forSpecies(d: LabelDose, species: string) {
+  const s = plain(species);
+  const words = plain(d.species ?? "").split(/[^a-z]+/).filter(Boolean);
+  return words.some((w) => (ALIAS[s] ?? [s.slice(0, 4)]).some((a) => (s === "equide" && w.startsWith("chevr") ? false : w.startsWith(a))));
+}
+
+function toResult(d: LabelDose, kg: number): LabelDoseResult {
   const raw = (d.qty * kg) / d.perKg;
   let value: number;
   let txt: string;
@@ -41,8 +47,28 @@ export function labelDoseFor(p: Pick<Product, "labelDoses">, kg: number, species
     txt = value.toLocaleString("fr-FR");
   }
   const plural = value > 1 && !/s$/.test(d.unit) && !/^(mL|g|kg|mg|µg)$/i.test(d.unit) ? "s" : "";
-  const warning = d.minKg && kg < d.minKg ? `Poids sous le minimum de la notice (${d.minKg} kg).` : d.maxKg && kg > d.maxKg ? `Poids au-dessus du maximum de la notice (${d.maxKg} kg) : vérifier.` : undefined;
+  // Arrondi : une dose nulle ne se propose pas, un écart net se dit.
+  const exact = raw.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+  const gap = raw > 0 ? Math.round((value / raw - 1) * 100) : 0;
+  const rounding = WHOLE.test(d.unit) ? "" : !(value > 0) ? `Dose exacte ${exact} ${d.unit} : trop petite pour être mesurée ainsi.` : Math.abs(gap) > 20 ? `Dose exacte ${exact} ${d.unit} : l'arrondi donne ${gap > 0 ? "+" : "−"}${Math.abs(gap)} %.` : "";
+  const range = d.minKg && kg < d.minKg ? `Poids sous le minimum de la notice (${d.minKg} kg).` : d.maxKg && kg > d.maxKg ? `Poids au-dessus du maximum de la notice (${d.maxKg} kg) : vérifier.` : undefined;
+  const warning = [range, rounding].filter(Boolean).join(" ") || undefined;
   return { dose: d, value, text: `${txt} ${d.unit}${plural}`, warning };
 }
 
-export const labelDoseRule = (d: LabelDose) => `${String(d.qty).replace(".", ",")} ${d.unit} pour ${String(d.perKg).replace(".", ",")} kg${d.frequency ? `, ${d.frequency}` : ""}${d.duration ? `, ${d.duration}` : ""}${d.species ? ` (${d.species})` : ""}`;
+/**
+ * v131 : toutes les doses de la notice pour ce poids et cette espèce (préventive, curative…).
+ * Une dose écrite pour une autre espèce n'est jamais proposée.
+ */
+export function labelDosesFor(p: Pick<Product, "labelDoses">, kg: number, species?: string): LabelDoseResult[] {
+  if (!(kg > 0) || !p.labelDoses?.length) return [];
+  const named = species?.trim() ? p.labelDoses.filter((d) => d.species?.trim() && forSpecies(d, species)) : [];
+  const general = p.labelDoses.filter((d) => !d.species?.trim());
+  const list = named.length ? named : general.length || species?.trim() ? general : p.labelDoses;
+  return list.map((d) => toResult(d, kg));
+}
+
+/** Première dose du fabricant pour un poids : « 2 ½ comprimés » pour 12 kg à 1 cp / 5 kg. */
+export const labelDoseFor = (p: Pick<Product, "labelDoses">, kg: number, species?: string): LabelDoseResult | null => labelDosesFor(p, kg, species)[0] ?? null;
+
+export const labelDoseRule = (d: LabelDose) => `${d.purpose ? `${purposeLabel(d.purpose)} : ` : ""}${String(d.qty).replace(".", ",")} ${d.unit} pour ${String(d.perKg).replace(".", ",")} kg${d.frequency ? `, ${d.frequency}` : ""}${d.duration ? `, ${d.duration}` : ""}${d.species ? ` (${d.species})` : ""}`;
