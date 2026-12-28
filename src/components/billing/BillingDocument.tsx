@@ -2,6 +2,7 @@
 
 import { apiMode } from "@/lib/api";
 import { clinicContacts } from "@/lib/clinicContacts";
+import ProtocolTable from "./ProtocolTable";
 import DocFooter from "@/components/print/DocFooter";
 import DocLogo from "@/components/print/DocLogo";
 import PageMarks from "@/components/print/PageMarks";
@@ -10,7 +11,7 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { docGross, docTotal, invoiceTotal, lineTotal, taxAmounts, taxLabel } from "@/lib/calc";
 import { formatDate, formatXOF } from "@/lib/format";
 import { phaseLabel } from "@/lib/tariffs";
-import type { InvoiceLine, InvoiceTax } from "@/lib/types";
+import type { InvoiceLine, InvoiceTax, Quote } from "@/lib/types";
 import { Fragment } from "react";
 
 /** Remise affichée : au plus une décimale, virgule française. */
@@ -28,6 +29,8 @@ interface Props {
   /** N° de compte contribuable du client (s'il en a un). */
   taxId?: string;
   lines: InvoiceLine[];
+  /** v129 : devis d'un protocole par étapes. */
+  protocol?: Quote["protocol"];
   footerRows?: { label: string; value: string; strong?: boolean }[];
   notes?: string;
   meta?: { label: string; value: string }[];
@@ -44,6 +47,7 @@ export default function BillingDocument({
   clientName,
   taxId,
   lines,
+  protocol,
   footerRows = [],
   notes,
   meta = [],
@@ -124,7 +128,8 @@ export default function BillingDocument({
             </div>
           ))}
         </div>
-        <div className="mt-6 custom-scrollbar overflow-x-auto">
+        {protocol && <div className="mt-6"><p className="mb-1 text-base font-semibold text-gray-900 dark:text-white print:text-gray-900">{protocol.name}</p><ProtocolTable steps={protocol.steps} lines={lines} start={protocol.startDate} /></div>}
+        {!protocol && <div className="mt-6 custom-scrollbar overflow-x-auto">
           <table className="min-w-full text-sm">
             <thead>
               <tr className="border-b border-gray-200 text-theme-xs text-gray-500 dark:border-gray-800">
@@ -170,7 +175,7 @@ export default function BillingDocument({
               ))}
             </tbody>
           </table>
-        </div>
+        </div>}
         <div className="ms-auto mt-4 w-full max-w-xs space-y-1 text-sm">
           {discount > 0 && (
             <div className="flex justify-between text-gray-600 dark:text-gray-400">

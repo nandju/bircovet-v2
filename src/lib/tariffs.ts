@@ -6,6 +6,7 @@
  * une remise jusqu'au plancher sans demander d'aval ; en dessous, seul le DG peut valider.
  * Les produits ne sont pas négociés par le forfait (la délégation de remise habituelle s'applique).
  */
+import { sortSteps } from "./stagedProtocol";
 import { lineTotal } from "./calc";
 import { uid } from "./format";
 import type {
@@ -122,6 +123,11 @@ export function packageLines(
   a: AnimalProfile,
   withOptional: string[] = [],
 ): InvoiceLine[] {
+  if (pkg.steps?.length)
+    return sortSteps(pkg.steps).flatMap((s) => [
+      ...(s.price ? [{ id: uid("il"), label: s.title, kind: "service" as const, qty: 1, unitPrice: s.price, discountPct: 0, stepId: s.id }] : []),
+      ...packageLines(db, { ...pkg, steps: undefined, lines: pkg.lines.filter((l) => l.stepId === s.id) }, a, withOptional).map((l) => ({ ...l, phase: undefined, stepId: s.id })),
+    ]);
   const order: Record<CarePhase, number> = { avant: 0, pendant: 1, apres: 2 };
   const out: InvoiceLine[] = [];
   for (const l of [...pkg.lines].sort(

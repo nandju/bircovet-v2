@@ -1,5 +1,6 @@
 "use client";
 
+import { PURPOSES } from "@/lib/pharma/purpose";
 import Button from "@/components/ui/button/Button";
 import { SPECIES } from "@/lib/pharma/model";
 import { DOSE_UNITS_CALC } from "@/lib/pharma/productPosology";
@@ -31,10 +32,9 @@ export function SpeciesDosesEditor({ value, onChange }: { value: ProductDose[]; 
               <option value="x:">Autre espèce…</option>
             </select>
             {d.species.startsWith("x:") && !options.some((s) => s.code === d.species) && <input className={ctl} aria-label="Nom de l’espèce" placeholder="Précisez" value={d.species.slice(2)} onChange={(e) => set(i, { species: `x:${e.target.value}` })} />}
-            <select className={ctl} aria-label="Usage de la posologie" value={d.purpose ?? ""} onChange={(e) => set(i, { purpose: e.target.value as ProductDose["purpose"] })}>
-              {!d.purpose && <option value="">Non précisé</option>}
-              <option value="traitement">Traitement</option>
-              <option value="prevention">Prévention</option>
+            <select className={ctl} aria-label="Usage de la posologie" value={d.purpose ?? ""} onChange={(e) => set(i, { purpose: (e.target.value || undefined) as ProductDose["purpose"] })}>
+              <option value="">Usage : non précisé</option>
+              {PURPOSES.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
             </select>
           </label>
           <label><span className={lbl}>Dose</span><DecimalInput className={ctl} inputMode="decimal" value={Number.isFinite(d.min) ? String(d.min).replace(".", ",") : ""} onChange={(e) => set(i, { min: num(e.target.value) })} /></label>
@@ -50,7 +50,7 @@ export function SpeciesDosesEditor({ value, onChange }: { value: ProductDose[]; 
         </div>
       ))}
       {free && (
-        <Button size="xs" variant="outline" onClick={() => onChange([...value, { species: free.code, purpose: "traitement", min: NaN, unit: "mg/kg" }])}>
+        <Button size="xs" variant="outline" onClick={() => onChange([...value, { species: free.code, min: NaN, unit: "mg/kg" }])}>
           Ajouter une posologie
         </Button>
       )}

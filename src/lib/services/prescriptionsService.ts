@@ -42,7 +42,7 @@ export const createPrescription: Service<PrescriptionInput, string> = (db, ctx, 
     return { message: `Prescription ${code} créée en brouillon. Le stock n'est pas modifié.`, data: id };
   });
 
-export type OrderLineInput = Pick<Prescription, "productId" | "form" | "route" | "quantity" | "dose" | "frequency" | "duration" | "instructions"> & Partial<Pick<Prescription, "care" | "repeat" | "external" | "molecule" | "genericOnly" | "unitPrice">>;
+export type OrderLineInput = Pick<Prescription, "productId" | "form" | "route" | "quantity" | "dose" | "frequency" | "duration" | "instructions"> & Partial<Pick<Prescription, "care" | "repeat" | "purpose" | "external" | "molecule" | "genericOnly" | "unitPrice">>;
 
 /** Prix unitaire d'une ligne fournie par la clinique : prix convenu, sinon prix de vente du produit ; 0 si achetée en pharmacie. */
 export const rxUnitPrice = (db: Pick<DemoDB, "products">, l: Pick<Prescription, "productId" | "external" | "unitPrice">) => (l.external || !l.productId ? 0 : l.unitPrice ?? db.products.find((p) => p.id === l.productId)?.salePrice ?? 0);

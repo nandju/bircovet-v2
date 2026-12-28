@@ -1,5 +1,6 @@
 "use client";
 
+import { purposeLabel } from "@/lib/pharma/purpose";
 import { PatientLink } from "@/components/common/RecordLinks";
 import { rxDrugName } from "@/lib/services/prescriptionsService";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -42,7 +43,7 @@ export default function PrescriptionsTable({ rows, onDeliver, showPatient }: { r
                 {rxDrugName(db, p)}
                 {open === p.id && (
                   <span className="mt-1 block text-theme-xs text-gray-500">
-                    {p.form} · {p.route} · dose : {p.dose} · {p.frequency} · {p.duration}
+                    {p.purpose ? `${purposeLabel(p.purpose)} · ` : ""}{p.form} · {p.route} · dose : {p.dose} · {p.frequency} · {p.duration}
                     {p.deliveries.map((d) => (
                       <span key={d.id} className="block">
                         ↳ {formatDateTime(d.date)} — {d.kind} {d.qty} ({d.allocations.map((a) => `${lotRef(db, a.lotId)}×${a.qty}`).join(", ")}) par {userName(db, d.userId)}

@@ -116,7 +116,7 @@ import { saveKit, supplyKit, recordKitUse, returnFromKit, countKit, requestRefil
 import { saveTariff, savePackage, loadTariffExamples } from "./tariffService";
 import { deletePosition, deleteProcess, savePosition, saveProcess, setProcessStatus } from "./organisationService";
 import { recordPayment, allocatePayment, recordTrainingPayment, allocateTrainingPayments } from "./paymentsService";
-import { logCalculation, saveDraftMolecule, setMoleculeStatus } from "./pharmaService";
+import { logCalculation, saveDraftMolecule, setMoleculeStatus, setPosologyPurpose } from "./pharmaService";
 import { trackCampaign } from "./platformService";
 import {
   createPrescription, createPrescriptionOrder, validatePrescriptionOrder, submitPrescription,
@@ -124,8 +124,11 @@ import {
 } from "./prescriptionsService";
 import {
   saveProphylaxisProgram, setProgramActive, assignProphylaxis, markProphyStepDone, undoProphyStep,
-  editProphyStep, addProphyStep, cancelProphyStep, closeProphyPlan, planToProgram, linkProphyStep,
+  editProphyStep, addProphyStep, cancelProphyStep, closeProphyPlan, planToProgram, linkProphyStep, startProtocol,
 } from "./prophylaxisService";
+import {
+  sendToCounter, recallFromCounter, counterCheckout, counterCredit, counterPay,
+} from "./counterDueService";
 import { quickRegister } from "./quickRegisterService";
 import { createRepackItem, repackLot } from "./repackService";
 import { directStockEntry, importStockSheet } from "./stockEntryService";
@@ -144,6 +147,7 @@ import * as adminService from "./adminService";
 import * as adviceService from "./adviceService";
 import * as toxService from "./toxService";
 import { validateTox, withdrawTox } from "./toxService";
+import * as counterDueService from "./counterDueService";
 import * as reproService from "./reproService";
 import * as driveService from "./driveService";
 import * as herdTrackingService from "./herdTrackingService";
@@ -293,8 +297,7 @@ import { saveHerdRound } from "./farmsService";
 import { recordBankFees } from "./treasuryService";
 import { farmGroupTreatment } from "./vaccinationService";
 import { saveShelfSettings } from "./adminService";
-
-const MODULES: Record<string, Record<string, unknown>> = { reproService, groupVisitService, toxService, openingService, adminFilesService, adminService, adviceService, agendaEventService, aiService, alertsService, appointmentsService, approvalsService, budgetsService, campaignsService, crmService, dashboardService, fixedChargesService, libraryService, normsService, quickRxService, trashService, careService, cashBoxService, clientsService, clinicUseService, consignmentsService, consultationsService, counterSaleService, documentsService, drugIndexService, equipmentService, farmFeedService, driveService, herdTrackingService, consentService, requestsService, farmsService, financesService, followUpService, fundingService, gcalService, healthService, hospitalizationsService, inventoryService, invoicesService, kitService, missionsService, notificationsService, nutritionService, organisationService, patientsService, payablesService, paymentsService, pharmaService, platformService, prescriptionsService, projectsService, prophylaxisService, protocolsService, quickRegisterService, preRegistrationService, legacyService, necropsyService, vaccinationService, travelFeesService, bonusService, litterService, heatService, examReportService, labResultService, clinicDaysService, lexiconService, shareService, closingService, repackService, reportsService, staffService, stockEntryService, suppliersService, syncService, tariffService, tasksService, teamService, teamTasksService, trainingsService, treasuryService, treatmentsService, tutorialsService };
+const MODULES: Record<string, Record<string, unknown>> = { counterDueService, reproService, groupVisitService, toxService, openingService, adminFilesService, adminService, adviceService, agendaEventService, aiService, alertsService, appointmentsService, approvalsService, budgetsService, campaignsService, crmService, dashboardService, fixedChargesService, libraryService, normsService, quickRxService, trashService, careService, cashBoxService, clientsService, clinicUseService, consignmentsService, consultationsService, counterSaleService, documentsService, drugIndexService, equipmentService, farmFeedService, driveService, herdTrackingService, consentService, requestsService, farmsService, financesService, followUpService, fundingService, gcalService, healthService, hospitalizationsService, inventoryService, invoicesService, kitService, missionsService, notificationsService, nutritionService, organisationService, patientsService, payablesService, paymentsService, pharmaService, platformService, prescriptionsService, projectsService, prophylaxisService, protocolsService, quickRegisterService, preRegistrationService, legacyService, necropsyService, vaccinationService, travelFeesService, bonusService, litterService, heatService, examReportService, labResultService, clinicDaysService, lexiconService, shareService, closingService, repackService, reportsService, staffService, stockEntryService, suppliersService, syncService, tariffService, tasksService, teamService, teamTasksService, trainingsService, treasuryService, treatmentsService, tutorialsService };
 
 
 /** N'importe quel service (contravariance : accepte tout Service<I, T>). */
@@ -976,6 +979,17 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "exploitations.tournee.enregistrer": op(saveHerdRound, "exploitations", "update"),
   /* v106 : rayons de la pharmacie (DG et gérant : contrôlé dans le service, comme les rayons du stock). */
   "stock.rayons.enregistrer": op(saveShelfSettings, "stock", "update"),
+  /* ---- v127-v131 : comptoir « À régler », protocoles par étapes, posologies ---- */
+  /* Comptoir : même garde que chez le client (consultations, facturation, encaissement). */
+  "comptoir.envoyer": opW(sendToCounter, ["consultations", "facturation", "encaissement"]),
+  "comptoir.reprendre": opW(recallFromCounter, ["consultations", "facturation", "encaissement"]),
+  "comptoir.preparer": opW(counterCheckout, ["consultations", "facturation", "encaissement"]),
+  "comptoir.credit": opW(counterCredit, ["consultations", "facturation", "encaissement"]),
+  "comptoir.encaisser": opW(counterPay, ["consultations", "facturation", "encaissement"]),
+  /* Mise au dossier d'un protocole par étapes (devis accepté → plan de prophylaxie daté). */
+  "prophylaxie.protocole.demarrer": opW(startProtocol, ["patients", "exploitations", "consultations"]),
+  /* Posologies préventives/curatives : écriture pharmacie, classement réservé aux vétérinaires référents (dans le service). */
+  "pharma.posologie.usage": opW(setPosologyPurpose, ["stock", "prescriptions"]),
 };
 
 /* ---- Compatibilité avec le serveur d'opérations du client (serverEntry.ts,

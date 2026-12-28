@@ -2,6 +2,7 @@
 
 import { labelDoseRule, STORAGE_LABEL } from "@/lib/pharma/labelDose";
 import { ELIM_LABEL, organMetaFor } from "@/lib/pharma/organs";
+import { PURPOSES } from "@/lib/pharma/purpose";
 import type { LabelDose } from "@/lib/types";
 import AppModal from "@/components/common/AppModal";
 import ComponentCard from "@/components/common/ComponentCard";
@@ -170,6 +171,10 @@ function PharmaModal({ product, isOpen, onClose }: { product: Product; isOpen: b
                 <span>kg</span>
                 <input aria-label="Fréquence" value={d.frequency ?? ""} onChange={(e) => set({ frequency: e.target.value || undefined })} placeholder="2 fois par jour" className="h-9 w-36 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
                 <input aria-label="Espèce" value={d.species ?? ""} onChange={(e) => set({ species: e.target.value || undefined })} placeholder="Espèce (facultatif)" className="h-9 w-32 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
+                <select aria-label="Usage" value={d.purpose ?? ""} onChange={(e) => set({ purpose: (e.target.value || undefined) as LabelDose["purpose"] })} className="h-9 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700">
+                  <option value="">Usage : non précisé</option>
+                  {PURPOSES.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
+                </select>
                 <button type="button" aria-label="Retirer" onClick={() => setV({ ...v, labelDoses: v.labelDoses!.filter((_, j) => j !== i) })} className="rounded-lg px-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-white/5">×</button>
               </div>
             );

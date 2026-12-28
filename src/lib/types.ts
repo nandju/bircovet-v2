@@ -885,6 +885,8 @@ export type ProphyTarget = "cheptel" | "lot" | "animal" | "patient";
 
 /** Action planifiée d'un programme appliqué, avec sa date prévue. */
 export interface ProphyPlanStep extends ProphyStepTemplate {
+  /** v129 : montant annoncé pour l'étape d'un protocole. */
+  price?: number;
   bandUses?:import("./bandDose").BandUse[];
   fieldCount?:number;fieldLogs?:ID[];
   dueDate: ISODate;
@@ -923,6 +925,8 @@ export interface ProphylaxisPlan {
   createdAt: ISODate;
   createdById: ID;
   closedAt?: ISODate;
+  /** v129 : protocole par étapes (devis d'origine s'il y en a un). */
+  protocol?: { packageId?: ID; quoteId?: ID };
 }
 
 export interface FarmScaleSettings {
@@ -1392,6 +1396,23 @@ export interface CarePackageLine {
   /** Proposé, à cocher au cas par cas (radio de contrôle, collerette…). */
   optional?: boolean;
   note?: string;
+  /** v129 : étape du protocole. */
+  stepId?: ID;
+}
+
+export type DelayUnit = "jour" | "semaine" | "mois";
+/** v129 : étape d'un protocole, comptée depuis le jour 0. */
+export interface ProtocolStep {
+  id: ID;
+  n: number;
+  unit: DelayUnit;
+  title: string;
+  /** Pourquoi on le fait, en quoi ça consiste (lu par le client). */
+  why?: string;
+  /** Nature de l'action une fois au dossier (un vaccin s'inscrit au carnet). */
+  kind: ProphyKind;
+  /** Montant fixe, si l'étape n'est pas chiffrée par des actes du tarif. */
+  price?: number;
 }
 
 /** Forfait / protocole : tout ce qu'il faut avant, pendant et après un acte, pour un devis en un clic. */
@@ -1401,6 +1422,8 @@ export interface CarePackage {
   name: string;
   category: string;
   description?: string;
+  /** v129 : présent = protocole par étapes (dates comptées depuis le jour 0). */
+  steps?: ProtocolStep[];
   lines: CarePackageLine[];
   /** Texte remis au client avec le devis (préparation, jeûne, suites). */
   clientNote?: string;
@@ -1723,6 +1746,8 @@ export interface Consultation {
   careSteps?: CareStep[];
   /** Mode de vie, hygiène, alimentation et comportement rapportés à cette consultation. */
   lifestyle?: Lifestyle;
+  /** v128 : envoyée au comptoir pour règlement ; « closedAt » : le client paiera plus tard. */
+  counter?: { sentAt: ISODate; byId: ID; note?: string; closedAt?: ISODate; closedById?: ID; /** v130 : évite un double encaissement. */ payKey?: string };
 }
 
 /** Ce que le propriétaire rapporte de la vie de l'animal : bains, produits, alimentation, comportement, avec photos. */
@@ -1876,6 +1901,8 @@ export interface Prescription {
   route: string;
   quantity: number; // en unité de vente/stock
   dose: string; // saisie libre par un professionnel
+  /** v131 : dose préventive ou curative. */
+  purpose?: DosePurpose;
   frequency: string;
   duration: string;
   instructions: string;
@@ -2337,6 +2364,8 @@ export interface PharmaState {
   calcLog: CalcLogEntry[];
   /** Comptes autorisés à valider une fiche (vétérinaires référents). */
   referentIds: ID[];
+  /** v131 : usage (préventif, curatif) classé par un vétérinaire référent, pour la dose relue. */
+  purposes?: Record<string, { purpose: DosePurpose; sig: string; byId: ID; at: ISODate }>;
 }
 
 export type LotStatus = "disponible" | "reserve" | "quarantaine" | "perime";
@@ -2551,6 +2580,8 @@ export interface InvoiceLine {
   floorUnit?: number;
   /** Étape du forfait (avant, pendant, après l'intervention). */
   phase?: CarePhase;
+  /** v129 : étape du protocole. */
+  stepId?: ID;
 }
 
 /** Taxe appliquée à une facture (TVA ou autre), en % du total hors taxes après remises. */
@@ -2591,6 +2622,8 @@ export interface Quote {
   invoiceId?: ID;
   /** Forfait d'origine (devis rapide). */
   packageId?: ID;
+  /** v129 : étapes figées au moment du devis. */
+  protocol?: { name: string; startDate?: ISODate; steps: ProtocolStep[] };
   /** Devis pour une personne sans fiche (nom libre) : la fiche client est créée quand le devis est accepté et facturé. */
   prospect?: { name: string; phone?: string; animal?: string; species?: string };
 }
@@ -3563,7 +3596,11 @@ export interface DashboardPrefs {
 }
 
 /** Posologie d'un produit pour une espèce (notice), utilisée par le calculateur de dose. */
+/** v131 : usage d'une posologie. */
+export type DosePurpose = "traitement" | "prevention" | "les_deux";
+
 export interface LabelDose {
+  purpose?: DosePurpose;
   /** Espèce visée (vide : toutes celles du produit). */
   species?: string;
   qty: number;
@@ -3580,7 +3617,7 @@ export interface LabelDose {
 
 export interface ProductDose {
   species: import("./pharma/model").SpeciesCode;
-  purpose?: "traitement" | "prevention";
+  purpose?: DosePurpose;
   min: number;
   max?: number;
   /** mg/kg, µg/kg, g/kg, mL/kg, UI/kg, mg/L, g/L */

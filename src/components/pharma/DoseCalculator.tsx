@@ -15,6 +15,8 @@ import { CONC_UNITS, compute, rulesFor, tapeWeight, type ConcUnit } from "@/lib/
 import { rangeText, SPECIES, speciesFromPatient, speciesOf, type SpeciesCode } from "@/lib/pharma/model";
 import { allMolecules, productsWith, statusOf, STATUS_LABELS } from "@/lib/pharma/state";
 import { indexOnlyMolecules, indexPosologies, vialConc } from "@/lib/pharma/indexPosology";
+import PurposeChip from "./PurposeChip";
+import { purposeOf } from "@/lib/pharma/purpose";
 import { productHits, productIdOfMol, productMolecules, speciesNames } from "@/lib/pharma/productPosology";
 import type { Product } from "@/lib/types";
 import { norm } from "@/lib/pharma/model";
@@ -181,12 +183,14 @@ function DoseTab() {
     [db, mol, product, draft, patient?.id],
   );
   const routeUsed = poso ? (product?.routes?.length && result?.alerts.some((a) => /s'administre en/.test(a.text)) ? product.routes.join(", ") : poso.route) : "";
+  const use = poso ? purposeOf(db, poso) : undefined;
   const currentLine: DraftLine = {
     label: `${mol?.name ?? ""}${product ? ` · ${product.brandName ?? product.name}` : ""} — ${result ? `${result.main} ${result.mainUnit}` : ""}`,
     productId: product?.id ?? "",
     form: product?.form ?? "",
     route: routeUsed,
     quantity: 1,
+    purpose: use?.sure ? use.purpose : undefined,
     dose: result ? `${result.main} ${result.mainUnit} par prise${dose ? ` (${dose} ${poso?.unit ?? ""}${kg ? `, ${kg} kg` : ""})` : ""}` : "",
     frequency: poso?.frequency ?? "",
     duration: "",
@@ -320,8 +324,9 @@ function DoseTab() {
               {posos.map((p) => (
                 <button key={p.id} type="button" onClick={() => setPosoId(p.id)} aria-pressed={poso?.id === p.id} className={cn("rounded-lg border px-3 py-1.5 text-start text-theme-xs", poso?.id === p.id ? "border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200" : "border-gray-200 text-gray-700 dark:border-gray-700 dark:text-gray-300")}>
                   <span className={cn("mb-1 inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold", p.id.startsWith("idx-") ? "bg-blue-light-50 text-blue-light-700 dark:bg-blue-light-500/15 dark:text-blue-light-300" : "bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300")}>{p.id.startsWith("idx-") ? "Index de la clinique" : p.id.startsWith("prd-") ? "Fiche du produit" : "Formulaire"}</span>
-                  <span className="block font-medium">{(p.id.startsWith("idx-") ? p.scheme.replace(/^Index de la clinique( · )?/, "") : p.id.startsWith("prd-") ? p.scheme.replace(/^Fiche du produit( · )?/, "") : p.scheme) || "Standard"}</span>
-                  <span className="text-gray-500">{rangeText(p)} · {p.route} · {p.frequency}</span>
+                  <PurposeChip {...purposeOf(db, p)} className="ms-1" />
+                  {!/^(curatif|préventif)$/i.test(p.scheme) && <span className="block font-medium">{(p.id.startsWith("idx-") ? p.scheme.replace(/^Index de la clinique( · )?/, "") : p.id.startsWith("prd-") ? p.scheme.replace(/^Fiche du produit · [^·]+( · )?/, "") : p.scheme) || "Standard"}</span>}
+                  <span className="block text-gray-500">{rangeText(p)} · {p.route} · {p.frequency}</span>
                 </button>
               ))}
             </div>
@@ -466,7 +471,7 @@ function DoseTab() {
             </div>
           ) : (
             <div className="space-y-3">
-              <p className="text-theme-xs text-gray-500 dark:text-gray-400">{result.label}</p>
+              <p className="text-theme-xs text-gray-500 dark:text-gray-400"><PurposeChip {...use} className="me-1.5" />{result.label}</p>
               {poso && !result.blocked && (
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div className="rounded-xl bg-gray-50 px-3 py-2 dark:bg-white/5">

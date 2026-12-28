@@ -1,5 +1,6 @@
 "use client";
 
+import { PurposePicker } from "@/components/pharma/PurposeChip";
 import LabelDoseHint from "./LabelDoseHint";
 import { RxSourceFields } from "@/components/consultations/RxDraftEditor";
 import { FOOD_CATEGORIES } from "@/lib/labels";
@@ -123,7 +124,8 @@ export function PrescriptionModal({ isOpen, onClose, patientId, clientId, consul
                   </div>
                   <FormGrid>
                     <RxSourceFields line={l} onPatch={(patch) => setLine(i, patch)} productOptions={opts.products} label="Produit / médicament" />
-                    <LabelDoseHint productId={l.productId} patientId={pid} onApply={(dose, frequency, duration) => setLine(i, { dose, frequency: frequency ?? l.frequency, duration: duration ?? l.duration })} />
+                    <LabelDoseHint productId={l.productId} patientId={pid} onApply={(dose, frequency, duration, purpose) => setLine(i, { purpose, dose, frequency: frequency ?? l.frequency, duration: duration ?? l.duration })} />
+                    <div className="sm:col-span-2"><PurposePicker value={l.purpose} onChange={(purpose) => setLine(i, { purpose })} label="Usage (facultatif)" /></div>
                     <TextField label="Forme" value={l.form} onChange={(x) => setLine(i, { form: x })} />
                     <TextField label="Voie d'administration" value={l.route} onChange={(x) => setLine(i, { route: x })} />
                     {litter && <NumberField label="Nombre d'animaux traités" value={animals[i] ?? litter.animals} onChange={(x) => setAnimals((a) => { const n = [...a]; n[i] = x || 0; return n; })} min={1} hint="Mère et petits concernés par ce produit" />}

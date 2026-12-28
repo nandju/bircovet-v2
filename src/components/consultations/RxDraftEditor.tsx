@@ -5,6 +5,7 @@
  * Elle est enregistrée en même temps que la consultation (brouillon, à valider par le vétérinaire) ;
  * elle ne touche pas au stock tant qu'elle n'est pas délivrée.
  */
+import { PurposePicker } from "@/components/pharma/PurposeChip";
 import LabelDoseHint from "@/components/prescriptions/LabelDoseHint";
 import { cn } from "@/utils";
 import { FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
@@ -51,7 +52,8 @@ export default function RxDraftEditor({ value, onChange, patientId, contextText,
             </div>
             <FormGrid>
               <RxSourceFields line={l} onPatch={(patch) => set(i, patch)} productOptions={opts.products} />
-              <LabelDoseHint productId={l.productId} patientId={patientId} onApply={(dose, frequency, duration) => set(i, { dose, frequency: frequency ?? l.frequency, duration: duration ?? l.duration })} />
+              <LabelDoseHint productId={l.productId} patientId={patientId} onApply={(dose, frequency, duration, purpose) => set(i, { purpose, dose, frequency: frequency ?? l.frequency, duration: duration ?? l.duration })} />
+              <div className="sm:col-span-2"><PurposePicker value={l.purpose} onChange={(purpose) => set(i, { purpose })} label="Usage (facultatif)" /></div>
               <TextField label="Dose" required value={l.dose} onChange={(x) => set(i, { dose: x })} placeholder="Ex. 1 cp/10 kg · 0,5 mL" />
               <NumberField label={`Quantité${p ? ` (${p.saleUnit})` : ""}`} required value={l.quantity} onChange={(x) => set(i, { quantity: x })} min={1} />
               {p && !l.external ? (

@@ -3,8 +3,9 @@
  * composition des produits et journal des calculs de dose.
  */
 import { uid } from "../format";
+import { purposeLabel } from "../pharma/purpose";
 import { pharmaOf, referenceDraft } from "../pharma/state";
-import type { CalcLogEntry, DemoDB, DraftMolecule, MoleculeStatus, PharmaState } from "../types";
+import type { CalcLogEntry, DemoDB, DosePurpose, DraftMolecule, MoleculeStatus, PharmaState } from "../types";
 import { audit, fail, must, produce, type Service } from "./core";
 
 function ensure(d: DemoDB): PharmaState {
@@ -86,4 +87,20 @@ export const logCalculation: Service<Omit<CalcLogEntry, "id" | "date" | "userId"
     ph.calcLog.unshift({ ...input, id: uid("calc"), date: ctx.now, userId: ctx.user.id });
     if (ph.calcLog.length > 300) ph.calcLog.length = 300;
     return { message: "Calcul enregistré dans le journal." };
+  });
+
+/** v131 : classer des posologies (préventif, curatif). Réservé aux vétérinaires référents, comme la validation des fiches. */
+export const setPosologyPurpose: Service<{ name: string; items: { id: string; sig: string }[]; purpose?: DosePurpose }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    const ph = ensure(d);
+    if (ctx.user.roleId !== "dg" && !ph.referentIds.includes(ctx.user.id)) fail("Seul un vétérinaire référent peut classer une posologie.");
+    if (!input.items.length) fail("Aucune posologie choisie.");
+    ph.purposes ??= {};
+    for (const x of input.items) {
+      if (input.purpose) ph.purposes[x.id] = { purpose: input.purpose, sig: x.sig, byId: ctx.user.id, at: ctx.now };
+      else delete ph.purposes[x.id];
+    }
+    const what = purposeLabel(input.purpose);
+    audit(d, ctx, { module: "Pharmacie", action: "Usage de posologie", target: input.name, newValue: `${input.items.length} posologie(s) : ${what || "classement retiré"}` });
+    return { message: what ? `${input.name} : ${input.items.length > 1 ? `${input.items.length} posologies classées` : "posologie classée"} « ${what} ».` : `${input.name} : classement retiré.` };
   });

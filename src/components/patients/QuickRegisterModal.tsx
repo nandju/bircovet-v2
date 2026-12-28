@@ -22,9 +22,9 @@ const EMPTY: Form = { mode: "nouveau", clientId: "", name: "", phone: "", city: 
  * Enregistrement rapide : propriétaire (nom + téléphone) et animal (nom, espèce),
  * pour consulter tout de suite. Le dossier est marqué « à compléter ».
  */
-export default function QuickRegisterModal({ isOpen, onClose, onDone, submitLabel = "Enregistrer et ouvrir" }: { isOpen: boolean; onClose: () => void; onDone: (r: { clientId: string; patientId: string }) => void; submitLabel?: string }) {
+export default function QuickRegisterModal({ prefill, isOpen, onClose, onDone, submitLabel = "Enregistrer et ouvrir" }: { /** Déjà connus (devis sans fiche). */ prefill?: { name?: string; phone?: string; pet?: string; species?: string }; isOpen: boolean; onClose: () => void; onDone: (r: { clientId: string; patientId: string }) => void; submitLabel?: string }) {
   const { db, run } = useDemo();
-  const [v, setV] = useState<Form>(EMPTY);
+  const [v, setV] = useState<Form>(() => ({ ...EMPTY, ...Object.fromEntries(Object.entries(prefill ?? {}).filter(([, x]) => x)) }));
   const clients = useMemo(() => db.clients.filter((c) => !c.isWalkIn).sort((a, b) => a.name.localeCompare(b.name)), [db.clients]);
   const match = v.mode === "nouveau" && v.phone.replace(/\D/g, "").length >= 8 ? clients.find((c) => phoneKey(c.phone) === phoneKey(v.phone)) : undefined;
   const close = () => {

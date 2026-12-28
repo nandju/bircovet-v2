@@ -39,10 +39,10 @@ export function ordersToServe(db: DemoDB, clientId?: string, days = 45) {
   return [...m.values()].map((ls) => ls.sort((a, b) => (a.lineNo ?? 0) - (b.lineNo ?? 0))).sort((a, b) => b[0].date.localeCompare(a[0].date));
 }
 
-export default function CounterRxPanel({ clientId, onServe, open, onToggle }: { clientId?: string; onServe: (s: RxServe) => void; open: boolean; onToggle: (open: boolean) => void }) {
+export default function CounterRxPanel({ clientId, hide, onServe, open, onToggle }: { clientId?: string; /** Consultations déjà dans « À régler ». */ hide?: Set<string>; onServe: (s: RxServe) => void; open: boolean; onToggle: (open: boolean) => void }) {
   const { db, run, can } = useDemo();
   const [all, setAll] = useState(false);
-  const orders = useMemo(() => ordersToServe(db, clientId), [db, clientId]);
+  const orders = useMemo(() => ordersToServe(db, clientId).filter((ls) => !hide?.has(ls[0]!.consultationId ?? "")), [db, clientId, hide]);
   const shown = all ? orders : orders.slice(0, 4);
   if (!orders.length) return null;
   return (
@@ -94,7 +94,7 @@ export default function CounterRxPanel({ clientId, onServe, open, onToggle }: { 
                   <p className="flex flex-wrap items-center justify-between gap-1">
                     <span className="text-warning-700 dark:text-warning-400">Actes de la consultation non facturés ({formatXOF(actsTotal)})</span>
                     {cons.fromQuickRx&&cons.context==="clinique"&&can("facturation","create")?<strong>Inclus au panier</strong>:can("facturation", "create") && (
-                      <button type="button" onClick={() => { const r = run(createGroupedInvoice, { clientId: cons.clientId, consultationIds: [cons.id] }); if (r.ok && r.data && can("facturation", "validate")) run(validateInvoice, { id: r.data }); }} className="font-medium text-brand-600 hover:underline">Facturer les actes</button>
+                      <button type="button" onClick={() => { const r = run(createGroupedInvoice, { clientId: cons.clientId, consultationIds: [cons.id], actsOnly: true, split: false }); if (r.ok && r.data && can("facturation", "validate")) run(validateInvoice, { id: r.data }); }} className="font-medium text-brand-600 hover:underline">Facturer les actes</button>
                     )}
                   </p>
                 )}

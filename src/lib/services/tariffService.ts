@@ -112,7 +112,16 @@ export const savePackage: Service<PackageInput, string> = (db, ctx, input) =>
     requireRole(ctx, ["dg"], "forfaits");
     const name = input.name.trim();
     if (!name) fail("Nom du forfait requis.");
-    if (!input.lines.length)
+    const steps = input.steps?.length
+      ? input.steps.map((s) => {
+          if (!s.title.trim()) fail("Chaque étape doit dire quoi faire.");
+          if (!Number.isInteger(s.n) || s.n < 0 || s.n > 3650) fail(`Délai invalide : ${s.title}.`);
+          if (s.price !== undefined && !(s.price >= 0)) fail(`Montant invalide : ${s.title}.`);
+          return { id: s.id || uid("stp"), n: s.n, unit: s.unit, title: s.title.trim(), why: s.why?.trim() || undefined, kind: s.kind, price: s.price || undefined };
+        })
+      : undefined;
+    if (steps && input.lines.some((l) => !steps.some((s) => s.id === l.stepId))) fail("Un acte n'est rattaché à aucune étape.");
+    if (!steps && !input.lines.length)
       fail("Ajoutez au moins un acte ou un produit au forfait.");
     const lines: CarePackageLine[] = input.lines.map((l) => {
       if (!(l.qty > 0)) fail("Quantité invalide dans le forfait.");
@@ -134,15 +143,17 @@ export const savePackage: Service<PackageInput, string> = (db, ctx, input) =>
         phase: l.phase,
         optional: l.optional || undefined,
         note: l.note?.trim() || undefined,
+        stepId: steps ? l.stepId : undefined,
       };
     });
-    if (!lines.some((l) => !l.optional))
+    if (!steps && !lines.some((l) => !l.optional))
       fail("Le forfait doit contenir au moins une ligne obligatoire.");
     d.carePackages ??= [];
     const base = {
       name,
       category: input.category,
       description: input.description?.trim() || undefined,
+      steps,
       lines,
       clientNote: input.clientNote?.trim() || undefined,
       validDays: Math.max(1, Math.round(input.validDays || 30)),
@@ -159,7 +170,7 @@ export const savePackage: Service<PackageInput, string> = (db, ctx, input) =>
         action: "Modification d'un forfait",
         target: `${p.code} ${p.name}`,
       });
-      return { message: "Forfait enregistré.", data: p.id };
+      return { message: steps ? "Protocole enregistré." : "Forfait enregistré.", data: p.id };
     }
     const id = uid("pkg");
     d.carePackages.push({
@@ -172,7 +183,7 @@ export const savePackage: Service<PackageInput, string> = (db, ctx, input) =>
       action: "Nouveau forfait",
       target: name,
     });
-    return { message: "Forfait créé.", data: id };
+    return { message: steps ? "Protocole créé." : "Forfait créé.", data: id };
   });
 
 /** Charge les exemples (actes courants et quatre forfaits chirurgicaux), à ajuster ensuite. */

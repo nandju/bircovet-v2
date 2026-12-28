@@ -114,17 +114,15 @@ export function redactFigures(db: DemoDB, user: User): DemoDB {
       ...(docT ? { settings: { ...out.settings, docTemplate: docT } } : {}),
       // v106-2 : prix des forfaits d'élevage, bons et parts de reconditionnement.
       ...(out.herdTemplates ? { herdTemplates: out.herdTemplates.map((t) => ({ ...t, unitPrice: 0 })) } : {}),
-      // v119 : montants de la visite groupée (acte, vaccins et soins de chaque animal).
-      consultations: out.consultations.map((c) =>
-        c.visitGroup
-          ? {
-              ...c,
-              acts: c.acts.map((a) => ({ ...a, unitPrice: 0, floorUnit: undefined })),
-              ...(c.vaccines ? { vaccines: c.vaccines.map((v) => ({ ...v, price: 0 })) } : {}),
-              ...(c.administered ? { administered: c.administered.map((x) => ({ ...x, price: 0 })) } : {}),
-            }
-          : c,
-      ),
+      // v119 : montants des consultations (acte, vaccins et soins de chaque
+      // animal) — sans « f » facturation, le total « À régler » du comptoir
+      // et les prix des actes ne sont pas envoyés.
+      consultations: out.consultations.map((c) => ({
+        ...c,
+        acts: c.acts.map((a) => ({ ...a, unitPrice: 0, floorUnit: undefined })),
+        ...(c.visitGroup && c.vaccines ? { vaccines: c.vaccines.map((v) => ({ ...v, price: 0 })) } : {}),
+        ...(c.visitGroup && c.administered ? { administered: c.administered.map((x) => ({ ...x, price: 0 })) } : {}),
+      })),
       ...(out.repackagings ? { repackagings: out.repackagings.map((r) => ({ ...r, ...(r.bons ? { bons: r.bons.map((b) => ({ ...b, unitPrice: 0 })) } : {}), ...(r.equivalence ? { equivalence: { ...r.equivalence, parts: r.equivalence.parts.map((p) => ({ ...p, amount: 0 })) } } : {}) })) } : {}),
     });
   }

@@ -3,6 +3,18 @@
  * Lancer : npm run test:rules
  */
 import { accountBalance, docTotal, invoiceBalance, isActiveInvoice, lineTotal, productStock, invoiceTotal, bracketAmount } from "../src/lib/calc";
+import { counterBill as counterBill130 } from "../src/lib/counterDue";
+import * as PU from "../src/lib/pharma/purpose";
+import * as PH131 from "../src/lib/services/pharmaService";
+import { labelDosesFor as labelDosesFor131 } from "../src/lib/pharma/labelDose";
+import { allMolecules as allMolecules131 } from "../src/lib/pharma/state";
+import { suggestDoses as suggestDoses131 } from "../src/lib/pharma/suggest";
+import * as SP from "../src/lib/stagedProtocol";
+import * as TS129 from "../src/lib/services/tariffService";
+import * as IS129 from "../src/lib/services/invoicesService";
+import { packageLines as packageLines129 } from "../src/lib/tariffs";
+import { addDays as addDays129 } from "../src/lib/format";
+import { agendaReminders as agendaReminders129 } from "../src/lib/agendaReminders";
 import { preventionStatus } from "../src/lib/preventionStatus";
 import { healthBook as bookOf } from "../src/lib/healthBook";
 import { setClientIcon } from "../src/lib/services/clientsService";
@@ -418,11 +430,11 @@ test("7. Devis → facture → acompte → solde", () => {
   ok(validateInvoice(db, ctx(ACC), { id: invId }), "validation");
   const inv = () => db.invoices.find((i) => i.id === invId)!;
   const total = docTotal(inv().lines);
-  ok(recordPayment(db, ctx(ACC), { clientId: inv().clientId, amount: 30000, method: "especes", accountId: "acc-caisse-abj", kind: "acompte", allocations: [{ invoiceId: invId, amount: 30000 }], reference: "", note: "", opKey: "p1" }), "acompte");
-  ok(recordPayment(db, ctx(ACC), { clientId: inv().clientId, amount: 30000, method: "especes", accountId: "acc-caisse-abj", kind: "acompte", allocations: [{ invoiceId: invId, amount: 30000 }], reference: "", note: "", opKey: "p1" }), "rejeu paiement");
+  ok(recordPayment(db, ctx(ACC), { clientId: inv().clientId, amount: 30000, method: "especes", accountId: "acc-caisse-abj", kind: "acompte", allocations: [{ invoiceId: invId, amount: 30000 }], reference: "", note: "", opKey: "cp-t1" }), "acompte");
+  ok(recordPayment(db, ctx(ACC), { clientId: inv().clientId, amount: 30000, method: "especes", accountId: "acc-caisse-abj", kind: "acompte", allocations: [{ invoiceId: invId, amount: 30000 }], reference: "", note: "", opKey: "cp-t1" }), "rejeu paiement");
   check(invoiceBalance(db, inv()) === total - 30000 && inv().status === "partiellement_payee", "partiellement payée, un seul paiement");
-  ko(recordPayment(db, ctx(ACC), { clientId: inv().clientId, amount: total, method: "especes", accountId: "acc-caisse-abj", kind: "reglement", allocations: [{ invoiceId: invId, amount: total }], reference: "", note: "", opKey: "p2" }), "surpaiement affecté");
-  ok(recordPayment(db, ctx(ACC), { clientId: inv().clientId, amount: total - 30000, method: "mobile_money", accountId: "acc-om", kind: "reglement", allocations: [{ invoiceId: invId, amount: total - 30000 }], reference: "MM", note: "", opKey: "p3" }), "solde");
+  ko(recordPayment(db, ctx(ACC), { clientId: inv().clientId, amount: total, method: "especes", accountId: "acc-caisse-abj", kind: "reglement", allocations: [{ invoiceId: invId, amount: total }], reference: "", note: "", opKey: "cp-t2" }), "surpaiement affecté");
+  ok(recordPayment(db, ctx(ACC), { clientId: inv().clientId, amount: total - 30000, method: "mobile_money", accountId: "acc-om", kind: "reglement", allocations: [{ invoiceId: invId, amount: total - 30000 }], reference: "MM", note: "", opKey: "cp-t3" }), "solde");
   check(inv().status === "payee" && invoiceBalance(db, inv()) === 0, "payée");
 });
 
@@ -2596,6 +2608,31 @@ void (async () => {
     if (vac0) vac0.closedDue = { due: "2027-01-01", why: "fait", at: now, byId: VET, reason: "fait sous un autre nom" };
     const prophyPlan = before.prophylaxisPlans?.[0];
     if (prophyPlan?.steps?.[0]) prophyPlan.steps[0].linkedVaccinationId = vac0?.id ?? "v-rt-1";
+    // v127-131 : comptoir « À régler » (counter + payKey), protocoles par étapes
+    // (CarePackage.steps, Quote.protocol, plan.protocol, prix d'étape) et usages
+    // de posologies (LabelDose.purpose, Prescription.purpose, pharma.purposes).
+    Object.assign(consult0, { counter: { sentAt: now, byId: VET, note: "Client pressé", closedAt: now, closedById: ASST, payKey: "cp-rt" } });
+    const pkg0 = before.carePackages?.[0];
+    const rtStep = { id: "st-rt", n: 1, unit: "mois" as const, title: "Certificat", why: "voyage", kind: "autre" as const, price: 20000 };
+    if (pkg0) {
+      pkg0.steps = [rtStep];
+      if (pkg0.lines[0]) pkg0.lines[0].stepId = rtStep.id;
+    }
+    const quote0 = before.quotes[0];
+    if (quote0) quote0.protocol = { name: "Voyage", startDate: today, steps: [rtStep] };
+    if (prophyPlan) {
+      prophyPlan.protocol = { packageId: pkg0?.id, quoteId: quote0?.id };
+      if (prophyPlan.steps?.[0]) prophyPlan.steps[0].price = 25000;
+    }
+    const prod0 = before.products[0]!;
+    if (prod0.labelDoses?.length) prod0.labelDoses[0]!.purpose = "prevention";
+    else prod0.labelDoses = [{ purpose: "traitement", species: "Bovin", qty: 1, unit: "mL", perKg: 10 }];
+    const rx1 = before.prescriptions.find((r) => r.id !== "rx-rural-1") ?? before.prescriptions[0];
+    if (rx1) rx1.purpose = "prevention";
+    before.pharma = {
+      states: {}, drafts: [], calcLog: [], referentIds: [VET],
+      purposes: { "poso-rt": { purpose: "prevention", sig: "sig-rt", byId: VET, at: now } },
+    };
     type AnyState = Record<string, unknown>;
 
     // 1. Écriture complète puis reconstitution : identique au départ, champ par champ.
@@ -2803,7 +2840,7 @@ test("Suppressions tracées, corbeille, ajustement du stock, posologies par esp�
   // Droit accordé à l'assistant par le DG
   applyRoleSettings({ assistant: { stock: "rcud" } });
   check(deleteProduct(c.db, ctx(ASST), { id: pid, reason: "doublon" }).ok, "le DG peut donner le droit de supprimer à l'assistant");
-  applyRoleSettings({});
+  applyRoleSettings(undefined);
   // Article déjà utilisé : masqué, stock sorti avec le motif
   const used = seed.products.find((p) => seed.lots.some((l) => l.productId === p.id && l.qtyAvailable > 0) && seed.movements.some((m) => m.productId === p.id))!;
   const st = seed.lots.filter((l) => l.productId === used.id).reduce((t, l) => t + l.qtyAvailable, 0);
@@ -5090,7 +5127,7 @@ test("Posologies par espèce libre et par usage", () => {
     {species:"x:Espèce test", purpose:"prevention",min:2,unit:"mg/kg"},
     {species:"ca",min:3,unit:"mg/kg"}
   ]}]})[0].posologies;
-  check(list[0].scheme.includes("Traitement") && list[1].scheme.includes("Prévention") && list[2].scheme.includes("non précisé"), "ancienne dose et usages distincts");
+  check(list[0].scheme.includes("Curatif") && list[1].scheme.includes("Préventif") && list[2].scheme.includes("non précisé"), "ancienne dose et usages distincts");
 });
 
 test("Encaissement indépendant des chiffres et des dépenses", () => {
@@ -6283,6 +6320,9 @@ import * as OP from "../src/lib/opening";
 import * as PS from "../src/lib/services/patientsService";
 import * as PRS from "../src/lib/services/prophylaxisService";
 import { energyWarning } from "../src/lib/petNutrition";
+import { accountJournal, journalMatches, journalPeriod } from "../src/lib/cashJournal";
+import * as CD from "../src/lib/services/counterDueService";
+import { counterDueOf, counterQueue, forgottenVisits } from "../src/lib/counterDue";
 import frMessages from "../src/messages/fr.json";
 test("v121 : menu par animaux, libellés complets, adresses uniques", () => {
   const items = frMessages.sidebar.items as Record<string, string>, groups = frMessages.sidebar.groups as Record<string, string>;
@@ -6342,6 +6382,84 @@ test("v123 : nombre de saillies, à la saisie ou après, toutes espèces", () =>
   const d1 = ok(rbUpd(b.db, C("2026-01-20T08:00"), { batchId: b.data!, femaleId: fem.id, patch: { services: ["2026-01-12"], serviceCounts: { "2026-01-12": 3 } } })).db;
   check(f(d1).serviceCounts!["2026-01-12"] === 3 && !Object.keys(f(ok(rbUpd(d1, C("2026-01-20T08:00"), { batchId: b.data!, femaleId: fem.id, patch: { services: [] } })).db).serviceCounts!).length, "lot d'élevage : nombre par date, retiré avec la date");
 });
+test("v128 : consultation envoyée au comptoir, encaissée ou laissée à crédit, avec ou sans médicaments", () => {
+  let d = structuredClone(db);
+  d.settings.alertRules = []; d.settings.splitSales = false; d.settings.tax = undefined;
+  const p = d.patients.find((x) => x.vitalStatus === "vivant" && !d.clients.find((c) => c.id === x.ownerId)?.isWalkIn && !d.consultations.some((c) => c.patientId === x.id && c.counter))!;
+  const prod = d.products.find((x) => x.status === "actif" && productStock(d, x.id, "est-abj", today) >= 5 && x.salePrice > 0)!;
+  const step = <T,>(r: ServiceResult<T>) => { if (!r.ok) throw new Error(r.error); d = r.db; return r.data; };
+  const base = d.consultations.find((c) => !c.legacy)!;
+  const mk = (id: string, priced = true): void => { d.consultations.unshift({ ...structuredClone(base), id, code: id, clientId: p.ownerId, patientId: p.id, establishmentId: "est-abj", date: today, status: "valide", financialStatus: "non_regle", invoiceId: undefined, legacy: undefined, administered: [], fromQuickRx: undefined, counter: undefined, acts: priced ? [{ id: `${id}-a`, label: "Consultation", qty: 1, unitPrice: 15000 }] : [] } as unknown as typeof base); };
+  const mine = () => counterQueue(d, "est-abj").find((x) => x.clientId === p.ownerId);
+  const stock = () => productStock(d, prod.id, "est-abj", today);
+  check(!CD.counterCheckout(d, ctx(ASST), { consultationIds: ["x"] }).ok, "sans le droit d'encaisser : refusé");
+  applyRoleSettings({ assistant: { encaissement: "rc", facturation: "rc" } }); // cabinet : facturation requise pour créer la facture (accueil la possède)
+  mk("K1", false);
+  check(!CD.sendToCounter(d, ctx(VET), { consultationIds: ["K1"] }).ok, "sans prix : refusé");
+  // 1. Actes seuls, assistant au comptoir.
+  mk("K2");
+  check(forgottenVisits(d, today, "est-abj").some((x) => x.consultations.some((c) => c.id === "K2")), "signalée tant qu'elle n'est pas envoyée");
+  step(CD.sendToCounter(d, ctx(VET), { consultationIds: ["K2"], note: "Client pressé" }));
+  check(mine()?.total === 15000 && d.notifications[0]!.id === "comptoir:K2" && d.notifications[0]!.toRoles!.includes("assistant"), "dans la liste, comptoir prévenu");
+  check(guardOperation(d.users.find((u) => u.id === ASST)!.roleId, "counterDueService.counterCheckout") === null, "l'assistant peut encaisser");
+  const inv = step(CD.counterCheckout(d, ctx(ASST), { consultationIds: ["K2"] }))!.invoiceIds;
+  check(inv.length === 1 && d.invoices.find((i) => i.id === inv[0])!.status === "validee", "facture créée et validée en une fois");
+  check(step(CD.counterCheckout(d, ctx(ASST), { consultationIds: ["K2"] }))!.invoiceIds.join() === inv.join(), "second clic : pas de seconde facture");
+  const cash = d.accounts.find((a) => a.type === "caisse" && a.establishmentId === "est-abj")!;
+  const pay = (n: number) => step(recordPayment(d, ctx(ASST), { clientId: p.ownerId, amount: n, method: "especes", accountId: cash.id, kind: "reglement", allocations: [{ invoiceId: inv[0]!, amount: n }], reference: "", note: "", opKey: `k2-${n}` }));
+  pay(5000);
+  check(mine()?.total === 10000, "paiement partiel : le reste s'affiche");
+  pay(10000);
+  check(!mine(), "tout réglé : sort de la liste");
+  // 2. Facture en brouillon faite par le vétérinaire : l'assistant l'encaisse quand même.
+  mk("K3");
+  step(createGroupedInvoice(d, ctx(VET), { clientId: p.ownerId, consultationIds: ["K3"] }));
+  step(CD.sendToCounter(d, ctx(VET), { consultationIds: ["K3"] }));
+  step(CD.counterCredit(d, ctx(ASST), { consultationIds: ["K3"] }));
+  check(!mine() && invoiceBalance(d, d.invoices.find((i) => i.id === d.consultations.find((c) => c.id === "K3")!.invoiceId)!) === 15000, "à crédit : hors de la liste, toujours dû");
+  // 3. Avec ordonnance : les médicaments passent par la vente, le stock sort une seule fois.
+  mk("K4");
+  const rx0 = d.prescriptions[0]!;
+  d.prescriptions.unshift({ ...structuredClone(rx0), id: "rx-K4", code: "RX-K4", orderId: "ord-K4", orderCode: "ORD-K4", consultationId: "K4", clientId: p.ownerId, patientId: p.id, productId: prod.id, quantity: 2, unitPrice: undefined, external: undefined, status: "validee", deliveries: [], billedInvoiceId: undefined, saleInvoiceId: undefined, counterSkippedAt: undefined, skipClosedAt: undefined, date: today });
+  step(CD.sendToCounter(d, ctx(VET), { consultationIds: ["K4"] }));
+  check(mine()?.total === 15000 + 2 * prod.salePrice && mine()!.meds.length === 1, "actes et médicaments dans le même total");
+  check(!CD.counterCredit(d, ctx(ASST), { consultationIds: ["K4"] }).ok, "crédit : médicaments à servir d'abord");
+  const s0 = stock(), ids = step(CD.counterCheckout(d, ctx(ASST), { consultationIds: ["K4"] }))!.invoiceIds;
+  check(ids.length === 1 && mine()!.meds.length === 1 && stock() === s0, "les médicaments restent à servir");
+  const all = 15000 + 2 * prod.salePrice;
+  step(counterSale(d, ctx(ASST), { clientId: p.ownerId, lines: [{ productId: prod.id, qty: 2, unitPrice: prod.salePrice, discountPct: 0, rxId: "rx-K4" }], settleInvoiceIds: ids, payment: { method: "especes", accountId: cash.id, amount: all }, opKey: "k4", taxIds: [] } as unknown as Parameters<typeof counterSale>[2]));
+  check(!mine() && stock() === s0 - 2, "tout réglé, stock sorti une fois");
+  // 4. Alerte du soir.
+  mk("K5");
+  const has = (h: string) => evaluateAlerts(d, `${today}T${h}:00:00`).some((a) => a.notif.rule === "consult_non_facturee" && a.items.some((i) => i.keys.includes("K5")));
+  check(!has("10") && has("19"), "actes non facturés signalés le soir seulement");
+  applyRoleSettings(undefined);
+});
+
+test("v127 : journal de caisse (toutes les opérations, solde après chacune, périodes)", () => {
+  for (const a of db.accounts) check(journalMatches(db, a.id), `le journal retombe sur le solde : ${a.name}`);
+  const d = structuredClone(db);
+  const A = d.accounts.find((a) => a.type === "caisse")!, B = d.accounts.find((a) => a.id !== A.id)!;
+  const D = (n: number) => addDaysT(today, n);
+  A.openingBalance = 50000; A.openingDate = D(-10);
+  const pay = d.payments[0]!, exp = d.expenses[0]!, tr = d.accountTransfers[0]!, bill = d.bills![0]!, fund = d.fundings?.[0];
+  d.payments = [{ ...pay, id: "p1", accountId: A.id, amount: 15000, date: `${D(-2)}T09:00:00` }];
+  d.expenses = [{ ...exp, id: "e1", accountId: A.id, amount: 5000, date: `${D(-2)}T15:00:00`, status: "approuvee", confidential: true, label: "Salaire X" }, { ...exp, id: "e2", accountId: A.id, amount: 999, date: D(-2), status: "en_attente" }];
+  d.accountTransfers = [{ ...tr, id: "t1", fromAccountId: A.id, toAccountId: B.id, amount: 10000, fees: 200, date: `${D(-1)}T10:00:00` }];
+  d.bills = [{ ...bill, payments: [{ id: "bp", date: `${D(-1)}T11:00:00`, amount: 3000, accountId: A.id, method: "especes", reference: "", byId: DG }] }];
+  d.closings = [{ id: "c1", date: D(-1), accountId: A.id, expected: 46800, counted: 46500, userId: DG, note: "", adjusted: true }];
+  d.fundings = [{ ...(fund ?? {}), id: "f1", code: "APP-1", kind: "pret", lender: "Banque", date: `${today}T08:00:00`, amount: 20000, accountId: A.id, repayments: [{ id: "r1", date: `${today}T09:00:00`, amount: 1000, accountId: A.id, byId: DG }], status: "en_cours", createdById: DG, createdAt: today }] as unknown as NonNullable<DemoDB["fundings"]>;
+  const all = accountJournal(d, A.id, false);
+  check(all.map((r) => r.balance).join() === "50000,65000,60000,49800,46800,46500,66500,65500", `soldes successifs (${all.map((r) => r.balance).join()})`);
+  check(journalMatches(d, A.id) && all.length === 8, "même solde que la carte du compte, dépense en attente ignorée");
+  check(all.some((r) => r.label === "Dépense confidentielle") && !all.some((r) => r.label.includes("Salaire")) && accountJournal(d, A.id, true).some((r) => r.label.includes("Salaire")), "libellé confidentiel réservé au DG");
+  const y = journalPeriod(all, D(-1), D(-1));
+  check(y.start === 60000 && y.in === 0 && y.out === 13500 && y.end === 46500 && y.rows.length === 3, "période : départ, entrées, sorties, fin");
+  const whole = journalPeriod(all, "0000-01-01", "9999-12-31");
+  check(whole.start === 50000 && whole.in === 35000 && whole.out === 19500 && whole.end === 65500, "ouverture comptée au départ, pas dans les entrées");
+  check(journalPeriod(all, D(-30), D(-20)).end === 0, "avant l'ouverture : zéro");
+});
+
 test("v126 : une alerte lue ne revient pas quand seul son texte change (jours de retard, montant), ni après les réglages", () => {
   let d = structuredClone(db);
   d.settings.alertRules = []; d.alertSeen = undefined; d.notifications = [];
@@ -6445,7 +6563,144 @@ test("v106-3 : redactForRole — dettes, sorties de stock et fiches du soir sans
   check(asst.movements.every((m) => m.userId === asRole("assistant").id) && asst.movements.length < d0.movements.length, "mouvements des autres retirés sans « f » stock");
 });
 
-console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);
+test("v129 : protocole par étapes (dates, montants, devis, dossier, délais gardés)", () => {
+  check(SP.stepDate("2026-01-31", { n: 1, unit: "mois" }) === "2026-02-28" && SP.stepDate("2026-12-28", { n: 2, unit: "mois" }) === "2027-02-28" && SP.stepDate("2026-01-01", { n: 2, unit: "semaine" }) === "2026-01-15", "dates : fin de mois, année suivante, semaines");
+  let d = structuredClone(db); const T129 = TS129, dg = ctx(DG);
+  const st = (id: string, n: number, unit: "jour" | "mois", title: string, price: number | undefined, kind: "vaccination" | "autre" = "autre") => ({ id, n, unit, title, why: `Pourquoi ${title}`, kind, price });
+  const base = { name: "Voyage", category: "autre", lines: [], validDays: 30, status: "actif" as const };
+  const steps = [st("c", 4, "mois", "Certificat", 20000), st("a", 0, "jour", "Puce et vaccin", 25000, "vaccination"), st("b", 1, "mois", "Prise de sang", 60000)];
+  check(!T129.savePackage(d, ctx(VET), { ...base, steps }).ok && !T129.savePackage(d, dg, { ...base, steps: [{ ...steps[0]!, title: " " }] }).ok, "réservé au DG, étape sans titre refusée");
+  const sv = T129.savePackage(d, dg, { ...base, steps }); if (!sv.ok) throw new Error(sv.error); d = sv.db;
+  const pkg = d.carePackages!.find((x) => x.id === sv.data)!, lines = packageLines129(d, pkg, {});
+  check(lines.map((l) => l.unitPrice).join() === "25000,60000,20000" && docTotal(lines) === 105000, "lignes dans l'ordre du calendrier");
+  check(SP.protocolText("V", steps, lines, "2026-01-01").includes("01/02/2026") && SP.protocolText("V", steps, lines).includes("Pourquoi Certificat"), "texte client avec dates et explications");
+  const pt = d.patients.find((x) => x.vitalStatus === "vivant")!, other = d.patients.find((x) => x.vitalStatus === "vivant" && x.ownerId !== pt.ownerId)!;
+  const q = IS129.createQuote(d, dg, { clientId: "", lines, validDays: 30, notes: "", packageId: pkg.id, protocol: { name: "Voyage", steps }, prospect: { name: "Awa" } }); if (!q.ok) throw new Error(q.error); d = q.db;
+  const start = addDays129(today, -10);
+  const go = PRS.startProtocol(d, dg, { quoteId: q.data, patientId: pt.id, startDate: start }); if (!go.ok) throw new Error(go.error); d = go.db;
+  const pl = () => d.prophylaxisPlans!.find((x) => x.id === go.data)!, qq = d.quotes.find((x) => x.id === q.data)!;
+  check(qq.status === "accepte" && qq.patientId === pt.id && qq.clientId === pt.ownerId, "devis accepté et relié à l'animal");
+  check(pl().steps.map((x) => x.price).join() === "25000,60000,20000" && pl().steps[1]!.note === "Pourquoi Prise de sang" && pl().steps[1]!.dueDate === SP.stepDate(start, steps[2]!), "étapes datées, avec montant et commentaire");
+  check(!PRS.startProtocol(d, dg, { quoteId: q.data, patientId: pt.id, startDate: start }).ok, "pas deux fois au dossier");
+  check(!PRS.startProtocol(d, dg, { quoteId: q.data, patientId: other.id, startDate: start }).ok, "animal d'un autre client refusé");
+  check(agendaReminders129(d, start, addDays129(today, 200), today).filter((r) => r.target?.planId === go.data).length === 3, "un rappel par étape");
+  const due = pl().steps[1]!.dueDate, dn = PRS.markProphyStepDone(d, dg, { planId: pl().id, stepId: pl().steps[0]!.id, date: today }); if (!dn.ok) throw new Error(dn.error); d = dn.db;
+  check(pl().steps[1]!.dueDate === addDays129(due, 10) && d.patients.find((x) => x.id === pt.id)!.vaccinations[0]!.date === today, "étape faite 10 jours plus tard : la suite décale, le vaccin est au carnet");
+});
+test("v130 : paiement au comptoir en une fenêtre (actes, médicaments, deux moyens, crédit, taxes)", () => {
+  let d = structuredClone(db);
+  d.settings.splitSales = false; d.settings.tax = undefined;
+  applyRoleSettings({ assistant: { encaissement: "rc", facturation: "rc" } }); // cabinet : facturation requise pour créer la facture (accueil la possède)
+  const step = <T,>(r: ServiceResult<T>) => { if (!r.ok) throw new Error(r.error); d = r.db; return r.data; };
+  const p = d.patients.find((x) => x.vitalStatus === "vivant" && !d.clients.find((c) => c.id === x.ownerId)?.isWalkIn && !d.consultations.some((c) => c.patientId === x.id && c.counter))!;
+  const prod = d.products.find((x) => x.status === "actif" && productStock(d, x.id, "est-abj", today) >= 5 && x.salePrice > 0)!;
+  const base = d.consultations.find((c) => !c.legacy)!, rx0 = d.prescriptions[0]!;
+  const mk = (id: string, qty = 0) => {
+    d.consultations.unshift({ ...structuredClone(base), id, code: id, clientId: p.ownerId, patientId: p.id, establishmentId: "est-abj", date: today, status: "valide", financialStatus: "non_regle", invoiceId: undefined, legacy: undefined, administered: [], fromQuickRx: undefined, counter: undefined, acts: [{ id: `${id}a`, label: "Consultation", qty: 1, unitPrice: 15000 }] });
+    if (qty) d.prescriptions.unshift({ ...structuredClone(rx0), id: `rx-${id}`, code: `RX-${id}`, orderId: `o-${id}`, orderCode: `O-${id}`, consultationId: id, clientId: p.ownerId, patientId: p.id, productId: prod.id, quantity: qty, unitPrice: undefined, external: undefined, status: "validee", deliveries: [], billedInvoiceId: undefined, saleInvoiceId: undefined, counterSkippedAt: undefined, skipClosedAt: undefined });
+    step(CD.sendToCounter(d, ctx(VET), { consultationIds: [id] }));
+  };
+  const mine = () => counterQueue(d, "est-abj").find((x) => x.clientId === p.ownerId);
+  const stock = () => productStock(d, prod.id, "est-abj", today);
+  const cash = d.accounts.find((a) => a.type === "caisse" && a.establishmentId === "est-abj")!.id, momo = d.accounts.find((a) => a.type === "mobile_money")!.id;
+  const left = (ids: string[]) => ids.reduce((s, i) => s + invoiceBalance(d, d.invoices.find((x) => x.id === i)!), 0);
+  const med = 2 * prod.salePrice;
+  mk("P1", 2);
+  const s0 = stock(), n0 = d.payments.length;
+  check(counterBill130(d, mine()!).total === 15000 + med && counterBill130(d, mine()!, ["rx-P1"]).total === 15000, "total avec et sans le médicament");
+  const two = { consultationIds: ["P1"], opKey: "cp-t1", parts: [{ method: "especes" as const, accountId: cash, amount: 10000 }, { method: "mobile_money" as const, operator: "wave" as const, accountId: momo, amount: 5000 + med }] };
+  const a = step(CD.counterPay(d, ctx(ASST), two))!;
+  check(a.invoiceIds.length === 2 && left(a.invoiceIds) === 0 && !mine() && stock() === s0 - 2 && d.payments.slice(0, d.payments.length - n0).reduce((s, x) => s + x.amount, 0) === 15000 + med, "tout payé en deux moyens, stock sorti une fois");
+  const again = CD.counterPay(d, ctx(ASST), two);
+  check(again.ok && again.db.payments.length === d.payments.length && productStock(again.db, prod.id, "est-abj", today) === s0 - 2, "double clic : pas de second paiement");
+  mk("P2", 1);
+  const s1 = stock(), b = step(CD.counterPay(d, ctx(ASST), { consultationIds: ["P2"], opKey: "cp-t2", skippedRxIds: ["rx-P2"], parts: [{ method: "especes", accountId: cash, amount: 5000 }] }))!;
+  check(b.invoiceIds.length === 1 && left(b.invoiceIds) === 10000 && !mine() && stock() === s1 && !!d.prescriptions.find((x) => x.id === "rx-P2")!.counterSkippedAt, "médicament non pris : rappel ; reste à crédit");
+  mk("P3", 1);
+  const c = step(CD.counterPay(d, ctx(ASST), { consultationIds: ["P3"], opKey: "cp-t3", parts: [{ method: "especes", accountId: cash, amount: 0 }] }))!;
+  check(left(c.invoiceIds) === 15000 + prod.salePrice && !mine() && stock() === s1 - 1, "0 reçu : tout à crédit, médicament remis");
+  mk("P4", stock() + 1);
+  const n = d.invoices.length, ko = CD.counterPay(d, ctx(ASST), { consultationIds: ["P4"], opKey: "cp-t4", parts: [{ method: "especes", accountId: cash, amount: 99 }] });
+  check(!ko.ok && d.invoices.length === n && !!mine(), "stock insuffisant : refusé, rien n'est créé");
+  d.consultations = d.consultations.filter((x) => x.id !== "P4"); d.prescriptions = d.prescriptions.filter((x) => x.id !== "rx-P4");
+  d.settings.tax = { taxes: [{ id: "tva", label: "TVA", ratePct: 18 }], defaultIds: ["tva"] } as unknown as typeof d.settings.tax;
+  mk("P5", 1);
+  const t = counterBill130(d, mine()!).total;
+  const e = step(CD.counterPay(d, ctx(ASST), { consultationIds: ["P5"], opKey: "cp-t5", parts: [{ method: "especes", accountId: cash, amount: t }] }))!;
+  check(t > 15000 + prod.salePrice && left(e.invoiceIds) === 0, "avec taxes : le total affiché solde exactement les factures");
+  applyRoleSettings(undefined);
+});
+test("v131 : posologies préventives et curatives, jamais la dose d'une autre espèce", () => {
+  check(PU.purposeFromText("Préventif") === "prevention" && PU.purposeFromText("Anaplasmose / prévention") === "les_deux" && PU.purposeFromText("Prévention et traitement") === "les_deux" && PU.purposeFromText("Traitement préventif") === "prevention" && PU.purposeFromText("Curatif") === "traitement" && PU.purposeFromText("Entretien") === undefined && PU.purposeFromText("") === undefined, "lecture du texte source, sans deviner");
+  const doses = { labelDoses: [{ qty: 1, unit: "mL", perKg: 10, species: "Bovins", purpose: "prevention" as const }, { qty: 2, unit: "mL", perKg: 10, species: "Bovins", purpose: "traitement" as const }, { qty: 9, unit: "mL", perKg: 10, species: "Chien" }] };
+  const bo = labelDosesFor131(doses, 100, "Bovin");
+  check(bo.length === 2 && bo.map((x) => x.value).join() === "10,20" && bo[0]!.dose.purpose === "prevention", "les deux doses de l'espèce sont proposées");
+  check(labelDosesFor131(doses, 4, "Chat").length === 0, "chat : la dose du chien n'est pas proposée");
+  const eq = { labelDoses: [{ qty: 1, unit: "mL", perKg: 10, species: "Chevaux" }, { qty: 5, unit: "mL", perKg: 10, species: "Chèvres" }] };
+  check(labelDosesFor131(eq, 100, "Équidé").map((x) => x.value).join() === "10" && labelDosesFor131(eq, 20, "Caprin").map((x) => x.value).join() === "10", "cheval et chèvre distingués");
+  check(labelDosesFor131({ labelDoses: [{ qty: 1, unit: "mL", perKg: 10 }] }, 20, "Chat").length === 1, "dose sans espèce : pour toutes");
+  const cp = { labelDoses: [{ qty: 1, unit: "comprimé", perKg: 10 }] };
+  check(labelDosesFor131(cp, 0.84)[0]!.value === 0 && !!labelDosesFor131(cp, 0.84)[0]!.warning && labelDosesFor131(cp, 1.7)[0]!.warning!.includes("+47 %") && !labelDosesFor131(cp, 10)[0]!.warning, "petit poids : arrondi nul ou trop fort signalé");
+  let d = structuredClone(db);
+  const iso = allMolecules131(d).find((m) => /isom[ée]tamidium/i.test(m.name))!;
+  const prev = iso.posologies.find((p) => p.scheme.includes("Préventif"))!, u = PU.purposeOf(d, prev);
+  check(u.purpose === "prevention" && !u.sure, "formulaire : étiquette tirée du texte, à valider");
+  const item = { id: prev.id, sig: PU.posologySig(prev) };
+  check(!PH131.setPosologyPurpose(d, ctx(ASST), { name: iso.name, items: [item], purpose: "prevention" }).ok, "classement réservé au vétérinaire référent");
+  const r = PH131.setPosologyPurpose(d, ctx(DG), { name: iso.name, items: [item], purpose: "traitement" }); if (!r.ok) throw new Error(r.error); d = r.db;
+  check(PU.purposeOf(d, prev).purpose === "traitement" && PU.purposeOf(d, prev).sure, "le classement du vétérinaire l'emporte");
+  check(PU.purposeOf(d, { ...prev, max: prev.max + 1 }).sure === false, "dose modifiée : à reclasser");
+  const prod = { ...d.products[0]!, composition: [{ moleculeId: iso.id }], concentration: { value: 10, unit: "mg/mL" as const }, clinicUse: undefined, labelDoses: undefined };
+  const sp = prev.species === "bo" ? "Bovin" : prev.species === "ov" ? "Ovin" : "Caprin";
+  const sug = suggestDoses131(structuredClone(db), prod, sp, 100);
+  check(sug.length === 2 && new Set(sug.map((x) => x.purpose)).size === 2 && sug[0]!.qty !== sug[1]!.qty, "deux doses proposées, chacune avec son usage");
+});
+
+test("v130 (cabinet) : garanties argent et stock — rejeu sans réécriture, panne au milieu sans écriture, stock sorti une seule fois", () => {
+  let d = structuredClone(db);
+  d.settings.splitSales = false; d.settings.tax = undefined;
+  applyRoleSettings({ assistant: { encaissement: "rc", facturation: "rc" } });
+  const step = <T,>(r: ServiceResult<T>) => { if (!r.ok) throw new Error(r.error); d = r.db; return r.data; };
+  const p = d.patients.find((x) => x.vitalStatus === "vivant" && !d.clients.find((c) => c.id === x.ownerId)?.isWalkIn && !d.consultations.some((c) => c.patientId === x.id && c.counter))!;
+  const prod = d.products.find((x) => x.status === "actif" && productStock(d, x.id, "est-abj", today) >= 5 && x.salePrice > 0)!;
+  const base = d.consultations.find((c) => !c.legacy)!, rx0 = d.prescriptions[0]!;
+  const mk = (id: string, qty = 0) => {
+    d.consultations.unshift({ ...structuredClone(base), id, code: id, clientId: p.ownerId, patientId: p.id, establishmentId: "est-abj", date: today, status: "valide", financialStatus: "non_regle", invoiceId: undefined, legacy: undefined, administered: [], fromQuickRx: undefined, counter: undefined, acts: [{ id: `${id}a`, label: "Consultation", qty: 1, unitPrice: 15000 }] });
+    if (qty) d.prescriptions.unshift({ ...structuredClone(rx0), id: `rx-${id}`, code: `RX-${id}`, orderId: `o-${id}`, orderCode: `O-${id}`, consultationId: id, clientId: p.ownerId, patientId: p.id, productId: prod.id, quantity: qty, unitPrice: undefined, external: undefined, status: "validee", deliveries: [], billedInvoiceId: undefined, saleInvoiceId: undefined, counterSkippedAt: undefined, skipClosedAt: undefined });
+    step(CD.sendToCounter(d, ctx(VET), { consultationIds: [id] }));
+  };
+  const stock = () => productStock(d, prod.id, "est-abj", today);
+  const cash = d.accounts.find((a) => a.type === "caisse" && a.establishmentId === "est-abj")!.id;
+
+  // Rejeu : même payKey (double clic) et autre clé (second onglet) sur des consultations réglées → rien réécrit.
+  mk("D1");
+  step(CD.counterPay(d, ctx(ASST), { consultationIds: ["D1"], opKey: "cp-d1", parts: [{ method: "especes", accountId: cash, amount: 15000 }] }));
+  const nPay = d.payments.length, nInv = d.invoices.length, s1 = stock();
+  const parts = [{ method: "especes" as const, accountId: cash, amount: 15000 }];
+  const again = CD.counterPay(d, ctx(ASST), { consultationIds: ["D1"], opKey: "cp-d1", parts });
+  const other = CD.counterPay(d, ctx(ASST), { consultationIds: ["D1"], opKey: "cp-d1-autre-onglet", parts });
+  check(again.ok && other.ok && again.db === d && other.db === d, "rejeu : même état renvoyé, rien réécrit");
+  check(d.payments.length === nPay && d.invoices.length === nInv && stock() === s1, "un seul encaissement, stock inchangé");
+
+  // Panne au milieu : le second moyen de paiement est refusé → ni facture, ni paiement, ni sortie de stock.
+  mk("D2", 1);
+  const momo = d.accounts.find((a) => a.type === "mobile_money")!.id;
+  const ko = CD.counterPay(d, ctx(ASST), { consultationIds: ["D2"], opKey: "cp-d2", parts: [{ method: "especes", accountId: cash, amount: 5000 }, { method: "especes", accountId: momo, amount: 10000 }] });
+  check(!ko.ok && d.payments.length === nPay && d.invoices.length === nInv && stock() === s1, "second moyen invalide : rien n'est écrit");
+  check(counterQueue(d, "est-abj").some((x) => x.consultations.some((c) => c.id === "D2")), "la consultation reste à régler");
+
+  // Parcours facture classique : l'ordonnance facturée n'est jamais revendue au comptoir.
+  d.consultations.unshift({ ...structuredClone(base), id: "D3", code: "D3", clientId: p.ownerId, patientId: p.id, establishmentId: "est-abj", date: today, status: "valide", financialStatus: "non_regle", invoiceId: undefined, legacy: undefined, administered: [], fromQuickRx: undefined, counter: undefined, acts: [{ id: "D3a", label: "Consultation", qty: 1, unitPrice: 15000 }] });
+  d.prescriptions.unshift({ ...structuredClone(rx0), id: "rx-D3", code: "RX-D3", orderId: "o-D3", orderCode: "O-D3", consultationId: "D3", clientId: p.ownerId, patientId: p.id, productId: prod.id, quantity: 3, unitPrice: undefined, external: undefined, status: "validee", deliveries: [], billedInvoiceId: undefined, saleInvoiceId: undefined, counterSkippedAt: undefined, skipClosedAt: undefined });
+  const s3 = stock();
+  const gi = step(createGroupedInvoice(d, ctx(VET), { clientId: p.ownerId, consultationIds: ["D3"] }))!;
+  check(d.prescriptions.find((x) => x.id === "rx-D3")!.billedInvoiceId === gi, "médicament porté par la facture classique");
+  step(CD.sendToCounter(d, ctx(VET), { consultationIds: ["D3"] }));
+  const due3 = counterDueOf(d, d.consultations.filter((c) => c.id === "D3"));
+  check(due3.meds.length === 0 && stock() === s3, "ordonnance déjà facturée : exclue de la vente au comptoir, stock non débité");
+  applyRoleSettings(undefined);
+});
+
 if (failed) process.exit(1);
 
 

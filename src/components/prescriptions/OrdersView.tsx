@@ -1,5 +1,7 @@
 "use client";
 
+import PurposeChip from "@/components/pharma/PurposeChip";
+import { purposeLabel } from "@/lib/pharma/purpose";
 import { greetName } from "@/lib/humanText";
 import { waText } from "@/lib/humanText";
 import { rxDrugName } from "@/lib/services/prescriptionsService";
@@ -171,7 +173,7 @@ export function OrderReader({ g, onClose }: { g: OrderGroup; onClose: () => void
                   <p className="font-medium text-gray-900 dark:text-white">{i + 1}. {rxDrugName(db, l)}{l.form ? ` — ${l.form}` : ""}</p>
                   <StatusBadge kind="prescription" value={l.status} />
                 </div>
-                <p className="text-theme-sm text-gray-700 dark:text-gray-300"><strong>{l.dose}</strong>{l.route ? ` · voie ${l.route}` : ""}{l.frequency ? ` · ${l.frequency}` : ""}{l.duration ? ` · pendant ${l.duration}` : ""}</p>
+                <p className="text-theme-sm text-gray-700 dark:text-gray-300"><PurposeChip purpose={l.purpose} className="me-1.5" /><strong>{l.dose}</strong>{l.route ? ` · voie ${l.route}` : ""}{l.frequency ? ` · ${l.frequency}` : ""}{l.duration ? ` · pendant ${l.duration}` : ""}</p>
                 <p className="text-theme-xs text-gray-500">Quantité prescrite : {l.quantity} · délivrée : {delivered}{l.deliveries.length ? ` (${l.deliveries.map((d) => `${userName(db, d.userId)} le ${formatDate(d.date.slice(0, 10))}`).join(", ")})` : ""}</p>
                 {l.instructions && <p className="mt-1 whitespace-pre-line text-theme-sm text-gray-700 dark:text-gray-300">{l.instructions}</p>}
               </li>
@@ -237,7 +239,7 @@ export function OrderGroupsList({ rows, emptyText = "Aucune ordonnance.", openFi
                       <li key={l.id} className="text-theme-sm">
                         <span className="font-medium text-gray-900 dark:text-white">{i + 1}. {rxDrugName(db, l)}</span>
                         {l.external && <span className="ms-2 rounded border border-gray-400 px-1 text-[10px]">à acheter en pharmacie</span>}
-                        <span className="block text-gray-700 dark:text-gray-300">{[l.dose, l.route && `voie ${l.route}`, l.frequency, l.duration && `pendant ${l.duration}`].filter(Boolean).join(" · ")} · quantité {l.quantity}</span>
+                        <span className="block text-gray-700 dark:text-gray-300">{[l.purpose && purposeLabel(l.purpose), l.dose, l.route && `voie ${l.route}`, l.frequency, l.duration && `pendant ${l.duration}`].filter(Boolean).join(" · ")} · quantité {l.quantity}</span>
                         {l.instructions && <span className="block text-theme-xs text-gray-600 dark:text-gray-400">{l.instructions}</span>}
                       </li>
                     ))}

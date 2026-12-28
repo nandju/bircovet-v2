@@ -10,9 +10,9 @@ import { formatDate } from "@/lib/format";
 import { useState } from "react";
 
 /** Bouton « Consentement » : choisir un modèle, préciser l'acte et le coût, relire le texte, imprimer pour signature. */
-export default function ConsentButton({ patientId, act = "", label = "Consentement" }: { patientId: string; act?: string; label?: string }) {
+export default function ConsentButton({ patientId, act = "", label = "Consentement", onClosed }: { patientId: string; act?: string; label?: string; /** Ouvert depuis un menu : pas de bouton, prévient à la fermeture. */ onClosed?: () => void }) {
   const { db, today } = useDemo();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!onClosed);
   const [print, setPrint] = useState(false);
   const [tplId, setTplId] = useState("chirurgie");
   const [acte, setActe] = useState(act);
@@ -25,10 +25,10 @@ export default function ConsentButton({ patientId, act = "", label = "Consenteme
   const owner = db.clients.find((c) => c.id === pt?.ownerId);
   return (
     <>
-      <Button size="sm" variant="outline" onClick={() => { setOpen(true); setBody(""); }}>{label}</Button>
+      {!onClosed && <Button size="sm" variant="outline" onClick={() => { setOpen(true); setBody(""); }}>{label}</Button>}
       {open && (
-        <AppModal isOpen onClose={() => setOpen(false)} size="lg" title="Formulaire de consentement" description="Modèle générique : relisez-le et adaptez-le à votre pratique avant de le faire signer."
-          footer={<><Button size="sm" variant="outline" onClick={() => setOpen(false)}>Fermer</Button><Button size="sm" onClick={() => { if (!body) setBody(fill()); setPrint(true); }}>Imprimer pour signature</Button></>}>
+        <AppModal isOpen onClose={() => { setOpen(false); onClosed?.(); }} size="lg" title="Formulaire de consentement" description="Modèle générique : relisez-le et adaptez-le à votre pratique avant de le faire signer."
+          footer={<><Button size="sm" variant="outline" onClick={() => { setOpen(false); onClosed?.(); }}>Fermer</Button><Button size="sm" onClick={() => { if (!body) setBody(fill()); setPrint(true); }}>Imprimer pour signature</Button></>}>
           <div className="space-y-3">
             <SelectField label="Modèle" value={tplId} onChange={(x) => { setTplId(x); setBody(""); }} options={CONSENT_TEMPLATES.map((t) => ({ value: t.id, label: t.title }))} />
             {tpl.needsAct ? (
@@ -44,7 +44,7 @@ export default function ConsentButton({ patientId, act = "", label = "Consenteme
           </div>
         </AppModal>
       )}
-      <PrintFrame open={print} onClose={() => setPrint(false)} title={tpl.title}>
+      <PrintFrame open={print} onClose={() => { setPrint(false); onClosed?.(); }} title={tpl.title}>
         <article className="mx-auto w-[190mm] bg-white p-[10mm] text-[11.5px] leading-relaxed text-gray-900">
           <PrintHeader forClient title={tpl.title} />
           <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1">

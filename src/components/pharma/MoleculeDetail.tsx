@@ -13,7 +13,9 @@ import { rulesFor } from "@/lib/pharma/compute";
 import { familyName, FAMILIES, rangeText, SOURCES, speciesOf, type SpeciesCode } from "@/lib/pharma/model";
 import { findMolecule, pharmaOf, productsWith, statusOf, STATUS_LABELS } from "@/lib/pharma/state";
 import { formatDateTime } from "@/lib/format";
-import { setMoleculeStatus } from "@/lib/services/pharmaService";
+import PurposeChip, { PurposePicker } from "./PurposeChip";
+import { posologySig, purposeOf } from "@/lib/pharma/purpose";
+import { setMoleculeStatus, setPosologyPurpose } from "@/lib/services/pharmaService";
 import type { MoleculeStatus } from "@/lib/types";
 import { entriesForMolecule } from "@/lib/drugIndex";
 import { cn } from "@/utils";
@@ -59,7 +61,7 @@ export default function MoleculeDetail({ id }: { id: string }) {
 
       <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border px-4 py-3", status === "valide" ? "border-success-200 bg-success-25 dark:border-success-800 dark:bg-success-500/10" : "border-warning-200 bg-warning-25 dark:border-warning-800 dark:bg-warning-500/10")}>
         <span className={cn("rounded-full px-2 py-0.5 text-theme-xs font-semibold", STATUS_CHIP[status])}>{STATUS_LABELS[status]}</span>
-        <span className="min-w-0 flex-1 text-sm text-gray-700 dark:text-gray-300">
+        <span className="min-w-0 flex-1 basis-60 text-sm text-gray-700 dark:text-gray-300">
           {status === "valide" && state?.validatedById ? `Validée par ${db.users.find((u) => u.id === state.validatedById)?.name} le ${formatDateTime(state.validatedAt!)}.` : status === "retire" ? "Fiche retirée : ne plus utiliser." : "Non validée : les posologies sont des références à vérifier sur le RCP avant usage."}
           {state ? ` Version ${state.version}.` : ""}
         </span>
@@ -90,6 +92,7 @@ export default function MoleculeDetail({ id }: { id: string }) {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-6">
         <section className="min-w-0 rounded-3xl border border-gray-200/70 bg-white shadow-cliva lg:col-span-2 dark:border-gray-800 dark:bg-white/3">
           <h2 className="px-4 pt-4 pb-2 text-base font-semibold text-gray-800 sm:px-5 dark:text-white/90">Posologies · {sp ? speciesOf(sp)?.name : ""}</h2>
+          {referent && posos.length > 1 && <div className="px-4 pb-3 sm:px-5"><PurposePicker withBoth label="Classer toutes ces posologies" value={undefined} onChange={(purpose) => run(setPosologyPurpose, { name: m.name, items: posos.map((p) => ({ id: p.id, sig: posologySig(p) })), purpose })} /></div>}
           {posos.length === 0 ? (
             <p className="px-5 pb-5 text-sm text-gray-500">Pas de posologie calculable pour cette espèce (protocole spécifique ou texte seul ci-dessous).</p>
           ) : (
@@ -97,7 +100,7 @@ export default function MoleculeDetail({ id }: { id: string }) {
               {posos.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center gap-3 border-t border-gray-100 px-4 py-3 sm:px-5 dark:border-gray-800">
                   <span className="min-w-0 flex-1 basis-56">
-                    <span className="block text-sm font-semibold text-gray-800 tabular-nums dark:text-white/90">{rangeText(p)}</span>
+                    <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-800 tabular-nums dark:text-white/90">{rangeText(p)}<PurposeChip {...purposeOf(db, p)} /></span>
                     <span className="block text-theme-xs text-gray-600 dark:text-gray-400">
                       {p.scheme ? `${p.scheme} · ` : ""}
                       {p.route} · {p.frequency}
@@ -105,6 +108,7 @@ export default function MoleculeDetail({ id }: { id: string }) {
                     </span>
                     {p.alert && <span className={cn("mt-1 inline-block rounded-md border px-2 py-0.5 text-[11px]", ALERT_STYLE[p.alert.level])}>{p.alert.text}</span>}
                   </span>
+                  {referent && <PurposePicker withBoth value={purposeOf(db, p).sure ? purposeOf(db, p).purpose : undefined} onChange={(purpose) => run(setPosologyPurpose, { name: m.name, items: [{ id: p.id, sig: posologySig(p) }], purpose })} />}
                   <Link href={`/stock/calculateur?molecule=${m.id}&espece=${p.species}&posologie=${p.id}`} className="rounded-lg bg-brand-50 px-3 py-1.5 text-theme-xs font-medium text-brand-700 hover:bg-brand-100 dark:bg-brand-500/15 dark:text-brand-300">Calculer</Link>
                 </li>
               ))}
