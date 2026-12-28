@@ -223,6 +223,10 @@ export const COLLECTIONS: CollectionSpec[] = [
   // Nouveautés v119 : validations des posologies d’antidotes — objets uniques (une ligne « current »), comme bonusRules.
   { key: "toxValidation", model: "DataToxValidation", table: "tox_validation", objectRow: "current", index: [], scalars: [S("hash", "hash"), S("at", "at", "date"), S("by_id", "byId")], fks: [] },
   { key: "toxFarmValidation", model: "DataToxFarmValidation", table: "tox_farm_validation", objectRow: "current", index: [], scalars: [S("hash", "hash"), S("at", "at", "date"), S("by_id", "byId")], fks: [] },
+  // Nouveautés v126 : dossiers de reproduction (la fiche complète vit dans `data`) ;
+  // validations des repères du guide — objet unique « current » (le dictionnaire par espèce est dans `data`).
+  { key: "reproCases", model: "DataReproCase", table: "repro_cases", index: ["code", "patient_id", "day"], scalars: [code, S("day", "createdAt", "date"), S("status", "closed.result"), S("planned_on", "plannedOn", "date"), S("day_zero", "dayZero", "date")], fks: [F("patient_id", "femaleId", "patients"), F("male_id", "maleId", "patients"), F("litter_id", "litterId", "litters"), F("user_id", "createdById", "users")] },
+  { key: "reproValidation", model: "DataReproValidation", table: "repro_validation", objectRow: "current", index: [], scalars: [], fks: [] },
 ];
 
 /** Tables singleton (une ligne par clinique ; contenu intégral en jsonb). */

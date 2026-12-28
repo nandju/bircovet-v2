@@ -101,7 +101,7 @@ export default function TrainingParticipants({ s }: { s: TrainingSession }) {
         </select>
         <span className="ms-auto self-center text-theme-xs text-gray-500">{rows.length} personne(s)</span>
       </div>
-      <div className="custom-scrollbar overflow-x-auto">
+      <div className="custom-scrollbar relative overflow-x-auto">
         <table className="min-w-full text-sm">
           <thead>
             <tr className="border-b border-gray-100 text-theme-xs text-gray-500 dark:border-gray-800">

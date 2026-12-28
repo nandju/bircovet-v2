@@ -1,3 +1,4 @@
+import { lastVaccines } from "../preventionStatus";
 import { docTotal, invoiceBalance, isActiveInvoice, isLowStock, lotUsable, productStock } from "../calc";
 import { receiptsOn } from "../daily";
 import { dueFixedCharges } from "../fixedCharges";
@@ -247,9 +248,7 @@ function rappelsVaccins(ctx: ToolCtx): ToolResult {
   for (const p of db.patients) {
     if (p.archived || p.vitalStatus !== "vivant") continue;
     // Dernier vaccin de chaque nom : son rappel seulement.
-    const last = new Map<string, (typeof p.vaccinations)[number]>();
-    for (const v of p.vaccinations) if (!last.has(v.name) || last.get(v.name)!.date < v.date) last.set(v.name, v);
-    for (const v of last.values()) {
+    for (const v of lastVaccines(p)) {
       if (!v.nextDue) continue;
       const d = v.nextDue.slice(0, 10);
       if (d < since || d > until) continue;
@@ -336,9 +335,7 @@ function ficheAnimal(ctx: ToolCtx, args: ToolArgs): ToolResult {
     for (const c of cons) lines.push(`Consultation du ${formatDate(c.date)} : ${c.reason || "motif non précisé"}${c.diagnosis ? ` → ${c.diagnosis}` : ""}`);
     if (!cons.length) lines.push("Aucune consultation enregistrée.");
   }
-  const vacc = new Map<string, (typeof p.vaccinations)[number]>();
-  for (const v of p.vaccinations) if (!vacc.has(v.name) || vacc.get(v.name)!.date < v.date) vacc.set(v.name, v);
-  for (const v of vacc.values()) lines.push(`Vaccin ${v.name} : fait le ${formatDate(v.date)}${v.nextDue ? `, rappel ${v.nextDue.slice(0, 10) < today ? "en retard depuis" : "prévu"} le ${formatDate(v.nextDue)}` : ""}`);
+  for (const v of lastVaccines(p)) lines.push(`Vaccin ${v.name} : fait le ${formatDate(v.date)}${v.nextDue ? `, rappel ${v.nextDue.slice(0, 10) < today ? "en retard depuis" : "prévu"} le ${formatDate(v.nextDue)}` : ""}`);
   const courses = (db.treatments ?? []).filter((c) => c.patientId === p.id && (c.status === "actif" || c.status === "prevu"));
   for (const c of courses) lines.push(`Traitement ${c.status === "prevu" ? "à mettre en place" : "en cours"} : ${c.label}${c.dose ? `, ${c.dose}` : ""}`);
   const hosp = db.hospitalizations.find((h) => h.patientId === p.id && h.status === "en_cours");

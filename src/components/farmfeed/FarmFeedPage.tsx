@@ -1,5 +1,6 @@
 "use client";
 
+import AnimalSwitch from "@/components/common/AnimalSwitch";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import Tabs from "@/components/ui/tabs/Tabs";
 import { useDemo } from "@/context/DemoStoreContext";
@@ -18,6 +19,7 @@ export default function FarmFeedPage() {
   return (
     <div className="space-y-4">
       <PageBreadcrumb pageTitle="Alimentation du bétail" subtitle="Rations des ruminants et du cheval, aliments pour volailles, porcs et lapins, ration du jour et eau, méthodes (ensilage, paille traitée, blocs) et conseils à remettre aux éleveurs" trail={[{ label: "Exploitations", href: "/exploitations" }]} />
+      <AnimalSwitch page="alimentation" farm />
       <Tabs
         active={tab}
         onChange={setTab}

@@ -1,5 +1,5 @@
 import { agendaAlertSettings, agendaDelta, MINUTE_CHOICES, type AgendaAlertSettings } from "../agendaAlerts";
-import { ALERT_DEFS, evaluateAlerts, type PendingAlert } from "../alerts";
+import { ALERT_DEFS, evaluateAlerts, itemsKey, rulesOf, type PendingAlert } from "../alerts";
 import type { AppNotification } from "../types";
 import { addDays } from "../format";
 import type { AlertRule } from "../types";
@@ -11,7 +11,7 @@ import { fail, notify, produce, type Service } from "./core";
  * - éléments seulement réglés : la notification est mise à jour sans redevenir « non lue » ;
  * - tout réglé : elle disparaît ;
  * - éléments nouveaux : une notification non lue qui dit combien sont nouveaux.
- * Un rappel complet revient au plus tous les 14 jours si la situation n'est toujours pas réglée.
+ * Seules les alertes critiques (soins) reviennent, au plus tous les 14 jours, si la situation n'est toujours pas réglée.
  */
 export const runAlertScan: Service<Record<string, never>, number> = (db, ctx) =>
   produce(db, (d) => {
@@ -25,25 +25,30 @@ export const runAlertScan: Service<Record<string, never>, number> = (db, ctx) =>
     let sent = 0;
     for (const a of pending) {
       const before = seen[a.audience];
-      const fresh = a.labels.filter((l) => !before?.labels.includes(l));
-      const reminder = !!before && before.at < addDays(today, -14);
+      const keys = a.items.flatMap((x) => x.keys);
+      // Repères enregistrés par une version plus ancienne : on les remplace sans renvoyer d'alerte.
+      const old = !!before && before.v !== 2;
+      const fresh = old ? [] : a.items.filter((x) => x.keys.some((k) => !before?.labels.includes(k))).map((x) => x.label);
+      const reminder = !!before && !old && a.notif.level === "critique" && !!a.notif.rule?.startsWith("traitement_") && before.at < addDays(today, -14);
       const current = d.notifications.find((n) => sameAudience(n, a));
       if (firstRun && current) {
         Object.assign(current, { title: a.notif.title, body: a.notif.body });
-        seen[a.audience] = { labels: a.labels, at: today };
+        seen[a.audience] = { labels: keys, at: today, v: 2 };
         continue;
       }
       if (!fresh.length && !reminder) {
         // Rien de nouveau : on met le texte à jour (éléments réglés) sans toucher à « lu ».
         if (current) Object.assign(current, { title: a.notif.title, body: a.notif.body });
-        seen[a.audience] = { labels: a.labels, at: before!.at };
+        seen[a.audience] = { labels: keys, at: before!.at, v: 2 };
         continue;
       }
       d.notifications = d.notifications.filter((n) => !sameAudience(n, a));
-      const title = before && fresh.length && fresh.length < a.labels.length ? `${a.notif.title} — ${fresh.length} nouveau${fresh.length > 1 ? "x" : ""}` : a.notif.title;
-      const body = before && fresh.length && fresh.length < a.labels.length ? `Nouveau : ${fresh.slice(0, 3).join(" ; ")}${fresh.length > 3 ? ` … (+${fresh.length - 3})` : ""}` : a.notif.body;
+      const title = before && fresh.length && fresh.length < a.items.length ? `${a.notif.title} — ${fresh.length} nouveau${fresh.length > 1 ? "x" : ""}` : a.notif.title;
+      const body = before && fresh.length && fresh.length < a.items.length ? `Nouveau : ${fresh.slice(0, 3).join(" ; ")}${fresh.length > 3 ? ` … (+${fresh.length - 3})` : ""}` : a.notif.body;
       notify(d, ctx, { ...a.notif, title, body });
-      seen[a.audience] = { labels: a.labels, at: today };
+      // Identifiant fixe : deux postes qui vérifient en même temps donnent la même alerte, lue une fois pour toutes.
+      d.notifications[0]!.id = `alerte:${a.audience}:${today}:${itemsKey(keys)}`;
+      seen[a.audience] = { labels: keys, at: today, v: 2 };
       sent++;
     }
     // Situations réglées : la notification de la règle disparaît.
@@ -67,10 +72,15 @@ export const saveAlertRules: Service<AlertRule[]> = (db, ctx, rules) =>
       const max = def.unit?.includes("FCFA") ? 100_000_000 : 365;
       if (!(r.threshold >= 0 && r.threshold <= max)) fail(`Seuil entre 0 et ${max.toLocaleString("fr-FR")} pour « ${def.label} ».`);
     }
+    // Seules les alertes dont les destinataires changent repartent : les autres, déjà lues, le restent.
+    const was = new Map(rulesOf(d).map((r) => [r.key, r]));
     d.settings.alertRules = rules;
-    // Les alertes seront réévaluées avec les nouveaux réglages.
     d.alertLog = {};
-    d.alertSeen = {};
+    for (const r of rules) {
+      const o = was.get(r.key);
+      if (!o || o.enabled !== r.enabled || o.owner !== r.owner || JSON.stringify([...o.roles].sort()) !== JSON.stringify([...r.roles].sort()))
+        for (const k of Object.keys(d.alertSeen ?? {})) if (k.startsWith(`${r.key}:`)) d.alertSeen![k] = { labels: [], at: ctx.now.slice(0, 10), v: 2 };
+    }
     return { message: "Réglages des alertes enregistrés." };
   });
 

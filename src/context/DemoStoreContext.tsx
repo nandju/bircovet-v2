@@ -842,7 +842,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         // Bug dans une action : rien n'est enregistré (le service travaille sur une copie), l'application continue.
         const inc = reportIncident({ kind: "action", scope: scopeOfPath(), message: e instanceof Error ? e.message : String(e), error: e, where: svc.name || "service", role: user.roleId });
         const err = `Une erreur inattendue a empêché cette action. Vos données n'ont pas été modifiées. Incident noté (réf. ${inc.id.slice(-6)}).`;
-        if (!opts?.silent) toast.show("error", err);
+        if (!opts?.silent) { toast.show("error", err); }
         return { ok: false, error: err };
       }
       if (r.ok) {

@@ -80,6 +80,8 @@ export interface FoodAnalysis {
   /** Humidité utilisée (%), et si elle a été estimée faute d'être sur l'étiquette. */
   moisture: number;
   moistureEstimated: boolean;
+  /** v126 : valeurs absentes de l'étiquette qui rendent l'énergie calculée trop haute. */
+  missing: ("cendres" | "cellulose")[];
   /** Extractif non azoté (glucides digestibles, %). */
   ena: number;
   /** Teneurs en % de matière sèche. */
@@ -119,6 +121,7 @@ export function analyzeFood(f: Pick<PetFood, "species" | "form" | "values" | "kn
     meSource: f.knownMe && f.knownMe > 0 ? "fabricant" : "NRC 2006",
     moisture,
     moistureEstimated,
+    missing: (["cendres", "cellulose"] as const).filter((k) => !v[k]),
     ena,
     dm,
     perMcal,
@@ -127,6 +130,13 @@ export function analyzeFood(f: Pick<PetFood, "species" | "form" | "values" | "kn
     rpp: v.proteines && v.phosphore ? v.proteines / v.phosphore : undefined,
     kcalPer100g: me / 10,
   };
+}
+
+/** Avertissement à afficher quand l'énergie retenue est calculée sans les cendres ou la cellulose. */
+export function energyWarning(a: FoodAnalysis): string | undefined {
+  if (a.meSource === "fabricant" || !a.missing.length) return undefined;
+  const what = a.missing.length === 2 ? "Les cendres et la cellulose manquent" : a.missing[0] === "cendres" ? "Les cendres manquent" : "La cellulose manque";
+  return `${what} : l'énergie calculée est trop haute, et la ration conseillée sera trop petite. Complétez avec l'étiquette ou demandez au fabricant.`;
 }
 
 /* ---------------- Besoin énergétique ---------------- */

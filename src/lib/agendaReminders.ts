@@ -1,3 +1,4 @@
+import { lastVaccines } from "./preventionStatus";
 import { greetName } from "./humanText";
 import { isAntiparasitic } from "./healthBook";
 import { birthdayMessage, nextBirthday, ageText, birthdaySettings } from "./birthdays";
@@ -24,6 +25,8 @@ export interface AgendaReminder {
   /** Message proposé au client. */
   message: string;
   late?: boolean;
+  /** v125 : vaccin ou action de programme concerné, pour le noter fait ou le corriger depuis le rappel. */
+  target?: { patientId?: ID; vaccinationId?: ID; planId?: ID; stepId?: ID };
 }
 
 export const REMINDER_KINDS: Record<ReminderKind, { label: string; chip: string; dot: string }> = {
@@ -115,7 +118,8 @@ export function agendaReminders(db: DemoDB, from: string, to: string, today: str
         title: `${s.label} · ${target}`,
         detail: `${plan.name} (${plan.code}) : ${s.label}${s.product ? `, ${s.product}` : ""}, prévu le ${fr(date)}${late ? " (en retard)" : ""}. Client : ${clientName(clientId)}.`,
         clientId,
-        path: "/prophylaxie",
+        path: `/prophylaxie?programme=${plan.id}`,
+        target: { planId: plan.id, stepId: s.id },
         message: `Bonjour ${clientName(clientId)}, nous vous rappelons l'étape « ${s.label} »${s.product ? ` (${s.product})` : ""} du programme ${plan.name} pour ${target}, prévue le ${fr(date)}. Appelez-nous pour convenir du passage ou du rendez-vous.\n${sign}`,
       });
     }
@@ -124,9 +128,7 @@ export function agendaReminders(db: DemoDB, from: string, to: string, today: str
   // Rappels de vaccins des animaux de compagnie (dernier vaccin de chaque nom).
   for (const p of db.patients) {
     if (p.archived || p.vitalStatus !== "vivant") continue;
-    const last = new Map<string, (typeof p.vaccinations)[number]>();
-    for (const v of p.vaccinations) if (!last.has(v.name) || last.get(v.name)!.date < v.date) last.set(v.name, v);
-    for (const v of last.values()) {
+    for (const v of lastVaccines(p)) {
       if (!v.nextDue) continue;
       const due = v.nextDue.slice(0, 10);
       const late = due < today && due >= addDays(today, -30);
@@ -134,6 +136,7 @@ export function agendaReminders(db: DemoDB, from: string, to: string, today: str
       if (shown < from || shown > to || (due < today && !late)) continue;
       out.push({
         id: `vaccin:${p.id}:${v.id}`,
+        target: { patientId: p.id, vaccinationId: v.id },
         kind: "vaccin",
         date: shown,
         late,

@@ -56,7 +56,8 @@ export function syncVaccines(d: DemoDB, ctx: ActionCtx, c: Consultation, before:
       cur.draws = old.draws;
       cur.vaccinationId = old.vaccinationId;
       const vac = patient?.vaccinations.find((v) => v.id === old.vaccinationId);
-      if (vac) vac.nextDue = cur.nextDue || undefined;
+      // Le rappel du carnet ne suit la fiche que si la fiche a changé : un rappel fermé ou corrigé depuis l'agenda le reste.
+      if (vac && (cur.nextDue || "") !== (old.nextDue || "")) { vac.nextDue = cur.nextDue || undefined; vac.closedDue = undefined; }
       continue;
     }
     for (const dr of old.draws ?? []) applyMovement(d, ctx, { lotId: dr.lotId, type: "correction", qty: dr.qty, ref: { kind: "consultation", id: c.id }, note: `Vaccin retiré de la consultation ${c.code}`, opKey: `vacback-${c.id}-${old.id}-${dr.lotId}-${uid("k")}` });

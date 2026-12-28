@@ -178,7 +178,7 @@ export function dossierRows(d:DemoDB,f:Farm,viewerId:string,internal:boolean,fro
     if(!lotId)for(const w of d.herdWeighings||[])if(w.farmId===f.id)for(const g of w.groups)add(herd,"weights","Pesées par groupe",[w.species,g.label,g.count+" sujets",g.sample.length?g.sample.join(", ")+" kg":"",necText(g.condition,g.sample.reduce((a,b)=>a+b,0)/g.sample.length),w.note],w.date);
     for(const b of d.reproBatches||[])if(b.farmId===f.id)for(const a of b.females)if(match(f.animals?.find(y=>y.id===a.animalId)?.lotId)){
       const g=[b.species,a.label,b.protocol,b.method];
-      for(const date of a.services)add("Reproduction","services","Saillies et inséminations",g,date);
+      for(const date of a.services)add("Reproduction","services","Saillies et inséminations",(a.serviceCounts?.[date]??1)>1?[...g,`${a.serviceCounts![date]} fois`]:g,date);
       if(a.resultDate)add("Reproduction","gestation","Contrôles",[...g,a.result],a.resultDate);
       if(a.birthDate)add("Reproduction","births","Mises bas",[...g,unit(a.bornAlive,"nés vivants"),unit(a.bornDead,"mort-nés")],a.birthDate);
     }

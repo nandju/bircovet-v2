@@ -6,6 +6,11 @@ import { addDays } from "./format";
 import type { DemoDB, HeatRecord, Patient } from "./types";
 import { reproRefs, youngKey } from "./young";
 
+/** v123 : nombre de saillies notées (une ligne peut en compter plusieurs). */
+export const matingTotal = (l: { count?: number }[]) => l.reduce((n, m) => n + (m.count ?? 1), 0);
+export const matingCountOk = (n: number | undefined) => n === undefined || (Number.isInteger(n) && n >= 1 && n <= 50);
+/** « 3 saillies », « 1 insémination ». */
+export const matingsText = (n: number, kind: "saillie" | "ia") => `${n} ${kind === "ia" ? "insémination" : "saillie"}${n > 1 ? "s" : ""}`;
 export const HEAT_METHODS: Record<HeatRecord["method"], string> = {
   observation: "Observation",
   frottis: "Frottis vaginal",

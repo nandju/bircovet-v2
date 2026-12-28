@@ -13,6 +13,7 @@ import type { AlertRule, AppNotification, DemoDB, RoleId } from "./types";
 import { clinicDaysToPrepare, upcomingWorldDays } from "./worldDays";
 import { roleIn } from "./permissions";
 import { reproAlerts } from "./repro";
+import { caseAlerts } from "./reproCase";
 import { litterAlerts } from "./litter";
 
 export interface AlertDef {
@@ -63,11 +64,18 @@ export interface PendingAlert {
   dedupe: string;
   /** Règle + destinataires : une seule notification vivante par clé. */
   audience: string;
-  /** Éléments concernés (pour ne prévenir que des nouveaux). */
-  labels: string[];
+  /** Éléments concernés : texte affiché, et repères fixes qui disent si l'élément est nouveau. */
+  items: { label: string; keys: string[] }[];
   def: { label: string };
   notif: Omit<AppNotification, "id" | "date" | "read">;
 }
+
+/**
+ * v126 : repères d'un élément. Le texte peut changer sans que la situation change (« échue depuis 5 j » puis « 6 j »,
+ * montant qui bouge) : ces éléments ont un repère fixe, sinon l'alerte lue reviendrait chaque jour.
+ */
+interface AlertItem { label: string; owner?: string; keys?: string[] }
+const keysOf = (x: AlertItem) => (x.keys?.length ? x.keys : [x.label]);
 
 /** Empreinte d'une liste d'éléments : la même situation donne la même empreinte. */
 export function itemsKey(labels: string[]): string {
@@ -79,7 +87,7 @@ export function itemsKey(labels: string[]): string {
 /**
  * Évalue toutes les règles actives ; une notification groupée par règle et par destinataire.
  * Elle n'est renvoyée que si la situation a changé (nouvel élément, élément réglé) : une alerte lue
- * ne revient pas tant que rien ne bouge (au plus un rappel quand le journal l'oublie, après 14 jours).
+ * ne revient pas tant qu'aucun élément nouveau n'apparaît.
  */
 export function evaluateAlerts(db: DemoDB, now: string): PendingAlert[] {
   const out: PendingAlert[] = [];
@@ -89,28 +97,28 @@ export function evaluateAlerts(db: DemoDB, now: string): PendingAlert[] {
     if (!items.length) continue;
     const base = { level: def.level, link: def.link, push: rule.push, rule: rule.key };
     const summary = (xs: typeof items) => `${xs.slice(0, 3).map((x) => x.label).join(" ; ")}${xs.length > 3 ? ` … (+${xs.length - 3})` : ""}`;
-    if (rule.roles.length) out.push({ dedupe: `${rule.key}:roles:${itemsKey(items.map((x) => x.label))}`, audience: `${rule.key}:roles`, labels: items.map((x) => x.label), def, notif: { ...base, title: `${def.label} (${items.length})`, body: summary(items), toRoles: rule.roles } });
+    if (rule.roles.length) out.push({ dedupe: `${rule.key}:roles:${itemsKey(items.map((x) => x.label))}`, audience: `${rule.key}:roles`, items: items.map((x) => ({ label: x.label, keys: keysOf(x) })), def, notif: { ...base, title: `${def.label} (${items.length})`, body: summary(items), toRoles: rule.roles } });
     if (rule.owner) {
       const by = new Map<string, typeof items>();
       for (const it of items) if (it.owner) by.set(it.owner, [...(by.get(it.owner) ?? []), it]);
       for (const [owner, xs] of by) {
         const u = db.users.find((x) => x.id === owner);
         if (!u || roleIn(u.roleId, rule.roles)) continue; // déjà prévenu par son rôle
-        out.push({ dedupe: `${rule.key}:${owner}:${itemsKey(xs.map((x) => x.label))}`, audience: `${rule.key}:${owner}`, labels: xs.map((x) => x.label), def, notif: { ...base, title: `${def.label} — vous êtes concerné (${xs.length})`, body: summary(xs), toUserIds: [owner] } });
+        out.push({ dedupe: `${rule.key}:${owner}:${itemsKey(xs.map((x) => x.label))}`, audience: `${rule.key}:${owner}`, items: xs.map((x) => ({ label: x.label, keys: keysOf(x) })), def, notif: { ...base, title: `${def.label} — vous êtes concerné (${xs.length})`, body: summary(xs), toUserIds: [owner] } });
       }
     }
   }
   return out;
 }
 
-function collect(db: DemoDB, r: AlertRule, now: string): { label: string; owner?: string }[] {
+function collect(db: DemoDB, r: AlertRule, now: string): AlertItem[] {
   const today = now.slice(0, 10);
   const n = r.threshold;
   switch (r.key) {
     case "reproduction":
-      return reproAlerts(db, today).map((a) => ({ label: a.text }));
+      return [...caseAlerts(db, now), ...reproAlerts(db, today).map((a) => a.text)].map((label) => ({ label }));
     case "portee_poids":
-      return (db.litters ?? []).filter((l) => l.status === "en_cours" && l.mode !== "lot").flatMap((l) => litterAlerts(db.patients.filter((p) => p.litterId === l.id && p.vitalStatus === "vivant")).map((a) => ({ label: `${l.code} : ${a.text}` })));
+      return (db.litters ?? []).filter((l) => l.status === "en_cours" && l.mode !== "lot").flatMap((l) => litterAlerts(db.patients.filter((p) => p.litterId === l.id && p.vitalStatus === "vivant")).map((a) => ({ label: `${l.code} : ${a.text}`, keys: a.kind === "leger" ? [`leger:${a.patientId}`] : undefined })));
     case "recond_seuil":
       return (db.repackagings ?? []).map((op) => repackStats(db, op)).filter((s) => s.reachedAt && !s.op.thresholdValidatedAt).map((s) => ({ label: `${s.parent?.name ?? "Conditionnement"} (${s.op.code})` }));
     case "actions_retard":
@@ -122,7 +130,7 @@ function collect(db: DemoDB, r: AlertRule, now: string): { label: string; owner?
     case "aval_attente":
       return (db.approvals ?? []).filter((a) => a.status === "en_attente" && (new Date(now).getTime() - new Date(a.requestedAt).getTime()) / 3600000 >= n).map((a) => ({ label: a.title, owner: a.toUserId }));
     case "traitement_oubli":
-      return activeCourses(db, today).filter((c) => c.setting === "hospitalisation").filter((c) => courseStats(c, now).overdue > 0).map((c) => ({ label: `${db.patients.find((p) => p.id === c.patientId)?.name} — ${c.label} (${courseStats(c, now).overdue})`, owner: c.responsibleId }));
+      return activeCourses(db, today).filter((c) => c.setting === "hospitalisation").filter((c) => courseStats(c, now).overdue > 0).map((c) => ({ label: `${db.patients.find((p) => p.id === c.patientId)?.name} — ${c.label} (${courseStats(c, now).overdue})`, owner: c.responsibleId, keys: Array.from({ length: courseStats(c, now).overdue }, (_, i) => `${c.id}#${i + 1}`) }));
     case "traitement_sans_nouvelles":
       return activeCourses(db, today).filter((c) => c.setting === "domicile" && daysWithoutNews(c, today) >= n).map((c) => ({ label: `${db.patients.find((p) => p.id === c.patientId)?.name} — ${c.label}`, owner: c.responsibleId }));
     case "traitement_aggravation":
@@ -136,11 +144,11 @@ function collect(db: DemoDB, r: AlertRule, now: string): { label: string; owner?
     case "peremption":
       return db.lots.filter((l) => l.qtyAvailable > 0 && l.status !== "perime" && l.expiryDate >= today && l.expiryDate <= addDays(today, n)).map((l) => ({ label: `${db.products.find((p) => p.id === l.productId)?.name} (${l.expiryDate})` }));
     case "fournisseur_retard":
-      return openBills(db, today).filter((s) => s.overdue && -s.daysToDue >= n).map((s) => ({ label: `${s.supplier?.name} — ${s.remaining.toLocaleString("fr-FR")} FCFA (${s.bill.code}, échue depuis ${-s.daysToDue} j)` }));
+      return openBills(db, today).filter((s) => s.overdue && -s.daysToDue >= n).map((s) => ({ label: `${s.supplier?.name} — ${s.remaining.toLocaleString("fr-FR")} FCFA (${s.bill.code}, échue depuis ${-s.daysToDue} j)`, keys: [s.bill.id] }));
     case "fournisseur_echeance":
-      return openBills(db, today).filter((s) => !s.overdue && s.bill.kind !== "depot_vente" && s.daysToDue <= n).map((s) => ({ label: `${s.supplier?.name} — ${s.remaining.toLocaleString("fr-FR")} FCFA le ${s.bill.dueDate.slice(8, 10)}/${s.bill.dueDate.slice(5, 7)}` }));
+      return openBills(db, today).filter((s) => !s.overdue && s.bill.kind !== "depot_vente" && s.daysToDue <= n).map((s) => ({ label: `${s.supplier?.name} — ${s.remaining.toLocaleString("fr-FR")} FCFA le ${s.bill.dueDate.slice(8, 10)}/${s.bill.dueDate.slice(5, 7)}`, keys: [`${s.bill.id}:${s.bill.dueDate}`] }));
     case "fournisseur_payable":
-      return openBills(db, today).filter((s) => s.bill.payAsSold && s.bill.kind !== "prestation" && Math.min(s.payableNow, s.remaining) >= Math.max(1, n)).map((s) => ({ label: `${s.supplier?.name} : ${Math.min(s.payableNow, s.remaining).toLocaleString("fr-FR")} FCFA couverts par les ventes (${s.bill.lines.filter((l) => soldQty(db, s.bill, l.productId) > 0).map((l) => db.products.find((p) => p.id === l.productId)?.name).slice(0, 2).join(", ")})` }));
+      return openBills(db, today).filter((s) => s.bill.payAsSold && s.bill.kind !== "prestation" && Math.min(s.payableNow, s.remaining) >= Math.max(1, n)).map((s) => ({ label: `${s.supplier?.name} : ${Math.min(s.payableNow, s.remaining).toLocaleString("fr-FR")} FCFA couverts par les ventes (${s.bill.lines.filter((l) => soldQty(db, s.bill, l.productId) > 0).map((l) => db.products.find((p) => p.id === l.productId)?.name).slice(0, 2).join(", ")})`, keys: [s.bill.id] }));
     case "fne_manquante":
       return db.invoices.filter((i) => i.kind === "facture" && isActiveInvoice(i) && !i.fneNumber && i.date >= addDays(today, -7) && (new Date(now).getTime() - new Date(i.validatedAt ?? `${i.date}T08:00`).getTime()) / 3600000 >= n).map((i) => ({ label: `${i.code} — ${db.clients.find((c) => c.id === i.clientId)?.name ?? ""}` }));
     case "impayes":

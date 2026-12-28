@@ -19,6 +19,7 @@ import {
   analyzeFood,
   checkNeed,
   energyNeed,
+  energyWarning,
   foodAdviceText,
   gramsFor,
   mixedRation,
@@ -221,6 +222,7 @@ export default function RationCalculator({ initialFoodId }: { initialFoodId?: st
             <SelectField label="Aliment" value={foodId} onChange={setFoodId} options={foods.map((f) => ({ value: f.id, label: `${f.brand} ${f.name} — ${f1(analyzeFood(f).kcalPer100g, 0)} kcal/100 g` }))} allowEmpty placeholder="Choisir…" className="sm:col-span-2" />
             <SelectField label="Repas par jour" value={String(meals)} onChange={(x) => setMeals(Number(x))} options={[1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))} />
           </FormGrid>
+          {a && energyWarning(a) && <p role="alert" className="mt-3 rounded-xl bg-warning-50 p-2.5 text-theme-xs text-warning-800 dark:bg-warning-500/10 dark:text-warning-300">{energyWarning(a)}</p>}
           {food && (
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <FoodSummary food={food} />
@@ -257,7 +259,7 @@ export default function RationCalculator({ initialFoodId }: { initialFoodId?: st
                 </p>
               )}
               {needs && (
-                <div className="custom-scrollbar overflow-x-auto">
+                <div className="custom-scrollbar relative overflow-x-auto">
                   <p className="mb-1 text-theme-xs text-gray-500">Besoins : {needs.basis}</p>
                   <table className="min-w-full text-sm">
                     <thead>

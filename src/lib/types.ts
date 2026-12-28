@@ -197,6 +197,8 @@ export interface Vaccination {
   productId?: ID;
   /** v112 : rappel d'un soin administré (vermifuge, antiparasitaire…) ; identifiant du soin dans la consultation. */
   careId?: ID;
+  /** v125 : rappel fermé (vaccin fait sous un autre nom, ou arrêté) ; « due » permet de le rétablir. */
+  closedDue?: { due: ISODate; why: "fait" | "arret"; at: ISODate; byId: ID; reason?: string };
 }
 
 /** Vaccin fait pendant une consultation : sort du stock, s'inscrit au carnet, facturé, jamais sur l'ordonnance. */
@@ -306,6 +308,8 @@ export interface Patient {
   /** Petit d'une portée suivie : portée, mère, marque d'identification provisoire (collier, couleur). */
   litterId?: ID;
   motherId?: ID;
+  /** v120 : père, quand il a un dossier. */
+  fatherId?: ID;
   mark?: string;
   /** Examens de nouveau-né pris avec la portée (constantes propres à l'espèce). */
   youngExams?: YoungExam[];
@@ -383,7 +387,7 @@ export interface HeatRecord {
   method: "observation" | "frottis" | "progesterone" | "detecteur" | "autre";
   /** Résultat du frottis ou du dosage, texte libre. */
   result?: string;
-  matings: { id: ID; date: ISODate; kind: "saillie" | "ia"; male?: string }[];
+  matings: { id: ID; date: ISODate; /** v122 : heure (HH:MM), si elle est connue. */ time?: string; /** v123 : nombre de saillies ce jour-là (1 par défaut). */ count?: number; kind: "saillie" | "ia"; male?: string; maleId?: ID }[];
   pregnancy?: { date: ISODate; result: "gestante" | "vide" | "douteux"; method?: string };
   note?: string;
   authorId: ID;
@@ -418,6 +422,7 @@ export interface Litter {
   /** Petits morts-nés. */
   stillborn: number;
   father?: string;
+  fatherId?: ID;
   note?: string;
   status: "en_cours" | "sevree" | "close";
   createdAt: ISODate;
@@ -426,6 +431,36 @@ export interface Litter {
   mode?: "individuel" | "lot";
   hatched?: number;
   records?: BroodRecord[];
+}
+
+/** v120 : petit noté pendant la mise bas. */
+export interface ReproBirth { id: ID; at: ISODate; sex: "male" | "femelle" | "inconnu"; state: "vivant" | "faible" | "mort"; mark?: string; weightG?: number }
+/** v120 : dossier de reproduction, de l'accouplement prévu au sevrage. Saillies et diagnostic restent dans les chaleurs (heatId). */
+export interface ReproCase {
+  id: ID;
+  code: string;
+  femaleId: ID;
+  /** Mâle suivi à la clinique, ou nom libre d'un mâle extérieur. */
+  maleId?: ID;
+  maleName?: string;
+  plannedOn?: ISODate;
+  agreement?: { kind: "aucun" | "prix" | "petit" | "autre"; amount?: number; note?: string };
+  checks?: Record<string, boolean>;
+  heatId?: ID;
+  /** Dosages de progestérone (ng/mL) et premier jour de hausse retenu par le vétérinaire. */
+  prog?: { id: ID; date: ISODate; value: number }[];
+  dayZero?: ISODate;
+  /** Étapes faites : clé et date. */
+  steps?: Record<string, ISODate>;
+  expected?: number;
+  /** v122 : accouplements suivants prévus (date et heure), avec leur rappel à l'agenda. */
+  planned?: { id: ID; at: ISODate; kind: "saillie" | "ia"; eventId?: ID }[];
+  labour?: { startedAt: ISODate; strongAt?: ISODate; endedAt?: ISODate; placentaAt?: ISODate; births: ReproBirth[] };
+  litterId?: ID;
+  note?: string;
+  closed?: { at: ISODate; byId: ID; result: "termine" | "annule"; reason?: string };
+  createdAt: ISODate;
+  createdById: ID;
 }
 
 /* ---------------- Exploitations ---------------- */
@@ -639,6 +674,8 @@ export interface ReproFemale {
   animalId?: ID;
   /** Dates d'insémination ou de saillie. */
   services: ISODate[];
+  /** v123 : nombre de saillies par date (1 par défaut). */
+  serviceCounts?: Record<string, number>;
   /** Vue en chaleur (oui / non) au moment prévu. */
   heatSeen?: boolean;
   result?: ReproResult;
@@ -858,6 +895,8 @@ export interface ProphyPlanStep extends ProphyStepTemplate {
   lotRef?: string;
   /** Trace créée dans l'historique (intervention d'élevage ou vaccination du patient). */
   logId?: ID;
+  /** v125 : vaccin déjà présent au carnet, relié à cette action (non effacé si on annule la saisie). */
+  linkedVaccinationId?: ID;
 }
 
 /** Programme appliqué à un cheptel, une bande, un animal identifié ou un animal de compagnie. */
@@ -3667,6 +3706,8 @@ export interface Settings {
   groupDoses?: Record<string, { label: string; dose: number }[]>;
   /** Licence installée (clé signée par l'éditeur). Sans licence : toutes les fonctions (usage propre, démonstration). */
   licence?: { key: string; payload: import("./licence").LicencePayload; installedAt: ISODate; byId: ID };
+  /** v121 : pages et fonctions ouvertes, fermées ou à l'essai, réglées par l'éditeur (contenu signé). */
+  opening?: { policy: import("./opening").OpeningPolicy; installedAt: ISODate };
   /** Dernier envoi des compteurs d'usage à l'éditeur. */
   usageSentAt?: ISODate;
   /** Clés révoquées par l'éditeur (apprises du serveur). */
@@ -3683,6 +3724,8 @@ export interface Settings {
   adsReceivedAt?: ISODate;
   /** La clinique accepte d'envoyer à l'éditeur la liste des maladies comptées (sans aucun nom de client ou d'animal). */
   shareHealthStats?: boolean;
+  /** v124 : pages utilisées comptées et envoyées à l'éditeur (des nombres). Coupé seulement si « false ». */
+  sharePageUse?: boolean;
   /** Repères de reproduction par espèce (durée du cycle, de la gestation), saisis par la clinique. */
   reproRefs?: Record<string, { cycleDays?: number; gestationDays?: number }>;
   /** Bornes des constantes des nouveau-nés par espèce, saisies par la clinique (à valider). */
@@ -3786,6 +3829,13 @@ export interface DemoDB {
   bonusProposals?: BonusProposal[];
   bonusRules?: BonusRules;
   litters?: Litter[];
+  /** v121 : avis donnés sur les fonctions à l'essai. */
+  /** v124 : pages ouvertes par mois (13 mois gardés). */
+  pageUse?: import("./pageUse").PageUseMonth[];
+  pilotFeedback?: (import("./opening").PilotFeedback & { sentAt?: ISODate })[];
+  /** v120 : dossiers de reproduction et repères relus par la clinique, par espèce. */
+  reproCases?: ReproCase[];
+  reproValidation?: Partial<Record<string, { hash: string; byId: ID; at: ISODate; hours: Partial<Record<string, number>> }>>;
   examReports?: ExamReport[];
   /** Analyses de sang (hématologie, biochimie). */
   labResults?: LabResult[];
@@ -3867,7 +3917,7 @@ export interface DemoDB {
   /** Éléments déjà signalés, par règle et destinataires : une alerte ne revient que pour du nouveau. */
   /** v114 : alertes d'agenda déjà envoyées (identifiant → jour), pour ne jamais les répéter. */
   agendaAlertLog?: Record<string, ISODate>;
-  alertSeen?: Record<string, { labels: string[]; at: ISODate }>;
+  alertSeen?: Record<string, { labels: string[]; at: ISODate; v?: 2 }>;
   /** Traitements suivis (hospitalisation ou domicile). */
   treatments?: TreatmentCourse[];
   /** Congés, permissions et absences du personnel. */

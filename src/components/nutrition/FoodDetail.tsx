@@ -5,7 +5,7 @@ import { CheckField, FormGrid, NumberField, SelectField, TextAreaField, TextFiel
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { formatXOF, normalize } from "@/lib/format";
-import { analyzeFood, compositionLine, energyNeed, FOOD_NUTRIENTS, FOOD_STAGES, foodAdviceText, gramsFor, roundGrams } from "@/lib/petNutrition";
+import { analyzeFood, compositionLine, energyNeed, energyWarning, FOOD_NUTRIENTS, FOOD_STAGES, foodAdviceText, gramsFor, roundGrams } from "@/lib/petNutrition";
 import type { PetFood, Product } from "@/lib/types";
 import { cn } from "@/utils";
 import { useEffect, useMemo, useState } from "react";
@@ -58,6 +58,7 @@ export function FoodDetailModal({ food, onClose, onEdit, onUse }: { food: PetFoo
     >
       <div className="space-y-4">
         {food.example && <p className="rounded-xl bg-warning-50 p-2.5 text-theme-xs text-warning-800 dark:bg-warning-500/10 dark:text-warning-300">Exemple fourni avec Cliva : vérifiez les valeurs sur l&apos;emballage avant de conseiller cet aliment.</p>}
+        {energyWarning(a) && <p role="alert" className="rounded-xl bg-warning-50 p-2.5 text-theme-xs text-warning-800 dark:bg-warning-500/10 dark:text-warning-300">{energyWarning(a)}</p>}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Box l="Énergie" v={`${f1(a.kcalPer100g, 0)} kcal/100 g`} sub={`${f1(a.me / 1000, 2)} Mcal/kg · ${a.meSource}`} strong />
           <Box l="Calcul NRC 2006" v={`${f1(a.meNrc, 0)} kcal/kg`} sub={food.knownMe ? `fabricant : ${f1(food.knownMe, 0)} kcal/kg` : "énergie non annoncée"} />

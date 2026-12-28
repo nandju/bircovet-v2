@@ -106,6 +106,7 @@ import {
 import {
   createPatient, updatePatient, addVital, addVaccination, addPatientNote, transferOwnership, declareDeath,
   setPatientAlerts, addPatientPhoto, removePatientPhoto, addPatientExam, setPatientAvatar,
+  correctVaccination, reopenVaccineReminder, settleVaccineReminder,
 } from "./patientsService";
 import { markNotificationsRead } from "./notificationsService";
 import { saveAdvice, setAdviceActive, loadAdviceExamples } from "./adviceService";
@@ -123,7 +124,7 @@ import {
 } from "./prescriptionsService";
 import {
   saveProphylaxisProgram, setProgramActive, assignProphylaxis, markProphyStepDone, undoProphyStep,
-  editProphyStep, addProphyStep, cancelProphyStep, closeProphyPlan, planToProgram,
+  editProphyStep, addProphyStep, cancelProphyStep, closeProphyPlan, planToProgram, linkProphyStep,
 } from "./prophylaxisService";
 import { quickRegister } from "./quickRegisterService";
 import { createRepackItem, repackLot } from "./repackService";
@@ -143,6 +144,7 @@ import * as adminService from "./adminService";
 import * as adviceService from "./adviceService";
 import * as toxService from "./toxService";
 import { validateTox, withdrawTox } from "./toxService";
+import * as reproService from "./reproService";
 import * as driveService from "./driveService";
 import * as herdTrackingService from "./herdTrackingService";
 import * as trashService from "./trashService";
@@ -193,6 +195,7 @@ import * as pharmaService from "./pharmaService";
 import * as platformService from "./platformService";
 import * as prescriptionsService from "./prescriptionsService";
 import * as projectsService from "./projectsService";
+import * as openingService from "./openingService";
 import * as prophylaxisService from "./prophylaxisService";
 import * as protocolsService from "./protocolsService";
 import * as quickRegisterService from "./quickRegisterService";
@@ -233,7 +236,13 @@ import { deleteClinicDay, saveClinicDay } from "./clinicDaysService";
 import { closeMonth, reopenMonth } from "./closingService";
 import { deleteExamReport, saveExamReport, validateExamReport } from "./examReportService";
 import { setMaintenance } from "./healthService";
-import { addHeat, addMating, deleteHeat, saveReproRefs, setPregnancy } from "./heatService";
+import { addHeat, addMating, deleteHeat, saveReproRefs, setPregnancy, setMatingCount } from "./heatService";
+import {
+  createRepro, updateRepro, setReproCheck, addProgesterone, removeProgesterone, setDayZero,
+  addReproMating, planMating, cancelPlannedMating, removeReproMating, toggleReproStep, setExpected,
+  reproToAgenda, startLabour, cancelLabour, markLabour, addBirth, removeBirth, endLabour,
+  closeRepro, reopenRepro, validateReproGuide, withdrawReproGuide,
+} from "./reproService";
 import { markInvoiceReviewed } from "./invoicesService";
 import { importLegacyRecord, setArchiveLink, markBilledBeforeCliva, unmarkBilledBeforeCliva } from "./legacyService";
 import { saveLabResult, deleteLabResult } from "./labResultService";
@@ -285,7 +294,7 @@ import { recordBankFees } from "./treasuryService";
 import { farmGroupTreatment } from "./vaccinationService";
 import { saveShelfSettings } from "./adminService";
 
-const MODULES: Record<string, Record<string, unknown>> = { groupVisitService, toxService, adminFilesService, adminService, adviceService, agendaEventService, aiService, alertsService, appointmentsService, approvalsService, budgetsService, campaignsService, crmService, dashboardService, fixedChargesService, libraryService, normsService, quickRxService, trashService, careService, cashBoxService, clientsService, clinicUseService, consignmentsService, consultationsService, counterSaleService, documentsService, drugIndexService, equipmentService, farmFeedService, driveService, herdTrackingService, consentService, requestsService, farmsService, financesService, followUpService, fundingService, gcalService, healthService, hospitalizationsService, inventoryService, invoicesService, kitService, missionsService, notificationsService, nutritionService, organisationService, patientsService, payablesService, paymentsService, pharmaService, platformService, prescriptionsService, projectsService, prophylaxisService, protocolsService, quickRegisterService, preRegistrationService, legacyService, necropsyService, vaccinationService, travelFeesService, bonusService, litterService, heatService, examReportService, labResultService, clinicDaysService, lexiconService, shareService, closingService, repackService, reportsService, staffService, stockEntryService, suppliersService, syncService, tariffService, tasksService, teamService, teamTasksService, trainingsService, treasuryService, treatmentsService, tutorialsService };
+const MODULES: Record<string, Record<string, unknown>> = { reproService, groupVisitService, toxService, openingService, adminFilesService, adminService, adviceService, agendaEventService, aiService, alertsService, appointmentsService, approvalsService, budgetsService, campaignsService, crmService, dashboardService, fixedChargesService, libraryService, normsService, quickRxService, trashService, careService, cashBoxService, clientsService, clinicUseService, consignmentsService, consultationsService, counterSaleService, documentsService, drugIndexService, equipmentService, farmFeedService, driveService, herdTrackingService, consentService, requestsService, farmsService, financesService, followUpService, fundingService, gcalService, healthService, hospitalizationsService, inventoryService, invoicesService, kitService, missionsService, notificationsService, nutritionService, organisationService, patientsService, payablesService, paymentsService, pharmaService, platformService, prescriptionsService, projectsService, prophylaxisService, protocolsService, quickRegisterService, preRegistrationService, legacyService, necropsyService, vaccinationService, travelFeesService, bonusService, litterService, heatService, examReportService, labResultService, clinicDaysService, lexiconService, shareService, closingService, repackService, reportsService, staffService, stockEntryService, suppliersService, syncService, tariffService, tasksService, teamService, teamTasksService, trainingsService, treasuryService, treatmentsService, tutorialsService };
 
 
 /** N'importe quel service (contravariance : accepte tout Service<I, T>). */
@@ -824,9 +833,40 @@ export const OPERATIONS: Record<string, OperationDef> = {
   "portee.reperesJeunes": op(saveYoungBounds, "admin", "admin"),
   "reproduction.chaleurs": op(addHeat, "patients", "update"),
   "reproduction.saillie": op(addMating, "patients", "update"),
+  "reproduction.saillie.nombre": op(setMatingCount, "patients", "update"),
   "reproduction.supprimer": op(deleteHeat, "patients", "update"),
   "reproduction.gestation": op(setPregnancy, "patients", "update"),
   "reproduction.reperes": op(saveReproRefs, "admin", "admin"),
+  /* Dossier de reproduction (v120-126) : progestérone, accouplements, mise bas. */
+  "reproduction.dossier.creer": op(createRepro, "patients", "create"),
+  "reproduction.dossier.modifier": op(updateRepro, "patients", "update"),
+  "reproduction.dossier.controle": op(setReproCheck, "patients", "update"),
+  "reproduction.dossier.progesterone": op(addProgesterone, "patients", "update"),
+  "reproduction.dossier.progesteroneRetirer": op(removeProgesterone, "patients", "update"),
+  "reproduction.dossier.jourZero": op(setDayZero, "patients", "update"),
+  "reproduction.dossier.accouplement": op(addReproMating, "patients", "update"),
+  "reproduction.dossier.accouplementPrevu": op(planMating, "patients", "update"),
+  "reproduction.dossier.accouplementAnnuler": op(cancelPlannedMating, "patients", "update"),
+  "reproduction.dossier.accouplementRetirer": op(removeReproMating, "patients", "update"),
+  "reproduction.dossier.etape": op(toggleReproStep, "patients", "update"),
+  "reproduction.dossier.porteeAttendue": op(setExpected, "patients", "update"),
+  "reproduction.dossier.agenda": op(reproToAgenda, "patients", "update"),
+  "reproduction.dossier.travail": op(startLabour, "patients", "update"),
+  "reproduction.dossier.travailAnnuler": op(cancelLabour, "patients", "update"),
+  "reproduction.dossier.travailMarquer": op(markLabour, "patients", "update"),
+  "reproduction.dossier.naissance": op(addBirth, "patients", "update"),
+  "reproduction.dossier.naissanceRetirer": op(removeBirth, "patients", "update"),
+  "reproduction.dossier.travailTerminer": op(endLabour, "patients", "update"),
+  "reproduction.dossier.clore": op(closeRepro, "patients", "update"),
+  "reproduction.dossier.rouvrir": op(reopenRepro, "patients", "update"),
+  /* Guide des repères : validation par un vétérinaire habilité (comme les posologies d'antidotes). */
+  "reproduction.guide.valider": opW(validateReproGuide, ["consultations", "patients", "exploitations"]),
+  "reproduction.guide.retirer": opW(withdrawReproGuide, ["consultations", "patients", "exploitations"]),
+  /* Carnet de vaccination : correction et rappels (v123-125). */
+  "patients.vaccin.corriger": op(correctVaccination, "patients", "update"),
+  "patients.vaccin.rappelClore": op(settleVaccineReminder, "patients", "update"),
+  "patients.vaccin.rappelRouvrir": op(reopenVaccineReminder, "patients", "update"),
+  "prophylaxie.etapeRelier": op(linkProphyStep, "patients", "update"),
   /* Autopsies et rapports d'examens. */
   "autopsie.enregistrer": opW(saveNecropsy, ["consultations", "patients", "exploitations"]),
   "autopsie.valider": op(validateNecropsy, "consultations", "validate"),

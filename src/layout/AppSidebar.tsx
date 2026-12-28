@@ -11,13 +11,13 @@ import { Link, usePathname } from "@/i18n/navigation";
 import { ActivityIcon, BuildingIcon, CalenderIcon, ChevronDownIcon, ContactIcon, FarmIcon, GroupIcon, HorizontaLDots, SettingsIcon, ShieldIcon, StethoscopeIcon, WalletIcon } from "@/icons";
 
 /** Icône de chaque rubrique du menu. */
-const GROUP_ICON: Record<string, React.ReactNode> = { plateforme: <BuildingIcon />, pilotage: <ActivityIcon />, agenda: <CalenderIcon />, clientele: <ContactIcon />, clinique: <StethoscopeIcon />, prevention: <ShieldIcon />, rural: <FarmIcon />, gestion: <WalletIcon />, relation: <GroupIcon />, admin: <SettingsIcon /> };
+const GROUP_ICON: Record<string, React.ReactNode> = { plateforme: <BuildingIcon />, pilotage: <ActivityIcon />, agenda: <CalenderIcon />, clientele: <ContactIcon />, clinique: <StethoscopeIcon />, toutes: <ShieldIcon />, rural: <FarmIcon />, gestion: <WalletIcon />, relation: <GroupIcon />, admin: <SettingsIcon /> };
 import { cn } from "@/utils";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSidebar } from "../context/SidebarContext";
 import { canDownloadBackup } from "@/lib/backup";
-import { NAV_GROUPS, type NavItem, type NavSubItem, pageHidden } from "./navigation";
+import { NAV_GROUPS, navEntryForPath, type NavItem, type NavSubItem, pageHidden } from "./navigation";
 import SidebarWidget from "./SidebarWidget";
 
 const matches = (pathname: string, path: string) => (path === "/" ? pathname === "/" : pathname === path || pathname.startsWith(`${path}/`));
@@ -124,12 +124,12 @@ const AppSidebar: React.FC = () => {
         </li>
       );
     }
-    const active = nav.path ? matches(pathname, nav.path) : false;
+    const active = nav.label ? pathname === nav.path : nav.path ? matches(pathname, nav.path) && (nav.path === "/" || navEntryForPath(pathname) === nav.path) : false;
     return (
       <li key={nav.key}>
-        <Link href={nav.path ?? "/"} className={cn("group menu-item", active ? "menu-item-active" : "menu-item-inactive", !showText && "xl:justify-center")} title={!showText ? t(`items.${nav.key}`) : undefined}>
+        <Link href={nav.path ?? "/"} className={cn("group menu-item", active ? "menu-item-active" : "menu-item-inactive", !showText && "xl:justify-center")} title={!showText ? (nav.label ?? t(`items.${nav.key}`)) : undefined}>
           <span className={cn("[&>svg]:size-5.5", active ? "menu-item-icon-active" : "menu-item-icon-inactive")}>{nav.icon}</span>
-          {showText && <span className="menu-item-text truncate">{t(`items.${nav.key}`)}</span>}
+          {showText && <span className="menu-item-text truncate">{nav.label ?? t(`items.${nav.key}`)}</span>}
           {showText && Badge(nav.key)}
         </Link>
       </li>
@@ -154,7 +154,7 @@ const AppSidebar: React.FC = () => {
         </Link>
       </div>
       <div className="no-scrollbar flex flex-1 flex-col overflow-y-auto pb-6 duration-300 ease-linear">
-        {showText&&<FastMenu groups={groups} label={key=>t(`items.${key}`)}/>}
+        {showText&&<FastMenu groups={groups} label={key=>groups.flatMap(g=>g.items).find(i=>i.key===key)?.label??t(`items.${key}`)}/>}
         <nav className="mb-6">
           {showText && (
             <div className="mb-3 flex justify-end gap-3 px-3 text-[11px] text-cream-100/45">
@@ -175,12 +175,12 @@ const AppSidebar: React.FC = () => {
                         {GROUP_ICON[g.key] ?? null}
                         <span className={cn("absolute -end-0.5 -top-0.5 size-1.5 rounded-full", universe(g.key).dot)} />
                       </span>
-                      <span className="truncate">{t(`groups.${g.key}`)}</span>
+                      <span className="truncate">{(g.label ?? t(`groups.${g.key}`))}</span>
                       {isFolded && pending > 0 && <span className="rounded-full bg-error-500 px-1.5 text-[10px] leading-4 font-semibold text-white normal-case">{pending}</span>}
                       <ChevronDownIcon className={cn("ms-auto size-4 shrink-0 opacity-60 transition-transform group-hover/sec:opacity-100", isFolded && "-rotate-90")} />
                     </button>
                   ) : (
-                    <h2 className="mb-2 flex justify-center text-cream-100/40 [&>svg]:size-4" title={t(`groups.${g.key}`)}>{GROUP_ICON[g.key] ?? <HorizontaLDots />}</h2>
+                    <h2 className="mb-2 flex justify-center text-cream-100/40 [&>svg]:size-4" title={(g.label ?? t(`groups.${g.key}`))}>{GROUP_ICON[g.key] ?? <HorizontaLDots />}</h2>
                   )}
                   {!isFolded && <ul className="flex flex-col gap-0.5">{g.items.map(renderItem)}</ul>}
                 </div>

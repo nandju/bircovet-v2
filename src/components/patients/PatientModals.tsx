@@ -14,8 +14,8 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { useOptions } from "@/hooks/useOptions";
 import { clientOutstanding } from "@/lib/calc";
 import { formatXOF, isoLocal, uid } from "@/lib/format";
-import { addVaccination, addVital, declareDeath, transferOwnership } from "@/lib/services/patientsService";
-import type { Patient, VaccineGiven } from "@/lib/types";
+import { addVaccination, addVital, correctVaccination, declareDeath, transferOwnership } from "@/lib/services/patientsService";
+import type { Patient, Vaccination, VaccineGiven } from "@/lib/types";
 import { Link } from "@/i18n/navigation";
 import { useEffect, useState } from "react";
 
@@ -65,7 +65,7 @@ export function VitalModal({ patient, isOpen, onClose }: { patient: Patient; isO
   );
 }
 
-export function VaccinationModal({ patient, isOpen, onClose, preset, onDone }: { patient: Patient; isOpen: boolean; onClose: () => void; preset?: { productId?: string; nextDue?: string; planId: string; stepId: string; label: string }; onDone?: () => void }) {
+export function VaccinationModal({ patient, isOpen, onClose, preset, onDone }: { patient: Patient; isOpen: boolean; onClose: () => void; preset?: { productId?: string; nextDue?: string; planId?: string; stepId?: string; label: string }; onDone?: (consultationId?: string) => void }) {
   const { run, db, user } = useDemo();
   const opts = useOptions();
   const [mode, setMode] = useState<"ici" | "ailleurs">("ici");
@@ -82,7 +82,7 @@ export function VaccinationModal({ patient, isOpen, onClose, preset, onDone }: {
   }, [isOpen]);
   const save = () =>
     mode === "ici"
-      ? run(quickVaccination, { patientId: patient.id, ...q, planId: preset?.planId, stepId: preset?.stepId }).ok && (onDone?.(), onClose())
+      ? (() => { const r = run(quickVaccination, { patientId: patient.id, ...q, planId: preset?.planId, stepId: preset?.stepId }); if (r.ok) { onDone?.(r.data); onClose(); } })()
       : run(addVaccination, { patientId: patient.id, vac: { name: v.name, date: v.date, nextDue: v.nextDue || undefined, lotRef: v.lotRef || undefined } }).ok && onClose();
   const total = q.vaccines.reduce((s, x) => s + (x.price || 0), 0) + (q.examPrice || 0);
   return (
@@ -167,5 +167,21 @@ export function DeathDialog({ patient, isOpen, onClose }: { patient: Patient; is
     >
       <TextField label="Date du décès" type="date" value={date} onChange={setDate} />
     </ConfirmDialog>
+  );
+}
+
+/** Corriger une ligne du carnet saisie à la main. */
+export function CorrectVaccinationModal({ patientId, vac, onClose }: { patientId: string; vac: Vaccination; onClose: () => void }) {
+  const { run, today } = useDemo();
+  const [v, setV] = useState({ name: vac.name, date: vac.date.slice(0, 10), lotRef: vac.lotRef ?? "", nextDue: vac.nextDue?.slice(0, 10) ?? "" });
+  return (
+    <AppModal isOpen onClose={onClose} title="Corriger ce vaccin" footer={<Footer onClose={onClose} onSave={() => run(correctVaccination, { patientId, vaccinationId: vac.id, ...v }).ok && onClose()} disabled={!v.name.trim()} label="Enregistrer" />}>
+      <FormGrid>
+        <TextField label="Vaccin" required value={v.name} onChange={(x) => setV({ ...v, name: x })} />
+        <TextField label="Date d'administration" type="date" max={today} value={v.date} onChange={(x) => setV({ ...v, date: x })} />
+        <TextField label="Référence de lot" value={v.lotRef} onChange={(x) => setV({ ...v, lotRef: x })} />
+        <TextField label="Prochain rappel" type="date" value={v.nextDue} onChange={(x) => setV({ ...v, nextDue: x })} hint="Laisser vide si aucun rappel" />
+      </FormGrid>
+    </AppModal>
   );
 }

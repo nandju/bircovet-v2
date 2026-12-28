@@ -73,6 +73,7 @@ model Clinic {
   dataCashAccount DataCashAccount[]
   dataPayment DataPayment[]
   dataExpense DataExpense[]
+  dataVoidReceipt DataVoidReceipt[]
   dataAccountTransfer DataAccountTransfer[]
   dataFunding DataFunding[]
   dataCashClosing DataCashClosing[]
@@ -145,7 +146,10 @@ model Clinic {
   dataReproBatch DataReproBatch[]
   dataHerdTemplate DataHerdTemplate[]
   dataStaffBrief DataStaffBrief[]
-  dataVoidReceipt DataVoidReceipt[]
+  dataToxValidation DataToxValidation[]
+  dataToxFarmValidation DataToxFarmValidation[]
+  dataReproCase DataReproCase[]
+  dataReproValidation DataReproValidation[]
   dataClinicSettings DataClinicSettings?
   dataPharmaState DataPharmaState?
   dataGcalState DataGcalState?
@@ -154,8 +158,6 @@ model Clinic {
   dataCounter DataCounter[]
   dataAlertLog DataAlertLog[]
   dataAgendaAlertLog DataAgendaAlertLog[]
-  dataToxValidation DataToxValidation[]
-  dataToxFarmValidation DataToxFarmValidation[]
   // ==== FIN RELATIONS TABLES D'ÉTAT ====
 
   @@map("clinics")
@@ -569,6 +571,7 @@ model DataUser {
   dataClientRequest_user_id DataClientRequest[] @relation("rel_DataClientRequest_user_id")
   dataFeedLog_user_id DataFeedLog[] @relation("rel_DataFeedLog_user_id")
   dataHerdWeighing_user_id DataHerdWeighing[] @relation("rel_DataHerdWeighing_user_id")
+  dataReproCase_user_id DataReproCase[] @relation("rel_DataReproCase_user_id")
 
   @@id([clinicId, id])
   @@index([clinicId])
@@ -693,6 +696,8 @@ model DataPatient {
   dataLabResult_patient_id DataLabResult[] @relation("rel_DataLabResult_patient_id")
   dataClientRequest_patient_id DataClientRequest[] @relation("rel_DataClientRequest_patient_id")
   dataFeedLog_patient_id DataFeedLog[] @relation("rel_DataFeedLog_patient_id")
+  dataReproCase_patient_id DataReproCase[] @relation("rel_DataReproCase_patient_id")
+  dataReproCase_male_id DataReproCase[] @relation("rel_DataReproCase_male_id")
 
   @@id([clinicId, id])
   @@index([clinicId])
@@ -1597,6 +1602,30 @@ model DataExpense {
   @@index([clinicId, status])
   @@index([clinicId, accountId])
   @@map("expenses")
+}
+
+model DataVoidReceipt {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  day              DateTime?       @map("day")
+  amount           BigInt?       @map("amount")
+  author           String?       @map("author")
+  paymentId        String?            @map("payment_id")
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  payment          DataPayment?            @relation("rel_DataVoidReceipt_payment_id", fields: [clinicId, paymentId], references: [clinicId, id], onDelete: NoAction)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@index([clinicId, day])
+  @@map("void_receipts")
 }
 
 model DataAccountTransfer {
@@ -3034,6 +3063,7 @@ model DataLitter {
   clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
   patient          DataPatient?            @relation("rel_DataLitter_patient_id", fields: [clinicId, patientId], references: [clinicId, id], onDelete: NoAction)
   user             DataUser?            @relation("rel_DataLitter_user_id", fields: [clinicId, userId], references: [clinicId, id], onDelete: NoAction)
+  dataReproCase_litter_id DataReproCase[] @relation("rel_DataReproCase_litter_id")
 
   @@id([clinicId, id])
   @@index([clinicId])
@@ -3489,14 +3519,13 @@ model DataStaffBrief {
   @@map("staff_briefs")
 }
 
-model DataVoidReceipt {
+model DataToxValidation {
   clinicId    String   @map("clinic_id") @db.Uuid
   id          String
   position    Int
-  day              DateTime?       @map("day")
-  amount           BigInt?       @map("amount")
-  author           String?       @map("author")
-  paymentId        String?            @map("payment_id")
+  hash             String?       @map("hash")
+  at               DateTime?       @map("at")
+  byId             String?       @map("by_id")
   createdAt   DateTime? @map("created_at")
   createdBy   String?   @map("created_by")
   updatedAt   DateTime? @map("updated_at")
@@ -3505,12 +3534,83 @@ model DataVoidReceipt {
   data        Json
 
   clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
-  payment          DataPayment?            @relation("rel_DataVoidReceipt_payment_id", fields: [clinicId, paymentId], references: [clinicId, id], onDelete: NoAction)
 
   @@id([clinicId, id])
   @@index([clinicId])
+  @@map("tox_validation")
+}
+
+model DataToxFarmValidation {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  hash             String?       @map("hash")
+  at               DateTime?       @map("at")
+  byId             String?       @map("by_id")
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@map("tox_farm_validation")
+}
+
+model DataReproCase {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  code             String?       @map("code")
+  day              DateTime?       @map("day")
+  status           String?       @map("status")
+  plannedOn        DateTime?       @map("planned_on")
+  dayZero          DateTime?       @map("day_zero")
+  patientId        String?            @map("patient_id")
+  maleId           String?            @map("male_id")
+  litterId         String?            @map("litter_id")
+  userId           String?            @map("user_id")
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient          DataPatient?            @relation("rel_DataReproCase_patient_id", fields: [clinicId, patientId], references: [clinicId, id], onDelete: NoAction)
+  male             DataPatient?            @relation("rel_DataReproCase_male_id", fields: [clinicId, maleId], references: [clinicId, id], onDelete: NoAction)
+  litter           DataLitter?            @relation("rel_DataReproCase_litter_id", fields: [clinicId, litterId], references: [clinicId, id], onDelete: NoAction)
+  user             DataUser?            @relation("rel_DataReproCase_user_id", fields: [clinicId, userId], references: [clinicId, id], onDelete: NoAction)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@index([clinicId, code])
+  @@index([clinicId, patientId])
   @@index([clinicId, day])
-  @@map("void_receipts")
+  @@map("repro_cases")
+}
+
+model DataReproValidation {
+  clinicId    String   @map("clinic_id") @db.Uuid
+  id          String
+  position    Int
+  createdAt   DateTime? @map("created_at")
+  createdBy   String?   @map("created_by")
+  updatedAt   DateTime? @map("updated_at")
+  updatedBy   String?   @map("updated_by")
+  deletedAt   DateTime? @map("deleted_at")
+  data        Json
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@id([clinicId, id])
+  @@index([clinicId])
+  @@map("repro_validation")
 }
 
 model DataClinicSettings {
@@ -3584,6 +3684,7 @@ model DataAlertLog {
   @@id([clinicId, key])
   @@map("alert_log")
 }
+
 model DataAgendaAlertLog {
   clinicId    String   @map("clinic_id") @db.Uuid
   key         String
@@ -3594,47 +3695,4 @@ model DataAgendaAlertLog {
   @@id([clinicId, key])
   @@map("agenda_alert_log")
 }
-
-model DataToxValidation {
-  clinicId    String   @map("clinic_id") @db.Uuid
-  id          String
-  position    Int
-  hash        String?
-  at          DateTime? @map("at")
-  byId        String?  @map("by_id")
-  createdAt   DateTime? @map("created_at")
-  createdBy   String?   @map("created_by")
-  updatedAt   DateTime? @map("updated_at")
-  updatedBy   String?   @map("updated_by")
-  deletedAt   DateTime? @map("deleted_at")
-  data        Json
-
-  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
-
-  @@id([clinicId, id])
-  @@index([clinicId])
-  @@map("tox_validation")
-}
-
-model DataToxFarmValidation {
-  clinicId    String   @map("clinic_id") @db.Uuid
-  id          String
-  position    Int
-  hash        String?
-  at          DateTime? @map("at")
-  byId        String?  @map("by_id")
-  createdAt   DateTime? @map("created_at")
-  createdBy   String?   @map("created_by")
-  updatedAt   DateTime? @map("updated_at")
-  updatedBy   String?   @map("updated_by")
-  deletedAt   DateTime? @map("deleted_at")
-  data        Json
-
-  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
-
-  @@id([clinicId, id])
-  @@index([clinicId])
-  @@map("tox_farm_validation")
-}
-
 // ==== FIN TABLES D'ÉTAT ====
