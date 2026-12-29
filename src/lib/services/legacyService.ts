@@ -3,10 +3,11 @@
  * antérieures. Les consultations reprises sont validées, marquées « reprise » et hors comptabilité : elles ne créent
  * ni facture, ni encaissement, ni sortie de stock ; leur montant éventuel n'est qu'une estimation de ce que le client a dépensé.
  */
-import { uid } from "../format";
-import type { Consultation, Invoice, Patient, Payment } from "../types";
+import { addDays, daysBetween, uid } from "../format";
+import type { Consultation, DemoDB, Invoice, Patient, Payment, Vaccination } from "../types";
 import { applyMovement } from "./inventoryService";
-import { docTotal } from "../calc";
+import { docTotal, receivablePaid } from "../calc";
+import type { ActionCtx } from "../types";
 import { billingOperator, audit, checkOpenPeriod, fail, must, nextCode, produce, requireRole, type Service } from "./core";
 import { addMinimalClient } from "./quickRegisterService";
 
@@ -109,12 +110,134 @@ export const markBilledBeforeCliva: Service<{ id: string; amount?: number; note?
     if (c.financialStatus === "regle_avance") fail("Un paiement a été constaté dans Cliva pour cette consultation.");
     if (input.amount != null && !(input.amount >= 0)) fail("Montant invalide.");
     const date = checkLegacyDate(ctx, input.date) ?? c.date.slice(0, 10);
+    if (input.date) moveVisit(d, ctx, c, date);
     c.legacy = { amount: input.amount && input.amount > 0 ? Math.round(input.amount) : undefined, source: input.note?.trim() || "ancien cahier", date };
     c.legacyPrevStatus = c.financialStatus;
     c.financialStatus = "facture";
     audit(d, ctx, { module: "Consultations", action: "Facturée avant Cliva (hors comptabilité)", target: c.code, newValue: c.legacy.amount ? `${c.legacy.amount} F notés` : undefined });
     return { message: "Consultation marquée « facturée avant Cliva » : hors comptabilité, montant gardé pour le panier moyen." };
   });
+
+/** v132 : vaccins et rappels de soins inscrits au carnet pendant cette visite. */
+export const visitVaccines = (db: Pick<DemoDB, "patients">, c: Pick<Consultation, "id" | "patientId">): Vaccination[] => (db.patients.find((p) => p.id === c.patientId)?.vaccinations ?? []).filter((v) => v.consultationId === c.id);
+
+/** v132 : la visite prend sa vraie date, avec tout ce qui a été noté ce jour-là (carnet et rappels, poids, examens, ordonnances). */
+function moveVisit(d: DemoDB, ctx: ActionCtx, c: Consultation, date: string, due: Record<string, string> = {}) {
+  const old = c.date.slice(0, 10), delta = daysBetween(old, date);
+  const p = d.patients.find((x) => x.id === c.patientId);
+  const at = (x: string) => date + x.slice(10);
+  const alone = !d.consultations.some((x) => x.id !== c.id && x.patientId === c.patientId && x.date.slice(0, 10) === old);
+  for (const v of p ? visitVaccines(d, c) : []) {
+    const was = v.nextDue;
+    if (v.date.slice(0, 10) === old) v.date = at(v.date);
+    if (due[v.id] !== undefined) v.nextDue = due[v.id] || undefined;
+    else if (v.nextDue && delta) v.nextDue = addDays(v.nextDue, delta);
+    const given = c.vaccines?.find((x) => x.vaccinationId === v.id);
+    if (given && given.nextDue === was) given.nextDue = v.nextDue;
+  }
+  if (delta) {
+    for (const v of p?.vitals ?? []) if (alone && v.date.slice(0, 10) === old) v.date = at(v.date);
+    for (const e of [...(p?.exams ?? []), ...(d.examReports ?? []), ...(d.labResults ?? []), ...d.prescriptions]) if (e.consultationId === c.id && e.date.slice(0, 10) === old) e.date = at(e.date);
+    for (const t of d.treatments ?? []) if (t.consultationId === c.id && !t.doses.length) t.startDate = addDays(t.startDate, delta);
+    if (c.followUpDate) c.followUpDate = addDays(c.followUpDate, delta);
+    if (p?.lifestyle?.consultationId === c.id && p.lifestyle.updatedAt) p.lifestyle.updatedAt = at(p.lifestyle.updatedAt);
+    audit(d, ctx, { module: "Consultations", action: "Vraie date de la visite", target: c.code, oldValue: old, newValue: date });
+  }
+  c.realDate = { from: c.realDate?.from ?? c.date, at: ctx.now, byId: ctx.user.id };
+  c.date = at(c.date);
+}
+
+/** v132 : ce qui restait à payer sur une visite d'avant Cliva devient une ancienne dette du client (0 : tout était payé). */
+function setRest(d: DemoDB, ctx: ActionCtx, c: Consultation, rest: number) {
+  const lg = c.legacy!;
+  const cur = d.openingReceivables.find((r) => r.id === lg.receivableId);
+  const paid = cur ? receivablePaid(d, cur.id) : 0;
+  if (rest === (cur?.amount ?? 0)) return;
+  if (rest < paid) fail(`${c.code} : ${paid.toLocaleString("fr-FR")} F de ce reliquat ont déjà été payés dans Cliva. Il ne peut pas être plus petit.`);
+  if (rest > (lg.amount ?? 0)) fail(`${c.code} : le reliquat ne peut pas dépasser le montant facturé.`);
+  if (!rest) {
+    d.openingReceivables = d.openingReceivables.filter((r) => r.id !== lg.receivableId);
+    lg.receivableId = undefined;
+  } else if (cur) cur.amount = rest;
+  else {
+    const id = uid("or");
+    let n = d.openingReceivables.length + 1;
+    while (d.openingReceivables.some((r) => r.code === `REL-${String(n).padStart(4, "0")}`)) n++;
+    d.openingReceivables.unshift({ id, code: `REL-${String(n).padStart(4, "0")}`, clientId: c.clientId, label: `Reliquat d'avant Cliva · ${d.patients.find((p) => p.id === c.patientId)?.name ?? ""} · ${c.code}`, amount: rest, originDate: legacyDate(c) });
+    lg.receivableId = id;
+  }
+  audit(d, ctx, { module: "Consultations", action: "Reliquat d'avant Cliva", target: c.code, oldValue: String(cur?.amount ?? 0), newValue: String(rest) });
+}
+
+/** Classement annulé : la visite reprend la date de saisie. */
+function restoreVisit(d: DemoDB, ctx: ActionCtx, c: Consultation) {
+  if (c.legacy?.receivableId) setRest(d, ctx, c, 0);
+  if (!c.realDate) return;
+  moveVisit(d, ctx, c, c.realDate.from.slice(0, 10));
+  c.realDate = undefined;
+}
+
+/**
+ * v132 : « cette visite a été faite avant Cliva, à telle date ». Une ou plusieurs à la fois : tout passe ou rien ne change.
+ * La visite est marquée hors comptabilité si elle ne l'était pas ; les messages et soins à domicile qu'elle avait lancés s'arrêtent.
+ */
+export const fixVisitDates: Service<{ items: { id: string; date: string; amount?: number; /** Reliquat encore dû ; 0 : tout était payé. */ rest?: number; due?: Record<string, string> }[] }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    if (!billingOperator(ctx)) requireRole(ctx, ["dg", "gerant", "associe", "vet", "comptable"], "corriger la date d'une visite");
+    if (!input.items.length) fail("Aucune date à enregistrer.");
+    let stopped = 0;
+    for (const it of input.items) {
+      const c = must(d.consultations.find((x) => x.id === it.id), "Consultation introuvable.");
+      const date = must(checkLegacyDate(ctx, it.date), `${c.code} : indiquez la vraie date.`);
+      if (date === ctx.now.slice(0, 10)) fail(`${c.code} : une visite d'avant Cliva ne peut pas être datée d'aujourd'hui.`);
+      if (it.amount != null && !(it.amount >= 0)) fail("Montant invalide.");
+      for (const x of Object.values(it.due ?? {})) if (x && (!/^\d{4}-\d{2}-\d{2}$/.test(x) || x <= date)) fail(`${c.code} : le rappel doit être après la visite.`);
+      const inv = c.invoiceId ? d.invoices.find((x) => x.id === c.invoiceId) : undefined;
+      const mates = inv ? d.consultations.filter((x) => x.invoiceId === inv.id).length : 0;
+      if (!c.legacy) {
+        if (inv) {
+          if (!["brouillon", "a_valider"].includes(inv.status) || mates > 1 || inv.fneNumber || inv.fneStatus === "fne") fail(`${c.code} a la facture ${inv.code} dans Cliva. Ouvrez cette facture et choisissez « avant Cliva » : la caisse et le stock doivent suivre.`);
+          inv.legacy = { at: ctx.now, byId: ctx.user.id };
+          inv.status = "ancien";
+        }
+        const amount = it.amount ?? (inv ? docTotal(inv.lines) : c.acts.reduce((s, a) => s + a.qty * a.unitPrice, 0));
+        c.legacyPrevStatus = c.financialStatus;
+        c.financialStatus = "facture";
+        c.legacy = { amount: amount > 0 ? Math.round(amount) : undefined, source: "ancien dossier", invoiceId: inv?.id };
+        audit(d, ctx, { module: "Consultations", action: "Facturée avant Cliva (hors comptabilité)", target: c.code });
+      } else if (it.amount != null) c.legacy.amount = it.amount > 0 ? Math.round(it.amount) : undefined;
+      moveVisit(d, ctx, c, date, it.due);
+      c.legacy.date = date;
+      const owed = d.openingReceivables.find((r) => r.id === c.legacy?.receivableId);
+      if (it.rest != null) {
+        if (!(it.rest >= 0)) fail("Reliquat invalide.");
+        setRest(d, ctx, c, Math.round(it.rest));
+      } else if (owed && owed.amount > (c.legacy.amount ?? 0)) fail(`${c.code} : le reliquat ne peut pas dépasser le montant facturé.`);
+      if (owed) owed.originDate = date;
+      if (inv?.status === "ancien" && mates === 1) { inv.date = date; inv.dueDate = date; }
+      for (const f of d.followUps) if (f.source === "consultation" && f.sourceId === c.id && f.status === "actif" && !(c.visitGroup && d.consultations.some((x) => x.visitGroup === c.visitGroup && !x.legacy))) {
+        f.status = "arrete"; f.stopReason = "Visite faite avant Cliva"; stopped++;
+        for (const t of f.touches) if (t.status === "a_faire") t.status = "ignore";
+      }
+      for (const t of d.treatments ?? []) if (t.consultationId === c.id && !t.hospitalizationId && (t.status === "prevu" || t.status === "actif") && addDays(t.startDate, t.days) < ctx.now.slice(0, 10)) { t.status = "arrete"; t.stopReason = "Visite faite avant Cliva"; }
+    }
+    const n = input.items.length;
+    return { message: `${n > 1 ? `${n} visites datées` : "Visite datée"} avant Cliva, hors comptabilité.${stopped ? ` ${stopped} suivi(s) client arrêté(s).` : ""}` };
+  });
+
+/** Visites « avant Cliva » dont la date est sans doute celle de la saisie : jamais relues, et datées du jour où on les a tapées. */
+export function visitsToDate(db: Pick<DemoDB, "consultations" | "audit">): Consultation[] {
+  const typed = new Map<string, string>();
+  for (const a of db.audit) if (a.module === "Consultations" && a.action.startsWith("Création") && a.target) typed.set(a.target.split(" — ")[0]!, a.date.slice(0, 10));
+  return db.consultations.filter((c) => {
+    if (!c.legacy || c.realDate) return false;
+    const day = c.date.slice(0, 10);
+    // Dossier papier repris : la date y est tapée à la main, seule celle du jour de la reprise est suspecte.
+    if (c.legacyPrevStatus === undefined) return day === c.validatedAt?.slice(0, 10);
+    const t = typed.get(c.code);
+    return t ? t === day : true;
+  });
+}
 
 function checkLegacyDate(ctx: { now: string }, date?: string) {
   if (!date) return undefined;
@@ -168,8 +291,10 @@ export const classifyInvoiceLegacy: Service<{ id: string; date: string; note?: s
     inv.status = "ancien";
     inv.date = date;
     inv.dueDate = date;
-    for (const c of d.consultations) {
-      if (c.invoiceId !== inv.id) continue;
+    const visits = d.consultations.filter((c) => c.invoiceId === inv.id);
+    for (const c of visits) {
+      // Une seule visite sur la facture : elle prend aussi la vraie date.
+      if (visits.length === 1) moveVisit(d, ctx, c, date);
       const amount = docTotal(inv.lines.filter((l) => l.source?.kind === "consultation" && l.source.id === c.id));
       c.legacyPrevStatus = c.financialStatus;
       c.financialStatus = "facture";
@@ -204,6 +329,7 @@ export const unclassifyInvoiceLegacy: Service<{ id: string }> = (db, ctx, { id }
     for (const c of d.consultations) {
       if (c.invoiceId !== inv.id || c.legacy?.invoiceId !== inv.id) continue;
       c.financialStatus = c.legacyPrevStatus ?? "facture";
+      restoreVisit(d, ctx, c);
       c.legacy = undefined;
       c.legacyPrevStatus = undefined;
     }
@@ -218,6 +344,7 @@ export const unmarkBilledBeforeCliva: Service<{ id: string }> = (db, ctx, { id }
     const c = must(d.consultations.find((x) => x.id === id), "Consultation introuvable.");
     if (!c.legacy || c.legacyPrevStatus === undefined) fail("Seule une consultation marquée depuis Cliva peut revenir à facturer (pas une visite reprise d'un dossier papier).");
     c.financialStatus = c.legacyPrevStatus;
+    restoreVisit(d, ctx, c);
     c.legacy = undefined;
     c.legacyPrevStatus = undefined;
     audit(d, ctx, { module: "Consultations", action: "Marquage « facturée avant Cliva » annulé", target: c.code });

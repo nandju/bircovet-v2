@@ -75,7 +75,7 @@ export default function ExpenseDetailModal({ id, onClose, onNewProject }: { id: 
 function LegacyExpense({ e }: { e: Expense }) {
   const { run, user } = useDemo();
   const [open, setOpen] = useState(false);
-  const [date, setDate] = useState(e.date.slice(0, 10));
+  const [date, setDate] = useState("");
   const [note, setNote] = useState("");
   if (!["dg", "gerant", "associe", "comptable"].includes(user?.roleId ?? "")) return null;
   if (e.status === "ancien")

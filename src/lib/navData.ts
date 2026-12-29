@@ -267,6 +267,7 @@ export const NAV_DATA: NavDataGroup[] = [
           { key: "reportsMeeting", path: "/rapports/reunion", figures: true },
           { key: "reportsMargins", path: "/rapports/marges", figures: true },
           { key: "reportsRevenue", path: "/rapports/recettes", figures: true },
+          { key: "reportsBefore", path: "/rapports/avant-avec-cliva", figures: true },
           { key: "reportsStats", path: "/rapports", figures: true },
         ],
       },

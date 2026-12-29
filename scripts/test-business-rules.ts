@@ -3,6 +3,10 @@
  * Lancer : npm run test:rules
  */
 import { counterBill as counterBill130 } from "../src/lib/counterDue";
+import * as LG from "../src/lib/services/legacyService";
+import { workRows, workTotals } from "../src/lib/beforeAfter";
+import { clientOutstanding } from "../src/lib/calc";
+import { addDays as addDays132 } from "../src/lib/format";
 import * as PU from "../src/lib/pharma/purpose";
 import * as PH131 from "../src/lib/services/pharmaService";
 import { labelDosesFor as labelDosesFor131 } from "../src/lib/pharma/labelDose";
@@ -5564,6 +5568,40 @@ test("v131 : posologies préventives et curatives, jamais la dose d'une autre es
   const sp = prev.species === "bo" ? "Bovin" : prev.species === "ov" ? "Ovin" : "Caprin";
   const sug = suggestDoses131(structuredClone(db), prod, sp, 100);
   check(sug.length === 2 && new Set(sug.map((x) => x.purpose)).size === 2 && sug[0]!.qty !== sug[1]!.qty, "deux doses proposées, chacune avec son usage");
+});
+test("v132 : vraie date d'une visite d'avant Cliva, reliquat, avant et avec Cliva", () => {
+  let d = structuredClone(db);
+  const step = <T,>(r: ServiceResult<T>) => { if (!r.ok) throw new Error(r.error); d = r.db; return r.data; };
+  const base = d.consultations.find((c) => !c.legacy)!, p = d.patients.find((x) => x.vitalStatus === "vivant" && !d.consultations.some((c) => c.patientId === x.id && c.date.slice(0, 10) === today))!;
+  const mk = (id: string, x: object = {}) => d.consultations.unshift({ ...structuredClone(base), id, code: id, clientId: p.ownerId, patientId: p.id, date: `${today}T10:30:00`, status: "valide", financialStatus: "non_regle", invoiceId: undefined, legacy: undefined, legacyPrevStatus: undefined, visitGroup: undefined, vaccines: [], administered: [], followUpDate: addDays132(today, 7), acts: [{ id: `${id}a`, label: "Consultation", qty: 1, unitPrice: 20000 }], ...x });
+  const get = (id: string) => d.consultations.find((c) => c.id === id)!, pt = () => d.patients.find((x) => x.id === p.id)!;
+  mk("V1");
+  pt().vaccinations.unshift({ id: "vx", name: "Rage", date: today, nextDue: addDays132(today, 365), authorId: "u", consultationId: "V1" }, { id: "vy", name: "Autre", date: today, nextDue: addDays132(today, 30), authorId: "u" });
+  pt().vitals.push({ id: "wx", date: `${today}T10:30:00`, weightKg: 12, authorId: "u" });
+  const real = addDays132(today, -100), pay = d.payments.length, rev = d.invoices.length;
+  check(!LG.fixVisitDates(d, ctx(DG), { items: [{ id: "V1", date: today }] }).ok && !LG.fixVisitDates(d, ctx(DG), { items: [{ id: "V1", date: "2099-01-01" }] }).ok, "aujourd'hui ou futur refusé");
+  step(LG.fixVisitDates(d, ctx(DG), { items: [{ id: "V1", date: real }] }));
+  const v = get("V1");
+  check(v.date.startsWith(real) && v.legacy?.date === real && v.legacy.amount === 20000 && v.financialStatus === "facture" && d.payments.length === pay && d.invoices.length === rev, "datée, déjà encaissée, sans caisse ni facture");
+  check(pt().vaccinations.find((x) => x.id === "vx")!.date === real && pt().vaccinations.find((x) => x.id === "vx")!.nextDue === addDays132(real, 365) && pt().vaccinations.find((x) => x.id === "vy")!.date === today && pt().vitals.find((x) => x.id === "wx")!.date.startsWith(real) && v.followUpDate === addDays132(real, 7), "carnet, rappel, poids et contrôle suivent ; un vaccin d'une autre visite ne bouge pas");
+  const debt = clientOutstanding(d, p.ownerId);
+  check(!LG.fixVisitDates(d, ctx(DG), { items: [{ id: "V1", date: real, rest: 25000 }] }).ok, "reliquat plus grand que la facture refusé");
+  step(LG.fixVisitDates(d, ctx(DG), { items: [{ id: "V1", date: real, amount: 20000, rest: 8000, due: { vx: addDays132(real, 30) } }] }));
+  check(clientOutstanding(d, p.ownerId) === debt + 8000 && pt().vaccinations.find((x) => x.id === "vx")!.nextDue === addDays132(real, 30), "reliquat dans les dettes du client, rappel corrigé à la main");
+  const w = workTotals(workRows(d).filter((r) => r.id.endsWith("V1")));
+  check(w.consultations === 1 && w.billed === 20000 && w.collected === 12000, "avant Cliva : facturé 20 000, encaissé 12 000");
+  step(LG.fixVisitDates(d, ctx(DG), { items: [{ id: "V1", date: addDays132(real, -5) }] }));
+  check(clientOutstanding(d, p.ownerId) === debt + 8000 && d.openingReceivables.find((r) => r.id === get("V1").legacy!.receivableId)!.originDate === addDays132(real, -5), "changer la date garde le reliquat");
+  step(LG.unmarkBilledBeforeCliva(d, ctx(DG), { id: "V1" }));
+  check(get("V1").date.slice(0, 10) === today && !get("V1").legacy && clientOutstanding(d, p.ownerId) === debt && pt().vaccinations.find((x) => x.id === "vx")!.date === today, "annulable : date de saisie, dette retirée");
+  mk("V2", { legacy: { amount: 5000, date: today }, legacyPrevStatus: "non_regle" }); mk("V3", { legacy: { amount: 5000, date: "2024-02-01" }, legacyPrevStatus: "non_regle" });
+  check(["V2", "V3"].every((i) => LG.visitsToDate(d).some((c) => c.id === i)), "dates du jour de saisie signalées");
+  const n = d.consultations.length, all = LG.fixVisitDates(d, ctx(DG), { items: [{ id: "V2", date: real }, { id: "V3", date: "x" }] });
+  check(!all.ok && get("V2").date.startsWith(today) && d.consultations.length === n, "une date fausse : rien n'est enregistré");
+  step(LG.fixVisitDates(d, ctx(DG), { items: [{ id: "V2", date: real }, { id: "V3", date: "2024-02-01" }] }));
+  check(!LG.visitsToDate(d).some((c) => ["V2", "V3"].includes(c.id)), "corrigées : plus dans la liste");
+  const paidInv = d.invoices.find((i) => i.kind === "facture" && i.status === "payee")!; mk("V4", { invoiceId: paidInv.id });
+  check(!LG.fixVisitDates(d, ctx(DG), { items: [{ id: "V4", date: real }] }).ok, "facture validée dans Cliva : à classer d'abord");
 });
 void Promise.all(pending).then(() => {
   console.log(`\n${passed} test(s) réussi(s), ${failed} échec(s).\n`);

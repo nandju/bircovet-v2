@@ -11,7 +11,9 @@ import { useQueryParam } from "@/hooks/useQueryFlag";
 import { useRouter } from "@/i18n/navigation";
 import { uid } from "@/lib/format";
 import { optionsOf, SPECIES } from "@/lib/labels";
-import { importLegacyRecord, legacyByYear, type LegacyAnimal, type LegacyVisit } from "@/lib/services/legacyService";
+import Tabs from "@/components/ui/tabs/Tabs";
+import VisitDatesPanel from "./VisitDatesPanel";
+import { importLegacyRecord, legacyByYear, visitsToDate, type LegacyAnimal, type LegacyVisit } from "@/lib/services/legacyService";
 import { useEffect, useState } from "react";
 
 const blankAnimal = (): LegacyAnimal => ({ ref: uid("a"), name: "", species: "Chien", breed: "", sex: "inconnu", birthDate: "" });
@@ -21,6 +23,18 @@ const blankAnimal = (): LegacyAnimal => ({ ref: uid("a"), name: "", species: "Ch
  * ses animaux et les visites passées. Les visites reprises sont hors comptabilité.
  */
 export default function LegacyImportPage() {
+  const { db } = useDemo();
+  const [tab, setTab] = useState(useQueryParam("onglet") === "dates" ? "dates" : "reprise");
+  return (
+    <div className="space-y-4 md:space-y-6">
+      <PageBreadcrumb pageTitle="Reprise des dossiers" subtitle="Anciens clients sur papier, et vraies dates des visites faites avant Cliva" trail={[{ label: "Clients", href: "/clients" }]} />
+      <Tabs tabs={[{ key: "reprise", label: "Reprendre un dossier" }, { key: "dates", label: "Corriger les dates", count: visitsToDate(db).length }]} active={tab} onChange={setTab} />
+      {tab === "dates" ? <VisitDatesPanel /> : <ImportForm />}
+    </div>
+  );
+}
+
+function ImportForm() {
   const { db, run, today } = useDemo();
   const opts = useOptions();
   const router = useRouter();
@@ -60,7 +74,6 @@ export default function LegacyImportPage() {
   };
   return (
     <div className="space-y-4 md:space-y-6">
-      <PageBreadcrumb pageTitle="Reprise des dossiers" subtitle="Anciens clients sur papier : fiche, animaux, lien des scans et visites passées" trail={[{ label: "Clients", href: "/clients" }]} />
       <p className="rounded-2xl border border-blue-light-200 bg-blue-light-50 px-4 py-3 text-theme-sm text-blue-light-800 dark:border-blue-light-500/30 dark:bg-blue-light-500/10 dark:text-blue-light-300">
         Les visites reprises sont <strong>hors comptabilité</strong> : ni facture, ni encaissement, ni stock. Le montant, facultatif, n&apos;est qu&apos;une estimation de ce que le client a dépensé. Conseil : un dossier Drive par client, nommé avec son code Cliva et son nom, partagé seulement avec le compte de la clinique.
       </p>

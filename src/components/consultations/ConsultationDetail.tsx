@@ -16,7 +16,7 @@ import { EXAM_REPORT_KINDS } from "@/lib/services/examReportService";
 import PaymentModal from "@/components/finances/PaymentModal";
 import { OrderGroupsList } from "@/components/prescriptions/OrdersView";
 import { validateInvoice } from "@/lib/services/invoicesService";
-import { invoiceBalance } from "@/lib/calc";
+import { invoiceBalance, receivablePaid } from "@/lib/calc";
 import { useFormDraft } from "@/hooks/useFormDraft";
 import RecordNotFound from "@/components/common/RecordNotFound";
 import ConsentButton from "@/components/patients/ConsentForms";
@@ -38,7 +38,8 @@ import PrescriptionsTable from "@/components/prescriptions/PrescriptionsTable";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useModal } from "@/hooks/useModal";
-import { markBilledBeforeCliva, unmarkBilledBeforeCliva } from "@/lib/services/legacyService";
+import VisitDateModal from "./VisitDateModal";
+import { unmarkBilledBeforeCliva } from "@/lib/services/legacyService";
 import { Link, useRouter } from "@/i18n/navigation";
 import { PlusIcon, PrinterIcon } from "@/icons";
 import { clientName, patientName, userName } from "@/lib/calc";
@@ -90,8 +91,6 @@ export default function ConsultationDetail({ id }: { id: string }) {
   const ret = useModal();
   const exc = useModal();
   const before = useModal();
-  const [beforeAmount, setBeforeAmount] = useState("");
-  const [beforeDate, setBeforeDate] = useState("");
   const euth = useModal();
   const [del, setDel] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -135,6 +134,8 @@ export default function ConsultationDetail({ id }: { id: string }) {
 
   const due = counterDueOf(db, [c]);
   const atCounter = !!c.counter && !c.counter.closedAt && due.total > 0;
+  const legacyDebt = db.openingReceivables.find((r) => r.id === c.legacy?.receivableId);
+  const legacyRest = legacyDebt ? Math.max(0, legacyDebt.amount - receivablePaid(db, legacyDebt.id)) : 0;
   const canFinish = !!editing && (isVetResp || c.status === "brouillon");
   const canSend = !c.legacy && !atCounter && due.total > 0 && (can("consultations", "create") || can("facturation", "create"));
   const openRecap = () => {
@@ -177,6 +178,7 @@ export default function ConsultationDetail({ id }: { id: string }) {
     ...(editing && c.status === "brouillon" ? [{ label: "Soumettre à validation", hint: "Le vétérinaire responsable validera", onClick: () => { if (saveDraft(true)) run(submitConsultation, { id: c.id }); } }] : []),
     ...(c.status === "a_valider" && isVetResp ? [{ label: "Renvoyer en brouillon", onClick: ret.openModal }] : []),
     ...(editing && canSend ? [{ label: "Envoyer au comptoir sans terminer", hint: "Le client paie avant la fin", onClick: () => { if (saveDraft(true)) run(sendToCounter, { consultationIds: [c.id] }); } }] : []),
+    ...(!c.legacy && !c.invoiceId && can("facturation", "create") ? [{ label: "Faite avant Cliva", hint: "Mettre la vraie date", onClick: before.openModal }] : []),
     ...(billable ? [{ label: "Facturer", onClick: () => bill(false) }] : []),
     ...(billable && canValidateBill && can("encaissement", "create") ? [{ label: "Facturer et encaisser ici", hint: formatXOF(total), onClick: () => bill(true) }] : []),
     { label: "Imprimer l'écran", onClick: printPage },
@@ -189,7 +191,7 @@ export default function ConsultationDetail({ id }: { id: string }) {
       <PrintFrame open={sheet} onClose={() => setSheet(false)} title={`Consultation ${c.code}`}>
         <ClinicalPaper v={c} client={ownerMode} />
       </PrintFrame>
-      {c.legacy && <p className="rounded-2xl border border-blue-light-200 bg-blue-light-50 px-4 py-2.5 text-theme-sm text-blue-light-800 dark:border-blue-light-500/30 dark:bg-blue-light-500/10 dark:text-blue-light-300"><strong>{c.legacy.invoiceId ? "Facturée avant Cliva (ancien dossier)" : c.legacyPrevStatus !== undefined ? "Facturée avant Cliva (ancien cahier)" : "Visite reprise du dossier papier"}</strong>{c.legacy.date ? ` le ${c.legacy.date.split("-").reverse().join("/")}` : ""}, hors comptabilité{c.legacy.amount ? ` · montant noté : ${c.legacy.amount.toLocaleString("fr-FR")} F (estimation, non compté dans le chiffre d'affaires)` : ""}.</p>}
+      {c.legacy && <p className="rounded-2xl border border-blue-light-200 bg-blue-light-50 px-4 py-2.5 text-theme-sm text-blue-light-800 dark:border-blue-light-500/30 dark:bg-blue-light-500/10 dark:text-blue-light-300"><strong>{c.legacy.invoiceId ? "Facturée avant Cliva (ancien dossier)" : c.legacyPrevStatus !== undefined ? "Facturée avant Cliva (ancien cahier)" : "Visite reprise du dossier papier"}</strong>{c.legacy.date ? ` le ${c.legacy.date.split("-").reverse().join("/")}` : ""}, hors comptabilité{c.legacy.amount ? ` · montant noté : ${c.legacy.amount.toLocaleString("fr-FR")} F (estimation, non compté dans le chiffre d'affaires)` : ""}. {legacyRest > 0 ? <strong>Reliquat à payer : {formatXOF(legacyRest)}. </strong> : null}{can("facturation", "create") && <button type="button" className="font-medium underline print:hidden" onClick={before.openModal}>Corriger la date ou le paiement</button>}</p>}
       <PageBreadcrumb
         pageTitle={`${c.code} — ${patientName(db, c.patientId)}`}
         subtitle={`${formatDateTime(c.date)} · ${c.reason}`}
@@ -410,8 +412,8 @@ export default function ConsultationDetail({ id }: { id: string }) {
                 </>
               )}
               {!c.invoiceId && !c.legacy && can("facturation", "create") && (
-                <Button size="xs" variant="ghost" onClick={() => { setBeforeAmount(c.acts.length ? String(total) : ""); setBeforeDate(c.date.slice(0, 10)); before.openModal(); }}>
-                  Déjà facturée avant Cliva
+                <Button size="xs" variant="ghost" onClick={before.openModal}>
+                  Faite avant Cliva
                 </Button>
               )}
               {c.legacy && c.legacyPrevStatus !== undefined && can("facturation", "create") && (
@@ -474,23 +476,7 @@ export default function ConsultationDetail({ id }: { id: string }) {
       <PrescriptionModal isOpen={rx.isOpen} onClose={rx.closeModal} patientId={c.patientId} consultationId={c.id} />
       <DeliveryModal prescription={deliver} onClose={() => setDeliver(null)} />
       <ConfirmDialog isOpen={ret.isOpen} onClose={ret.closeModal} title="Renvoyer en brouillon" message="L'auteur pourra compléter le dossier." reasonLabel="Motif" onConfirm={(reason) => run(returnToDraft, { id: c.id, reason }).ok} />
-      <ConfirmDialog
-        isOpen={before.isOpen}
-        onClose={before.closeModal}
-        title="Déjà facturée avant Cliva"
-        confirmLabel="Marquer hors comptabilité"
-        message="Cette consultation a été facturée et encaissée dans l'ancien cahier ou l'ancien logiciel. Elle ne créera ni facture, ni encaissement dans Cliva, et ne comptera pas dans le chiffre d'affaires. Le montant noté sert seulement au panier moyen du client."
-        onConfirm={() => run(markBilledBeforeCliva, { id: c.id, date: beforeDate || undefined, amount: beforeAmount.trim() ? Number(beforeAmount.replace(/\s/g, "").replace(",", ".")) : undefined }).ok}
-      >
-        <label className="mt-3 block text-sm font-medium text-gray-700 dark:text-gray-300">
-          Date réelle de la facture (pour les analyses de l&apos;année)
-          <input type="date" value={beforeDate} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setBeforeDate(e.target.value)} aria-label="Date réelle de la facture" className="mt-1 h-11 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700" />
-        </label>
-        <label className="mt-3 block text-sm font-medium text-gray-700 dark:text-gray-300">
-          Montant noté dans l&apos;ancien cahier (FCFA, facultatif)
-          <input value={beforeAmount} onChange={(e) => setBeforeAmount(e.target.value)} inputMode="numeric" aria-label="Montant noté dans l'ancien cahier" className="mt-1 h-11 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700" />
-        </label>
-      </ConfirmDialog>
+      {before.isOpen && <VisitDateModal consultation={c} onClose={before.closeModal} />}
       <ConfirmDialog isOpen={exc.isOpen} onClose={exc.closeModal} title="Exception au paiement préalable" message="La demande sera soumise à l'approbation du DG." reasonLabel="Motif" onConfirm={(reason) => run(requestPaymentException, { id: c.id, reason }).ok} />
       <ConfirmDialog isOpen={euth.isOpen} onClose={euth.closeModal} title="Saisir un acte d'euthanasie" tone="danger" message="L'acte est tracé. Le statut vital du patient NE sera PAS modifié automatiquement : une déclaration de décès distincte reste nécessaire." confirmLabel="Saisir l'acte" onConfirm={() => run(recordEuthanasia, { id: c.id }).ok} />
     </div>
