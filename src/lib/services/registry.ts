@@ -248,7 +248,7 @@ import {
   closeRepro, reopenRepro, validateReproGuide, withdrawReproGuide,
 } from "./reproService";
 import { markInvoiceReviewed } from "./invoicesService";
-import { importLegacyRecord, setArchiveLink, markBilledBeforeCliva, unmarkBilledBeforeCliva } from "./legacyService";
+import { importLegacyRecord, setArchiveLink, markBilledBeforeCliva, unmarkBilledBeforeCliva, fixVisitDates } from "./legacyService";
 import { saveLabResult, deleteLabResult } from "./labResultService";
 import { importPreRegistrations, acceptPreRegAsClient, acceptPreRegAsProspect, rejectPreReg, saveRegistrationSettings } from "./preRegistrationService";
 import { deleteLexiconTerm, saveLexiconTerm } from "./lexiconService";
@@ -920,6 +920,8 @@ export const OPERATIONS: Record<string, OperationDef> = {
   /* Reprise : consultation déjà réglée dans l'ancien cahier (bouton « facturation »). */
   "reprise.dejaFacturee": op(markBilledBeforeCliva, "facturation", "create"),
   "reprise.dejaFacturee.retirer": op(unmarkBilledBeforeCliva, "facturation", "create"),
+  /* v132 : vraie date d'une visite d'avant Cliva (montants/reliquats réservés au droit facturation, côté service). */
+  "reprise.visites.dater": opW(fixVisitDates, ["consultations", "facturation"]),
   /* Missions : estimation, flacons emportés, volumes, facturation de terrain. */
   "missions.estimation": op(saveMissionEstimate, "missions", "update"),
   "missions.flacons": op(takeContainerToMission, "missions", "update"),

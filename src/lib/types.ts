@@ -1725,7 +1725,9 @@ export interface Consultation {
   systemExam?: SystemExamEntry[];
   /** Consultation reprise d'un dossier papier (avant l'usage de Cliva) : hors comptabilité. */
   /** Visite facturée avant Cliva (hors comptabilité). `date` : date réelle de la facture, pour les analyses par année. */
-  legacy?: { amount?: number; source?: string; date?: ISODate; invoiceId?: ID };
+  legacy?: { amount?: number; source?: string; date?: ISODate; invoiceId?: ID; /** v132 : reliquat encore dû, suivi dans les anciennes dettes. */ receivableId?: ID };
+  /** v132 : vraie date de la visite posée ou confirmée après coup ; « from » : date écrite à la saisie. */
+  realDate?: { from: ISODate; at: ISODate; byId: ID };
   /** Statut financier avant le marquage « facturée avant Cliva » (pour pouvoir l'annuler). */
   legacyPrevStatus?: FinancialStatus;
   /** Examens complémentaires demandés, avec leur résultat quand il arrive. */

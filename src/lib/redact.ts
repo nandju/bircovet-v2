@@ -122,6 +122,8 @@ export function redactFigures(db: DemoDB, user: User): DemoDB {
         acts: c.acts.map((a) => ({ ...a, unitPrice: 0, floorUnit: undefined })),
         ...(c.visitGroup && c.vaccines ? { vaccines: c.vaccines.map((v) => ({ ...v, price: 0 })) } : {}),
         ...(c.visitGroup && c.administered ? { administered: c.administered.map((x) => ({ ...x, price: 0 })) } : {}),
+        // v132 : montant estimé d'une visite d'avant Cliva (rapport « Avant et avec Cliva », dettes du client).
+        ...(c.legacy?.amount != null ? { legacy: { ...c.legacy, amount: 0 } } : {}),
       })),
       ...(out.repackagings ? { repackagings: out.repackagings.map((r) => ({ ...r, ...(r.bons ? { bons: r.bons.map((b) => ({ ...b, unitPrice: 0 })) } : {}), ...(r.equivalence ? { equivalence: { ...r.equivalence, parts: r.equivalence.parts.map((p) => ({ ...p, amount: 0 })) } } : {}) })) } : {}),
     });

@@ -24,7 +24,7 @@ export interface Incident {
 
 const KEY = "cliva.incidents";
 const MAX = 200;
-export const APP_VERSION = "v131";
+export const APP_VERSION = "v132";
 
 let cache: Incident[] | null = null;
 const listeners = new Set<(l: Incident[]) => void>();

@@ -16,7 +16,7 @@ import { useOptions } from "@/hooks/useOptions";
 import { useRouter } from "@/i18n/navigation";
 import { DownloadIcon, PlusIcon } from "@/icons";
 import { clientName, patientName, userName } from "@/lib/calc";
-import { addDays, formatDateTime, normalize } from "@/lib/format";
+import { addDays, formatDate, formatDateTime, normalize } from "@/lib/format";
 import { labelOf, optionsOf } from "@/lib/labels";
 import { exportCsv } from "@/utils/export";
 import { useMemo, useState } from "react";
@@ -36,6 +36,7 @@ export default function ConsultationsList() {
       (c) =>
         (!shared || (shared.has(c.patientId) && c.status === "valide")) &&
         c.date.slice(0, 10) >= from &&
+        (!f.when || (f.when === "avant") === !!c.legacy) &&
         (!f.status || c.status === f.status) &&
         (!f.financial || c.financialStatus === f.financial) &&
         (!f.vet || c.vetId === f.vet) &&
@@ -82,8 +83,9 @@ export default function ConsultationsList() {
           onSearch={setQ}
           searchPlaceholder="Code, motif, patient, client…"
           values={f}
-          onChange={(k, v) => setF((s) => ({ ...s, [k]: v }))}
+          onChange={(k, v) => { setF((s) => ({ ...s, [k]: v })); if (k === "when" && v === "avant") setPeriod("all"); }}
           filters={[
+            { key: "when", label: "Avant et avec Cliva", options: [{ value: "avant", label: "Avant Cliva" }, { value: "avec", label: "Avec Cliva" }] },
             { key: "status", label: "Tous statuts cliniques", options: optionsOf("clinical") },
             { key: "financial", label: "Tous statuts financiers", options: optionsOf("financial") },
             { key: "vet", label: "Tous les vétérinaires", options: opts.vets },
@@ -97,7 +99,7 @@ export default function ConsultationsList() {
           onRowClick={(c) => router.push(`/consultations/${c.id}`)}
           initialSort={{ key: "d", dir: "desc" }}
           columns={[
-            { key: "d", header: "Date", primary: true, sortValue: (c) => c.date, render: (c) => <span className="flex flex-col"><span className="font-medium">{c.code}</span><span className="text-theme-xs text-gray-500">{formatDateTime(c.date)}</span></span> },
+            { key: "d", header: "Date", primary: true, sortValue: (c) => c.date, render: (c) => <span className="flex flex-col"><span className="font-medium">{c.code}</span><span className="text-theme-xs text-gray-500">{c.legacy ? formatDate(c.date) : formatDateTime(c.date)}</span>{c.legacy && <span className="mt-0.5 w-fit rounded-full bg-blue-light-50 px-2 text-[11px] font-medium text-blue-light-700 dark:bg-blue-light-500/15 dark:text-blue-light-300">Avant Cliva</span>}</span> },
             { key: "p", header: "Patient", sortValue: (c) => patientName(db, c.patientId), render: (c) => <span className="flex items-center gap-2"><PatientThumb patient={db.patients.find((x) => x.id === c.patientId)} size="sm" />{<PatientLink id={c.patientId} />}</span> },
             { key: "c", header: "Client", render: (c) => <ClientLink id={c.clientId} />, hideOnMobile: true },
             { key: "r", header: "Motif", render: (c) => c.reason },

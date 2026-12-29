@@ -132,7 +132,7 @@ export default function InvoiceDetail({ id }: { id: string }) {
               </Button>
             )}
             {canBill && !isProforma && !isAvoir && inv.kind === "facture" && (draft || (!draftArchiveOnly && isActiveInvoice(inv) && !inv.fneNumber && inv.fneStatus !== "fne" && !inv.creditNoteIds.length)) && (
-              <Button size="sm" variant="outline" onClick={() => { setOldDate(inv.date.slice(0, 10)); setRestock(soldMoves > 0); old.openModal(); }}>
+              <Button size="sm" variant="outline" onClick={() => { setOldDate(""); setRestock(soldMoves > 0); old.openModal(); }}>
                 {draft ? "Facturée avant Cliva (ancien dossier)" : "Vente faite avant Cliva (cahier)"}
               </Button>
             )}
