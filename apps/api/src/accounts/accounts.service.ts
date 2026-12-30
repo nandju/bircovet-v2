@@ -22,6 +22,7 @@ import { persistNewState } from "../state/clinic-tables";
 import { SchemaMigrationService } from "../state/schema-migration.service";
 import type { AuthUser } from "../auth/current-user.decorator";
 import type { CreateAccountDto, ResetPasswordDto } from "./accounts.dto";
+import { SessionService } from "../auth/session.service";
 
 /** Même format que nowIso() du front : « AAAA-MM-JJTHH:mm:ss » en heure locale. */
 const serverNowIso = (): string => {
@@ -46,6 +47,7 @@ export class AccountsService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(ClinicStateCache) private readonly cache: ClinicStateCache,
     @Inject(SchemaMigrationService) private readonly migration: SchemaMigrationService,
+    @Inject(SessionService) private readonly sessions: SessionService,
   ) {}
 
   /**
@@ -168,7 +170,9 @@ export class AccountsService {
         where: { accountId: account.id, revokedAt: null },
         data: { revokedAt: new Date() },
       }),
+      this.prisma.authSession.updateMany({ where: { accountId: account.id, revokedAt: null }, data: { revokedAt: new Date() } }),
     ]);
+    this.sessions.markRevoked(account.id);
     return { ok: true };
   }
 }

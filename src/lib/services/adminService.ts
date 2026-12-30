@@ -68,6 +68,7 @@ export const updateSettings: Service<Partial<Settings>> = (db, ctx, patch) =>
   produce(db, (d) => {
     requireRole(ctx, ["dg"], "paramètres");
     if (patch.discountDelegationPct !== undefined || patch.expenseDelegationAmount !== undefined) requireOnline(ctx, "Changement de politique financière");
+    if (patch.sessionIdleMin !== undefined && !(Number.isInteger(patch.sessionIdleMin) && patch.sessionIdleMin >= 5 && patch.sessionIdleMin <= 60)) fail("Inactivité avant déconnexion : de 5 à 60 minutes.");
     if (patch.discountDelegationPct !== undefined && (patch.discountDelegationPct < 0 || patch.discountDelegationPct > 100)) fail("Délégation de remise invalide.");
     if (patch.docTemplate) {
       const t = patch.docTemplate;

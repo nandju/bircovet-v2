@@ -12,6 +12,7 @@ import { SecurityModule } from "../security/security.module";
 import { PushModule } from "../push/push.module";
 import { StateModule } from "../state/state.module";
 import { JwtAuthGuard } from "./jwt-auth.guard";
+import { SessionService } from "./session.service";
 
 @Module({
   imports: [
@@ -23,12 +24,13 @@ import { JwtAuthGuard } from "./jwt-auth.guard";
     PushModule,
     SecurityModule,
   ],
-  exports: [RecoveryService, TwoFactorService],
+  exports: [RecoveryService, TwoFactorService, SessionService],
   controllers: [AuthController],
   providers: [
     AuthService,
     RecoveryService,
     TwoFactorService,
+    SessionService,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
   ],
 })

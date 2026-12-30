@@ -124,6 +124,12 @@ export default function SettingsPage() {
           </FormGrid>
           <p className="text-theme-xs text-gray-500">Seuils d&apos;alerte de stock : définis article par article dans le catalogue.</p>
         </ComponentCard>
+        <ComponentCard collapsible="open" foldKey="settingspage-securite-de-la-session" title="Sécurité de la session">
+          <FormGrid>
+            <NumberField label="Déconnexion après inactivité" suffix="min" value={v.sessionIdleMin ?? 15} onChange={(x) => set("sessionIdleMin", x)} min={5} max={60} hint="5 à 60 minutes sans souris, clavier ni toucher. Un avertissement apparaît 1 minute avant." />
+          </FormGrid>
+          <p className="text-theme-xs text-gray-500">À la fermeture de l&apos;application (onglet, fenêtre, navigateur), les identifiants sont toujours redemandés. Une session ne dure jamais plus de 12 heures, même active.</p>
+        </ComponentCard>
         <ComponentCard collapsible="open" foldKey="settingspage-rappels-et-notifications" title="Rappels et notifications">
           <FormGrid>
             <NumberField label="Délai de rappel RDV par défaut" suffix="h" value={v.reminderDefaultHours} onChange={(x) => set("reminderDefaultHours", x)} min={1} />

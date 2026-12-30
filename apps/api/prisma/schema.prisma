@@ -199,6 +199,7 @@ model Account {
 
   clinic             Clinic         @relation(fields: [clinicId], references: [id], onDelete: Cascade)
   refreshTokens      RefreshToken[]
+  authSessions       AuthSession[]
   pushSubscriptions  PushSubscription[]
   googleLinks        GoogleLink[]
   resetCodes         PasswordResetCode[]
@@ -286,15 +287,37 @@ model BackupLog {
 
 // Jeton de rafraîchissement (authentification) : on ne stocke que le haché.
 model RefreshToken {
-  id        String    @id @default(uuid()) @db.Uuid
-  accountId String    @map("account_id") @db.Uuid
-  tokenHash String    @map("token_hash")
-  expiresAt DateTime  @map("expires_at")
-  revokedAt DateTime? @map("revoked_at")
+  id        String       @id @default(uuid()) @db.Uuid
+  accountId String       @map("account_id") @db.Uuid
+  // Session d'appartenance (null = ancien jeton d'avant la v133 : refusé au renouvellement).
+  sessionId String?      @map("session_id") @db.Uuid
+  tokenHash String       @map("token_hash")
+  expiresAt DateTime     @map("expires_at")
+  revokedAt DateTime?    @map("revoked_at")
 
-  account   Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  account   Account      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  session   AuthSession? @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
+  @@index([sessionId])
   @@map("refresh_tokens")
+}
+
+// Session de connexion : une par connexion, partagée par tous les jetons renouvelés.
+// startedAt = début (durée maximale absolue de 12 h, même active) ; lastSeenAt = dernière
+// activité de la personne (déconnexion après inactivité) ; revokedAt = déconnexion, mot de
+// passe changé, accès fermé : tout jeton de cette session est alors refusé.
+model AuthSession {
+  id         String    @id @default(uuid()) @db.Uuid
+  accountId  String    @map("account_id") @db.Uuid
+  startedAt  DateTime  @default(now()) @map("started_at")
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at")
+  revokedAt  DateTime? @map("revoked_at")
+
+  account       Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  refreshTokens RefreshToken[]
+
+  @@index([accountId])
+  @@map("auth_sessions")
 }
 
 // Abonnement Web Push d'un appareil (plusieurs appareils par personne).

@@ -17,6 +17,7 @@ import { persistNewState } from "../state/clinic-tables";
 import { SchemaMigrationService } from "../state/schema-migration.service";
 import { LoginLogService, type ClientMeta } from "../security/login-log.service";
 import type { AuthUser } from "./current-user.decorator";
+import { SessionService } from "./session.service";
 
 export const FORGOT_MESSAGE = "Si cette adresse correspond à un compte actif, le DG de la clinique vient d'être prévenu : il vous donnera un code valable 30 minutes.";
 const BAD_CODE = "Code invalide ou expiré.";
@@ -41,6 +42,7 @@ export class RecoveryService {
     @Inject(SchemaMigrationService) private readonly migration: SchemaMigrationService,
     @Inject(PushService) private readonly push: PushService,
     @Inject(LoginLogService) private readonly logs: LoginLogService,
+    @Inject(SessionService) private readonly sessions: SessionService,
   ) {}
 
   /** Code de secours utilisé à la place d'un code TOTP à la connexion : usage unique. */
@@ -174,7 +176,9 @@ export class RecoveryService {
       this.prisma.passwordResetCode.deleteMany({ where: { accountId: account.id, kind: "dg", usedAt: null } }),
       // Sécurité : toutes les sessions ouvertes sont révoquées.
       this.prisma.refreshToken.updateMany({ where: { accountId: account.id, revokedAt: null }, data: { revokedAt: new Date() } }),
+      this.prisma.authSession.updateMany({ where: { accountId: account.id, revokedAt: null }, data: { revokedAt: new Date() } }),
     ]);
+    this.sessions.markRevoked(account.id);
     await ev("reussi", match.kind === "dg" ? "code du DG" : "code de secours");
     const left = await this.prisma.passwordResetCode.count({ where: { accountId: account.id, kind: "secours", usedAt: null } });
     const hadBackups = (await this.prisma.passwordResetCode.count({ where: { accountId: account.id, kind: "secours" } })) > 0;

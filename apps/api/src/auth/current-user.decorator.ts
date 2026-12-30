@@ -7,6 +7,7 @@ export interface AuthUser {
   clinicId: string;
   userId: string;
   roleId: string;
+  sessionId?: string;
 }
 
 export const CurrentUser = createParamDecorator(

@@ -20,8 +20,11 @@ import { LogoMark } from "@/icons";
 import ChangePasswordScreen from "@/components/auth/ChangePasswordScreen";
 import {
   API_URL, apiMode, apiLogin, apiLogout, apiMe, apiGetState, apiGetVersion, apiPostOp, apiRefresh,
-  ApiHttpError, clearAccessToken, isUnavailableError, type PendingOp,
+  ApiHttpError, adoptAccessToken, clearAccessToken, endServerSession, getAccessToken, isUnavailableError, type PendingOp,
 } from "@/lib/api";
+import { clampIdleMin, idleFor, markActivity, pauseActivity, startActivityTracking } from "@/lib/activity";
+import { broadcastLogout, clearSessionMark, decideOnOpen, listenSiblings, markSessionOpen, startHeartbeat } from "@/lib/sessionGuard";
+import IdleWarning from "@/components/auth/IdleWarning";
 import { loadPendingOps, savePendingOps } from "@/lib/offlineQueue";
 import { structuralShare } from "@/lib/structuralShare";
 import { markProvisional } from "@/lib/offlineProvisional";
@@ -334,8 +337,9 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
    * SANS perdre la file — les opérations restent en mémoire et dans
    * IndexedDB, replayQueue les reprendra après la connexion.
    */
-  const expireSession = useCallback(() => {
+  const expireSession = useCallback((notice = "Session expirée — reconnectez-vous : vos actions en attente seront envoyées.") => {
     forgetPinKey();
+    clearSessionMark();
     // La file mémoire est vidée : elle reste persistée sous SON compte en
     // IndexedDB et sera rechargée à la reconnexion de ce compte (jamais
     // envoyée sous un compte différent).
@@ -347,7 +351,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     setDb(dbRef.current);
     setSession(EMPTY_SESSION);
     setServerLost(false);
-    setBootNotice("Session expirée — reconnectez-vous : vos actions en attente seront envoyées.");
+    setBootNotice(notice);
   }, []);
 
   /** Mode connecté : recharge l'état complet depuis le serveur. */
@@ -504,6 +508,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       applyServerState(copy.data, copy.version);
       lastSyncRef.current = copy.at ?? Date.now(); // dernière synchro connue
       queueKeyRef.current = accountId;
+      markSessionOpen(); // PIN passé : un rechargement (F5) de cet onglet reste ouvert
       setSession({ userId, establishmentId, offline: true });
       markServerLost();
       setBootNotice(null);
@@ -565,7 +570,18 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
 
   /** Mode connecté : session issue du compte API + état serveur. */
   const bootstrapApi = useCallback(async () => {
-    const ok = await apiRefresh();
+    // Fermeture puis réouverture de l'application : la session n'est jamais reprise (identifiants redemandés).
+    // Un rechargement (F5) ou un autre onglet connecté la garde.
+    const open = await decideOnOpen();
+    let ok: boolean;
+    if (open.keep) {
+      if (open.token) adoptAccessToken(open.token);
+      ok = open.token ? true : await apiRefresh();
+    } else {
+      await endServerSession(); // serveur injoignable : fermeture « à terminer », le cookie ne servira plus
+      forgetPinKey(); // le code PIN est redemandé (même si le navigateur a restauré la clé de l'onglet)
+      ok = false;
+    }
     if (!ok) {
       // apiRefresh échoue dans deux cas : serveur injoignable OU session morte.
       // Hors ligne complet seulement si le serveur ne répond VRAIMENT pas.
@@ -588,6 +604,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       const u = st.data.users.find((x) => x.id === me.userId);
       setMustChange(me.mustChangePassword);
       setSession({ userId: me.userId, establishmentId: u?.establishmentId ?? null, offline: false });
+      markSessionOpen();
       setBooting(false);
       // Copie locale + dernier compte : l'appareil pourra rouvrir hors ligne.
       void saveOfflineCopy(me.id, st.version, st.data);
@@ -691,10 +708,10 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     const accountId = queueKeyRef.current;
     if (accountId) {
       void clearOfflineData(accountId); // copie + PIN + conflits
-      void savePendingOps(accountId, []); // file persistée
-      void forgetLastAccount(accountId);
+      void forgetLastAccount(accountId); // la file d'envoi reste sur l'appareil : jamais perdue
     }
     forgetPinKey();
+    clearSessionMark();
     queueRef.current = [];
     queueKeyRef.current = null;
     setPendingCount(0);
@@ -983,6 +1000,8 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
             const u = st.data.users.find((x) => x.id === me.userId);
             setMustChange(r.mustChangePassword);
             setSession({ userId: me.userId, establishmentId: u?.establishmentId ?? null, offline: false });
+            markSessionOpen();
+            markActivity();
             void saveOfflineCopy(me.id, st.version, st.data);
             void saveLastAccount({ accountId: me.id, userId: me.userId, establishmentId: u?.establishmentId ?? null, at: Date.now() });
             void loadConflicts(me.id).then(setConflicts);
@@ -1026,14 +1045,17 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         // La copie IndexedDB de ce compte est effacée : l'appareil ne pourra
         // plus rouvrir ses données sans connexion. Le jeton push et le cookie
         // sont révoqués, puis le jeton mémoire effacé.
+        // La file d'envoi reste en IndexedDB, sous son compte : jamais perdue, elle partira à la
+        // prochaine connexion de ce compte.
         if (accountId) {
           void clearOfflineData(accountId);
-          void savePendingOps(accountId, []);
           void forgetLastAccount(accountId);
         }
         void detachPushDevice().finally(() => void apiLogout());
       } else clearAccessToken();
       forgetPinKey();
+      clearSessionMark();
+      broadcastLogout();
       // Brouillons de formulaires (cliva.draft.*) : poste potentiellement
       // partagé à l'accueil — tout ce qui était en cours de saisie part.
       try {
@@ -1056,6 +1078,57 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     if (apiMode && queueRef.current.length > 0) setLogoutAsk(true);
     else void doLogout(false);
   }, [doLogout]);
+
+  /**
+   * Déconnexion automatique (inactivité) : la session est fermée côté serveur ; la file d'envoi, la copie hors ligne
+   * et le code PIN restent sur l'appareil (le PIN est reverrouillé) — rien n'est perdu.
+   */
+  const autoLogout = useCallback(async () => {
+    broadcastLogout();
+    const closing = apiLogout();
+    expireSession("Vous avez été déconnecté après une période d'inactivité. Reconnectez-vous : vos actions en attente seront envoyées.");
+    await closing;
+  }, [expireSession]);
+
+  // Mode connecté : suivi de l'activité (souris, clavier, toucher), battement « application ouverte »,
+  // écoute des autres onglets, avertissement 1 minute avant la déconnexion pour inactivité.
+  const [idleLeft, setIdleLeft] = useState<number | null>(null);
+  const idleMin = clampIdleMin(db?.settings.sessionIdleMin);
+  useEffect(() => {
+    if (!apiMode || !session.userId) return;
+    const stopActivity = startActivityTracking();
+    const stopBeat = startHeartbeat();
+    const stopSiblings = listenSiblings(getAccessToken, () => expireSession("Vous avez été déconnecté dans un autre onglet. Reconnectez-vous."));
+    const limit = idleMin * 60_000;
+    const tick = () => {
+      const idle = idleFor();
+      if (idle >= limit) {
+        pauseActivity(false);
+        setIdleLeft(null);
+        void autoLogout();
+      } else if (idle >= limit - 60_000) {
+        pauseActivity(true); // seul « Rester connecté » prolonge, pas un simple mouvement de souris
+        setIdleLeft(Math.ceil((limit - idle) / 1000));
+      } else {
+        pauseActivity(false);
+        setIdleLeft(null);
+      }
+    };
+    const timer = setInterval(tick, 1000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      stopActivity();
+      stopBeat();
+      stopSiblings();
+      pauseActivity(false);
+      setIdleLeft(null);
+    };
+  }, [session.userId, idleMin, autoLogout, expireSession]);
 
   // Réglages du DG (droits, libellés) appliqués avant tout rendu.
   applyRoleSettings(db?.settings.permissions, db?.settings.roleLabels, db?.settings.subRoles, db?.settings.hiddenPages, user?.roleId);
@@ -1150,6 +1223,16 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
           onLater={() => setConflictsDismissed(true)}
         />
       )}
+      {apiMode && session.userId && idleLeft !== null && (
+        <IdleWarning
+          seconds={idleLeft}
+          onStay={() => {
+            pauseActivity(false);
+            markActivity();
+            setIdleLeft(null);
+          }}
+        />
+      )}
       {apiMode && logoutAsk && (
         <div className="fixed inset-0 z-999999 flex items-center justify-center bg-gray-900/40 p-4" role="alertdialog" aria-modal="true">
           <div className="w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xl dark:border-gray-800 dark:bg-gray-900">
@@ -1158,8 +1241,8 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
             </h2>
             <p className="mt-1.5 text-sm text-gray-600 dark:text-gray-300">
               {serverLost
-                ? "Pas de connexion : l'envoi est impossible pour l'instant. Si vous vous déconnectez sans envoyer, ces actions seront perdues."
-                : "Envoyez-les avant de vous déconnecter : sinon elles seront perdues (la copie locale de ce compte est effacée à la déconnexion)."}
+                ? "Pas de connexion : l'envoi est impossible pour l'instant. Si vous vous déconnectez, ces actions restent enregistrées sur cet appareil et partiront à votre prochaine connexion."
+                : "Envoyez-les avant de vous déconnecter. Sinon elles restent enregistrées sur cet appareil et partiront à votre prochaine connexion (la copie locale des données est effacée)."}
             </p>
             <div className="mt-4 space-y-2">
               {!serverLost && (

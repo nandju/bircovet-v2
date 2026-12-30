@@ -6,8 +6,10 @@
  * - Sur une réponse 401 : renouvellement via /auth/refresh puis UNE SEULE
  *   nouvelle tentative.
  */
+import { IDLE_FLAG_MS, idleFor } from "./activity";
 import type { BackupEnvelope } from "./backup";
 import type { NotificationPrefs } from "./notificationPrefs";
+import { clearLogoutPending, isLogoutPending, setLogoutPending } from "./sessionGuard";
 import type { DemoDB, User } from "./types";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
@@ -19,6 +21,35 @@ let accessToken: string | null = null;
 export const clearAccessToken = () => {
   accessToken = null;
 };
+/** Jeton d'accès actuel (transmis à un autre onglet qui s'ouvre — jamais écrit sur disque). */
+export const getAccessToken = () => accessToken;
+/** Jeton reçu d'un autre onglet connecté. */
+export const adoptAccessToken = (t: string | null) => {
+  accessToken = t;
+};
+
+/** v133 : poste sans activité depuis plus d'une minute → le serveur contrôle la session mais ne la prolonge pas. */
+const idleHeader = (): Record<string, string> => (idleFor() > IDLE_FLAG_MS ? { "X-Cliva-Idle": "1" } : {});
+
+/** Un seul onglet renouvelle à la fois (le cookie est tourné à chaque renouvellement). */
+const withRefreshLock = <T>(fn: () => Promise<T>): Promise<T> =>
+  typeof navigator !== "undefined" && navigator.locks ? (navigator.locks.request("cliva-refresh", fn) as unknown as Promise<T>) : fn();
+
+/**
+ * Ferme la session côté serveur (cookie, ou jeton d'accès à défaut). Serveur injoignable : la fermeture reste « à
+ * terminer » — tant qu'elle n'a pas abouti, le cookie ne rouvre jamais l'application sans identifiants.
+ */
+export async function endServerSession(): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_URL}/auth/logout`, { method: "POST", credentials: "include", headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
+    if (res.status >= 500) throw new Error("serveur");
+    clearLogoutPending();
+    return true;
+  } catch {
+    setLogoutPending();
+    return false;
+  }
+}
 
 /* ---------- Renouvellement (une seule requête à la fois) ---------- */
 let refreshing: Promise<boolean> | null = null;
@@ -27,11 +58,18 @@ let refreshing: Promise<boolean> | null = null;
 export function apiRefresh(): Promise<boolean> {
   refreshing ??= (async () => {
     try {
-      const res = await fetch(`${API_URL}/auth/refresh`, { method: "POST", credentials: "include" });
-      if (!res.ok) return false;
-      const body = (await res.json()) as { accessToken?: string };
-      accessToken = body.accessToken ?? null;
-      return !!accessToken;
+      // Fermeture de l'application constatée mais pas encore transmise au serveur : on la termine, aucun renouvellement.
+      if (isLogoutPending()) {
+        await endServerSession();
+        return false;
+      }
+      return await withRefreshLock(async () => {
+        const res = await fetch(`${API_URL}/auth/refresh`, { method: "POST", credentials: "include", headers: idleHeader() });
+        if (!res.ok) return false;
+        const body = (await res.json()) as { accessToken?: string };
+        accessToken = body.accessToken ?? null;
+        return !!accessToken;
+      });
     } catch {
       return false;
     } finally {
@@ -72,6 +110,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit, retry = true
         // FormData : le navigateur pose lui-même le Content-Type multipart (boundary).
         ...(init?.body && !(init.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...idleHeader(),
         ...init?.headers,
       },
     });
@@ -123,6 +162,7 @@ export async function apiLogin(
     // Mot de passe correct, double authentification active : le code à 6 chiffres est demandé (aucun jeton émis).
     if (body.twoFactorRequired || !body.accessToken) return { ok: false, twoFactor: true, error: "Saisissez le code de votre application d'authentification (ou un code de secours)." };
     accessToken = body.accessToken;
+    clearLogoutPending();
     return { ok: true, mustChangePassword: body.mustChangePassword, mustEnableTwoFactor: body.mustEnableTwoFactor };
   } catch (e) {
     if (e instanceof ApiNetworkError) return { ok: false, error: "Serveur injoignable. Vérifiez que l'API est démarrée.", network: true };
@@ -177,11 +217,7 @@ export const apiCreateBackupCodes = () => apiFetch<{ codes: string[] }>("/auth/b
 export const apiBackupCodesLeft = () => apiFetch<{ remaining: number }>("/auth/backup-codes");
 
 export async function apiLogout(): Promise<void> {
-  try {
-    await apiFetch("/auth/logout", { method: "POST" });
-  } catch {
-    /* déconnexion locale malgré tout */
-  }
+  await endServerSession(); // échec réseau : fermeture « à terminer » (voir endServerSession)
   accessToken = null;
 }
 

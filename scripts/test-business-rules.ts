@@ -6,6 +6,7 @@ import { accountBalance, docTotal, invoiceBalance, isActiveInvoice, lineTotal, p
 import { counterBill as counterBill130 } from "../src/lib/counterDue";
 import * as LG from "../src/lib/services/legacyService";
 import { workRows, workTotals } from "../src/lib/beforeAfter";
+import { clampIdleMin } from "../src/lib/activity";
 import { clientOutstanding } from "../src/lib/calc";
 import { addDays as addDays132 } from "../src/lib/format";
 import * as PU from "../src/lib/pharma/purpose";
@@ -6741,6 +6742,17 @@ test("v132 : vraie date d'une visite d'avant Cliva, reliquat, avant et avec Cliv
   check(!LG.visitsToDate(d).some((c) => ["V2", "V3"].includes(c.id)), "corrigées : plus dans la liste");
   const paidInv = d.invoices.find((i) => i.kind === "facture" && i.status === "payee")!; mk("V4", { invoiceId: paidInv.id });
   check(!LG.fixVisitDates(d, ctx(DG), { items: [{ id: "V4", date: real }] }).ok, "facture validée dans Cliva : à classer d'abord");
+});
+
+test("v133 : inactivité avant déconnexion — réglage du DG de 5 à 60 minutes, 15 par défaut, réservé au DG", () => {
+  check(db.settings.sessionIdleMin === undefined && clampIdleMin(db.settings.sessionIdleMin) === 15, "15 minutes par défaut");
+  for (const n of [5, 15, 60]) {
+    const r = updateSettings(db, ctx(DG), { sessionIdleMin: n });
+    check(r.ok && r.db.settings.sessionIdleMin === n && clampIdleMin(r.db.settings.sessionIdleMin) === n, `${n} min accepté`);
+  }
+  for (const n of [4, 61, 0, -5, 7.5, Number.NaN]) check(!updateSettings(db, ctx(DG), { sessionIdleMin: n }).ok, `${n} refusé`);
+  check(!updateSettings(db, ctx(VET), { sessionIdleMin: 30 }).ok, "réservé au DG");
+  check([undefined, 3, 90, 12.5].every((v) => clampIdleMin(v as number | undefined) === 15), "valeur absente ou hors bornes : 15 minutes");
 });
 
 test("v132 (cabinet) : reliquats — droit facturation exigé pour les montants, paiement partiel protégé, code REL jamais réutilisé", () => {

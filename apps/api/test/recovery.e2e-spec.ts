@@ -114,9 +114,9 @@ describe("Mot de passe oublié, droit Chiffres et sous-rôles (e2e)", () => {
     expect((await agent().post("/api/auth/reset-with-code").send({ email: ASST_EMAIL, code, nouveauMotDePasse: "Autre-mot-de-passe-1" })).status).toBe(401);
     expect((await login(ASST_EMAIL)).status).toBe(401);
     expect((await login(ASST_EMAIL, NEW_PASSWORD)).status).toBe(200);
-    expect((await authed(tokenAsst).get("/api/auth/me")).status).toBe(200); // le jeton d'accès (15 min) vit encore, mais…
+    expect((await authed(tokenAsst).get("/api/auth/me")).status).toBe(401); // v133 : la session révoquée coupe aussi le jeton d'accès (15 min), tout de suite
     const revoked = await prisma.refreshToken.count({ where: { account: { clinicId: CLINIC, userId: "u-asst1" }, revokedAt: null } });
-    expect(revoked).toBe(1); // …seule la session ouverte après le changement reste active
+    expect(revoked).toBe(1); // seule la session ouverte après le changement reste active
   });
 
   it("codes de secours : générés à la demande, hachés, à usage unique ; un code du DG expiré est refusé", async () => {

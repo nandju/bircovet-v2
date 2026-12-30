@@ -23,6 +23,9 @@ const eslintConfig = defineConfig([
     "console/**",
     // Dossier de travail (extraction des sources du Docteur, scripts jetables).
     ".tmp/**",
+    // Tests navigateur Playwright (outillage séparé, exécutés en local).
+    "e2e/**",
+    "playwright.config.ts",
   ]),
   {
     rules: {

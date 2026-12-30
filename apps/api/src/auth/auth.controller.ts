@@ -17,9 +17,6 @@ import { Public } from "./public.decorator";
 const dtoPipe = (expectedType: new () => object) =>
   new ValidationPipe({ expectedType, whitelist: true, forbidNonWhitelisted: true, transform: true });
 
-// Durée du cookie de renouvellement : 30 jours (idem jeton).
-const REFRESH_COOKIE_MS = 30 * 24 * 60 * 60 * 1000;
-
 @Controller("auth")
 export class AuthController {
   // @Inject() explicite : tsx/esbuild n'émettent pas les métadonnées de types.
@@ -29,13 +26,15 @@ export class AuthController {
     @Inject(TwoFactorService) private readonly twoFactor: TwoFactorService,
   ) {}
 
-  /** Pose le jeton de renouvellement dans un cookie httpOnly (invisible en JS). */
+  /**
+   * Pose le jeton de renouvellement dans un cookie httpOnly (invisible en JS). Cookie de SESSION : ni Max-Age ni
+   * Expires — le navigateur le supprime à sa fermeture (la durée maximale de 12 h est contrôlée côté serveur).
+   */
   private setRefreshCookie(res: Response, token: string): void {
     res.cookie(REFRESH_COOKIE, token, {
       httpOnly: true,
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production", // HTTPS obligatoire en prod
-      maxAge: REFRESH_COOKIE_MS,
       path: "/api/auth", // le cookie n'est envoyé qu'aux routes auth
     });
   }
@@ -60,16 +59,24 @@ export class AuthController {
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const token = (req.cookies as Record<string, string | undefined>)[REFRESH_COOKIE];
     if (!token) throw new UnauthorizedException("Session expirée, reconnectez-vous");
-    const { accessToken, refreshToken, mustChangePassword } = await this.auth.refresh(token);
+    const { accessToken, refreshToken, mustChangePassword } = await this.auth.refresh(token, req.headers["x-cliva-idle"] !== "1");
     this.setRefreshCookie(res, refreshToken);
     return { accessToken, mustChangePassword };
   }
 
+  /**
+   * Déconnexion : publique, car elle sert aussi à l'ouverture de l'application (jeton d'accès perdu à la
+   * fermeture) — la session est désignée par le cookie de renouvellement, ou à défaut par le jeton d'accès.
+   */
+  @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @HttpCode(200)
   @Post("logout")
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const token = (req.cookies as Record<string, string | undefined>)[REFRESH_COOKIE];
-    await this.auth.logout(token, metaOf(req));
+    const header = req.headers.authorization;
+    await this.auth.logout(token, metaOf(req), header?.startsWith("Bearer ") ? header.slice(7) : undefined);
     res.clearCookie(REFRESH_COOKIE, { path: "/api/auth" });
     return { ok: true };
   }

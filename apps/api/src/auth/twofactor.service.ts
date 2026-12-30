@@ -13,6 +13,7 @@ import { SchemaMigrationService } from "../state/schema-migration.service";
 import type { AuthUser } from "./current-user.decorator";
 import { RecoveryService } from "./recovery.service";
 import { newTotpSecret, otpauthUrl, verifyTotp } from "./totp";
+import { SessionService } from "./session.service";
 
 const BAD = "Code invalide.";
 
@@ -31,6 +32,7 @@ export class TwoFactorService {
     @Inject(LoginLogService) private readonly logs: LoginLogService,
     @Inject(ClinicStateCache) private readonly cache: ClinicStateCache,
     @Inject(SchemaMigrationService) private readonly migration: SchemaMigrationService,
+    @Inject(SessionService) private readonly sessions: SessionService,
   ) {}
 
   /** Règle du DG « double authentification obligatoire pour [rôles] à partir du [date] » appliquée à un compte. */
@@ -112,6 +114,8 @@ export class TwoFactorService {
     await this.clear(target.id);
     // Les sessions ouvertes sont fermées : la personne se reconnecte (et peut réactiver la double authentification).
     await this.prisma.refreshToken.updateMany({ where: { accountId: target.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    await this.prisma.authSession.updateMany({ where: { accountId: target.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    this.sessions.markRevoked(target.id);
     await this.logs.record({ ...meta, kind: "2fa_reinitialisee", result: "reussi", email: target.email, clinicId: auth.clinicId, accountId: target.id, userId, detail: `par ${caller.name}` });
     return { ok: true };
   }

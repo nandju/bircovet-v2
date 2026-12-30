@@ -12,6 +12,7 @@ import type { AuthUser } from "./current-user.decorator";
 import { DgNotifyService } from "../security/dg-notify.service";
 import { LoginLogService, type ClientMeta } from "../security/login-log.service";
 import { TwoFactorService } from "./twofactor.service";
+import { SESSION_MAX_MS, SessionService } from "./session.service";
 
 // Message unique : ne révèle jamais si l'email existe, si le mot de passe
 // est faux, si le compte est inactif ou bloqué.
@@ -20,7 +21,9 @@ const INVALID_CREDENTIALS = "Email ou mot de passe incorrect";
 const MAX_FAILED_LOGINS = 5; // tentatives avant blocage
 const LOCK_DURATION_MS = 15 * 60 * 1000; // 15 minutes de blocage
 const ACCESS_TOKEN_TTL = "15m"; // durée de vie du jeton d'accès
-const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 jours
+// Jeton de renouvellement : jamais plus que la durée maximale d'une session (12 h). Le cookie est un cookie de
+// session (sans durée) : il disparaît à la fermeture du navigateur.
+const REFRESH_TOKEN_TTL_MS = SESSION_MAX_MS;
 
 export const REFRESH_COOKIE = "cliva_refresh";
 
@@ -47,6 +50,7 @@ export class AuthService {
     @Inject(LoginLogService) private readonly logs: LoginLogService,
     @Inject(DgNotifyService) private readonly dgNotify: DgNotifyService,
     @Inject(TwoFactorService) private readonly twoFactor: TwoFactorService,
+    @Inject(SessionService) private readonly sessions: SessionService,
   ) {}
 
   /** 5e échec de suite sur un compte : alerte (notification + push) au DG. */
@@ -121,16 +125,18 @@ export class AuthService {
     return policy.mustEnable ? { ...tokens, mustEnableTwoFactor: true } : tokens;
   }
 
-  /** Génère le couple jeton d'accès (JWT 15 min) + jeton de renouvellement (30 j). */
+  /** Génère le couple jeton d'accès (JWT 15 min) + jeton de renouvellement (12 h au plus), rattachés à une session. */
   private async issueTokens(
     accountId: string,
     clinicId: string,
     userId: string,
     roleId: string,
     mustChangePassword: boolean,
+    session?: { id: string; startedAt: Date },
   ): Promise<LoginResult> {
+    const sid = session?.id ?? (await this.sessions.open(accountId));
     const accessToken = await this.jwt.signAsync(
-      { sub: accountId, clinicId, userId, roleId },
+      { sub: accountId, clinicId, userId, roleId, sid },
       { secret: env("JWT_SECRET"), expiresIn: ACCESS_TOKEN_TTL },
     );
 
@@ -140,8 +146,9 @@ export class AuthService {
     await this.prisma.refreshToken.create({
       data: {
         accountId,
+        sessionId: sid,
         tokenHash: this.hashToken(refreshToken),
-        expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
+        expiresAt: new Date(Math.min(Date.now() + REFRESH_TOKEN_TTL_MS, (session?.startedAt.getTime() ?? Date.now()) + SESSION_MAX_MS)),
       },
     });
 
@@ -149,15 +156,17 @@ export class AuthService {
   }
 
   /** Renouvellement : vérifie le jeton, le RÉVOQUE et en émet un nouveau (rotation). */
-  async refresh(refreshToken: string): Promise<LoginResult> {
+  async refresh(refreshToken: string, touch = true): Promise<LoginResult> {
     const stored = await this.prisma.refreshToken.findFirst({
       where: { tokenHash: this.hashToken(refreshToken) },
-      include: { account: true },
+      include: { account: true, session: true },
     });
 
     const valid =
-      stored && !stored.revokedAt && stored.expiresAt.getTime() > Date.now() && stored.account.active;
+      stored && !stored.revokedAt && stored.expiresAt.getTime() > Date.now() && stored.account.active && !!stored.session && !stored.session.revokedAt;
     if (!valid) throw new UnauthorizedException("Session expirée, reconnectez-vous");
+    // Durée maximale (12 h) et inactivité : contrôlées aussi au renouvellement.
+    await this.sessions.verify(stored.session!.id, { accountId: stored.account.id, clinicId: stored.account.clinicId }, touch);
 
     // Rotation : l'ancien jeton devient immédiatement inutilisable.
     await this.prisma.refreshToken.update({
@@ -166,13 +175,28 @@ export class AuthService {
     });
 
     const { account } = stored;
-    return this.issueTokens(account.id, account.clinicId, account.userId, account.roleId, account.mustChangePassword);
+    return this.issueTokens(account.id, account.clinicId, account.userId, account.roleId, account.mustChangePassword, { id: stored.session!.id, startedAt: stored.session!.startedAt });
   }
 
   /** Déconnexion : révoque le jeton de renouvellement s'il existe. */
-  async logout(refreshToken: string | undefined, meta: ClientMeta = {}): Promise<void> {
-    if (!refreshToken) return;
+  async logout(refreshToken: string | undefined, meta: ClientMeta = {}, bearer?: string): Promise<void> {
+    // Session visée : celle du cookie, sinon celle du jeton d'accès (même expiré).
+    let sid: string | undefined;
+    if (bearer) {
+      try {
+        // Signature vérifiée, expiration ignorée : un jeton périmé peut fermer sa propre session.
+        sid = (await this.jwt.verifyAsync<{ sid?: string }>(bearer, { secret: env("JWT_SECRET"), ignoreExpiration: true })).sid;
+      } catch {
+        /* jeton illisible : ignoré */
+      }
+    }
+    if (!refreshToken) {
+      if (sid) await this.sessions.revoke(sid);
+      return;
+    }
     const stored = await this.prisma.refreshToken.findFirst({ where: { tokenHash: this.hashToken(refreshToken) }, include: { account: true } });
+    if (stored?.sessionId) await this.sessions.revoke(stored.sessionId);
+    else if (sid) await this.sessions.revoke(sid);
     if (stored) await this.logs.record({ ...meta, kind: "logout", result: "reussi", email: stored.account.email, clinicId: stored.account.clinicId, accountId: stored.account.id, userId: stored.account.userId });
     await this.prisma.refreshToken.updateMany({
       where: { tokenHash: this.hashToken(refreshToken), revokedAt: null },
@@ -200,12 +224,14 @@ export class AuthService {
         where: { id: account.id },
         data: { passwordHash, mustChangePassword: false },
       }),
-      // Sécurité : toutes les anciennes sessions sont invalidées.
+      // Sécurité : toutes les AUTRES sessions sont invalidées (celle qui change le mot de passe continue).
       this.prisma.refreshToken.updateMany({
-        where: { accountId: account.id, revokedAt: null },
+        where: { accountId: account.id, revokedAt: null, ...(user.sessionId ? { OR: [{ sessionId: null }, { sessionId: { not: user.sessionId } }] } : {}) },
         data: { revokedAt: new Date() },
       }),
+      this.prisma.authSession.updateMany({ where: { accountId: account.id, revokedAt: null, ...(user.sessionId ? { id: { not: user.sessionId } } : {}) }, data: { revokedAt: new Date() } }),
     ]);
+    this.sessions.markRevoked(account.id, user.sessionId);
   }
 
   private hashToken(token: string): string {

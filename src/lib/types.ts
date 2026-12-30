@@ -3765,6 +3765,8 @@ export interface Settings {
   shareHealthStats?: boolean;
   /** v124 : pages utilisées comptées et envoyées à l'éditeur (des nombres). Coupé seulement si « false ». */
   sharePageUse?: boolean;
+  /** v133 : minutes d'inactivité avant la déconnexion automatique (5 à 60, 15 par défaut). Appliqué aussi par le serveur. */
+  sessionIdleMin?: number;
   /** Repères de reproduction par espèce (durée du cycle, de la gestation), saisis par la clinique. */
   reproRefs?: Record<string, { cycleDays?: number; gestationDays?: number }>;
   /** Bornes des constantes des nouveau-nés par espèce, saisies par la clinique (à valider). */

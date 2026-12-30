@@ -11,7 +11,8 @@
     "test:rules": "tsc scripts/test-business-rules.ts --outDir scripts/tmp --module commonjs --target es2022 --lib es2022,dom,dom.iterable --moduleResolution node --esModuleInterop --skipLibCheck --strict --resolveJsonModule && node scripts/tmp/scripts/test-business-rules.js",
     "lint:api": "pnpm --filter api lint",
     "ops:coverage": "tsc scripts/opsCoverage.ts --outDir scripts/tmp/cov --module commonjs --target es2022 --moduleResolution node --esModuleInterop --skipLibCheck --strict && node scripts/tmp/cov/opsCoverage.js",
-    "console:build": "node console/build.mjs"
+    "console:build": "node console/build.mjs",
+    "test:e2e:browser": "playwright test"
   },
   "dependencies": {
     "@google/genai": "^2.30.0",
@@ -30,6 +31,7 @@
     "tailwind-merge": "^2.6.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@svgr/webpack": "^8.1.0",
     "@tailwindcss/forms": "^0.5.11",
     "@types/node": "^20.19.25",
