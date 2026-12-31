@@ -1,5 +1,6 @@
 "use client";
 
+import { bySpecies, fitsSpecies, speciesText } from "@/lib/speciesTag";
 import AppModal from "@/components/common/AppModal";
 import { FormGrid, NumberField, SelectField, TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
@@ -19,6 +20,7 @@ import {
 } from "@/lib/tariffs";
 import type { CarePackage } from "@/lib/types";
 import { useEffect, useMemo, useState } from "react";
+import { SubjectFields } from "./DocSubject";
 import { protocolText } from "@/lib/stagedProtocol";
 import ProtocolTable from "./ProtocolTable";
 import { negoTone } from "./TariffModals";
@@ -49,6 +51,8 @@ export default function QuickQuoteModal({
   const [optional, setOptional] = useState<string[]>([]);
   const [target, setTarget] = useState(Number.NaN);
   const [copied, setCopied] = useState(false);
+  const [title, setTitle] = useState("");
+  const [comment, setComment] = useState("");
   const [start, setStart] = useState("");
   useEffect(() => {
     if (!isOpen) return;
@@ -61,6 +65,8 @@ export default function QuickQuoteModal({
     setTarget(Number.NaN);
     setCopied(false);
     setStart("");
+    setTitle("");
+    setComment("");
   }, [isOpen, pkg]);
 
   const p = (db.carePackages ?? []).find((x) => x.id === pkgId);
@@ -130,6 +136,8 @@ export default function QuickQuoteModal({
       ]
         .filter(Boolean)
         .join("\n"),
+      title,
+      comment,
       packageId: p.id,
       protocol: p.steps?.length ? { name: p.name, startDate: start || undefined, steps: p.steps } : undefined,
     });
@@ -181,9 +189,8 @@ export default function QuickQuoteModal({
               setOptional([]);
               setTarget(Number.NaN);
             }}
-            options={(db.carePackages ?? [])
-              .filter((x) => x.status === "actif")
-              .map((x) => ({ value: x.id, label: x.name }))}
+            options={bySpecies((db.carePackages ?? []).filter((x) => x.status === "actif" && (x.id === pkgId || fitsSpecies(x.species, profile.species))), (x) => x.species, profile.species ?? "").map((x) => ({ value: x.id, label: x.species?.length ? `${x.name} · ${speciesText(x.species)}` : x.name }))}
+            hint={profile.species ? `Choix pour l'espèce ${profile.species}` : undefined}
           />
           <SelectField
             label="Client"
@@ -238,6 +245,7 @@ export default function QuickQuoteModal({
         )}
         {p && (
           <div className="space-y-3">
+            <SubjectFields title={title} comment={comment} onTitle={setTitle} onComment={setComment} placeholder={p.name} />
             {!!p.steps?.length && <ProtocolTable steps={p.steps} lines={lines} start={start || undefined} />}
             {!p.steps?.length && PHASES.map((ph) => {
               const pl = p.lines.filter((l) => l.phase === ph.value);

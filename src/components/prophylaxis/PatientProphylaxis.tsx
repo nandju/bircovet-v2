@@ -1,5 +1,6 @@
 "use client";
 
+import { bySpecies, fitsSpecies, programSpecies } from "@/lib/speciesTag";
 import ComponentCard from "@/components/common/ComponentCard";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
@@ -17,7 +18,7 @@ export default function PatientProphylaxis({ patientId, species }: { patientId: 
   const [proto, setProto] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const plans = (db.prophylaxisPlans ?? []).filter((p) => p.patientId === patientId);
-  const model = (db.prophylaxisPrograms ?? []).find((p) => p.active && p.species === species);
+  const model = bySpecies((db.prophylaxisPrograms ?? []).filter((p) => p.active && fitsSpecies(programSpecies(p), species)), programSpecies, species)[0];
   return (
     <div className="mb-4">
       <ComponentCard

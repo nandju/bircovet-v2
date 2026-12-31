@@ -1,5 +1,7 @@
 "use client";
 
+import { SpeciesFilter } from "@/components/common/SpeciesTags";
+import { bySpecies, COMMON, passesFilter, speciesText } from "@/lib/speciesTag";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import SearchInput from "@/components/common/SearchInput";
 import Button from "@/components/ui/button/Button";
@@ -23,16 +25,18 @@ export default function ProtocolsPage() {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<ProtocolCategory | "">("");
   const [edit, setEdit] = useState<ProtocolInput | null>(null);
+  const [sp, setSp] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [models, setModels] = useState(false);
   const t = normalize(q);
-  const all = (db.protocols ?? []).filter((p) => showArchived || p.status !== "archive");
-  const list = all.filter((p) => (!cat || p.category === cat) && (!t || normalize(`${p.title} ${p.subject} ${p.summary} ${p.species.join(" ")} ${p.steps.map((s) => s.text).join(" ")}`).includes(t)));
+  const all = (db.protocols ?? []).filter((p) => (showArchived || p.status !== "archive") && passesFilter(p.species, sp));
+  const list = bySpecies(all, (p) => p.species, sp).filter((p) => (!cat || p.category === cat) && (!t || normalize(`${p.title} ${p.subject} ${p.summary} ${p.species.join(" ")} ${p.steps.map((s) => s.text).join(" ")}`).includes(t)));
   return (
     <div className="space-y-4 md:space-y-6">
-      <PageBreadcrumb pageTitle="Protocoles et fiches" subtitle="Conduites à tenir, parcours client, accueil, préparation des visites, soins et hygiène" actions={<><Button size="sm" variant="outline" onClick={() => setModels(true)}>Fiches modèles ({PROTOCOL_MODELS.length})</Button><Link href="/partage" className="inline-flex h-9 items-center rounded-xl border border-gray-300 px-3 text-sm font-medium hover:bg-gray-50 dark:border-gray-700">Importer / exporter</Link><Button size="sm" startIcon={<PlusIcon />} onClick={() => setEdit({ ...EMPTY_PROTOCOL, category: cat || "prise_en_charge" })}>Nouvelle fiche</Button></>} />
+      <PageBreadcrumb pageTitle="Protocoles et fiches" subtitle="Conduites à tenir, parcours client, accueil, préparation des visites, soins et hygiène" actions={<><Button size="sm" variant="outline" onClick={() => setModels(true)}>Fiches modèles ({PROTOCOL_MODELS.length})</Button><Link href="/partage" className="inline-flex h-9 items-center rounded-xl border border-gray-300 px-3 text-sm font-medium hover:bg-gray-50 dark:border-gray-700">Importer / exporter</Link><Button size="sm" startIcon={<PlusIcon />} onClick={() => setEdit({ ...EMPTY_PROTOCOL, category: cat || "prise_en_charge", species: sp && sp !== COMMON ? [sp] : [] })}>Nouvelle fiche</Button></>} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="sm:w-96"><SearchInput value={q} onChange={setQ} placeholder="Pathologie, mot-clé, espèce…" /></div>
+        <SpeciesFilter value={sp} onChange={setSp} extra={(db.protocols ?? []).flatMap((p) => p.species)} />
         <label className="flex items-center gap-2 text-theme-xs text-gray-600 dark:text-gray-400"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} className="accent-brand-500" />Afficher les archives</label>
       </div>
       <div className="flex flex-wrap gap-1.5">
@@ -58,7 +62,7 @@ export default function ProtocolsPage() {
               <h3 className="mt-2 text-base font-semibold text-gray-900 dark:text-white">{p.title}</h3>
               {p.subject && <p className="text-theme-xs text-gray-500">{p.subject}</p>}
               <p className="mt-1 line-clamp-2 flex-1 text-sm text-gray-600 dark:text-gray-400">{p.summary}</p>
-              <p className="mt-2 text-[11px] text-gray-500">{p.steps.length} étape(s){p.steps.some((s) => s.critical) ? ` dont ${p.steps.filter((s) => s.critical).length} critique(s)` : ""}{p.species.length ? ` · ${p.species.join(", ")}` : ""} · {formatDate(p.updatedAt)}</p>
+              <p className="mt-2 text-[11px] text-gray-500">{p.steps.length} étape(s){p.steps.some((s) => s.critical) ? ` dont ${p.steps.filter((s) => s.critical).length} critique(s)` : ""} · {speciesText(p.species)} · {formatDate(p.updatedAt)}</p>
             </Link>
           </li>
         ))}

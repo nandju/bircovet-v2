@@ -1,5 +1,7 @@
 "use client";
 
+import { SpeciesFilter, SpeciesPicker } from "@/components/common/SpeciesTags";
+import { bySpecies, COMMON, passesFilter, speciesText } from "@/lib/speciesTag";
 import AppModal from "@/components/common/AppModal";
 import { Link } from "@/i18n/navigation";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
@@ -27,27 +29,25 @@ export default function AdviceLibraryPage() {
   const [cat, setCat] = useState<AdviceCategory | "">("");
   const [archived, setArchived] = useState(false);
   const [edit, setEdit] = useState<AdviceInput | null>(null);
-  const [speciesText, setSpeciesText] = useState("");
+  const [sp, setSp] = useState("");
   const [kwText, setKwText] = useState("");
   const [scope, setScope] = useState<"" | "compagnie" | "elevage">("");
   const [test, setTest] = useState("");
   const all = useMemo(() => db.adviceTemplates ?? [], [db.adviceTemplates]);
   const list = useMemo(() => {
     const t = normalize(q);
-    return all.filter((a) => a.active !== archived && (!cat || a.category === cat) && (!scope || (scope === "elevage" ? isFarmAdvice(a) || !a.species?.length : !isFarmAdvice(a) || isPetAdvice(a))) && (!t || normalize(`${a.title} ${a.body} ${(a.species ?? []).join(" ")} ${(a.keywords ?? []).join(" ")}`).includes(t)));
-  }, [all, q, cat, archived, scope]);
+    return bySpecies(all, (a) => a.species, sp).filter((a) => a.active !== archived && passesFilter(a.species, sp) && (!cat || a.category === cat) && (!scope || (scope === "elevage" ? isFarmAdvice(a) || !a.species?.length : !isFarmAdvice(a) || isPetAdvice(a))) && (!t || normalize(`${a.title} ${a.body} ${(a.species ?? []).join(" ")} ${(a.keywords ?? []).join(" ")}`).includes(t)));
+  }, [all, q, cat, archived, scope, sp]);
   const tested = useMemo(() => (test.trim().length >= 3 ? suggestAdvice(all, test, undefined, 8) : []), [all, test]);
   const groups = (Object.keys(ADVICE_CATEGORIES) as AdviceCategory[]).map((k) => ({ k, items: list.filter((a) => a.category === k) })).filter((g) => g.items.length);
   const open = (a?: AdviceTemplate) => {
-    setEdit(a ? { id: a.id, title: a.title, category: a.category, species: a.species ?? [], body: a.body, keywords: a.keywords ?? [] } : { ...EMPTY });
-    setSpeciesText((a?.species ?? []).join(", "));
+    setEdit(a ? { id: a.id, title: a.title, category: a.category, species: a.species ?? [], body: a.body, keywords: a.keywords ?? [] } : { ...EMPTY, species: sp && sp !== COMMON ? [sp] : [] });
     setKwText((a?.keywords ?? []).join(", "));
   };
   const save = () => {
     if (!edit) return;
-    const species = speciesText.split(",").map((x) => x.trim()).filter(Boolean);
     const keywords = kwText.split(",").map((x) => x.trim()).filter(Boolean);
-    if (run(saveAdvice, { ...edit, species, keywords }).ok) setEdit(null);
+    if (run(saveAdvice, { ...edit, keywords }).ok) setEdit(null);
   };
   return (
     <div className="space-y-4">
@@ -77,6 +77,7 @@ export default function AdviceLibraryPage() {
             <option value="compagnie">Animaux de compagnie</option>
             <option value="elevage">Élevage (animaux de rente)</option>
           </select>
+          <SpeciesFilter value={sp} onChange={setSp} extra={all.flatMap((a) => a.species ?? [])} />
           <label className="flex items-center gap-1.5 text-theme-sm text-gray-700 dark:text-gray-300"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Voir les conseils archivés</label>
           <span className="ms-auto text-theme-xs text-gray-500">{list.length} conseil(s)</span>
         </div>
@@ -101,7 +102,7 @@ export default function AdviceLibraryPage() {
                         <div className="min-w-0">
                           <p className="font-medium text-gray-900 dark:text-white">{a.title}</p>
                           <p className="text-theme-xs text-gray-500">
-                            {a.species?.length ? a.species.join(", ") : "Toutes espèces"}{a.species?.some((x) => FARM_SPECIES.includes(x)) ? " · élevage" : ""} · {a.example ? "exemple fourni, à relire" : `${userName(db, a.authorId)}, ${formatDate(a.updatedAt.slice(0, 10))}`}
+                            {speciesText(a.species)}{a.species?.some((x) => FARM_SPECIES.includes(x)) ? " · élevage" : ""} · {a.example ? "exemple fourni, à relire" : `${userName(db, a.authorId)}, ${formatDate(a.updatedAt.slice(0, 10))}`}
                           </p>
                         </div>
                         {writer && (
@@ -140,7 +141,7 @@ export default function AdviceLibraryPage() {
           <FormGrid>
             <TextField label="Titre" required value={edit.title} onChange={(x) => setEdit({ ...edit, title: x })} placeholder="Ex. : Avant la castration" />
             <SelectField label="Catégorie" value={edit.category} onChange={(x) => setEdit({ ...edit, category: x as AdviceCategory })} options={(Object.keys(ADVICE_CATEGORIES) as AdviceCategory[]).map((k) => ({ value: k, label: ADVICE_CATEGORIES[k] }))} />
-            <TextField label="Espèces concernées" value={speciesText} onChange={setSpeciesText} placeholder="Chien, Chat ou Bovin, Caprin (vide = toutes)" hint="Séparez par des virgules" />
+            <SpeciesPicker className="sm:col-span-2" value={edit.species ?? []} onChange={(species) => setEdit({ ...edit, species })} />
             <TextField label="Mots-clés (signes, examens, problèmes)" value={kwText} onChange={setKwText} placeholder="diarrhée, toux, mortalité" hint="Le conseil est proposé quand l'un d'eux est noté ; un début de mot suffit" />
             <TextAreaField label="Texte du conseil" required value={edit.body} onChange={(x) => setEdit({ ...edit, body: x })} rows={12} className="sm:col-span-2" />
           </FormGrid>

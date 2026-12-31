@@ -6,12 +6,15 @@
  * gros animaux (cheval, âne, bovins, porcs, petits ruminants) : tour de poitrine et longueur.
  */
 import { estimateWeight, hasBarymetry } from "@/lib/barymetry";
+import RuminantWeight from "@/components/common/RuminantWeight";
+import { ruminantGroup, stateOfCondition, type WeightBasis } from "@/lib/breedWeight";
+import type { Condition } from "@/lib/condition";
 import { nacKind, TORTOISE_CI_SOURCE, tortoiseCondition } from "@/lib/nacGuide";
 import type { Patient } from "@/lib/types";
 
 const inp = "h-9 w-24 rounded-lg border border-gray-300 bg-transparent px-2 text-sm tabular-nums dark:border-gray-700";
 
-export default function WeightByMeasures({ patient, measures, weightKg, weightMethod, onChange }: { patient?: Patient; measures?: Record<string, number>; weightKg?: number; weightMethod?: string; onChange: (p: { measures?: Record<string, number>; weightKg?: number; weightMethod?: string }) => void }) {
+export default function WeightByMeasures({ patient, measures, weightKg, weightMethod, basis, condition, onChange }: { basis?: WeightBasis; condition?: Condition; patient?: Patient; measures?: Record<string, number>; weightKg?: number; weightMethod?: string; onChange: (p: { measures?: Record<string, number>; weightKg?: number; weightMethod?: string; weightBasis?: WeightBasis }) => void }) {
   if (!patient) return null;
   const kind = nacKind(patient.nacKind);
   const sp = `${patient.species} ${patient.breed ?? ""}`;
@@ -35,7 +38,8 @@ export default function WeightByMeasures({ patient, measures, weightKg, weightMe
     </label>
   );
   const use = (kg: number, method: string) => onChange({ weightKg: Math.round(kg * 1000) / 1000, weightMethod: method });
-  const estimates = big ? estimateWeight(sp, { chestCm: m.chest, lengthCm: m.length }) : [];
+  const ruminant = !!ruminantGroup(patient.species);
+  const estimates = big && !ruminant ? estimateWeight(sp, { chestCm: m.chest, lengthCm: m.length }) : [];
   const grams = kind?.measures && m.weight;
   const ci = kind?.key.startsWith("tortue") ? tortoiseCondition({ weight: m.weight, length: m.length, width: m.width, height: m.height }) : undefined;
   return (
@@ -45,6 +49,7 @@ export default function WeightByMeasures({ patient, measures, weightKg, weightMe
       <div className="mt-2 flex flex-wrap gap-3">
         {big ? [field("chest", "Tour de poitrine", "cm"), field("length", "Longueur du corps", "cm")] : kind!.measures!.map((x) => field(x.key, x.label, x.unit))}
       </div>
+      {ruminant && <RuminantWeight species={patient.species} breed={patient.breed} sex={patient.sex} chestCm={m.chest} lengthCm={m.length} basis={basis} autoState={stateOfCondition(condition)} usedKg={weightMethod ? weightKg : undefined} onBasis={(weightBasis) => onChange({ weightBasis })} onUse={use} />}
       {big && estimates.length > 0 && (
         <ul className="mt-2 space-y-1">
           {estimates.map((e) => (

@@ -18,10 +18,13 @@ import { useOptions } from "@/hooks/useOptions";
 import { useQueryParam } from "@/hooks/useQueryFlag";
 import { useRouter } from "@/i18n/navigation";
 import { PlusIcon } from "@/icons";
-import { clientName, invoiceBalance, patientName, userName } from "@/lib/calc";
+import { patientName, productName, userName } from "@/lib/calc";
+import { unbilledActs } from "@/lib/counterDue";
 import { formatDate, formatDateTime, formatXOF } from "@/lib/format";
 import { optionsOf } from "@/lib/labels";
-import { admitPatient, provisionalLines, stayDays, type AdmitInput } from "@/lib/services/hospitalizationsService";
+import { admitPatient, type AdmitInput } from "@/lib/services/hospitalizationsService";
+import { stayAccount, stayDays } from "@/lib/stay";
+import StayDues from "./StayDues";
 import { cn } from "@/utils";
 import { useEffect, useMemo, useState } from "react";
 import { baseRole } from "@/lib/permissions";
@@ -35,6 +38,7 @@ export default function HospitalizationsList() {
   const fromCons = useQueryParam("consultation");
   const [f, setF] = useState<Record<string, string>>({ status: "en_cours" });
   const [client, setClient] = useState("");
+  const [off, setOff] = useState<string[]>([]);
   const [v, setV] = useState<AdmitInput>({ patientId: "", reason: "", cage: "", vetId: "", consentSigned: false, consentBy: "", dailyRate: 12000 });
   const openAdmit = admit.openModal;
   useEffect(() => {
@@ -49,6 +53,16 @@ export default function HospitalizationsList() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [admit.isOpen, user, fromCons]);
   const patientCons = v.patientId ? db.consultations.filter((c) => c.patientId === v.patientId).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10) : [];
+
+  // Ce qui peut passer de la consultation au séjour : actes pas encore facturés, médicaments pas encore remis.
+  const origin = db.consultations.find((c) => c.id === v.consultationId);
+  const movable = {
+    acts: origin && unbilledActs(origin) > 0 ? origin.acts : [],
+    rx: origin ? db.prescriptions.filter((x) => x.consultationId === origin.id && x.productId && !x.external && !x.billedInvoiceId && !x.hospitalizationId && !["annulee", "delivree"].includes(x.status)) : [],
+  };
+  // L'acte « Consultation » reste payé à part ; les premiers soins et l'ordonnance passent au séjour.
+  const offKey = `${origin?.id}|${movable.acts.length}|${movable.rx.length}`;
+  useEffect(() => { setOff(movable.acts.filter((x) => /^consult/i.test(x.label.trim())).map((x) => x.id)); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [offKey, admit.isOpen]);
 
   const occupied = new Set(db.hospitalizations.filter((h) => h.status === "en_cours" && h.establishmentId === establishment?.id).map((h) => h.cage));
   const rows = useMemo(() => db.hospitalizations.filter((h) => !f.status || h.status === f.status), [db, f]);
@@ -84,6 +98,7 @@ export default function HospitalizationsList() {
           <p className="text-sm text-gray-500">Aucun emplacement d&apos;hospitalisation dans cet établissement.</p>
         )}
       </ComponentCard>
+      <StayDues />
       <Panel>
         <FilterBar values={f} onChange={(k, val) => setF((s) => ({ ...s, [k]: val }))} filters={[{ key: "status", label: "Tous les séjours", options: optionsOf("hospitalization") }]} />
         <DataTable
@@ -99,12 +114,9 @@ export default function HospitalizationsList() {
             { key: "v", header: "Responsable", render: (h) => userName(db, h.vetId), hideOnMobile: true },
             {
               key: "b",
-              header: "Solde financier",
+              header: "À payer",
               align: "end",
-              render: (h) => {
-                const inv = db.invoices.find((i) => i.id === h.invoiceId);
-                return inv ? formatXOF(invoiceBalance(db, inv)) : <span className="text-theme-xs text-gray-500">Provisoire {formatXOF(provisionalLines(h, today).reduce((s, l) => s + l.qty * l.unitPrice, 0))}</span>;
-              },
+              render: (h) => { const a = stayAccount(db, h, today); return <span className="tabular-nums">{formatXOF(a.due)}{a.advance ? <span className="block text-theme-xs text-gray-500">avance {formatXOF(a.advance)}</span> : null}</span>; },
             },
             { key: "s", header: "Statut", render: (h) => <StatusBadge kind="hospitalization" value={h.status} /> },
           ]}
@@ -125,7 +137,7 @@ export default function HospitalizationsList() {
               size="sm"
               disabled={!v.patientId || !v.cage || !v.vetId || !v.reason.trim()}
               onClick={() => {
-                const r = run(admitPatient, v);
+                const r = run(admitPatient, { ...v, take: { actIds: movable.acts.filter((x) => !off.includes(x.id)).map((x) => x.id), rxIds: movable.rx.filter((x) => !off.includes(x.id)).map((x) => x.id) } });
                 if (r.ok && r.data) {
                   admit.closeModal();
                   router.push(`/hospitalisation/${r.data}`);
@@ -143,6 +155,14 @@ export default function HospitalizationsList() {
           <SelectField label="Emplacement" required value={v.cage} onChange={(x) => setV({ ...v, cage: x })} options={(establishment?.cages ?? []).map((c) => ({ value: c, label: occupied.has(c) ? `${c} (occupé)` : c, disabled: occupied.has(c) }))} />
           <SelectField label="Vétérinaire responsable" required value={v.vetId} onChange={(x) => setV({ ...v, vetId: x })} options={opts.vets} />
           <SelectField label="Consultation d'origine" value={v.consultationId ?? ""} onChange={(x) => setV({ ...v, consultationId: x || undefined })} options={patientCons.map((c) => ({ value: c.id, label: `${formatDate(c.date)} · ${c.code} · ${c.reason}` }))} allowEmpty placeholder={v.patientId ? "Aucune" : "Choisissez d'abord l'animal"} disabled={!v.patientId} className="sm:col-span-2" hint="Accès direct à la fiche de consultation depuis le séjour." />
+          {(movable.acts.length > 0 || movable.rx.length > 0) && (
+            <fieldset data-testid="stay-take" className="space-y-1 rounded-xl border border-gray-200 p-3 sm:col-span-2 dark:border-gray-800">
+              <legend className="px-1 text-sm font-medium text-gray-800 dark:text-gray-200">À passer au compte du séjour</legend>
+              <p className="text-theme-xs text-gray-600 dark:text-gray-400">Décochez ce que le client paie avec la consultation.</p>
+              {movable.acts.map((x) => <CheckField key={x.id} label={`${x.label} · ${formatXOF(x.qty * x.unitPrice)}`} checked={!off.includes(x.id)} onChange={(on) => setOff(on ? off.filter((y) => y !== x.id) : [...off, x.id])} />)}
+              {movable.rx.map((x) => <CheckField key={x.id} label={`Ordonnance : ${productName(db, x.productId)}`} checked={!off.includes(x.id)} onChange={(on) => setOff(on ? off.filter((y) => y !== x.id) : [...off, x.id])} />)}
+            </fieldset>
+          )}
           <TextAreaField label="Motif d'admission" required value={v.reason} onChange={(x) => setV({ ...v, reason: x })} rows={2} className="sm:col-span-2" />
           <SelectField label="Devis associé" value={v.quoteId ?? ""} onChange={(x) => setV({ ...v, quoteId: x || undefined })} options={quotes.map((q) => ({ value: q.id, label: `${q.code} (${q.status})` }))} allowEmpty placeholder="Aucun" />
           <NumberField label="Forfait journalier" suffix="FCFA" value={v.dailyRate} onChange={(x) => setV({ ...v, dailyRate: x })} min={0} step={500} />

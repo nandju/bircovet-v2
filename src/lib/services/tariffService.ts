@@ -1,4 +1,6 @@
 /** Tarifs des actes et forfaits : le DG fixe les prix et les limites de négociation. */
+import { cleanSpecies } from "../speciesTag";
+import { dependents } from "../stagedProtocol";
 import { uid } from "../format";
 import { addTariffExamples } from "../tariffExamples";
 import type {
@@ -117,9 +119,13 @@ export const savePackage: Service<PackageInput, string> = (db, ctx, input) =>
           if (!s.title.trim()) fail("Chaque étape doit dire quoi faire.");
           if (!Number.isInteger(s.n) || s.n < 0 || s.n > 3650) fail(`Délai invalide : ${s.title}.`);
           if (s.price !== undefined && !(s.price >= 0)) fail(`Montant invalide : ${s.title}.`);
-          return { id: s.id || uid("stp"), n: s.n, unit: s.unit, title: s.title.trim(), why: s.why?.trim() || undefined, kind: s.kind, price: s.price || undefined };
+          return { id: s.id || uid("stp"), n: s.n, unit: s.unit, after: s.after || undefined, title: s.title.trim(), why: s.why?.trim() || undefined, kind: s.kind, price: s.price || undefined };
         })
       : undefined;
+    for (const s of steps ?? []) {
+      if (s.after && !steps!.some((x) => x.id === s.after)) fail(`« ${s.title} » est comptée depuis une étape qui n'existe plus.`);
+      if (dependents(steps!, s.id).has(s.id)) fail(`« ${s.title} » : les délais tournent en rond. Comptez au moins une étape depuis le jour 0.`);
+    }
     if (steps && input.lines.some((l) => !steps.some((s) => s.id === l.stepId))) fail("Un acte n'est rattaché à aucune étape.");
     if (!steps && !input.lines.length)
       fail("Ajoutez au moins un acte ou un produit au forfait.");
@@ -152,6 +158,7 @@ export const savePackage: Service<PackageInput, string> = (db, ctx, input) =>
     const base = {
       name,
       category: input.category,
+      species: input.species && cleanSpecies(input.species),
       description: input.description?.trim() || undefined,
       steps,
       lines,

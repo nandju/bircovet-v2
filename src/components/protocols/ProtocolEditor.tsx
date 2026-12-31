@@ -5,15 +5,12 @@ import { FormGrid, SelectField, TextAreaField, TextField } from "@/components/fo
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useRouter } from "@/i18n/navigation";
-import { HERD } from "@/lib/farmProfile";
+import { SpeciesPicker } from "@/components/common/SpeciesTags";
 import { uid } from "@/lib/format";
 import { PROTOCOL_CATS } from "@/lib/protocols";
 import { saveProtocol, type ProtocolInput } from "@/lib/services/protocolsService";
 import type { ProtocolCategory } from "@/lib/types";
-import { cn } from "@/utils";
 import { useEffect, useState } from "react";
-
-const SPECIES = ["Chien", "Chat", "NAC", ...HERD];
 
 /** Saisie simple : une ligne = une étape (« ! » devant = étape critique), une ligne = un lien « Nom | adresse ». */
 export default function ProtocolEditor({ value, onClose }: { value: ProtocolInput | null; onClose: () => void }) {
@@ -51,14 +48,7 @@ export default function ProtocolEditor({ value, onClose }: { value: ProtocolInpu
         <TextField label="Titre" required value={v.title} onChange={(x) => setV({ ...v, title: x })} className="sm:col-span-2" />
         <SelectField label="Type de fiche" value={v.category} onChange={(x) => setV({ ...v, category: x as ProtocolCategory })} options={(Object.keys(PROTOCOL_CATS) as ProtocolCategory[]).map((k) => ({ value: k, label: PROTOCOL_CATS[k].label }))} />
         <TextField label="Pathologie / situation" value={v.subject} onChange={(x) => setV({ ...v, subject: x })} />
-        <div className="sm:col-span-2">
-          <p className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-400">Espèces concernées</p>
-          <div className="flex flex-wrap gap-1.5">
-            {SPECIES.map((s) => (
-              <button key={s} type="button" aria-pressed={v.species.includes(s)} onClick={() => setV({ ...v, species: v.species.includes(s) ? v.species.filter((x) => x !== s) : [...v.species, s] })} className={cn("rounded-full border px-2.5 py-0.5 text-theme-xs", v.species.includes(s) ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 text-gray-600 dark:border-gray-700 dark:text-gray-300")}>{s}</button>
-            ))}
-          </div>
-        </div>
+        <SpeciesPicker className="sm:col-span-2" value={v.species} onChange={(species) => setV({ ...v, species })} />
         <TextAreaField label="Résumé (à retenir)" value={v.summary} onChange={(x) => setV({ ...v, summary: x })} rows={2} className="sm:col-span-2" />
         <TextAreaField label="Étapes — une par ligne (« ! » au début = étape critique)" value={steps} onChange={setSteps} rows={8} className="sm:col-span-2" />
         <TextAreaField label="Matériel à prévoir — un par ligne" value={mats} onChange={setMats} rows={3} />

@@ -1,5 +1,6 @@
 "use client";
 
+import { waitNote } from "@/lib/waiting";
 import ComponentCard from "@/components/common/ComponentCard";
 import { TextField } from "@/components/form/Field";
 import { PatientThumb } from "@/components/patients/PatientAvatar";
@@ -28,7 +29,7 @@ function ownerLines(db: DemoDB, c: Consultation) {
   return {
     pet: p,
     vaccines: (c.vaccines ?? []).map((x) => ({ name: pname(x.productId), lot: book.find((v) => v.id === x.vaccinationId)?.lotRef, next: x.nextDue })),
-    care: (c.administered ?? []).map((x) => ({ name: pname(x.productId), qty: `${fmtQty(x.qty)} ${db.products.find((y) => y.id === x.productId)?.clinicUse?.unit ?? ""}`.trim(), next: book.find((v) => v.careId === x.id)?.nextDue })),
+    care: (c.administered ?? []).map((x) => ({ wait: waitNote(db, x.productId, db.patients.find((y) => y.id === c.patientId)?.species, c.date), name: pname(x.productId), qty: `${fmtQty(x.qty)} ${db.products.find((y) => y.id === x.productId)?.clinicUse?.unit ?? ""}`.trim(), next: book.find((v) => v.careId === x.id)?.nextDue })),
     rx: db.prescriptions.filter((r) => r.consultationId === c.id && r.status !== "annulee"),
   };
 }
@@ -49,7 +50,7 @@ export default function GroupVisitDone({ groupId, actions }: { groupId: string; 
   const reminders = rows.flatMap((r) => [...r.vaccines, ...r.care].filter((x) => x.next).map((x) => ({ pet: r.pet?.name ?? "", what: x.name, date: x.next! }))).sort((a, b) => a.date.localeCompare(b.date));
   const finish = (validate: boolean, orders: boolean) => { if (run(finishGroupVisit, { groupId, diagnoses: diag, validate, orders }).ok) setDiag({}); };
   const wa = client ? waNumber(client.phoneCode, client.phone) : "";
-  const text = [`Bonjour ${client?.name ?? ""}, voici le résumé de la visite du ${formatDate(list[0]!.date)} :`, ...rows.map((r) => `• ${r.pet?.name} : ${[...r.vaccines, ...r.care].map((x) => x.name).join(", ") || r.c.reason}`), ...(reminders.length ? ["", "Prochains rappels :", ...reminders.map((x) => `• ${formatDate(x.date)} : ${x.pet}, ${x.what}`)] : []), "", db.settings.clinicName || ""].join("\n");
+  const text = [`Bonjour ${client?.name ?? ""}, voici le résumé de la visite du ${formatDate(list[0]!.date)} :`, ...rows.map((r) => `• ${r.pet?.name} : ${[...r.vaccines.map((x) => x.name), ...r.care.map((x) => x.name + x.wait)].join(", ") || r.c.reason}`), ...(reminders.length ? ["", "Prochains rappels :", ...reminders.map((x) => `• ${formatDate(x.date)} : ${x.pet}, ${x.what}`)] : []), "", db.settings.clinicName || ""].join("\n");
 
   return (
     <>
@@ -87,9 +88,9 @@ export default function GroupVisitDone({ groupId, actions }: { groupId: string; 
             <h2 className="text-[13px] font-bold">{pet?.name} <span className="font-normal">· {[pet?.species, pet?.breed].filter(Boolean).join(" ")}</span></h2>
             <p>{[c.reason, c.weightKg && `${fmtQty(c.weightKg)} kg`, c.temperature && `${fmtQty(c.temperature)} °C`, c.condition && necText(c.condition, c.weightKg)].filter(Boolean).join(" · ")}</p>
             {vaccines.map((x, i) => <p key={`v${i}`}>Vaccin : <strong>{x.name}</strong>{x.lot ? ` (lot ${x.lot})` : ""}{x.next ? ` · rappel le ${formatDate(x.next)}` : ""}</p>)}
-            {care.map((x, i) => <p key={`c${i}`}>Soin donné : <strong>{x.name}</strong>, {x.qty}{x.next ? ` · prochain le ${formatDate(x.next)}` : ""}</p>)}
+            {care.map((x, i) => <p key={`c${i}`}>Soin donné : <strong>{x.name}</strong>, {x.qty}{x.wait}{x.next ? ` · prochain le ${formatDate(x.next)}` : ""}</p>)}
             {c.status === "valide" && c.diagnosis && <p>Conclusion : {c.diagnosis}</p>}
-            {rx.filter((r) => ["validee", "delivree", "partielle"].includes(r.status)).map((r) => <p key={r.id}>À donner : <strong>{rxDrugName(db, r)}</strong> · {[r.dose, r.frequency, r.duration, r.instructions].filter(Boolean).join(" · ")}</p>)}
+            {rx.filter((r) => ["validee", "delivree", "partielle"].includes(r.status)).map((r) => <p key={r.id}>À donner : <strong>{rxDrugName(db, r)}</strong> · {[r.dose, r.frequency, r.duration, r.instructions].filter(Boolean).join(" · ")}{waitNote(db, r.productId, pet?.species)}</p>)}
             {rx.some((r) => ["brouillon", "a_valider"].includes(r.status)) && <p className="print:hidden">⚠ Ordonnance non validée : elle n&apos;apparaît pas sur ce document.</p>}
           </section>
         ))}

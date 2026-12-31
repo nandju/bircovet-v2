@@ -177,6 +177,7 @@ export const NAV_DATA: NavDataGroup[] = [
         module: "stock",
         subItems: [
           { key: "stockSale", path: "/stock/vente" },
+          { key: "stockExpress", path: "/stock/express" },
           { key: "stockOverview", path: "/stock" },
           { key: "stockCatalog", path: "/stock/catalogue" },
           { key: "stockEntry", path: "/stock/reprise" },

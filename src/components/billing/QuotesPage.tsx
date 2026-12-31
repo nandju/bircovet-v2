@@ -18,6 +18,8 @@ import { clientName, docTotal } from "@/lib/calc";
 import { formatDate, formatXOF, normalize } from "@/lib/format";
 import { optionsOf } from "@/lib/labels";
 import { useEffect, useMemo, useState } from "react";
+import { SubjectLine } from "./SubjectLine";
+import { docSubject } from "@/lib/docSubject";
 import { DocumentEditorModal } from "./BillingModals";
 
 export default function QuotesPage() {
@@ -34,7 +36,7 @@ export default function QuotesPage() {
   const [f, setF] = useState<Record<string, string>>({});
   const legacy = db.invoices.filter((i) => i.kind === "proforma" && (fig || ownInvoice(i, user?.id)));
   // Sans le droit « Chiffres » : seulement les devis que la personne a faits.
-  const rows = useMemo(() => db.quotes.filter((x) => (fig || x.authorId === user?.id) && (!f.status || x.status === f.status) && (!q || normalize(`${x.code} ${x.clientId ? clientName(db, x.clientId) : x.prospect?.name ?? ""}`).includes(normalize(q)))), [db, q, f, fig, user?.id]);
+  const rows = useMemo(() => db.quotes.filter((x) => (fig || x.authorId === user?.id) && (!f.status || x.status === f.status) && (!q || normalize(`${x.code} ${x.clientId ? clientName(db, x.clientId) : x.prospect?.name ?? ""} ${docSubject(db, x).text} ${x.comment ?? ""}`).includes(normalize(q)))), [db, q, f, fig, user?.id]);
   return (
     <div>
       <PageBreadcrumb
@@ -51,14 +53,14 @@ export default function QuotesPage() {
       />
       {!fig && <div className="mb-3"><FiguresHiddenNote what="Les devis des autres" /></div>}
       <Panel>
-        <FilterBar search={q} onSearch={setQ} values={f} onChange={(k, v) => setF((s) => ({ ...s, [k]: v }))} filters={[{ key: "status", label: "Tous statuts", options: optionsOf("quote") }]} />
+        <FilterBar search={q} onSearch={setQ} searchPlaceholder="N°, client, intitulé…" values={f} onChange={(k, v) => setF((s) => ({ ...s, [k]: v }))} filters={[{ key: "status", label: "Tous statuts", options: optionsOf("quote") }]} />
         <DataTable
           rows={rows}
           rowKey={(x) => x.id}
           onRowClick={(x) => router.push(`/facturation/devis/${x.id}`)}
           initialSort={{ key: "d", dir: "desc" }}
           columns={[
-            { key: "c", header: "Devis", primary: true, render: (x) => <span className="font-medium">{x.code}</span> },
+            { key: "c", header: "Devis", primary: true, render: (x) => <span className="flex flex-col"><span className="font-medium">{x.code}</span><SubjectLine db={db} doc={x} /></span> },
             { key: "d", header: "Date", sortValue: (x) => x.date, render: (x) => formatDate(x.date) },
             { key: "cl", header: "Client", render: (x) => (x.clientId ? <ClientLink id={x.clientId} /> : `${x.prospect?.name ?? "—"} (sans fiche)`) },
             { key: "v", header: "Valable jusqu'au", render: (x) => formatDate(x.validUntil), hideOnMobile: true },

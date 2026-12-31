@@ -41,6 +41,7 @@
     "scripts/tmp",
     "apps",
     "packages",
+    "scripts/spa",
     "server",
     "console",
     "e2e",

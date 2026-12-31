@@ -45,6 +45,7 @@ const GROUPS: { title: string; tasks: Task[] }[] = [
   {
     title: "Vendre et encaisser",
     tasks: [
+      { label: "Encaisser une consultation papier", hint: "Actes et produits tout de suite, dossier après", href: "/stock/express", module: "stock", emoji: "⚡" },
       { label: "Vendre un produit", hint: "Comptoir pharmacie", href: "/stock/vente", module: "stock", emoji: "🛒" },
       { label: "Encaisser un paiement", hint: "Facture réglée", href: "/finances/encaissements?nouveau=1", module: "encaissement", action: "create", emoji: "💵" },
       { label: "Voir l'argent du jour", hint: "Recettes et caisse", href: "/?vue=gestion", module: "dashboard", figures: true, emoji: "📊" },
@@ -65,6 +66,7 @@ const GROUPS: { title: string; tasks: Task[] }[] = [
     tasks: [
       { label: "Valider les demandes de rendez-vous", hint: "Mon accord", href: "/agenda/demandes", module: "agenda", emoji: "✅" },
       { label: "Voir ce qui rapporte le plus", hint: "Recettes par famille", href: "/rapports/recettes", module: "rapports", emoji: "📈" },
+      { label: "Visite express de ferme", hint: "Vaccins, déparasitage, transport, facture", href: "/stock/express?ferme=1", module: "exploitations", emoji: "⚡" },
       { label: "Suivre un élevage", hint: "Exploitations", href: "/exploitations", module: "exploitations", emoji: "🐄" },
       { label: "Voir les vaccins et déparasitages à faire", hint: "Prophylaxie", href: "/prophylaxie", module: "patients", emoji: "💉" },
       { label: "Apprendre à utiliser l'application", hint: "Tutoriels vidéo", href: "/aide", module: "dashboard", emoji: "🎓" },

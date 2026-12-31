@@ -18,6 +18,7 @@ const eslintConfig = defineConfig([
     // serveur du client v29 conservé pour référence).
     "apps/**",
     "packages/**",
+    "scripts/spa/**",
     "server/**",
     // Console éditeur du client : extraite du zip pour référence, jamais fusionnée.
     "console/**",

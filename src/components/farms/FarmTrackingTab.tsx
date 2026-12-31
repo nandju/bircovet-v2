@@ -15,6 +15,8 @@ import { FormGrid, NumberField, SelectField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { estimateWeight, hasBarymetry } from "@/lib/barymetry";
+import RuminantWeight from "@/components/common/RuminantWeight";
+import { ruminantGroup, type WeightBasis } from "@/lib/breedWeight";
 import { waNumber } from "@/lib/followup";
 import { formatDate } from "@/lib/format";
 import { waText } from "@/lib/humanText";
@@ -164,6 +166,9 @@ function HerdWeightSection({ farm }: { farm: Farm }) {
   const parse = (s: string) => s.split(/[;\s]+/).map((x) => Number(x.replace(",", "."))).filter((x) => Number.isFinite(x) && x > 0);
   const groups = rows.map((r) => ({ label: r.label, count: Number.isFinite(r.count) ? r.count : 0, sample: parse(r.sample),condition:r.condition }));
   const tot = weighingTotals({ groups: groups.filter((g) => g.count > 0 && g.sample.length) });
+  const [basis, setBasis] = useState<WeightBasis>({});
+  const ruminant = !!ruminantGroup(species);
+  const add = (kg: number) => setRows(rows.map((r, i) => (i === target ? { ...r, sample: `${r.sample} ${kg}`.trim() } : r)));
   const est = Number.isFinite(chest) ? estimateWeight(species, { chestCm: chest, lengthCm: Number.isFinite(len) ? len : undefined }) : [];
   const history = (db.herdWeighings ?? []).filter((w) => w.farmId === farm.id).sort((a, b) => b.date.localeCompare(a.date));
   const qty = (kg: number) => (Number.isFinite(dose) && Number.isFinite(conc) && conc > 0 ? (kg * dose) / conc : NaN);
@@ -176,7 +181,8 @@ function HerdWeightSection({ farm }: { farm: Farm }) {
             <NumberField label="Tour de poitrine" suffix="cm" value={chest} onChange={setChest} min={0} />
             <NumberField label="Longueur" suffix="cm" value={len} onChange={setLen} min={0} />
             <SelectField label="Ajouter à" value={String(target)} onChange={(x) => setTarget(Number(x))} options={rows.map((r, i) => ({ value: String(i), label: r.label }))} />
-            <Button size="sm" variant="outline" disabled={!est.length} onClick={() => setRows(rows.map((r, i) => (i === target ? { ...r, sample: `${r.sample} ${est[0].kg}`.trim() } : r)))}>{est.length ? `+ ${est[0].kg} kg estimés` : "Mesures incomplètes"}</Button>
+            {!ruminant && <Button size="sm" variant="outline" disabled={!est.length} onClick={() => add(est[0].kg)}>{est.length ? `+ ${est[0].kg} kg estimés` : "Mesures incomplètes"}</Button>}
+            {ruminant && <div className="w-full"><RuminantWeight species={species} chestCm={Number.isFinite(chest) ? chest : undefined} lengthCm={Number.isFinite(len) ? len : undefined} basis={basis} onBasis={setBasis} onUse={add} useLabel="Ajouter à la catégorie" /></div>}
           </div>
         )}
       </div>

@@ -171,6 +171,10 @@ describe("State & Ops (e2e)", () => {
       update: {},
       create: { id: CLINIC3, name: "Clinique 3 v23 (test)", country: "CI", licenseStatus: "trial" },
     });
+    // Nettoyage : une exécution interrompue laisse des lignes Operation/snapshot
+    // d'un run précédent — le test de migration les compterait à tort.
+    await prisma.operation.deleteMany({ where: { clinicId: CLINIC3 } });
+    await prisma.clinicSnapshot.deleteMany({ where: { clinicId: CLINIC3 } });
     await prisma.clinicState.upsert({
       where: { clinicId: CLINIC3 },
       update: { data: v23Data as object, schemaVersion: 23, version: { increment: 1 } },

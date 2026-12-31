@@ -1,4 +1,5 @@
 "use client";
+import { waitText } from "@/lib/waiting";
 import {PaperBasket,paperForBasket} from "../consultations/PaperDesk";
 import {CounterFarmLink} from "@/components/farms/FarmDossier";
 import type {CounterTarget} from "@/lib/types";
@@ -14,6 +15,7 @@ import SpeciesIcon, { speciesEmoji } from "@/components/common/SpeciesIcon";
 import AnnouncementCarousel from "@/components/common/AnnouncementCarousel";
 import { CounterSalesToday, StockOutCard } from "@/components/dashboard/DailyFigures";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
+import StayDues from "@/components/hospitalization/StayDues";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { Link } from "@/i18n/navigation";
@@ -224,8 +226,9 @@ export default function CounterSalePage() {
 
   return (
     <div className="space-y-4 md:space-y-6">
-      <PageBreadcrumb pageTitle="Vente pharmacie" subtitle={`Comptoir · ${establishment?.name ?? ""} · le stock sort par lot à péremption la plus proche`} trail={[{ label: "Pharmacie", href: "/stock" }]} />
+      <PageBreadcrumb pageTitle="Vente pharmacie" subtitle={`Comptoir · ${establishment?.name ?? ""} · le stock sort par lot à péremption la plus proche`} trail={[{ label: "Pharmacie", href: "/stock" }]} actions={<Link href="/stock/express" className="inline-flex min-h-10 items-center rounded-xl border border-gray-300 px-3 text-sm font-medium hover:bg-gray-50 dark:border-gray-700">Vente express : actes et produits</Link>} />
 
+      <StayDues />
       {done && (
         <div className="cliva-rise flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-success-200 bg-success-25 px-4 py-3 dark:border-success-800 dark:bg-success-500/10">
           <p className="text-sm text-success-800 dark:text-success-200">
@@ -442,6 +445,7 @@ export default function CounterSalePage() {
                       <span className={cn("text-[11px]", l.qty > st ? "text-error-600" : "text-gray-500")}>{st} en stock{p.humanUse ? " · usage humain" : ""}</span>
                       {l.rxId && <span className="ms-1.5 rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">ordonnance</span>}
                       {l.rxId && <button type="button" onClick={() => removeLine(i)} className="ms-1.5 text-[11px] font-medium text-error-600 hover:underline">Ne le prend pas</button>}
+                      {(() => { const t = waitText(p, species || undefined); return t ? <span className="block text-[11px] font-medium text-warning-800 dark:text-warning-300">Délai d&apos;attente : {t}</span> : null; })()}
                       <Equivalents id={l.productId} need={l.qty} />
                     </span>
                     <span className="flex items-center rounded-lg border border-gray-200 dark:border-gray-700">

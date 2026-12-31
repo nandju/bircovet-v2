@@ -206,6 +206,12 @@ export default function ConsultationDetail({ id }: { id: string }) {
           </>
         }
       />
+      {c.movedToStay && <p data-testid="moved-note" className="mb-4 rounded-2xl border border-gray-200 bg-white p-3 text-sm text-gray-800 dark:border-gray-800 dark:bg-white/3 dark:text-gray-200">Premiers soins passés au séjour <Link href={`/hospitalisation/${c.movedToStay.stayId}`} className="font-medium text-brand-600 underline">{c.movedToStay.code}</Link> : {c.movedToStay.acts.map((x) => x.label).join(", ")}.</p>}
+      {c.status === "brouillon" && c.invoiceId && db.invoices.some((i) => i.id === c.invoiceId && i.express) && (
+        <p data-testid="express-note" className="mb-4 rounded-2xl border border-gray-200 bg-white p-3 text-sm text-gray-800 dark:border-gray-800 dark:bg-white/3 dark:text-gray-200">
+          Actes et produits déjà encaissés sur <Link href={`/facturation/factures/${c.invoiceId}`} className="font-medium text-brand-600 underline">{db.invoices.find((i) => i.id === c.invoiceId)!.code}</Link>. Recopiez seulement la fiche papier : examen, diagnostic, suivi. N&apos;ajoutez pas une deuxième fois les produits vendus.
+        </p>
+      )}
       <DeleteWithReason
         isOpen={del}
         title={`Supprimer la consultation ${c.code}`}

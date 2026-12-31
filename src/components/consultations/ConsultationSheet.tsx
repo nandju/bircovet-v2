@@ -1,5 +1,7 @@
 "use client";
 
+import WaitBlock from "@/components/common/WaitBlock";
+import { waitRows } from "@/lib/waiting";
 import { rxDrugName } from "@/lib/services/prescriptionsService";
 import AdviceBlocks from "@/components/advice/AdviceBlocks";
 import { PrintHeader } from "@/components/print/PrintSheet";
@@ -119,6 +121,7 @@ export default function ConsultationSheet({ c }: { c: Consultation }) {
           </table>
         </section>
       )}
+      <WaitBlock className="mt-2" species={pat?.species} rows={waitRows(db, [...care.map((a) => ({ productId: a.productId, givenOn: c.date })), ...rx.map((r) => ({ productId: r.productId }))], pat?.species)} />
       {(c.carePlan || c.followUpDate || (c.advice ?? []).length > 0) && (
         <section className="mt-2 break-inside-avoid">
           <h2 className="text-[11.5px] font-bold">Consignes et suivi</h2>

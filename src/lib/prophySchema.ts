@@ -4,6 +4,7 @@ import type { ProphyKind } from "./types";
 export interface SchemaStep {
   id: string;
   day: number;
+  week?: number;
   kind: ProphyKind;
   label: string;
   product?: string;
@@ -20,7 +21,7 @@ const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet"
 export interface Group { key: string; title: string; sub?: string; steps: SchemaStep[] }
 
 /** Regroupe les étapes : par semaine pour un programme court, par mois sinon. */
-export function groupSteps(steps: SchemaStep[], firstDay: number): Group[] {
+export function groupSteps(steps: SchemaStep[], firstDay: number, fromOne = false): Group[] {
   const span = Math.max(0, ...steps.map((s) => s.day)) - firstDay;
   const byWeek = span <= 70;
   const dated = steps.every((s) => s.dueDate);
@@ -28,10 +29,11 @@ export function groupSteps(steps: SchemaStep[], firstDay: number): Group[] {
   for (const s of steps) {
     let key: string, title: string, sub: string | undefined;
     if (byWeek) {
-      const w = Math.floor((s.day - firstDay) / 7);
+      // Même façon de compter que la saisie : départ J1, semaine 1 = J1 à J7 ; départ J0, semaine 6 = à partir de J42.
+      const w = Math.floor((s.day - (fromOne ? 1 : 0)) / 7), from = w * 7 + (fromOne ? 1 : 0);
       key = `w${w}`;
-      title = `Semaine ${w + 1}`;
-      sub = `J${firstDay + w * 7} à J${firstDay + w * 7 + 6}`;
+      title = fromOne ? `Semaine ${w + 1}` : w <= 0 ? "Au départ" : `Semaine ${w}`;
+      sub = `J${from} à J${from + 6}`;
     } else if (dated) {
       const d = s.dueDate!.slice(0, 7);
       key = d;

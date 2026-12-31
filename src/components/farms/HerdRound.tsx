@@ -1,4 +1,6 @@
 "use client";
+import {waitsInText} from "@/lib/waiting";
+import { fitsSpecies, programSpecies, speciesText } from "@/lib/speciesTag";
 import {RuralDesk} from "../prescriptions/RuralDesk";
 import {RuralPDF} from "./RuralPDF";
 import AssignModal,{type AssignPrefill} from "@/components/prophylaxis/AssignModal";
@@ -164,6 +166,7 @@ function VisitPart({n,title,icon,info,children}:{n:number;title:string;icon:stri
 }
 
 export function VisitReport({visit}:{visit:FarmVisit}){
+  const {db}=useDemo();
   const [omit,setOmit]=useState<string[]>([]);
   const doc=visit.fieldVisit;
   if(!doc)return <span className="whitespace-pre-line">{visit.report}</span>;
@@ -179,6 +182,13 @@ export function VisitReport({visit}:{visit:FarmVisit}){
       const el=page.createElement(tag);
       el.textContent=text;parent.appendChild(el);return el;
     };
+    const waits=(text:string,species:string)=>{
+      const rows=waitsInText(db,text,species);
+      if(!rows.length)return;
+      const box=add("section","");
+      add("h2","Délais d'attente à respecter",box);
+      add("p",rows.map(r=>r.name+" : "+r.text).join("\n")+"\nNe pas vendre ni consommer avant la fin du délai.",box);
+    };
     page.documentElement.lang="fr";
     page.title=(order?"Ordonnance "+order.code:"Rapport de visite")+" · "+doc.farmName;
     add("style",`@page{margin:18mm}body{font:15px/1.5 Arial;color:#163447;max-width:780px;margin:auto;padding:24px;overflow-wrap:anywhere}
@@ -191,6 +201,7 @@ export function VisitReport({visit}:{visit:FarmVisit}){
     if(order){
       add("h2",order.subject);
       add("p",order.body);
+      waits(order.body,order.subject.split(" · ")[0]);
       add("p","Contrôle prévu le "+date(order.review));
     }else{
       add("p","Équipe sur place — "+doc.team.join(", "));
@@ -208,6 +219,7 @@ export function VisitReport({visit}:{visit:FarmVisit}){
         add("figcaption",photo.caption||"",fig);
       }
     }
+    if(!order)waits(blocks.filter((_,i)=>!omit.includes(String(i))).join("\n"),db.farms.flatMap(x=>x.lots).find(l=>l.id===visit.lotId)?.species??"");
     add("footer","Signature et cachet · "+doc.vet);
     Promise.all(Array.from(page.images).map(img=>img.decode())).then(()=>win.print()).catch(()=>win.alert("Photo illisible. Vérifiez les images avant impression."));
   };
@@ -377,16 +389,16 @@ export function ProgramPicker({farm,missionId,species}:{farm:Farm;missionId?:str
   const programs=(db.prophylaxisPrograms??[]).filter(p=>p.active);
   const selected=programs.find(p=>p.id===id);
   const filter=sp||species||"";
-  const models=programs.filter(p=>!filter||filter==="*"||[filter,"Autre"].includes(p.species));
+  const models=programs.filter(p=>!filter||filter==="*"||fitsSpecies(programSpecies(p),filter));
   return <details className="cr-panel">
     <summary className="cursor-pointer font-medium"><FarmIcon label="Prophylaxie"/>Programme de prophylaxie</summary>
     <div className="cr-form mt-3">
       <p>Le programme est enregistré dès son application, indépendamment du brouillon de visite. Cochez les interventions effectuées en rubrique 06.</p>
       <div className="cr-grid">
         <label>Espèce<select value={filter||"*"} onChange={e=>{select(e.target.value);pick("")}}>
-          <option value="*">Toutes les espèces</option>{Array.from(new Set([...farm.lots.map(l=>l.species),...programs.map(p=>p.species)])).map(s=><option key={s}>{s}</option>)}
+          <option value="*">Toutes les espèces</option>{Array.from(new Set([...farm.lots.map(l=>l.species),...programs.flatMap(programSpecies)])).map(s=><option key={s}>{s}</option>)}
         </select></label>
-        <label>Programme enregistré<select value={id} onChange={e=>pick(e.target.value)}><option value="">Choisir</option>{models.map(p=><option key={p.id} value={p.id}>{p.name} · {p.species}</option>)}</select></label>
+        <label>Programme enregistré<select value={id} onChange={e=>pick(e.target.value)}><option value="">Choisir</option>{models.map(p=><option key={p.id} value={p.id}>{p.name} · {speciesText(programSpecies(p))}</option>)}</select></label>
         <label>Groupe personnalisé (facultatif)<input value={group} placeholder="Ex. Génisses du parc B" onChange={e=>target(e.target.value)}/></label>
       </div>
       <div className="flex flex-wrap gap-2">

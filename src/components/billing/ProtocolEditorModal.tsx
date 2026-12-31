@@ -1,5 +1,6 @@
 "use client";
 
+import { SpeciesPicker } from "@/components/common/SpeciesTags";
 import AppModal from "@/components/common/AppModal";
 import { CheckField, FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
 import Button from "@/components/ui/button/Button";
@@ -7,7 +8,7 @@ import { useDemo } from "@/context/DemoStoreContext";
 import { PlusIcon, TrashBinIcon } from "@/icons";
 import { formatXOF, uid } from "@/lib/format";
 import { savePackage, type PackageInput } from "@/lib/services/tariffService";
-import { DELAY_UNITS, STEP_KINDS, whenLabel } from "@/lib/stagedProtocol";
+import { DELAY_UNITS, dependents, STEP_KINDS, whenText } from "@/lib/stagedProtocol";
 import { packageSummary, TARIFF_CATEGORIES } from "@/lib/tariffs";
 import type { CarePackage, DelayUnit, ProphyKind, ProtocolStep } from "@/lib/types";
 import { useState } from "react";
@@ -16,9 +17,9 @@ const blank = (n = 0, unit: DelayUnit = "jour"): ProtocolStep => ({ id: uid("stp
 const start = (): PackageInput => ({ name: "", category: "autre", description: "", lines: [], steps: [blank()], clientNote: "", validDays: 30, status: "actif" });
 
 /** Créer ou modifier un protocole par étapes : délai, titre, explication, montant ou actes du tarif. */
-export default function ProtocolEditorModal({ pkg, onClose }: { pkg?: CarePackage; onClose: () => void }) {
+export default function ProtocolEditorModal({ pkg, species, onClose }: { species?: string[]; pkg?: CarePackage; onClose: () => void }) {
   const { db, run } = useDemo();
-  const [v, setV] = useState<PackageInput>(() => (pkg ? { ...pkg, lines: pkg.lines.map((l) => ({ ...l })), steps: (pkg.steps ?? []).map((s) => ({ ...s })) } : start()));
+  const [v, setV] = useState<PackageInput>(() => (pkg ? { ...pkg, lines: pkg.lines.map((l) => ({ ...l })), steps: (pkg.steps ?? []).map((s) => ({ ...s })) } : { ...start(), species: species ?? [] }));
   const steps = v.steps ?? [];
   const setStep = (id: string, p: Partial<ProtocolStep>) => setV({ ...v, steps: steps.map((s) => (s.id === id ? { ...s, ...p } : s)) });
   const setLine = (id: string, p: Partial<PackageInput["lines"][number]>) => setV({ ...v, lines: v.lines.map((l) => (l.id === id ? { ...l, ...p } : l)) });
@@ -40,14 +41,16 @@ export default function ProtocolEditorModal({ pkg, onClose }: { pkg?: CarePackag
           <TextField label="Nom du protocole" required className="sm:col-span-2" value={v.name} onChange={(x) => setV({ ...v, name: x })} placeholder="Ex. : Voyage vers la France, chien" />
           <SelectField label="Catégorie" value={v.category} onChange={(x) => setV({ ...v, category: x })} options={TARIFF_CATEGORIES} />
         </FormGrid>
+        <SpeciesPicker value={v.species ?? []} onChange={(x) => setV({ ...v, species: x })} />
         {steps.map((s, i) => (
           <section key={s.id} aria-label={`Étape ${i + 1}`} className="space-y-3 rounded-2xl border border-gray-200 p-3 sm:p-4 dark:border-gray-800">
             <div className="flex items-center justify-between gap-2">
-              <h4 className="text-sm font-semibold text-gray-900 dark:text-white">Étape {i + 1} : {whenLabel(s)}</h4>
-              {steps.length > 1 && <Button size="xs" variant="ghost" onClick={() => setV({ ...v, steps: steps.filter((x) => x.id !== s.id), lines: v.lines.filter((l) => l.stepId !== s.id) })}>Retirer l&apos;étape</Button>}
+              <h4 className="text-sm font-semibold text-gray-900 dark:text-white">Étape {i + 1} : {whenText(s, steps)}</h4>
+              {steps.length > 1 && (steps.some((x) => x.after === s.id) ? <span className="text-theme-xs text-gray-500">Une autre étape compte depuis celle-ci</span> : <Button size="xs" variant="ghost" onClick={() => setV({ ...v, steps: steps.filter((x) => x.id !== s.id), lines: v.lines.filter((l) => l.stepId !== s.id) })}>Retirer l&apos;étape</Button>)}
             </div>
             <FormGrid cols={3}>
-              <NumberField label="Délai après le jour 0" value={s.n} min={0} onChange={(x) => setStep(s.id, { n: Number.isFinite(x) ? Math.max(0, Math.round(x)) : 0 })} hint="0 : le jour du départ" />
+              {steps.length > 1 && <SelectField label="Compter à partir de" className="sm:col-span-3" value={s.after ?? ""} onChange={(x) => setStep(s.id, { after: x || undefined })} allowEmpty placeholder="Jour 0 (départ)" options={steps.map((x, k) => ({ x, k })).filter(({ x }) => x.id !== s.id && !dependents(steps, s.id).has(x.id)).map(({ x, k }) => ({ value: x.id, label: `Étape ${k + 1} : ${x.title.trim() || "sans titre"}` }))} />}
+              <NumberField label={s.after ? "Délai après cette étape" : "Délai après le jour 0"} value={s.n} min={0} onChange={(x) => setStep(s.id, { n: Number.isFinite(x) ? Math.max(0, Math.round(x)) : 0 })} hint={s.after ? "0 : le même jour qu'elle" : "0 : le jour du départ"} />
               <SelectField label="Unité" value={s.unit} onChange={(x) => setStep(s.id, { unit: x as DelayUnit })} options={DELAY_UNITS} />
               <SelectField label="Dans le dossier de l'animal" value={s.kind} onChange={(x) => setStep(s.id, { kind: x as ProphyKind })} options={STEP_KINDS} />
               <TextField label="Quoi faire" required className="sm:col-span-2" value={s.title} onChange={(x) => setStep(s.id, { title: x })} placeholder="Ex. : prise de sang" />

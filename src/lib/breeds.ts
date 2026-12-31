@@ -18,10 +18,10 @@ export const BREEDS: Record<string, string[]> = {
     "Exotic Shorthair", "Himalayen", "Maine Coon", "Norvégien", "Oriental", "Persan", "Ragdoll", "Russe bleu", "Savannah", "Scottish Fold", "Siamois", "Sibérien", "Somali", "Sphynx",
   ],
   Bovin: [
-    "N'Dama", "Baoulé", "Lagunaire", "Méré (métis)", "Zébu Peul", "Zébu Goudali", "Zébu Azawak", "Zébu Bororo (M'Bororo)", "White Fulani", "Kouri", "Brahman", "Girolando",
+    "N'Dama", "Baoulé", "Lagunaire", "Méré (métis)", "Borgou", "Zébu Peul", "Zébu Goudali", "Zébu Azawak", "Zébu Bororo (M'Bororo)", "White Fulani", "Kouri", "Brahman", "Girolando",
     "Gir", "Holstein", "Jersiaise", "Montbéliarde", "Normande", "Charolaise", "Limousine", "Simmental", "Abondance", "Croisé",
   ],
-  Ovin: ["Djallonké (mouton nain d'Afrique de l'Ouest)", "Mouton du Sahel (Peul)", "Touabire", "Bali-Bali (Ouda)", "Koundoum", "Dorper", "Mérinos", "Croisé"],
+  Ovin: ["Djallonké (mouton nain d'Afrique de l'Ouest)", "Mouton du Sahel (Peul)", "Touabire", "Bali-Bali (Ouda)", "Koundoum", "Poulfouli", "Dorper", "Mérinos", "Croisé"],
   Caprin: ["Chèvre naine d'Afrique de l'Ouest (Djallonké)", "Chèvre du Sahel", "Rousse de Maradi (Red Sokoto)", "Boer", "Saanen", "Alpine", "Anglo-nubienne", "Kalahari Red", "Croisé"],
   Porcin: ["Porc local (africain)", "Large White", "Landrace", "Duroc", "Piétrain", "Hampshire", "Croisé"],
   Volaille: [

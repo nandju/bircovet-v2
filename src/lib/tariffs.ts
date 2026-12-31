@@ -266,6 +266,7 @@ export function searchTariffs(db: DemoDB, q: string) {
         hit(x.name) ||
         hit(x.code) ||
         hit(tariffCategoryLabel(x.category)) ||
+        hit(x.species?.join(" ")) ||
         hit(x.description),
     ),
   };

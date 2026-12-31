@@ -14,6 +14,7 @@ import { createCreditNote, createInvoice, createProforma, createQuote, updateInv
 import { packageLines, patientProfile } from "@/lib/tariffs";
 import type { Invoice, InvoiceLine, Quote } from "@/lib/types";
 import { useEffect, useState } from "react";
+import { SubjectFields } from "./DocSubject";
 import LinesEditor from "./LinesEditor";
 
 const newLine = (): InvoiceLine => ({ id: uid("il"), label: "", kind: "service", qty: 1, unitPrice: 0, discountPct: 0 });
@@ -26,6 +27,8 @@ export function DocumentEditorModal({ isOpen, onClose, kind, invoice, quote, onC
   const [patientId, setPatientId] = useState("");
   const [lines, setLines] = useState<InvoiceLine[]>([]);
   const [notes, setNotes] = useState("");
+  const [title, setTitle] = useState("");
+  const [comment, setComment] = useState("");
   const [validDays, setValidDays] = useState(30);
   const [free, setFree] = useState(false);
   const [prospect, setProspect] = useState({ name: "", phone: "", animal: "", species: "" });
@@ -36,6 +39,8 @@ export function DocumentEditorModal({ isOpen, onClose, kind, invoice, quote, onC
     setClientId(src?.clientId ?? preset?.clientId ?? "");
     setPatientId(quote?.patientId ?? "");
     setLines(src?.lines.map((l) => ({ ...l })) ?? [newLine()]);
+    setTitle(src?.title ?? "");
+    setComment(src?.comment ?? "");
     setNotes(src?.notes ?? preset?.notes ?? "");
     setValidDays(30);
     setFree(!!quote?.prospect);
@@ -45,11 +50,11 @@ export function DocumentEditorModal({ isOpen, onClose, kind, invoice, quote, onC
 
   const save = () => {
     let r;
-    if (invoice) r = run(updateInvoiceDraft, { id: invoice.id, lines, notes, dueDate });
-    else if (quote) r = run(updateQuote, { id: quote.id, lines, notes });
-    else if (kind === "facture") r = run(createInvoice, { clientId, lines, notes });
-    else if (kind === "proforma") r = run(createProforma, { clientId, lines, notes });
-    else r = run(createQuote, free || !clientId ? { clientId: "", prospect, lines, validDays, notes } : { clientId, patientId: patientId || undefined, lines, validDays, notes });
+    if (invoice) r = run(updateInvoiceDraft, { id: invoice.id, lines, notes, dueDate, title, comment });
+    else if (quote) r = run(updateQuote, { id: quote.id, lines, notes, title, comment });
+    else if (kind === "facture") r = run(createInvoice, { clientId, lines, notes, title, comment });
+    else if (kind === "proforma") r = run(createProforma, { clientId, lines, notes, title, comment });
+    else r = run(createQuote, free || !clientId ? { clientId: "", prospect, lines, validDays, notes, title, comment } : { clientId, patientId: patientId || undefined, lines, validDays, notes, title, comment });
     if (r.ok) {
       onClose();
       if (r.data) onCreated?.(r.data as string);
@@ -93,6 +98,7 @@ export function DocumentEditorModal({ isOpen, onClose, kind, invoice, quote, onC
           {invoice && <TextField label="Échéance" type="date" value={dueDate} onChange={setDueDate} />}
         </FormGrid>
         )}
+        <SubjectFields title={title} comment={comment} onTitle={setTitle} onComment={setComment} />
         <LinesEditor lines={lines} onChange={setLines} profile={patientProfile(db, db.patients.find((p) => p.id === patientId))} />
         {(db.carePackages ?? []).some((p) => p.status === "actif") && (
           <SelectField

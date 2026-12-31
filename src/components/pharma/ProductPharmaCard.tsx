@@ -158,8 +158,8 @@ function PharmaModal({ product, isOpen, onClose }: { product: Product; isOpen: b
           </div>
         </FormGrid>
         <div className="rounded-2xl border border-gray-200 p-3 dark:border-gray-700">
-          <p className="text-sm font-medium text-gray-700 dark:text-gray-400">Posologie du fabricant par poids</p>
-          <p className="mb-2 text-[11px] text-gray-500">Ex. « 1 comprimé pour 5 kg, 2 fois par jour » : l&apos;ordonnance propose alors la dose selon le poids de l&apos;animal (au quart de comprimé).</p>
+          <p className="text-sm font-medium text-gray-700 dark:text-gray-400">Posologie du fabricant, par poids ou par litre d&apos;eau</p>
+          <p className="mb-2 text-[11px] text-gray-500">Ex. « 1 comprimé pour 5 kg, 2 fois par jour » : l&apos;ordonnance propose alors la dose selon le poids de l&apos;animal (au quart de comprimé). Pour l&apos;eau de boisson, choisissez « L d&apos;eau » : « 1 mL pour 1 L d&apos;eau ».</p>
           {(v.labelDoses ?? []).map((d, i) => {
             const set = (patch: Partial<LabelDose>) => setV({ ...v, labelDoses: v.labelDoses!.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
             return (
@@ -167,9 +167,10 @@ function PharmaModal({ product, isOpen, onClose }: { product: Product; isOpen: b
                 <DecimalInput aria-label="Quantité" inputMode="decimal" value={d.qty || ""} onChange={(e) => set({ qty: n(e.target.value) ?? 0 })} className="h-9 w-16 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
                 <input aria-label="Unité" value={d.unit} onChange={(e) => set({ unit: e.target.value })} placeholder="comprimé" className="h-9 w-28 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
                 <span>pour</span>
-                <DecimalInput aria-label="Kilos" inputMode="decimal" value={d.perKg || ""} onChange={(e) => set({ perKg: n(e.target.value) ?? 0 })} className="h-9 w-16 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
-                <span>kg</span>
+                <DecimalInput aria-label={d.perWater !== undefined ? "Litres d'eau" : "Kilos"} inputMode="decimal" value={(d.perWater ?? d.perKg) || ""} onChange={(e) => set(d.perWater !== undefined ? { perWater: n(e.target.value) ?? 0 } : { perKg: n(e.target.value) ?? 0 })} className="h-9 w-16 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
+                <select aria-label="Dose par poids ou par litre d'eau" value={d.perWater !== undefined ? "eau" : "kg"} onChange={(e) => set(e.target.value === "eau" ? { perWater: 1, perKg: 0, unit: d.unit === "comprimé" ? "mL" : d.unit } : { perWater: undefined, perKg: 10 })} className="h-9 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700"><option value="kg">kg de poids</option><option value="eau">L d&apos;eau</option></select>
                 <input aria-label="Fréquence" value={d.frequency ?? ""} onChange={(e) => set({ frequency: e.target.value || undefined })} placeholder="2 fois par jour" className="h-9 w-36 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
+                <input aria-label="Durée" value={d.duration ?? ""} onChange={(e) => set({ duration: e.target.value || undefined })} placeholder="5 jours" className="h-9 w-24 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
                 <input aria-label="Espèce" value={d.species ?? ""} onChange={(e) => set({ species: e.target.value || undefined })} placeholder="Espèce (facultatif)" className="h-9 w-32 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700" />
                 <select aria-label="Usage" value={d.purpose ?? ""} onChange={(e) => set({ purpose: (e.target.value || undefined) as LabelDose["purpose"] })} className="h-9 rounded-lg border border-gray-300 bg-transparent px-2 dark:border-gray-700">
                   <option value="">Usage : non précisé</option>
@@ -180,6 +181,7 @@ function PharmaModal({ product, isOpen, onClose }: { product: Product; isOpen: b
             );
           })}
           <button type="button" onClick={() => setV({ ...v, labelDoses: [...(v.labelDoses ?? []), { qty: 1, unit: "comprimé", perKg: 10 }] })} className="text-theme-sm font-medium text-brand-600 hover:underline dark:text-brand-400">Ajouter une posologie par poids</button>
+          <button type="button" onClick={() => setV({ ...v, labelDoses: [...(v.labelDoses ?? []), { qty: 1, unit: "mL", perKg: 0, perWater: 1 }] })} className="ms-4 text-theme-sm font-medium text-brand-600 hover:underline dark:text-brand-400">Ajouter une dose par litre d&apos;eau</button>
         </div>
       </div>
     </AppModal>
@@ -241,7 +243,7 @@ export default function ProductPharmaCard({ product }: { product: Product }) {
         <Row k="Excipients" v={product.excipients} />
         <Row k="Indications" v={product.indications} />
         <Row k="Posologie (fabricant)" v={product.posologie ?? todo} />
-        <Row k="Dose par poids" v={product.labelDoses?.length ? product.labelDoses.map(labelDoseRule).join(" · ") : undefined} />
+        <Row k="Dose du fabricant" v={product.labelDoses?.length ? product.labelDoses.map(labelDoseRule).join(" · ") : undefined} />
         <Row k="Contre-indications" v={product.contraIndications ?? todo} />
         <Row k="Effets indésirables" v={product.sideEffects ?? todo} />
         <Row k="Précautions" v={product.precautions ?? todo} />

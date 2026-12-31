@@ -126,6 +126,18 @@ export function redactFigures(db: DemoDB, user: User): DemoDB {
         ...(c.legacy?.amount != null ? { legacy: { ...c.legacy, amount: 0 } } : {}),
       })),
       ...(out.repackagings ? { repackagings: out.repackagings.map((r) => ({ ...r, ...(r.bons ? { bons: r.bons.map((b) => ({ ...b, unitPrice: 0 })) } : {}), ...(r.equivalence ? { equivalence: { ...r.equivalence, parts: r.equivalence.parts.map((p) => ({ ...p, amount: 0 })) } } : {}) })) } : {}),
+      // v137-v141 : montants des séjours (prix de la journée, soins prévus et facturés) —
+      // StayDues recalcule le reste dû et les avances à partir de ces champs.
+      ...(out.hospitalizations
+        ? {
+            hospitalizations: out.hospitalizations.map((h) => ({
+              ...h,
+              dailyRate: 0,
+              careActs: h.careActs.map((c) => (c.billingLine ? { ...c, billingLine: { ...c.billingLine, unitPrice: 0 } } : c)),
+              ...(h.dayItems ? { dayItems: h.dayItems.map((x) => ({ ...x, unitPrice: 0 })) } : {}),
+            })),
+          }
+        : {}),
     });
   }
   if (noFig("finances")) {

@@ -55,6 +55,14 @@ export function scheduleSteps(steps: ProphyStepTemplate[], startDate: string, of
 /** Le programme compte-t-il à partir de J1 (volailles) ou J0 ? */
 export const startsAtOne = (steps: ProphyStepTemplate[]) => steps.length > 0 && Math.min(...steps.map((s) => s.day)) >= 1;
 
+/** v134 : un départ écrit « (J0) » compte depuis J0, même si la première action arrive plus tard (chiot : J14). */
+export const countsFromOne = (p: { startLabel: string; steps: Pick<ProphyStepTemplate, "day" | "week">[] }) =>
+  !/\bJ\s*0\b|jour 0/i.test(p.startLabel) && p.steps.length > 0 && p.steps.every((s) => s.week !== undefined || !(s.day < 1));
+/** Départ J1 : semaine 1 = J1 à J7. Départ J0 : semaine 6 = six semaines après le départ (J42). */
+export const weekDay = (week: number, fromOne: boolean) => (fromOne ? (week - 1) * 7 + 1 : week * 7);
+export const dayWeek = (day: number, fromOne: boolean) => (fromOne ? Math.max(1, Math.ceil(day / 7)) : Math.max(0, Math.round(day / 7)));
+export const dayText = (s: { day: number; week?: number }) => (s.week !== undefined ? `Semaine ${s.week}` : `J${s.day}`);
+
 export function planTarget(db: DemoDB, p: ProphylaxisPlan): string {
   if (p.target === "patient") {
     const pt = db.patients.find((x) => x.id === p.patientId);

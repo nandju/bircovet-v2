@@ -1,5 +1,6 @@
 "use client";
 
+import { SpeciesPicker } from "@/components/common/SpeciesTags";
 import AppModal from "@/components/common/AppModal";
 import {
   CheckField,
@@ -261,10 +262,12 @@ const emptyPackage = (): PackageInput => ({
 /** Forfait : actes et produits avant, pendant et après l'intervention. */
 export function PackageModal({
   pkg,
+  species,
   isOpen,
   onClose,
 }: {
   pkg?: CarePackage;
+  species?: string[];
   isOpen: boolean;
   onClose: () => void;
 }) {
@@ -275,9 +278,9 @@ export function PackageModal({
       setV(
         pkg
           ? { ...pkg, lines: pkg.lines.map((l) => ({ ...l })) }
-          : emptyPackage(),
+          : { ...emptyPackage(), species: species ?? [] },
       );
-  }, [isOpen, pkg]);
+  }, [isOpen, pkg]); // eslint-disable-line react-hooks/exhaustive-deps -- le filtre ne sert qu'à l'ouverture
   const set = <K extends keyof PackageInput>(k: K, x: PackageInput[K]) =>
     setV((s) => ({ ...s, [k]: x }));
   const setLine = (i: number, p: Partial<PackageInput["lines"][number]>) =>
@@ -351,6 +354,7 @@ export function PackageModal({
             options={TARIFF_CATEGORIES}
           />
         </FormGrid>
+        <SpeciesPicker value={v.species ?? []} onChange={(x) => set("species", x)} />
         {!acts.length && (
           <p className="rounded-xl bg-warning-50 px-3 py-2 text-theme-sm text-warning-700 dark:bg-warning-500/10 dark:text-warning-300">
             Ajoutez d&apos;abord les actes dans l&apos;onglet Actes : un forfait

@@ -1,4 +1,6 @@
 "use client";
+import { SpeciesFilter } from "@/components/common/SpeciesTags";
+import { bySpecies, COMMON, passesFilter, speciesText } from "@/lib/speciesTag";
 import { Spotlight } from "@/components/common/WorkTools";
 
 import EmptyState from "@/components/common/EmptyState";
@@ -20,7 +22,7 @@ import {
 import type { ActTariff, CarePackage } from "@/lib/types";
 import { cn } from "@/utils";
 import { useState } from "react";
-import { sortSteps, whenLabel } from "@/lib/stagedProtocol";
+import { sortSteps, whenText } from "@/lib/stagedProtocol";
 import ProtocolEditorModal from "./ProtocolEditorModal";
 import QuickQuoteModal from "./QuickQuoteModal";
 import { PackageModal, TariffModal } from "./TariffModals";
@@ -37,7 +39,10 @@ export default function TariffsPage() {
   const [editPkg, setEditPkg] = useState<CarePackage | "new" | null>(null);
   const [quote, setQuote] = useState<CarePackage | "any" | null>(null);
   const [proto, setProto] = useState<CarePackage | "new" | null>(null);
-  const found = searchTariffs(db, q);
+  const [sp, setSp] = useState("");
+  const hits = searchTariffs(db, q);
+  const found = { ...hits, packages: bySpecies(hits.packages, (p) => p.species, sp).filter((p) => passesFilter(p.species, sp)) };
+  const chosen = sp && sp !== COMMON ? [sp] : undefined;
   const empty = !(db.tariffs ?? []).length && !(db.carePackages ?? []).length;
   const range = (t: ActTariff) => {
     const ps = [t.price, ...t.variants.map((v) => v.price)];
@@ -131,11 +136,14 @@ export default function TariffsPage() {
                 </button>
               ))}
             </div>
+            <span className="flex flex-wrap items-center gap-2">
+            {tab === "forfaits" && <SpeciesFilter value={sp} onChange={setSp} extra={(db.carePackages ?? []).flatMap((p) => p.species ?? [])} />}
             <SearchInput
               value={q}
               onChange={setQ}
               placeholder="Castration, amputation, radio…"
             />
+            </span>
           </div>
 
           {tab === "forfaits" ? (
@@ -160,6 +168,7 @@ export default function TariffsPage() {
                             {p.code} · {p.steps ? "Protocole par étapes · " : ""}{tariffCategoryLabel(p.category)}
                             {p.status !== "actif" ? " · inactif" : ""}
                           </p>
+                          <p className="mt-0.5 text-theme-xs font-medium text-gray-700 dark:text-gray-300">{p.species ? speciesText(p.species) : "Espèce non précisée"}</p>
                         </div>
                         <div className="text-end">
                           <p className="font-semibold text-gray-900 tabular-nums dark:text-white">
@@ -174,7 +183,7 @@ export default function TariffsPage() {
                         </div>
                       </div>
                       <ul className="mt-3 flex-1 space-y-1 text-theme-sm">
-                        {p.steps && sortSteps(p.steps).map((x) => <li key={x.id}><span className="font-medium text-gray-700 dark:text-gray-300">{whenLabel(x)} : </span><span className="text-gray-600 dark:text-gray-400">{x.title}</span></li>)}
+                        {p.steps && sortSteps(p.steps).map((x) => <li key={x.id}><span className="font-medium text-gray-700 dark:text-gray-300">{whenText(x, p.steps!)} : </span><span className="text-gray-600 dark:text-gray-400">{x.title}</span></li>)}
                         {!p.steps && PHASES.map((ph) => {
                           const ls = p.lines.filter(
                             (l) => l.phase === ph.value,
@@ -223,7 +232,7 @@ export default function TariffsPage() {
               <EmptyState
                 title="Aucun forfait ne correspond"
                 description={
-                  q
+                  q || sp
                     ? "Essayez un autre mot, ou cherchez dans l'onglet Actes."
                     : "Composez un forfait à partir des actes du tarif."
                 }
@@ -323,8 +332,9 @@ export default function TariffsPage() {
         tariff={editAct && editAct !== "new" ? editAct : undefined}
         onClose={() => setEditAct(null)}
       />
-      {proto && <ProtocolEditorModal pkg={proto === "new" ? undefined : proto} onClose={() => setProto(null)} />}
+      {proto && <ProtocolEditorModal species={chosen} pkg={proto === "new" ? undefined : proto} onClose={() => setProto(null)} />}
       <PackageModal
+        species={chosen}
         isOpen={!!editPkg}
         pkg={editPkg && editPkg !== "new" ? editPkg : undefined}
         onClose={() => setEditPkg(null)}

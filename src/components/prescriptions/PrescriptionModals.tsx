@@ -124,7 +124,7 @@ export function PrescriptionModal({ isOpen, onClose, patientId, clientId, consul
                   </div>
                   <FormGrid>
                     <RxSourceFields line={l} onPatch={(patch) => setLine(i, patch)} productOptions={opts.products} label="Produit / médicament" />
-                    <LabelDoseHint productId={l.productId} patientId={pid} onApply={(dose, frequency, duration, purpose) => setLine(i, { purpose, dose, frequency: frequency ?? l.frequency, duration: duration ?? l.duration })} />
+                    <LabelDoseHint productId={l.productId} patientId={pid} onApply={(dose, frequency, duration, purpose, route) => setLine(i, { purpose, dose, route: route ?? l.route, frequency: frequency ?? l.frequency, duration: duration ?? l.duration })} />
                     <div className="sm:col-span-2"><PurposePicker value={l.purpose} onChange={(purpose) => setLine(i, { purpose })} label="Usage (facultatif)" /></div>
                     <TextField label="Forme" value={l.form} onChange={(x) => setLine(i, { form: x })} />
                     <TextField label="Voie d'administration" value={l.route} onChange={(x) => setLine(i, { route: x })} />

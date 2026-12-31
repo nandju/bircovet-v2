@@ -52,7 +52,7 @@ export const SIMPLE_MENU = new Set([
   "clients", "clientsList", "clientsNew",
   "patients", "consultations", "consultationsList", "consultationsNew", "consultationsGroup", "consultationsHome", "hospitalization",
   "farms", "careFollowUp", "preventionAdvice", "prophylaxis", "advice", "teamTasks", "organisation", "processes",
-  "stock", "stockSale", "stockOverview", "stockCalculator", "stockDrugIndex", "stockEntry", "stockClinic", "stockCompare", "stockNutrition", "stockRepack", "stockAlerts",
+  "stock", "stockSale", "stockExpress", "stockOverview", "stockCalculator", "stockDrugIndex", "stockEntry", "stockClinic", "stockCompare", "stockNutrition", "stockRepack", "stockAlerts",
   "finance", "payments", "expenses", "projects", "financeRevenue", "cashBoxes",
   "reports", "reportsRevenue", "reportsMargins",
 ]);

@@ -1,4 +1,6 @@
 "use client";
+import ProphyAdvice from "./ProphyAdvice";
+import { dayText, startsAtOne } from "@/lib/prophylaxis";
 import {bdCharge} from "@/lib/bandDose";
 import {bdInstructions} from "@/lib/bandDose";
 import {BdText,BdDone,BdBird,BdSummary,bdSubmit} from "./BandTools";
@@ -57,7 +59,7 @@ export function ProphySheet({ p }: { p: ProphylaxisPlan }) {
           {steps.map((s) => (
             <tr key={s.id} className="break-inside-avoid border-b border-gray-200 align-top">
               <td className="py-1.5 pe-2 font-semibold tabular-nums">{formatDate(s.dueDate)}</td>
-              <td className="py-1.5 pe-2 tabular-nums">J{s.day}</td>
+              <td className="whitespace-nowrap py-1.5 pe-2 tabular-nums">{dayText(s)}</td>
               <td className="py-1.5 pe-2"><strong>{s.label}</strong><br />{PROPHY_KIND[s.kind].label}{s.note ? ` · ${s.note}` : ""}</td>
               <td className="py-1.5 pe-2">{[s.product ?? (main(s).map((l) => l.name).join(" + ") || undefined), bdInstructions(s), s.route].filter(Boolean).join(" · ") || "—"}</td>
               <td className="py-1.5 pe-2 tabular-nums">{s.doneDate ? formatDate(s.doneDate) : <span className="inline-block w-16 border-b border-gray-400">&nbsp;</span>}</td>
@@ -78,7 +80,7 @@ export function ProphySheet({ p }: { p: ProphylaxisPlan }) {
             <tbody>
               {cost.lines.map((l) => (
                 <tr key={l.line.id} className="border-b border-gray-200">
-                  <td className="py-1 pe-2 tabular-nums">J{l.day}</td>
+                  <td className="whitespace-nowrap py-1 pe-2 tabular-nums">{dayText(p.steps.find((x) => x.id === l.stepId) ?? l)}</td>
                   <td className="py-1 pe-2">{l.stepLabel}</td>
                   <td className="py-1 pe-2">{l.line.name}</td>
                   <td className="py-1 pe-2 tabular-nums">{l.line.measure&&l.line.measure.shot==null?Number((l.units*l.line.measure.capacity).toFixed(6)):l.units} {l.line.measure?.shot!=null?l.unit:l.line.measure?.unit||l.unit}</td>
@@ -102,7 +104,7 @@ export function ProphySheet({ p }: { p: ProphylaxisPlan }) {
         </div>
       )}
       {p.note && <p className="mt-3 whitespace-pre-line"><strong>Remarques :</strong> {p.note}</p>}
-      {!p.protocol && <p className="mt-4 text-[10px] text-gray-600">Respectez les dates, les doses et les délais d&apos;attente (lait, œufs, viande) indiqués par votre vétérinaire. En cas de mortalité, de baisse d&apos;appétit ou de ponte, appelez le cabinet sans attendre la prochaine action.</p>}
+      {!p.protocol && <div className="mt-4"><ProphyAdvice species={p.species} advice={p.advice} /></div>}
     </div>
   );
 }
@@ -116,18 +118,19 @@ export function ProphySchemaSheet({ p }: { p: ProphylaxisPlan }) {
   const cost = planCost(db, p);
   const steps = p.steps
     .filter((s) => s.status !== "annule")
-    .map((s) => ({ id: s.id, day: s.day, kind: s.kind, label: s.label, product: s.product ?? ((s.products ?? []).filter((l) => l.role === "principal").map((l) => l.name).join(" + ") || undefined), dose: bdInstructions(s), route: s.route, note: s.note, dueDate: s.dueDate, done: s.status === "fait", doneDate: s.doneDate }));
+    .map((s) => ({ id: s.id, day: s.day, week: s.week, kind: s.kind, label: s.label, product: s.product ?? ((s.products ?? []).filter((l) => l.role === "principal").map((l) => l.name).join(" + ") || undefined), dose: bdInstructions(s), route: s.route, note: s.note, dueDate: s.dueDate, done: s.status === "fait", doneDate: s.doneDate }));
   return (
     <ProphySchema
       steps={steps}
       startLabel={`${p.startLabel} · ${formatDate(p.startDate)}`}
+      fromOne={p.fromOne ?? startsAtOne(p.steps)}
       header={
         <>
           <PrintHeader forClient title={p.protocol ? "Protocole" : "Programme de prophylaxie"} sub={<p className="font-semibold">{p.name} · {p.code}</p>} />
           <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-0.5 rounded-xl bg-gray-50 px-3 py-2" style={{ printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}>
             <p><strong>Pour :</strong> {planTarget(db, p)}</p>
             <p><strong>{f ? "Éleveur" : "Propriétaire"} :</strong> {owner || "—"}</p>
-            <p><strong>Jour 0 :</strong> {formatDate(p.startDate)} ({p.startLabel})</p>
+            <p><strong>Départ :</strong> {formatDate(p.startDate)} ({p.startLabel})</p>
             <p><strong>Vétérinaire :</strong> {userName(db, p.vetId)}</p>
           </div>
         </>
@@ -136,7 +139,7 @@ export function ProphySchemaSheet({ p }: { p: ProphylaxisPlan }) {
         <div className="mt-3 break-inside-avoid space-y-1.5">
           {cost.total > 0 && <p className="rounded-xl border-2 border-gray-900 px-3 py-1.5 text-[12px]"><strong>Coût des produits : {formatXOF(cost.total)}</strong>{cost.count > 1 ? ` · soit ${formatXOF(cost.perSubject)} par animal` : ""} <span className="text-[10px] text-gray-600">(actes du vétérinaire facturés à part)</span></p>}
           {p.note && <p className="whitespace-pre-line"><strong>Remarques :</strong> {p.note}</p>}
-          <p className="text-[10px] text-gray-600">Respectez les dates, les doses et les délais d&apos;attente (lait, œufs, viande) indiqués par votre vétérinaire. En cas de mortalité, de baisse d&apos;appétit ou de ponte, appelez le cabinet sans attendre la prochaine action.</p>
+          {!p.protocol && <ProphyAdvice species={p.species} advice={p.advice} />}
         </div>
       }
     />
@@ -261,7 +264,7 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
                   <TextField label="Fait le" type="date" value={s("date")} onChange={set("date")} max={today} />
                   <TextField label="Produit utilisé" value={s("product")} onChange={set("product")} />
                   <TextField label="N° de lot du vaccin (facultatif)" value={s("lotRef")} onChange={set("lotRef")} />
-                  <TextField label="Remarque (facultatif)" value={s("note")} onChange={set("note")} placeholder="Ex. 3 sujets absents" />
+                  <TextField label="Remarque (facultatif)" value={s("note")} onChange={set("note")} placeholder={p.target === "patient" ? "Ex. un peu fatigué après l'injection" : "Ex. 3 sujets absents"} />
                 </FormGrid>
               )}
               {editing && (
@@ -282,7 +285,7 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
                   {panel.mode === "edit" && <CheckField label="Décaler aussi les actions suivantes du même nombre de jours" checked={!!form.shift} onChange={set("shift")} hint="Utile quand une vaccination est reportée : le reste du calendrier suit." />}
                 </>
               )}
-              {panel.mode === "stop" && <TextAreaField label="Motif (facultatif)" rows={2} value={s("note")} onChange={set("note")} placeholder="Bande vendue, animal décédé, changement de programme…" />}
+              {panel.mode === "stop" && <TextAreaField label="Motif (facultatif)" rows={2} value={s("note")} onChange={set("note")} placeholder={p.target === "patient" ? "Animal décédé, déménagement, changement de programme…" : "Animaux vendus, changement de programme…"} />}
               {panel.mode === "model" && <TextField label="Nom du nouveau modèle" value={s("name")} onChange={set("name")} hint="Reprend les actions telles qu'elles sont ici, avec vos modifications, pour les prochains cas." />}
               <div className="flex flex-wrap justify-end gap-2">
                 <Button size="sm" variant="outline" onClick={() => setPanel(null)}>Annuler</Button>
@@ -298,7 +301,7 @@ export default function PlanDetail({ id, onClose }: { id: string | null; onClose
                 <li key={x.id} className={cn("flex flex-wrap items-start gap-x-3 gap-y-2 px-3 py-3 sm:flex-nowrap", st === "annule" && "opacity-60")}>
                   <div className="w-24 shrink-0">
                     <p className="text-sm font-semibold tabular-nums text-gray-800 dark:text-white/90">{formatDate(x.dueDate)}</p>
-                    <p className="text-theme-xs tabular-nums text-gray-500">J{x.day}</p>
+                    <p className="text-theme-xs tabular-nums text-gray-500">{dayText(x)}</p>
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-1.5">
