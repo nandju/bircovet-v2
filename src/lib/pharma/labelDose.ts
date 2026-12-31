@@ -61,14 +61,19 @@ function toResult(d: LabelDose, kg: number): LabelDoseResult {
  * Une dose écrite pour une autre espèce n'est jamais proposée.
  */
 export function labelDosesFor(p: Pick<Product, "labelDoses">, kg: number, species?: string): LabelDoseResult[] {
-  if (!(kg > 0) || !p.labelDoses?.length) return [];
-  const named = species?.trim() ? p.labelDoses.filter((d) => d.species?.trim() && forSpecies(d, species)) : [];
-  const general = p.labelDoses.filter((d) => !d.species?.trim());
-  const list = named.length ? named : general.length || species?.trim() ? general : p.labelDoses;
-  return list.map((d) => toResult(d, kg));
+  if (!(kg > 0)) return [];
+  return labelDoseList(p, species).filter((d) => !d.perWater && d.perKg > 0).map((d) => toResult(d, kg));
+}
+
+/** Doses de la notice pour cette espèce, au poids ou dans l'eau. */
+export function labelDoseList(p: Pick<Product, "labelDoses">, species?: string): LabelDose[] {
+  const all = p.labelDoses ?? [];
+  const named = species?.trim() ? all.filter((d) => d.species?.trim() && forSpecies(d, species)) : [];
+  const general = all.filter((d) => !d.species?.trim());
+  return named.length ? named : general.length || species?.trim() ? general : all;
 }
 
 /** Première dose du fabricant pour un poids : « 2 ½ comprimés » pour 12 kg à 1 cp / 5 kg. */
 export const labelDoseFor = (p: Pick<Product, "labelDoses">, kg: number, species?: string): LabelDoseResult | null => labelDosesFor(p, kg, species)[0] ?? null;
 
-export const labelDoseRule = (d: LabelDose) => `${d.purpose ? `${purposeLabel(d.purpose)} : ` : ""}${String(d.qty).replace(".", ",")} ${d.unit} pour ${String(d.perKg).replace(".", ",")} kg${d.frequency ? `, ${d.frequency}` : ""}${d.duration ? `, ${d.duration}` : ""}${d.species ? ` (${d.species})` : ""}`;
+export const labelDoseRule = (d: LabelDose) => `${d.purpose ? `${purposeLabel(d.purpose)} : ` : ""}${String(d.qty).replace(".", ",")} ${d.unit} pour ${d.perWater ? `${String(d.perWater).replace(".", ",")} L d'eau de boisson` : `${String(d.perKg).replace(".", ",")} kg`}${d.frequency ? `, ${d.frequency}` : ""}${d.duration ? `, ${d.duration}` : ""}${d.species ? ` (${d.species})` : ""}`;

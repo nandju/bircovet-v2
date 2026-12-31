@@ -6,7 +6,7 @@
 import { activatePlannedFor } from "../treatments";
 import { invoiceBalance, pickLotsFEFO, invoiceTotal } from "../calc";
 import { phoneKey, WALK_IN_ID } from "../clientActivity";
-import { addDays, uid } from "../format";
+import { uid } from "../format";
 import type { Client, DemoDB, Farm, FarmType, PaymentMethod, MobileOperator } from "../types";
 import { can } from "../permissions";
 import { audit, fail, must, nextCode, positive, produce, requireRole, today, type Service, notify } from "./core";
@@ -19,6 +19,8 @@ import type {CounterTarget} from "../types";
 import {paperSaleLines} from "../paperVisit";
 export interface CounterSaleInput {
   paperVisit?:{id:string;version:string};
+  /** v136 : actes encaissés avec la vente, sans passer par une consultation. */
+  acts?: { label: string; qty: number; unitPrice: number; tariffId?: string; floorUnit?: number; givenProductId?: string; givenUntil?: string }[];
   target?:CounterTarget;
   /** Client existant, ou nouveau client, ou client de passage (aucun des deux). */
   clientId?: string;
@@ -35,6 +37,8 @@ export interface CounterSaleInput {
   payment: { method: PaymentMethod; accountId: string; amount: number; reference?: string; operator?: MobileOperator };
   /** v102 : autres moyens de paiement de la même vente (une partie en espèces, une partie en Mobile Money…). */
   extraPayments?: { method: PaymentMethod; accountId: string; amount: number; reference?: string; operator?: MobileOperator }[];
+  /** v137 : date promise pour le reste à payer (sinon échéance le jour même). */
+  dueDate?: string;
   /** Taxes appliquées à cette vente (TVA…), parmi celles du régime de la clinique. */
   taxIds?: string[];
   species?: string;
@@ -67,7 +71,7 @@ export const counterSale: Service<CounterSaleInput, { invoiceId: string; clientI
     // du réseau, ou refusée s'il manque du stock entre-temps. La clé opKey empêche toute double vente.
     const done = d.invoices.find((i) => i.channel === "comptoir" && i.notes.includes(`[${input.opKey}]`));
     if (done) return { message: "Vente déjà enregistrée.", data: { invoiceId: done.id, clientId: done.clientId } };
-    if (!input.lines.length&&!input.paperVisit) fail("Ajoutez au moins un produit.");
+    if (!input.lines.length&&!input.paperVisit&&!input.acts?.length) fail("Ajoutez au moins un produit.");
 
     // 1. Client : existant, nouveau (sans doublon de téléphone) ou de passage.
     let client: Client;
@@ -123,8 +127,20 @@ export const counterSale: Service<CounterSaleInput, { invoiceId: string; clientI
     });
     const taxes = (d.settings.tax?.taxes ?? []).filter((t) => (input.taxIds ?? []).includes(t.id)).map((t) => ({ ...t }));
     lines.push(...paperSaleLines(d,ctx,client.id,invId,input.paperVisit,input.lines));
+    for (const a of input.acts ?? []) {
+      const label = a.label.trim();
+      if (!label) fail("Donnez un nom à chaque acte.");
+      if (!Number.isSafeInteger(a.qty) || a.qty < 1) fail(`Quantité de « ${label} » : entrez un nombre entier.`);
+      if (!Number.isFinite(a.unitPrice) || a.unitPrice < 0) fail(`Prix de « ${label} » invalide.`);
+      const tariff = a.tariffId ? must((d.tariffs ?? []).find((t) => t.id === a.tariffId), `« ${label} » n'est plus au tarif.`) : undefined;
+      // Prix plancher relu ici : jamais plus bas que la plus petite limite de ce tarif, quoi qu'envoie l'écran.
+      const lowest = tariff ? Math.min(tariff.floorPrice, ...tariff.variants.map((v) => v.floorPrice ?? v.price)) : 0;
+      const floorUnit = tariff ? Math.max(a.floorUnit ?? 0, lowest) : undefined;
+      if (floorUnit && a.unitPrice < floorUnit && ctx.user.roleId !== "dg") fail(`« ${label} » : prix sous la limite (${floorUnit.toLocaleString("fr-FR")} FCFA). Seul le DG peut descendre en dessous.`);
+      lines.push({ id: uid("il"), label, kind: "service", qty: a.qty, unitPrice: a.unitPrice, discountPct: 0, tariffId: tariff?.id, floorUnit, ...(a.givenProductId ? { givenProductId: a.givenProductId, givenUntil: a.givenUntil } : {}), source: { kind: "vente", id: invId, label: "Comptoir" } });
+    }
     const total = invoiceTotal({ lines, taxes });
-    d.invoices.unshift({ id: invId, code, kind: "facture", channel: "comptoir", ...(taxes.length ? { taxes } : {}), clientId: client.id, payerName: client.isWalkIn ? input.walkIn?.name?.trim() || "Client de passage" : client.payerName || client.name, establishmentId: ctx.establishmentId, date: today(ctx), dueDate: addDays(today(ctx), 0), lines, status: "validee", authorId: ctx.user.id, validatedById: ctx.user.id, validatedAt: ctx.now, creditNoteIds: [], fiscalStatus: "a_transmettre_backend", notes: `Vente comptoir [${input.opKey}]`, saleInfo: { species: input.species, purpose: input.purpose?.trim() || undefined, sellerId: ctx.user.id, contact: client.isWalkIn && (input.walkIn?.name?.trim() || input.walkIn?.phone?.trim()) ? { name: input.walkIn?.name?.trim() || undefined, phone: input.walkIn?.phone?.trim() || undefined } : undefined } });
+    d.invoices.unshift({ id: invId, code, kind: "facture", channel: "comptoir", ...(taxes.length ? { taxes } : {}), clientId: client.id, payerName: client.isWalkIn ? input.walkIn?.name?.trim() || "Client de passage" : client.payerName || client.name, establishmentId: ctx.establishmentId, date: today(ctx), dueDate: input.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(input.dueDate) && input.dueDate > today(ctx) ? input.dueDate : today(ctx), lines, status: "validee", authorId: ctx.user.id, validatedById: ctx.user.id, validatedAt: ctx.now, creditNoteIds: [], fiscalStatus: "a_transmettre_backend", notes: `Vente comptoir [${input.opKey}]`, saleInfo: { species: input.species, purpose: input.purpose?.trim() || undefined, sellerId: ctx.user.id, contact: client.isWalkIn && (input.walkIn?.name?.trim() || input.walkIn?.phone?.trim()) ? { name: input.walkIn?.name?.trim() || undefined, phone: input.walkIn?.phone?.trim() || undefined } : undefined } });
 
     // 3 bis. Ordonnance servie : les lignes vendues sont remises (sans second mouvement de stock), les autres notées « non prises ».
     const unvalidated = new Map<string, string[]>();

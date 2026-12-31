@@ -66,6 +66,7 @@ export function clinicStock(db: DemoDB, p: Product, establishmentId: string, tod
   for (const h of db.hospitalizations ?? [])
     if (h.establishmentId === establishmentId)
       for (const x of h.careActs ?? []) if (x.productId === p.id && x.qty && x.date.slice(0, 10) >= from) used += x.qty * cu.perStockUnit;
+        else if (x.clinic?.productId === p.id && x.date.slice(0, 10) >= from) { used += x.clinic.qty; n++; }
   const perDay = used / 30;
   const daysLeft = perDay > 0 ? available / perDay : Infinity;
   const alert = cu.alertDays ?? 14;

@@ -52,7 +52,7 @@ export default function RxDraftEditor({ value, onChange, patientId, contextText,
             </div>
             <FormGrid>
               <RxSourceFields line={l} onPatch={(patch) => set(i, patch)} productOptions={opts.products} />
-              <LabelDoseHint productId={l.productId} patientId={patientId} onApply={(dose, frequency, duration, purpose) => set(i, { purpose, dose, frequency: frequency ?? l.frequency, duration: duration ?? l.duration })} />
+              <LabelDoseHint productId={l.productId} patientId={patientId} onApply={(dose, frequency, duration, purpose, route) => set(i, { purpose, dose, route: route ?? l.route, frequency: frequency ?? l.frequency, duration: duration ?? l.duration })} />
               <div className="sm:col-span-2"><PurposePicker value={l.purpose} onChange={(purpose) => set(i, { purpose })} label="Usage (facultatif)" /></div>
               <TextField label="Dose" required value={l.dose} onChange={(x) => set(i, { dose: x })} placeholder="Ex. 1 cp/10 kg · 0,5 mL" />
               <NumberField label={`Quantité${p ? ` (${p.saleUnit})` : ""}`} required value={l.quantity} onChange={(x) => set(i, { quantity: x })} min={1} />

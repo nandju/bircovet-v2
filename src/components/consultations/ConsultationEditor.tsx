@@ -262,7 +262,7 @@ export default function ConsultationEditor({ value: v, onChange, lockParties, ac
             <NumberField label="Glycémie" suffix="g/L" value={v.glycemia ?? NaN} onChange={(x) => set("glycemia", Number.isFinite(x) ? x : undefined)} step={0.1} min={0} />
           </FormGrid>
           {prior&&<p>Visite précédente · {vitalsText(prior)}</p>}
-          <WeightByMeasures patient={patient} measures={v.measures} weightKg={v.weightKg} weightMethod={v.weightMethod} onChange={(x) => onChange({ ...v, ...x })} />
+          <WeightByMeasures patient={patient} measures={v.measures} weightKg={v.weightKg} weightMethod={v.weightMethod} basis={v.weightBasis} condition={v.condition} onChange={(x) => onChange({ ...v, ...x })} />
           {vitalAlerts(v, vnorm).length > 0 && <p className="rounded-lg bg-warning-50 px-3 py-2 text-theme-xs text-warning-800 dark:bg-warning-500/10 dark:text-warning-300">À noter : {vitalAlerts(v, vnorm).join(" · ")}{vnorm ? ` (norme ${vnorm.species.toLowerCase()}${vnorm.young ? ", jeune" : ""})` : ""}</p>}
         </ComponentCard></div>
         <div id="cv-examen" style={{scrollMarginTop:240}}><ComponentCard title="Examen clinique" desc="Appareil par appareil selon l'espèce, puis des volets détaillés si besoin" collapsible="open" foldKey="cons-examen" summary={[(v.systemExam ?? []).length > 0 && `${(v.systemExam ?? []).filter((e) => !e.normal).length} anomalie(s) sur ${(v.systemExam ?? []).length} appareil(s)`, v.exam && "Notes", modules.length && `${modules.length} volet(s) : ${modules.map((m) => examModule(m.key)?.label).join(", ")}`].filter(Boolean).join(" · ") || "Rien de noté"}>

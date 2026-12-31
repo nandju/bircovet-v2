@@ -22,6 +22,8 @@ import type { Invoice } from "@/lib/types";
 import { exportCsv } from "@/utils/export";
 import { invoiceDocTitle } from "@/lib/invoiceTitle";
 import { useMemo, useState } from "react";
+import { SubjectLine } from "./SubjectLine";
+import { docSubject } from "@/lib/docSubject";
 import { DocumentEditorModal } from "./BillingModals";
 
 const TITLES: Record<Invoice["kind"], string> = { facture: "Bons de livraison et factures", avoir: "Avoirs", proforma: "Pro forma" };
@@ -37,7 +39,7 @@ export default function InvoicesPage({ kind = "facture" }: { kind?: "facture" | 
     const t = normalize(q);
     const from = f.period ? addDays(today, -Number(f.period)) : "";
     // Sans le droit « Chiffres » : seulement les documents que la personne a faits (ou ses ventes au comptoir).
-    return db.invoices.filter((i) => !i.removedAt && i.kind === kind && (fig || ownInvoice(i, user?.id)) && i.date >= from && (!f.status || i.status === f.status) && (!f.fne || (f.fne === "avec" ? !!i.fneNumber : !i.fneNumber)) && (!t || normalize(`${i.code} ${i.payerName} ${clientName(db, i.clientId)}`).includes(t)));
+    return db.invoices.filter((i) => !i.removedAt && i.kind === kind && (fig || ownInvoice(i, user?.id)) && i.date >= from && (!f.status || i.status === f.status) && (!f.fne || (f.fne === "avec" ? !!i.fneNumber : !i.fneNumber)) && (!t || normalize(`${i.code} ${i.payerName} ${clientName(db, i.clientId)} ${docSubject(db, i).text} ${i.comment ?? ""}`).includes(t)));
   }, [db, q, f, today, kind, fig, user?.id]);
   const active = db.invoices.filter((i) => i.kind === "facture" && isActiveInvoice(i));
   const overdue = active.filter((i) => i.status === "en_retard");
@@ -76,7 +78,7 @@ export default function InvoicesPage({ kind = "facture" }: { kind?: "facture" | 
         <FilterBar
           search={q}
           onSearch={setQ}
-          searchPlaceholder="N°, client, payeur…"
+          searchPlaceholder="N°, client, intitulé…"
           values={f}
           onChange={(k, v) => setF((s) => ({ ...s, [k]: v }))}
           filters={[
@@ -91,7 +93,7 @@ export default function InvoicesPage({ kind = "facture" }: { kind?: "facture" | 
           onRowClick={(i) => router.push(`/facturation/factures/${i.id}`)}
           initialSort={{ key: "d", dir: "desc" }}
           columns={[
-            { key: "c", header: "N°", primary: true, sortValue: (i) => i.code, render: (i) => <span className="flex flex-col"><span className="font-medium">{i.code}</span>{kind === "facture" && <span className={i.fneNumber ? "text-theme-xs text-success-600" : "text-theme-xs text-gray-500"}>{invoiceDocTitle(i)}{i.fneNumber ? ` · FNE ${i.fneNumber}` : ""}</span>}</span> },
+            { key: "c", header: "N°", primary: true, sortValue: (i) => i.code, render: (i) => <span className="flex flex-col"><span className="font-medium">{i.code}</span>{kind === "facture" && <span className={i.fneNumber ? "text-theme-xs text-success-600" : "text-theme-xs text-gray-500"}>{invoiceDocTitle(i)}{i.fneNumber ? ` · FNE ${i.fneNumber}` : ""}</span>}<SubjectLine db={db} doc={i} /></span> },
             { key: "d", header: "Date", sortValue: (i) => i.date, render: (i) => formatDate(i.date) },
             { key: "cl", header: "Client / payeur", render: (i) => <span className="flex flex-col"><span>{<ClientLink id={i.clientId} />}</span>{i.payerName !== clientName(db, i.clientId) && <span className="text-theme-xs text-gray-500">{i.payerName}</span>}</span> },
             ...(kind === "avoir" ? [{ key: "o", header: "Facture d'origine", render: (i: Invoice) => db.invoices.find((x) => x.id === i.originalInvoiceId)?.code ?? "—" }, { key: "m", header: "Motif", render: (i: Invoice) => i.correctionReason }] : kind === "proforma" ? [{ key: "cv", header: "Conversion", render: (i: Invoice) => (i.convertedToInvoiceId ? `Facture ${db.invoices.find((x) => x.id === i.convertedToInvoiceId)?.code ?? ""}` : "—") }] : [{ key: "e", header: "Échéance", sortValue: (i: Invoice) => i.dueDate, render: (i: Invoice) => formatDate(i.dueDate), hideOnMobile: true }]),

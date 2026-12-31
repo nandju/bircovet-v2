@@ -5,6 +5,7 @@
  * Le fichier ne contient que le contenu des fiches : jamais d'identifiant interne, de nom de membre de l'équipe,
  * de client ou d'animal. À l'import, chaque fiche est relue, nettoyée et créée en brouillon, modifiable.
  */
+import { programSpecies } from "./speciesTag";
 import { ADVICE_CATEGORIES } from "./advice";
 import { LEXICON_CATS, type LexiconCat } from "./lexicon";
 import type { AdviceCategory, ClinicDay, DemoDB, MessageTemplate, OrgPosition, ProcessSheet, ProphylaxisProgram, ProphyKind, ProphyQtyBasis, Protocol, ProtocolCategory } from "./types";
@@ -43,7 +44,7 @@ export function exportOrgchart(db: DemoDB) {
 
 /** Programme de prophylaxie : actions, produits et quantités ; sans prix ni article du stock (propres à chaque cabinet). */
 export function exportProphylaxis(p: ProphylaxisProgram) {
-  return { name: p.name, species: p.species, category: p.category, startLabel: p.startLabel, description: p.description, steps: p.steps.map((s) => ({ day: s.day, kind: s.kind, label: s.label, product: s.product, dose: s.dose, route: s.route, note: s.note, products: (s.products ?? []).map((x) => ({ name: x.name, measure:x.measure?{...x.measure,buy:undefined,shot:undefined}:undefined, role: x.role, basis: x.basis, qty: x.qty, per: x.per, unit: x.unit, note: x.note })) })) };
+  return { name: p.name, species: p.species, speciesList: programSpecies(p), category: p.category, startLabel: p.startLabel, advice: p.advice, description: p.description, steps: p.steps.map((s) => ({ day: s.day, week: s.week, kind: s.kind, label: s.label, product: s.product, dose: s.dose, route: s.route, note: s.note, products: (s.products ?? []).map((x) => ({ name: x.name, measure:x.measure?{...x.measure,buy:undefined,shot:undefined}:undefined, role: x.role, basis: x.basis, qty: x.qty, per: x.per, unit: x.unit, note: x.note })) })) };
 }
 export function exportMessage(m: MessageTemplate) {
   return { name: m.name, channel: m.channel, body: m.body, stage: m.stage, context: m.context };
@@ -100,12 +101,12 @@ function clean(kind: ShareKind, d0: unknown): { data: Record<string, unknown>; t
       const name = str(d.name, 150);
       const species = str(d.species, 40);
       const steps = arr(d.steps, 120).map((s) => ({
-        day: Math.round(pnum(s.day, 3650) ?? -1), kind: PROPHY_KINDS.includes(s.kind as ProphyKind) ? (s.kind as ProphyKind) : "autre", label: str(s.label, 200),
+        day: Math.round(pnum(s.day, 3650) ?? -1), week: pnum(s.week, 520), kind: PROPHY_KINDS.includes(s.kind as ProphyKind) ? (s.kind as ProphyKind) : "autre", label: str(s.label, 200),
         product: str(s.product, 150) || undefined, dose: str(s.dose, 120) || undefined, route: str(s.route, 80) || undefined, note: str(s.note, 500) || undefined,
         products: arr(s.products, 12).map((x) => ({ name: str(x.name, 150), measure:x.measure?bdClean(x.measure as BandDose,true):undefined, role: x.role === "equivalent" ? "equivalent" : "principal", basis: BASES.includes(x.basis as ProphyQtyBasis) ? x.basis : "par_sujet", qty: pnum(x.qty, 1e6) ?? 0, per: pnum(x.per, 1e6), unit: str(x.unit, 30) || undefined, note: str(x.note, 300) || undefined })).filter((x) => x.name && x.qty > 0),
       })).filter((s) => s.label && s.day >= 0);
       if (!name || !species || !steps.length) return "Programme sans nom, sans espèce ou sans action.";
-      return { title: `${name} (${species})`, data: { name, species, category: str(d.category, 80) || undefined, startLabel: str(d.startLabel, 120) || "Début du programme (J0)", description: str(d.description, 1500) || undefined, steps } };
+      return { title: `${name} (${species})`, data: { name, species, speciesList: Array.isArray(d.speciesList) ? strs(d.speciesList, 20, 40) : undefined, category: str(d.category, 80) || undefined, startLabel: str(d.startLabel, 120) || "Début du programme (J0)", advice: str(d.advice, 3000) || undefined, description: str(d.description, 1500) || undefined, steps } };
     }
     case "message": {
       const name = str(d.name, 120);

@@ -68,6 +68,7 @@ export function PaperDesk({patientId}:{patientId:string}){
  <summary className="cursor-pointer font-semibold">Consultation papier · reprendre ou relier un document ({prior.length} à compléter)</summary>
  {can("prescriptions","create")&&<Link href="/prescriptions/rapide" className="block text-brand-600">Préparer l’ordonnance et les actes pour le comptoir</Link>}
  {prior.map(c=><Link className="block text-brand-600" key={c.id} href={"/consultations/"+c.id}>{ownerPaperLabel(db,c)} · {clientName(db,c.clientId)} · {c.invoiceId?"Facturée":"À vérifier"}</Link>)}
+ <Link href="/stock/express" className="block text-brand-600">Vente express : encaisser d’abord, relier et remplir ensuite</Link>
  {!p?<p>Pour reprendre une ancienne vente ou une ordonnance isolée, choisissez le patient dans Accueil.</p>:<>
  <p>Pour {p.name}, choisissez les documents déjà saisis. La reprise ouvre un nouveau brouillon à partir des documents, sans encaissement ni sortie de stock. Effectuez-la avant la saisie clinique.</p>
  <SelectField label="Bon de livraison ou facture du propriétaire" allowEmpty value={invoice} onChange={inv} options={bills.map(x=>({value:x.id,label:x.code+" · "+formatDate(x.date)+" · "+x.lines.map(l=>l.label).join(", ")}))}/>

@@ -1,5 +1,7 @@
 "use client";
 
+import WaitBlock from "@/components/common/WaitBlock";
+import type { WaitRow } from "@/lib/waiting";
 import { clinicContacts } from "@/lib/clinicContacts";
 import ProtocolTable from "./ProtocolTable";
 import DocFooter from "@/components/print/DocFooter";
@@ -20,6 +22,8 @@ const pctLabel = (x: number) =>
 interface Props {
   title: string;
   code: string;
+  /** v133 : intitulé écrit par l'équipe. */
+  subject?: string;
   date: string;
   secondDate?: { label: string; value: string };
   clientName: string;
@@ -35,12 +39,15 @@ interface Props {
   meta?: { label: string; value: string }[];
   /** Taxes de la facture (TVA ou autres). */
   taxes?: InvoiceTax[];
+  /** v140 : délais d'attente des produits du document. */
+  waits?: { rows: WaitRow[]; species?: string };
 }
 
 /** Document imprimable (facture, devis, avoir) interne : la facture officielle reste la FNE. */
 export default function BillingDocument({
   title,
   code,
+  subject,
   date,
   secondDate,
   clientName,
@@ -51,11 +58,12 @@ export default function BillingDocument({
   notes,
   meta = [],
   taxes = [],
+  waits,
 }: Props) {
   const { db, establishment } = useDemo();
   const cc = clinicContacts(db, establishment);
   /** Le repère technique d'une vente au comptoir « [cs-…] » ne s'imprime pas. */
-  const printedNotes = notes?.replace(/\s*\[cs-[^\]]*\]/g, "").trim();
+  const printedNotes = notes?.replace(/\s*\[(?:cs|xp|fx|stay)-[^\]]*\]/g, "").trim();
   const total = docTotal(lines);
   const discount = docGross(lines) - total;
   return (
@@ -127,6 +135,7 @@ export default function BillingDocument({
             </div>
           ))}
         </div>
+        {subject?.trim() && <p className="mt-5 text-sm text-gray-800 dark:text-white/90 print:text-gray-900" data-testid="doc-object">Objet : <strong>{subject.trim()}</strong></p>}
         {protocol && <div className="mt-6"><p className="mb-1 text-base font-semibold text-gray-900 dark:text-white print:text-gray-900">{protocol.name}</p><ProtocolTable steps={protocol.steps} lines={lines} start={protocol.startDate} /></div>}
         {!protocol && <div className="mt-6 custom-scrollbar overflow-x-auto">
           <table className="min-w-full text-sm">
@@ -210,6 +219,7 @@ export default function BillingDocument({
             </div>
           ))}
         </div>
+        {waits && <WaitBlock rows={waits.rows} species={waits.species} className="mt-4" />}
         {printedNotes && (
           <p className="mt-4 whitespace-pre-line text-sm text-gray-600 dark:text-gray-400">
             {printedNotes}

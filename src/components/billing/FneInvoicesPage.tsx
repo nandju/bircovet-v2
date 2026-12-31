@@ -1,5 +1,6 @@
 "use client";
 
+import { invoiceSpecies, invoiceWaits } from "@/lib/waiting";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import SearchInput from "@/components/common/SearchInput";
 import { FneInput } from "@/components/dashboard/DailyFigures";
@@ -86,12 +87,14 @@ export default function FneInvoicesPage() {
             <BillingDocument
               title={invoiceDocTitle(i)}
               code={i.code}
+              subject={i.title}
               date={i.date}
               secondDate={{ label: "Échéance", value: i.dueDate }}
               clientName={(i.clientId?clientName(db, i.clientId):i.payerName)}
               taxId={db.clients.find((c) => c.id === i.clientId)?.payerTaxId}
               lines={i.dispatchRefs?.length?i.lines.map(l=>({...l,label:l.label+" · lot de "+l.qty+" unité(s) à "+formatXOF(l.unitPrice),qty:1,unitPrice:l.qty*l.unitPrice})):i.lines}
               taxes={i.taxes}
+            waits={{ rows: invoiceWaits(db, i), species: invoiceSpecies(db, i) }}
               meta={i.fneNumber ? [{ label: "N° FNE", value: i.fneNumber }] : []}
               notes={i.notes}
               footerRows={[{ label: "Payé", value: formatXOF(invoicePaid(db, i.id)) }, { label: "Solde", value: formatXOF(invoiceBalance(db, i)), strong: true }]}

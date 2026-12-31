@@ -65,15 +65,15 @@ export default function ProductLines({ lines, onChange, count, frozen = false,pl
               </>
             )}
             <BdEdit line={l} count={count} plan={plan} set={patch=>set(i,patch)}/>
-            {!l.measure&&<><div className={cn("flex items-center gap-1", free ? "sm:col-span-2" : "sm:col-span-2")}>
+            {!l.measure&&<><div className={"flex items-center gap-2 sm:col-span-3"}>
               <DecimalInput aria-label="Quantité" min={0} step="any" className={cell} value={Number.isFinite(l.qty) ? l.qty : ""} onChange={(e) => set(i, { qty: e.target.value === "" ? NaN : Number(e.target.value) })} />
               <span className="shrink-0 text-theme-xs text-gray-500">{prod?.saleUnit ?? l.unit ?? "u."}</span>
             </div>
-            <select aria-label="Calcul de la quantité" className={cn(cell, "sm:col-span-2")} value={l.basis} onChange={(e) => set(i, { basis: e.target.value as ProphyProduct["basis"], per: e.target.value === "pour_n" ? l.per || 1000 : undefined })}>
+            <select aria-label="Calcul de la quantité" className={cn(cell, "sm:col-span-3")} value={l.basis} onChange={(e) => set(i, { basis: e.target.value as ProphyProduct["basis"], per: e.target.value === "pour_n" ? l.per || 1000 : undefined })}>
               {(Object.keys(BASIS_LABEL) as ProphyProduct["basis"][]).map((b) => <option key={b} value={b}>{BASIS_LABEL[b]}</option>)}
             </select>
             {l.basis === "pour_n" && (
-              <div className="flex items-center gap-1 sm:col-span-2">
+              <div className="col-span-2 flex items-center gap-2 sm:col-span-4">
                 <span className="shrink-0 text-theme-xs text-gray-500">pour</span>
                 <DecimalInput aria-label="Nombre d'animaux couverts" min={1} className={cell} value={l.per ?? ""} onChange={(e) => set(i, { per: e.target.value === "" ? undefined : Number(e.target.value) })} />
                 <span className="shrink-0 text-theme-xs text-gray-500">animaux</span>

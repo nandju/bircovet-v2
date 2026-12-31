@@ -1,11 +1,16 @@
 import { settingsOf } from "../followup";
 import { startPlanInDraft } from "./followUpService";
-import { daysBetween, uid } from "../format";
+import { formatXOF, uid } from "../format";
 import { pickLotsFEFO } from "../calc";
-import type { Hospitalization, InvoiceLine, LotAllocation } from "../types";
+import { provisionalLines, stayAccount, type StayItem } from "../stay";
+import { patientProfile, tariffPrice } from "../tariffs";
+import type { ActionCtx, DemoDB, Hospitalization, LotAllocation } from "../types";
 import { audit, fail, must, nextCode, produce, requireRole, today, type Service } from "./core";
+import { fmtQty, injectionPrice } from "../clinicUse";
+import { drawClinical } from "./clinicUseService";
 import { applyMovement } from "./inventoryService";
 import { buildInvoice } from "./invoicesService";
+import { rxUnitPrice } from "./prescriptionsService";
 
 export interface AdmitInput {
   patientId: string;
@@ -18,6 +23,8 @@ export interface AdmitInput {
   dailyRate: number;
   /** Consultation d'origine. */
   consultationId?: string;
+  /** v137 : premiers soins de la consultation et lignes d'ordonnance qui passent au compte du séjour. */
+  take?: { actIds: string[]; rxIds: string[] };
 }
 
 export const admitPatient: Service<AdmitInput, string> = (db, ctx, input) =>
@@ -55,8 +62,148 @@ export const admitPatient: Service<AdmitInput, string> = (db, ctx, input) =>
       status: "en_cours",
       dailyRate: input.dailyRate,
     });
+    if (input.take) takeOver(d, ctx, d.hospitalizations[0]!, input.take);
     audit(d, ctx, { module: "Hospitalisation", action: "Admission", target: `${code} — ${p.name}`, newValue: input.cage });
     return { message: `Admission ${code} enregistrée.`, data: id };
+  });
+
+/** Les premiers soins (pas encore facturés) et l'ordonnance de la consultation passent au séjour : jamais payés deux fois. */
+function takeOver(d: DemoDB, ctx: ActionCtx, h: Hospitalization, take: { actIds: string[]; rxIds: string[] }) {
+  const c = h.consultationId ? d.consultations.find((x) => x.id === h.consultationId) : undefined;
+  if (take.actIds.length) {
+    if (!c) fail("Choisissez la consultation d'origine.");
+    if (c.invoiceId || c.legacy || c.financialStatus === "regle_avance") fail("Les actes de cette consultation sont déjà facturés : ils ne passent pas au séjour.");
+    const moved = c.acts.filter((a) => take.actIds.includes(a.id));
+    c.acts = c.acts.filter((a) => !take.actIds.includes(a.id));
+    c.movedToStay = { stayId: h.id, code: h.code, at: ctx.now, acts: moved };
+    for (const a of moved) h.careActs.unshift({ id: uid("ca"), date: ctx.now, authorId: c.vetId, label: a.label, billingLine: { label: a.label, qty: a.qty, unitPrice: a.unitPrice, status: "provisoire" }, opKey: `cons-${c.id}-${a.id}` });
+    audit(d, ctx, { module: "Hospitalisation", action: "Premiers soins passés au séjour", target: `${c.code} → ${h.code}`, newValue: moved.map((a) => a.label).join(", ") });
+  }
+  for (const id of new Set(take.rxIds)) {
+    const r = must(d.prescriptions.find((x) => x.id === id), "Ligne d'ordonnance introuvable.");
+    if (r.patientId !== h.patientId) fail("Cette ordonnance est celle d'un autre animal.");
+    const rest = r.quantity - r.deliveries.reduce((s, x) => s + x.qty, 0);
+    if (r.external || !r.productId || r.billedInvoiceId || r.hospitalizationId || ["annulee", "delivree"].includes(r.status) || rest <= 0) fail("Une ligne de l'ordonnance est déjà vendue ou remise.");
+    r.hospitalizationId = h.id;
+    const p = d.products.find((x) => x.id === r.productId);
+    (h.dayItems ??= []).push({ id: uid("sd"), date: today(ctx), kind: "produit", refId: r.productId, label: p?.brandName ?? p?.name ?? "Produit", qty: rest, unitPrice: rxUnitPrice(d, r), rxId: r.id, dose: [r.dose, r.route, r.frequency, r.duration && `pendant ${r.duration}`].filter(Boolean).join(", ") || undefined });
+  }
+}
+
+const CARERS = ["dg", "vet", "assistant"] as const;
+export interface StayItemInput { kind: StayItem["kind"]; refId?: string; label?: string; qty: number; unitPrice?: number; /** Dose tirée du flacon, dans l'unité d'utilisation du produit. */ use?: number; dose?: string }
+
+/** Prix relus ici : celui du tarif pour cet animal, ou le prix de vente du produit. Seul un soin libre a un prix saisi. */
+function itemOf(d: DemoDB, h: Hospitalization, x: StayItemInput, date: string): StayItem {
+  if (!Number.isSafeInteger(x.qty) || x.qty < 1) fail("Quantité : entrez un nombre entier.");
+  const base = { id: uid("sd"), date, qty: x.qty, dose: x.dose?.trim() || undefined };
+  if (x.kind === "acte") {
+    const t = must((d.tariffs ?? []).find((y) => y.id === x.refId && y.status === "actif"), "Cet acte n'est plus au tarif.");
+    return { ...base, kind: "acte", refId: t.id, label: t.name, unitPrice: tariffPrice(t, patientProfile(d, d.patients.find((p) => p.id === h.patientId))).price };
+  }
+  if (x.kind === "produit") {
+    const p = must(d.products.find((y) => y.id === x.refId && y.status === "actif"), "Produit introuvable.");
+    if (x.use !== undefined) {
+      const cu = p.clinicUse;
+      if (!cu) fail(`${p.name} : réglez l'usage en clinique sur la fiche du produit pour donner une dose.`);
+      if (!(Number.isFinite(x.use) && x.use > 0)) fail(`${p.name} : écrivez la dose à donner.`);
+      const species = d.patients.find((y) => y.id === h.patientId)?.species;
+      return { ...base, qty: 1, kind: "produit", refId: p.id, label: `${p.brandName ?? p.name} (${fmtQty(x.use)} ${cu.unit})`, unitPrice: injectionPrice(cu, species, x.use), use: { qty: x.use, unit: cu.unit } };
+    }
+    return { ...base, kind: "produit", refId: p.id, label: p.brandName ?? p.name, unitPrice: p.salePrice };
+  }
+  if (!x.label?.trim()) fail("Donnez un nom au soin.");
+  if (!Number.isFinite(x.unitPrice) || x.unitPrice! < 0) fail(`Prix de « ${x.label.trim()} » : entrez un montant (0 si gratuit).`);
+  return { ...base, kind: "libre", label: x.label.trim(), unitPrice: x.unitPrice! };
+}
+
+function carryOut(d: DemoDB, ctx: ActionCtx, h: Hospitalization, it: StayItem) {
+  if (it.doneAt) return;
+  const id = uid("ca");
+  let movementId: string | undefined;
+  if (it.kind === "produit" && it.use) {
+    const draws = drawClinical(d, { ...ctx, establishmentId: h.establishmentId }, it.refId!, it.use.qty, { kind: "hospitalisation", id: h.id }, it.id);
+    h.careActs.unshift({ id, date: ctx.now, authorId: ctx.user.id, label: it.label, dose: it.dose, clinic: { productId: it.refId!, ...it.use, draws }, billingLine: { label: it.label, qty: 1, unitPrice: it.unitPrice, status: "provisoire" }, opKey: it.id });
+    Object.assign(it, { doneAt: ctx.now, doneById: ctx.user.id, careActId: id });
+    return;
+  }
+  if (it.kind === "produit") {
+    const pick = pickLotsFEFO(d, it.refId!, h.establishmentId, it.qty, today(ctx));
+    if (!pick.ok) fail(`${it.label} : ${pick.error}`);
+    movementId = pick.allocations.map((a, k) => applyMovement(d, ctx, { lotId: a.lotId, type: "administration", qty: -a.qty, ref: { kind: "hospitalisation", id: h.id }, note: `Soin ${h.code} — ${it.label}`, opKey: `${it.id}-${k}` }))[0];
+    const r = it.rxId ? d.prescriptions.find((x) => x.id === it.rxId) : undefined;
+    if (r) {
+      const rest = r.quantity - r.deliveries.reduce((s, x) => s + x.qty, 0);
+      if (it.qty > rest) fail(`${it.label} : il ne reste que ${rest} sur l'ordonnance.`);
+      r.deliveries.push({ id: uid("dl"), date: ctx.now, qty: it.qty, allocations: [], userId: ctx.user.id, movementIds: [], opKey: `stay-${it.id}`, kind: "administration" });
+      r.status = it.qty >= rest ? "delivree" : "partiellement_delivree";
+    }
+  }
+  h.careActs.unshift({ id, date: ctx.now, authorId: ctx.user.id, label: it.label, dose: it.dose, productId: it.kind === "produit" ? it.refId : undefined, qty: it.kind === "produit" ? it.qty : undefined, movementId, billingLine: { label: it.label, qty: it.qty, unitPrice: it.unitPrice, status: "provisoire" }, opKey: it.id });
+  Object.assign(it, { doneAt: ctx.now, doneById: ctx.user.id, careActId: id });
+}
+
+/** Prévoir des soins pour une journée, ou les noter comme déjà faits. */
+export const addStayItems: Service<{ id: string; date: string; items: StayItemInput[]; done?: boolean }> = (db, ctx, { id, date, items, done }) =>
+  produce(db, (d) => {
+    requireRole(ctx, [...CARERS], "soins du séjour");
+    const h = getOpen(d, id);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < h.admittedAt.slice(0, 10)) fail("Date invalide.");
+    if (done && date !== today(ctx)) fail("Un soin se note « fait » le jour même.");
+    if (!done && date < today(ctx)) fail("On ne prévoit pas un soin dans le passé.");
+    if (!items.length) fail("Ajoutez un soin.");
+    for (const x of items) {
+      const it = itemOf(d, h, x, date);
+      (h.dayItems ??= []).push(it);
+      if (done) carryOut(d, ctx, h, it);
+    }
+    return { message: done ? "Soin fait, ajouté au compte du séjour." : "Soin prévu." };
+  });
+
+export const doStayItem: Service<{ id: string; itemId: string }> = (db, ctx, { id, itemId }) =>
+  produce(db, (d) => {
+    requireRole(ctx, [...CARERS], "soins du séjour");
+    const h = getOpen(d, id), it = must(h.dayItems?.find((x) => x.id === itemId), "Soin introuvable.");
+    if (it.doneAt) return { message: "Soin déjà noté." };
+    if (it.date > today(ctx)) fail("Ce soin est prévu pour un autre jour.");
+    // Fait avec retard : il compte pour aujourd'hui.
+    it.date = today(ctx);
+    carryOut(d, ctx, h, it);
+    return { message: `${it.label} : fait.` };
+  });
+
+/** Changer la quantité d'un soin prévu, ou le retirer (quantité 0). Un soin fait ne se modifie plus ici. */
+export const editStayItem: Service<{ id: string; itemId: string; qty: number }> = (db, ctx, { id, itemId, qty }) =>
+  produce(db, (d) => {
+    requireRole(ctx, [...CARERS], "soins du séjour");
+    const h = getOpen(d, id), it = must(h.dayItems?.find((x) => x.id === itemId), "Soin introuvable.");
+    if (it.doneAt) fail("Ce soin est déjà fait.");
+    if (!Number.isSafeInteger(qty) || qty < 0) fail("Quantité : entrez un nombre entier.");
+    if (qty === 0) h.dayItems = h.dayItems!.filter((x) => x.id !== itemId);
+    else if (it.use) fail("Retirez cette dose et ajoutez-la de nouveau.");
+    else it.qty = qty;
+    return { message: qty ? "Quantité changée." : "Soin retiré." };
+  });
+
+/** Reprendre les soins d'une journée pour une autre. */
+export const copyStayDay: Service<{ id: string; from: string; to: string }> = (db, ctx, { id, from, to }) =>
+  produce(db, (d) => {
+    requireRole(ctx, [...CARERS], "soins du séjour");
+    const h = getOpen(d, id);
+    if (to < today(ctx)) fail("On ne prévoit pas un soin dans le passé.");
+    const has = new Set((h.dayItems ?? []).filter((x) => x.date === to).map((x) => `${x.kind}|${x.refId ?? x.label}`));
+    let n = 0;
+    for (const x of (h.dayItems ?? []).filter((y) => y.date === from)) {
+      if (has.has(`${x.kind}|${x.refId ?? x.label}`)) continue;
+      const r = x.rxId ? d.prescriptions.find((y) => y.id === x.rxId) : undefined;
+      const rest = r ? r.quantity - r.deliveries.reduce((s, y) => s + y.qty, 0) : Infinity;
+      const qty = Math.min(x.qty, rest);
+      if (qty <= 0) continue;
+      h.dayItems!.push({ id: uid("sd"), date: to, kind: x.kind, refId: x.refId, label: x.label, qty, unitPrice: x.unitPrice, rxId: x.rxId, use: x.use, dose: x.dose });
+      n++;
+    }
+    if (!n) fail("Rien à reprendre de cette journée.");
+    return { message: `${n} soin(s) repris.` };
   });
 
 const getOpen = (d: { hospitalizations: Hospitalization[] }, id: string) => {
@@ -144,6 +291,9 @@ export const dischargePatient: Service<{ id: string; notes: string; followUpDate
     h.status = "sortie_medicale";
     h.dischargedAt = ctx.now;
     h.dischargeNotes = input.notes;
+    // Médicaments passés au séjour et pas donnés : l'ordonnance redevient à remettre au propriétaire.
+    for (const r of d.prescriptions) if (r.hospitalizationId === h.id && r.consultationId && !["delivree", "annulee"].includes(r.status)) r.hospitalizationId = undefined;
+    h.dayItems = h.dayItems?.filter((x) => x.doneAt);
     if (input.followUpDate) h.followUp = { date: input.followUpDate, notes: input.followUpNotes ?? "", done: false };
     if (input.followUpDate)
       d.tasks.unshift({ id: uid("tsk"), title: `Suivi post-sortie ${h.code}`, description: input.followUpNotes || "Suivi après hospitalisation", assigneeId: h.vetId, priority: "normale", dueDate: input.followUpDate, status: "a_faire", category: "suivi_hospitalisation", clientId: h.clientId, patientId: h.patientId, result: "", history: [{ date: ctx.now, userId: ctx.user.id, action: "Tâche créée à la sortie médicale" }] });
@@ -155,26 +305,15 @@ export const dischargePatient: Service<{ id: string; notes: string; followUpDate
     return { message: "Sortie médicale enregistrée. Le solde financier reste à traiter séparément." };
   });
 
-export function stayDays(h: Hospitalization, now: string): number {
-  return Math.max(1, daysBetween(h.admittedAt.slice(0, 10), (h.dischargedAt ?? now).slice(0, 10)) + 1);
-}
-
-export function provisionalLines(h: Hospitalization, now: string): InvoiceLine[] {
-  const src = { kind: "hospitalisation" as const, id: h.id, label: h.code };
-  const lines: InvoiceLine[] = [{ id: `hl-${h.id}-days`, label: "Hospitalisation (forfait journalier)", kind: "service", qty: stayDays(h, now), unitPrice: h.dailyRate, discountPct: 0, source: src }];
-  for (const c of h.careActs) if (c.billingLine?.status === "provisoire") lines.push({ id: `hl-${c.id}`, label: c.billingLine.label, kind: c.productId ? "produit" : "service", productId: c.productId, qty: c.billingLine.qty, unitPrice: c.billingLine.unitPrice, discountPct: 0, source: src });
-  return lines;
-}
-
 /** Préfacturation : crée une facture brouillon, chaque ligne provisoire passe « facturée » une seule fois. */
 export const invoiceStay: Service<{ id: string }, string> = (db, ctx, { id }) =>
   produce(db, (d) => {
     requireRole(ctx, ["dg", "vet", "accueil"], "préfacturation");
     const h = must(d.hospitalizations.find((x) => x.id === id));
-    if (h.invoiceId) fail("Ce séjour a déjà une facture associée.");
-    const lines = provisionalLines(h, ctx.now);
+    const lines = provisionalLines(d, h, ctx.now);
+    if (!lines.length) fail("Rien de nouveau à facturer pour ce séjour.");
     const invId = buildInvoice(d, ctx, { clientId: h.clientId, lines, notes: `Séjour ${h.code}` });
-    h.careActs.forEach((c) => c.billingLine && (c.billingLine.status = "facturee"));
+    for (const c of h.careActs) if (c.billingLine && lines.some((l) => l.id === `hl-${c.id}`)) { c.billingLine.status = "facturee"; c.billingLine.invoiceId = invId; }
     h.invoiceId = invId;
     audit(d, ctx, { module: "Hospitalisation", action: "Préfacturation", target: h.code });
     return { message: "Facture brouillon créée à partir des lignes provisoires.", data: invId };
@@ -184,8 +323,8 @@ export const closeStay: Service<{ id: string }> = (db, ctx, { id }) =>
   produce(db, (d) => {
     const h = must(d.hospitalizations.find((x) => x.id === id));
     if (h.status !== "sortie_medicale") fail("La sortie médicale doit précéder la clôture.");
-    const inv = h.invoiceId ? d.invoices.find((i) => i.id === h.invoiceId) : undefined;
-    if (!inv || inv.status !== "payee") fail("Clôture impossible : le séjour doit être facturé et soldé.");
+    const a = stayAccount(d, h, ctx.now), left = a.freshTotal + a.owed;
+    if (left > 0) fail(`Clôture impossible : il reste ${formatXOF(left)} à facturer ou à régler.`);
     h.status = "cloture";
     audit(d, ctx, { module: "Hospitalisation", action: "Clôture administrative", target: h.code });
     return { message: "Séjour clôturé." };

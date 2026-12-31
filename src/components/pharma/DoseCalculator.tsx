@@ -1,4 +1,6 @@
 "use client";
+import { activeToProduct, waterRule } from "@/lib/pharma/waterDose";
+import WaterQuick from "./WaterQuick";
 import {VaccineVials} from "@/components/common/FieldTools";
 
 import SpeciesIcon, { patientEmoji } from "@/components/common/SpeciesIcon";
@@ -503,6 +505,11 @@ function DoseTab() {
                   ))}
                 </dl>
               )}
+              {!result.blocked && poso && /\/L$/.test(poso.unit) && num(dose) > 0 && (() => {
+                const own = poso.unit === "mL/L" ? { perL: num(dose), unit: "mL" } : activeToProduct(num(dose), poso.unit, Number.isFinite(num(conc)) ? { value: num(conc), unit: concUnit } : undefined);
+                const q = own ?? { perL: num(dose), unit: poso.unit.split("/")[0]! };
+                return <WaterQuick key={poso.id} product={product} species={sp?.name} doses={[{ ...q, real: !!own, rule: own ? waterRule(q.perL, q.unit) : `${fmt(num(dose))} ${q.unit} de matière active par litre d'eau`, detail: own ? "Quantité de produit à verser" : "Écrivez la concentration du produit pour obtenir la quantité à verser.", duration: undefined, warnings: [], sure: status === "valide" }]} />;
+              })()}
               {result.alerts.map((a, i) => (
                 <p key={i} className={cn("rounded-lg border px-3 py-2 text-theme-xs", ALERT_STYLE[a.level])}>{a.text}</p>
               ))}

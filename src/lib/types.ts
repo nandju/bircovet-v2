@@ -550,6 +550,8 @@ export type FarmReview = {
   cases:{caseId:string;state:CareFollowUp["state"];note:string;next:string}[];
 };
 export interface FarmVisit {
+  /** v139 : visite express, facturée d'abord, compte rendu complété ensuite. */
+  express?: import("./farmExpress").FarmVisitExpress;
   lotId?:ID;
   minutes?:number;
   review?:FarmReview;
@@ -575,6 +577,8 @@ export interface FarmAnimal {
   tag: string;
   name?: string;
   species: string;
+  /** v133 : race (facultative), pour choisir la formule de poids. */
+  breed?: string;
   sex?: "male" | "femelle";
   ageText?: string;
   lotId?: ID;
@@ -614,6 +618,9 @@ export interface FarmAnimalMeasure {
   weightKg?: number;
   /** Poids estimé par les mensurations (barymétrie). */
   estimatedKg?: number;
+  /** v133 : formule retenue (avec la correction d'état, s'il y en a une) et état corporel choisi. */
+  estimateMethod?: string;
+  bodyState?: import("./breedWeight").BodyState;
   chestCm?: number;
   lengthCm?: number;
   /** Hauteur au garrot. */
@@ -852,6 +859,8 @@ export interface ProphyProduct {
 export interface ProphyStepTemplate {
   id: ID;
   day: number;
+  /** v134 : action placée en semaine ; `day` est alors calculé (voir weekDay). Absent : placée en jours. */
+  week?: number;
   kind: ProphyKind;
   label: string;
   product?: string;
@@ -869,11 +878,16 @@ export interface ProphylaxisProgram {
   id: ID;
   code: string;
   name: string;
+  /** Espèce principale (« Autre » si le modèle vaut pour toutes). */
   species: string;
+  /** v135 : toutes les espèces visées ; vide = toutes ; absent = `species` seule. */
+  speciesList?: string[];
   /** Catégorie : poulets de chair, pondeuses, chiot… */
   category?: string;
   /** Ce que représente le jour 0 ou 1 (arrivée des poussins, naissance…). */
   startLabel: string;
+  /** v134 : conseils imprimés pour le propriétaire. Absent : conseils de l'espèce. */
+  advice?: string;
   description?: string;
   steps: ProphyStepTemplate[];
   active: boolean;
@@ -887,6 +901,8 @@ export type ProphyTarget = "cheptel" | "lot" | "animal" | "patient";
 export interface ProphyPlanStep extends ProphyStepTemplate {
   /** v129 : montant annoncé pour l'étape d'un protocole. */
   price?: number;
+  /** v133 : étape du même suivi dont dépend celle-ci. */
+  afterId?: ID;
   bandUses?:import("./bandDose").BandUse[];
   fieldCount?:number;fieldLogs?:ID[];
   dueDate: ISODate;
@@ -918,6 +934,9 @@ export interface ProphylaxisPlan {
   count?: number;
   startDate: ISODate;
   startLabel: string;
+  advice?: string;
+  /** v134 : le premier jour compte comme J1 (sinon J0). Absent : programmes d'avant, déduit des actions. */
+  fromOne?: boolean;
   steps: ProphyPlanStep[];
   status: "en_cours" | "termine" | "arrete";
   vetId: ID;
@@ -1406,6 +1425,8 @@ export interface ProtocolStep {
   id: ID;
   n: number;
   unit: DelayUnit;
+  /** v133 : étape à partir de laquelle on compte le délai. Absent : depuis le jour 0. */
+  after?: ID;
   title: string;
   /** Pourquoi on le fait, en quoi ça consiste (lu par le client). */
   why?: string;
@@ -1421,6 +1442,8 @@ export interface CarePackage {
   code: string;
   name: string;
   category: string;
+  /** v135 : espèces visées ; vide = toutes ; absent = pas encore précisé. */
+  species?: string[];
   description?: string;
   /** v129 : présent = protocole par étapes (dates comptées depuis le jour 0). */
   steps?: ProtocolStep[];
@@ -1650,6 +1673,8 @@ export interface Consultation {
   measures?: Record<string, number>;
   /** Poids estimé (méthode) plutôt que pesé. */
   weightMethod?: string;
+  /** v133 : formule de race et état corporel choisis pour l'estimation. */
+  weightBasis?: import("./breedWeight").WeightBasis;
   /** v101 : lien Drive de la fiche de consultation papier scannée. */
   paperScanUrl?: string;
   id: ID;
@@ -1707,6 +1732,8 @@ export interface Consultation {
     date: ISODate;
   };
   acts: BillableAct[];
+  /** v137 : premiers soins passés au compte du séjour d'hospitalisation. */
+  movedToStay?: { stayId: ID; code: string; at: string; acts: BillableAct[] };
   /** Soins administrés au cabinet (injections…) : sortis des flacons entamés, facturés, absents de l'ordonnance. */
   administered?: AdministeredItem[];
   vaccines?: VaccineGiven[];
@@ -1959,7 +1986,10 @@ export interface CareAct {
   productId?: ID;
   qty?: number;
   movementId?: ID;
-  billingLine?: { label: string; qty: number; unitPrice: number; status: "provisoire" | "facturee" };
+  /** v137 : dose tirée d'un flacon entamé (unité d'utilisation, ex. ml) et posologie notée. */
+  clinic?: { productId: ID; qty: number; unit: string; draws: AdministeredItem["draws"] };
+  dose?: string;
+  billingLine?: { label: string; qty: number; unitPrice: number; status: "provisoire" | "facturee"; /** v137 : facture du séjour qui porte ce soin. */ invoiceId?: ID };
   opKey: string;
 }
 
@@ -1987,8 +2017,13 @@ export interface Hospitalization {
   dischargedAt?: ISODate;
   dischargeNotes?: string;
   followUp?: { date: ISODate; notes: string; done: boolean };
+  /** Dernière facture du séjour (il peut y en avoir une par jour de paiement : voir lib/stay). */
   invoiceId?: ID;
   dailyRate: number;
+  /** v137 : soins prévus par journée, avec leur prix. */
+  dayItems?: import("./stay").StayItem[];
+  /** v137 : encaissements déjà enregistrés (un double clic ne compte qu'une fois). */
+  payKeys?: string[];
 }
 
 /* ---------------- Missions terrain ---------------- */
@@ -2580,6 +2615,10 @@ export interface InvoiceLine {
   /** Ligne issue du tarif des actes : prix plancher unitaire (limite de négociation, hors DG). */
   tariffId?: ID;
   floorUnit?: number;
+  /** v140 : produit donné par la clinique, compris dans le prix de l'acte (pour le délai d'attente). */
+  givenProductId?: ID;
+  /** v141 : dernier jour du traitement, quand il dure (eau de boisson). Le délai d'attente part de là. */
+  givenUntil?: ISODate;
   /** Étape du forfait (avant, pendant, après l'intervention). */
   phase?: CarePhase;
   /** v129 : étape du protocole. */
@@ -2621,6 +2660,9 @@ export interface Quote {
   status: QuoteStatus;
   authorId: ID;
   notes: string;
+  /** v133 : intitulé (imprimé, « Objet ») et commentaire interne : pourquoi ce devis. */
+  title?: string;
+  comment?: string;
   invoiceId?: ID;
   /** Forfait d'origine (devis rapide). */
   packageId?: ID;
@@ -2698,6 +2740,11 @@ export interface Invoice {
   quoteId?: ID;
   fiscalStatus: "non_concerne_demo" | "a_transmettre_backend";
   notes: string;
+  /** v133 : intitulé (imprimé, « Objet ») et commentaire interne : pourquoi cette facture. */
+  title?: string;
+  comment?: string;
+  /** v136 : vente express, faite à partir d'une fiche papier et reliée au dossier ensuite. */
+  express?: import("./express").ExpressInfo;
   /** Vente directe au comptoir de la pharmacie. */
   channel?: "comptoir";
   saleInfo?: { species?: string; purpose?: string; sellerId?: ID; /** Client de passage : nom et téléphone notés pour le suivi. */ contact?: { name?: string; phone?: string } };
@@ -3608,7 +3655,10 @@ export interface LabelDose {
   qty: number;
   /** comprimé, mL, pipette, sachet, g, goutte… */
   unit: string;
+  /** Kilos (0 quand la dose va dans l'eau). */
   perKg: number;
+  /** v141 : dose pour ce nombre de litres d'eau de boisson, au lieu des kilos. */
+  perWater?: number;
   frequency?: string;
   duration?: string;
   /** Poids minimal et maximal couverts par la notice (kg). */
@@ -3733,6 +3783,8 @@ export interface Watermark {
 
 export type InternalDuty = "positions"|"processes"|"leaves"|"tasks"|"announcements";
 export interface Settings {
+  /** v133 : correction du poids estimé selon l'état corporel (%), choisie par un vétérinaire de la clinique. Vide : aucune correction. */
+  weightStates?: { veryThin?: number; thin?: number; fat?: number; byId: ID; at: ISODate };
   /** v110 : symbole et noms des niveaux de clients. */
   clientStars?: import("./clientStars").StarSettings;
   removalRules?:Record<string,Partial<Record<import("./removal").RemovalKind,import("./removal").RemovalMode>>>;

@@ -55,7 +55,7 @@ export const registerFarmAnimals: Service<{ farmId: string; animals: (Omit<FarmA
   });
 
 /** Fiche d'un animal identifié : photo, tatouage, naissance (les autres champs restent inchangés). */
-export const updateFarmAnimal: Service<{ farmId: string; animalId: string; patch: Partial<Pick<FarmAnimal, "name" | "sex" | "ageText" | "photo" | "tattoo" | "tattooPhoto" | "birthDate" | "lotId" | "category" | "motherId" | "notes" | "status">> }> = (db, ctx, { farmId, animalId, patch }) =>
+export const updateFarmAnimal: Service<{ farmId: string; animalId: string; patch: Partial<Pick<FarmAnimal, "name" | "breed" | "sex" | "ageText" | "photo" | "tattoo" | "tattooPhoto" | "birthDate" | "lotId" | "category" | "motherId" | "notes" | "status">> }> = (db, ctx, { farmId, animalId, patch }) =>
   produce(db, (d) => {
     requireRole(ctx, [...ROLES], "fiche d'un animal identifié");
     const f = must(d.farms.find((x) => x.id === farmId), "Exploitation introuvable.");
@@ -80,6 +80,18 @@ export const addFarmAnimalMeasure: Service<{ farmId: string; animalId: string; m
     a.measures = [{ ...measure, id: uid("fme"), byId: ctx.user.id }, ...(a.measures ?? [])].sort((x, y) => y.date.localeCompare(x.date));
     audit(d, ctx, { module: "Exploitations", action: "Mensurations", target: `${f.name} · n° ${a.tag}`, newValue: [measure.weightKg && `${measure.weightKg} kg pesé`, measure.estimatedKg && `${measure.estimatedKg} kg estimé`].filter(Boolean).join(" · ") || undefined });
     return { message: "Mensurations enregistrées." };
+  });
+
+/** v133 : correction du poids estimé selon l'état corporel. Choix d'un vétérinaire de la clinique ; case vide = aucune correction. */
+export const saveWeightStates: Service<{ veryThin?: number; thin?: number; fat?: number }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    requireRole(ctx, ["dg", "vet"], "correction du poids estimé");
+    const v = { veryThin: input.veryThin || undefined, thin: input.thin || undefined, fat: input.fat || undefined };
+    for (const x of Object.values(v)) if (x !== undefined && !(x > 0 && x <= 30)) fail("Indiquez un pourcentage entre 0 et 30.");
+    if (v.thin && v.veryThin && v.veryThin < v.thin) fail("« Très maigre » doit retirer au moins autant que « Maigre ».");
+    d.settings.weightStates = { ...v, byId: ctx.user.id, at: ctx.now.slice(0, 10) };
+    audit(d, ctx, { module: "Patients", action: "Correction du poids selon l'état", target: "Réglages", newValue: `très maigre ${v.veryThin ?? "—"} %, maigre ${v.thin ?? "—"} %, gras ${v.fat ?? "—"} %` });
+    return { message: "Corrections enregistrées." };
   });
 
 export interface CareInput {

@@ -1,5 +1,6 @@
 "use client";
 
+import { SpeciesPicker } from "@/components/common/SpeciesTags";
 import AppModal from "@/components/common/AppModal";
 import { FormGrid, SelectField, TextAreaField, TextField } from "@/components/form/Field";
 import { FoodPickerModal } from "@/components/nutrition/FoodDetail";
@@ -191,7 +192,7 @@ export function SaveAdviceModal({ note, species, context, onClose }: { note: Adv
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [category, setCategory] = useState<AdviceCategory>("consultation");
-  const [sp, setSp] = useState("");
+  const [sp, setSp] = useState<string[]>([]);
   const [kw, setKw] = useState("");
   const [key, setKey] = useState<string | null>(null);
   if (note && key !== note.id) {
@@ -199,12 +200,12 @@ export function SaveAdviceModal({ note, species, context, onClose }: { note: Adv
     setTitle(note.title);
     setBody(note.body);
     setCategory(/^(bovin|ovin|caprin|porcin|volaille|lapin|equide|poisson)/i.test(normalize(species ?? "")) ? "elevage" : "consultation");
-    setSp(species ?? "");
+    setSp(species ? [species] : []);
     setKw(guessKeywords(context).join(", "));
   }
   if (!note) return null;
   const save = () => {
-    const r = run(saveAdvice, { title, body, category, species: sp.split(",").map((x) => x.trim()).filter(Boolean), keywords: kw.split(",").map((x) => x.trim()).filter(Boolean) });
+    const r = run(saveAdvice, { title, body, category, species: sp, keywords: kw.split(",").map((x) => x.trim()).filter(Boolean) });
     if (r.ok) {
       setKey(null);
       onClose();
@@ -227,7 +228,7 @@ export function SaveAdviceModal({ note, species, context, onClose }: { note: Adv
       <FormGrid>
         <TextField label="Titre" required value={title} onChange={setTitle} placeholder="Ex. : Diarrhée du veau" />
         <SelectField label="Catégorie" value={category} onChange={(x) => setCategory(x as AdviceCategory)} options={(Object.keys(ADVICE_CATEGORIES) as AdviceCategory[]).map((k) => ({ value: k, label: ADVICE_CATEGORIES[k] }))} />
-        <TextField label="Espèces concernées" value={sp} onChange={setSp} placeholder="Bovin, Caprin (vide = toutes)" hint="Séparez par des virgules" />
+        <SpeciesPicker className="sm:col-span-2" value={sp} onChange={setSp} />
         <TextField label="Mots-clés (signes, examens, problèmes)" value={kw} onChange={setKw} placeholder="diarrhée, déshydratation, veau" hint="Séparez par des virgules ; un début de mot suffit" />
         <TextAreaField label="Texte du conseil" required value={body} onChange={setBody} rows={10} className="sm:col-span-2" />
       </FormGrid>

@@ -14,6 +14,7 @@ import { convertQuote, setQuoteStatus } from "@/lib/services/invoicesService";
 import { DocIdentityHint } from "@/components/print/DocLogo";
 import { printPage } from "@/utils/export";
 import StartProtocolModal from "@/components/prophylaxis/StartProtocolModal";
+import DocSubject from "./DocSubject";
 import BillingDocument from "./BillingDocument";
 import { ProspectConvertModal } from "./ProspectConvertModal";
 import { useState } from "react";
@@ -82,10 +83,12 @@ export default function QuoteDetail({ id }: { id: string }) {
           </>
         }
       />
+      <DocSubject kind="devis" doc={q} canEdit={canBill} />
       <DocIdentityHint className="mb-3" />
       <BillingDocument
         title="Devis / Facture pro forma"
         code={q.code}
+        subject={q.title}
         date={q.date}
         secondDate={{ label: "Valable jusqu'au", value: q.validUntil }}
         clientName={q.clientId ? clientName(db, q.clientId) : `${q.prospect?.name ?? ""}${q.prospect?.phone ? ` · ${q.prospect.phone}` : ""}`}

@@ -2,6 +2,7 @@
  * Conseils aux propriétaires : catégories et exemples fournis avec Cliva.
  * Les exemples sont des textes de départ, généraux, à relire et adapter par le vétérinaire avant usage.
  */
+import { fitsSpecies } from "./speciesTag";
 import { FARM_ADVICE_EXAMPLES, type AdviceExample } from "./adviceFarm";
 import { YOUNG_ADVICE_EXAMPLES } from "./adviceYoung";
 import { normalize } from "./format";
@@ -128,4 +129,4 @@ export function suggestAdvice(list: AdviceTemplate[], text: string, species?: st
 }
 
 /** Conseils qui conviennent à une espèce (ceux sans espèce conviennent à toutes). */
-export const adviceFor = (list: AdviceTemplate[], species?: string) => list.filter((a) => a.active && (!species || !a.species?.length || a.species.includes(species)));
+export const adviceFor = (list: AdviceTemplate[], species?: string) => list.filter((a) => a.active && (!species || fitsSpecies(a.species, species)));

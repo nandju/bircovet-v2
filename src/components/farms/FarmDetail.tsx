@@ -1,4 +1,5 @@
 "use client";
+import { waitsInText } from "@/lib/waiting";
 import {FarmDossier} from "./FarmDossier";
 import { RecordActions, HerdEditor } from "@/components/common/WorkTools";
 import { FarmIcon } from "./FarmIcon";
@@ -32,7 +33,7 @@ import Tabs from "@/components/ui/tabs/Tabs";
 import { FieldBilling } from "@/components/missions/MissionPlanning";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useOptions } from "@/hooks/useOptions";
-import { Link } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { MapPinIcon, PlusIcon } from "@/icons";
 import { clientName, userName } from "@/lib/calc";
 import { formatDate, formatXOF, isoDay } from "@/lib/format";
@@ -57,6 +58,7 @@ import { useQueryParam } from "@/hooks/useQueryFlag";
 export default function FarmDetail({ id }: { id: string }) {
   const { db, run, today, can } = useDemo();
   const opts = useOptions();
+  const router = useRouter();
   const follow=useQueryParam("suivi");
   const initial=db.careCases?.find(c=>c.farmId===id&&c.id===follow)?.id??null;
   const [focusHerd,focus]=useState("");
@@ -132,6 +134,7 @@ export default function FarmDetail({ id }: { id: string }) {
       <Can module="exploitations" action="update">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 2xl:grid-cols-6" data-testid="farm-quick">
           {[
+            ...(can("encaissement", "create") ? [{ e: "⚡", t: "Visite express", h: "Soins, facture, transport, ordonnance", go: () => router.push(`/stock/express?ferme=${f.id}`) }] : []),
             { e: "🏷️", t: "Identifier, peser", h: "Animaux, âge, mensurations", go: () => setTab("lots") },
             { e: "💉", t: "Traiter un groupe", h: "Vaccin, déparasitant, en ml", go: () => setTreat({ farmId: f.id }) },
             { e: "🐔", t: "Vacciner une bande", h: "Volailles : doses par flacon", go: () => setVacc({ farmId: f.id }) },
@@ -269,7 +272,7 @@ export default function FarmDetail({ id }: { id: string }) {
         <ComponentCard collapsible="open" foldKey="farmdetail-interventions-du-cabinet-sur-l" title="Interventions du cabinet sur l'exploitation" actions={<Can module="exploitations" action="update"><Button size="sm" variant="outline" onClick={() => setTreat({ farmId: f.id })}>Traiter un groupe</Button><Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => open("intervention", { kind: "vaccination", species: prof.herd[0]?.species ?? "Volaille" })}>Enregistrer</Button></Can>}>
           <p className="mb-3 text-theme-xs text-gray-500">Vaccinations, traitements, déparasitages, prélèvements… Le détail clinique reste dans les rapports de visite.</p>
           <TravelFeeCard refs={{ farmId: f.id }} clientId={f.clientId} date={today} address={f.location} interventions={(f.interventions ?? []).slice(0, 30).map((x) => ({ value: x.id, label: `${formatDate(x.date)} · ${INTERVENTION_KINDS.find((k) => k.value === x.kind)?.label ?? x.kind}` }))} title="Transport vers l'exploitation" />
-          <DataTable rows={[...(f.interventions ?? [])].sort((a, b) => b.date.localeCompare(a.date))} rowKey={(x) => x.id} columns={[{ key: "d", header: "Date", primary: true, render: (x) => formatDate(x.date) }, { key: "k", header: "Type", render: (x) => INTERVENTION_KINDS.find((k) => k.value === x.kind)?.label ?? x.kind }, { key: "s", header: "Espèce / lot", render: (x) => <span className="inline-flex items-center gap-1"><SpeciesIcon species={x.species} />{x.species}{x.lotId ? ` · ${lotName(x.lotId)}` : ""}</span> }, { key: "c", header: "Animaux", align: "end", render: (x) => x.count.toLocaleString("fr-FR") }, { key: "p", header: "Produit", render: (x) => <span>{x.product ?? "—"}{x.groups?.length ? <span className="block text-[11px] text-gray-600 dark:text-gray-400">{x.groups.map((g) => `${g.label} : ${g.count} × ${String(g.dose).replace(".", ",")} ${x.doseUnit ?? "ml"}`).join(" · ")}</span> : null}{x.stockOut?.length ? <span className="block text-[11px] text-gray-500">sorti du stock : {x.stockOut.map((o) => `${o.qty} (lot ${o.lotRef})`).join(", ")}{x.wastedDoses ? ` · ${x.wastedDoses} dose(s) perdue(s)` : ""}</span> : null}</span> }, { key: "pb", header: "Problème / résultat", render: (x) => <span className="block max-w-72">{x.problem ?? "—"}{x.lab && <span className="mt-0.5 block text-[11px] text-gray-500">{[x.lab.name, x.lab.test].filter(Boolean).join(" · ")}{x.lab.status === "envoye" ? " · en attente du résultat" : x.lab.result ? ` · ${x.lab.result}` : ""}{x.lab.reportUrl && <> · <a href={x.lab.reportUrl} target="_blank" rel="noopener noreferrer" className="text-tertiary-600 hover:underline">compte rendu ↗</a></>}</span>}</span> }, { key: "b", header: "Par", render: (x) => userName(db, x.byId) }]} emptyTitle="Aucune intervention enregistrée" />
+          <DataTable rows={[...(f.interventions ?? [])].sort((a, b) => b.date.localeCompare(a.date))} rowKey={(x) => x.id} columns={[{ key: "d", header: "Date", primary: true, render: (x) => formatDate(x.date) }, { key: "k", header: "Type", render: (x) => INTERVENTION_KINDS.find((k) => k.value === x.kind)?.label ?? x.kind }, { key: "s", header: "Espèce / lot", render: (x) => <span className="inline-flex items-center gap-1"><SpeciesIcon species={x.species} />{x.species}{x.lotId ? ` · ${lotName(x.lotId)}` : ""}</span> }, { key: "c", header: "Animaux", align: "end", render: (x) => x.count.toLocaleString("fr-FR") }, { key: "p", header: "Produit", render: (x) => <span>{x.product ?? "—"}{x.kind !== "vaccination" && waitsInText(db, x.product ?? "", x.species, x.date).map((w) => <span key={w.key} className="block text-[11px] font-medium text-warning-800 dark:text-warning-300">Délai d&apos;attente : {w.text}</span>)}{x.groups?.length ? <span className="block text-[11px] text-gray-600 dark:text-gray-400">{x.groups.map((g) => `${g.label} : ${g.count} × ${String(g.dose).replace(".", ",")} ${x.doseUnit ?? "ml"}`).join(" · ")}</span> : null}{x.stockOut?.length ? <span className="block text-[11px] text-gray-500">sorti du stock : {x.stockOut.map((o) => `${o.qty} (lot ${o.lotRef})`).join(", ")}{x.wastedDoses ? ` · ${x.wastedDoses} dose(s) perdue(s)` : ""}</span> : null}</span> }, { key: "pb", header: "Problème / résultat", render: (x) => <span className="block max-w-72">{x.problem ?? "—"}{x.lab && <span className="mt-0.5 block text-[11px] text-gray-500">{[x.lab.name, x.lab.test].filter(Boolean).join(" · ")}{x.lab.status === "envoye" ? " · en attente du résultat" : x.lab.result ? ` · ${x.lab.result}` : ""}{x.lab.reportUrl && <> · <a href={x.lab.reportUrl} target="_blank" rel="noopener noreferrer" className="text-tertiary-600 hover:underline">compte rendu ↗</a></>}</span>}</span> }, { key: "b", header: "Par", render: (x) => userName(db, x.byId) }]} emptyTitle="Aucune intervention enregistrée" />
         </ComponentCard>
       )}
 

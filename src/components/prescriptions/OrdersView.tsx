@@ -1,5 +1,6 @@
 "use client";
 
+import { waitNote, waitText } from "@/lib/waiting";
 import PurposeChip from "@/components/pharma/PurposeChip";
 import { purposeLabel } from "@/lib/pharma/purpose";
 import { greetName } from "@/lib/humanText";
@@ -131,7 +132,7 @@ export function OrderReader({ g, onClose }: { g: OrderGroup; onClose: () => void
   const pt = db.patients.find((p) => p.id === f.patientId);
   const owner = db.clients.find((c) => c.id === (pt?.ownerId ?? f.clientId));
   const n = owner ? waNumber(owner.phoneCode, owner.phone) : "";
-  const meds = g.lines.map((l, i) => `${i + 1}. ${rxDrugName(db, l)} : ${[l.dose, l.frequency, l.duration && `pendant ${l.duration}`].filter(Boolean).join(", ")}${l.instructions ? ` (${l.instructions})` : ""}`).join("\n");
+  const meds = g.lines.map((l, i) => `${i + 1}. ${rxDrugName(db, l)} : ${[l.dose, l.frequency, l.duration && `pendant ${l.duration}`].filter(Boolean).join(", ")}${l.instructions ? ` (${l.instructions})` : ""}${waitNote(db, l.productId, l.rural?.species ?? pt?.species)}`).join("\n");
   const text = `Bonjour ${greetName(owner)}, voici l'ordonnance ${g.code} du ${formatDate(g.date.slice(0, 10))} pour ${ruralLabel(f.rural)??pt?.name ?? "votre animal"} :\n\n${meds}${f.orderNote ? `\n\nConsignes : ${f.orderNote}` : ""}${(f.orderAdvice ?? []).length ? `\n\nConseils :\n${adviceText(f.orderAdvice)}` : ""}\n\n${clinicSignature(db)}`;
   const canEdit = can("prescriptions", "update") || can("prescriptions", "create");
   const consult = f.consultationId ? db.consultations.find((c) => c.id === f.consultationId) : undefined;
@@ -176,6 +177,7 @@ export function OrderReader({ g, onClose }: { g: OrderGroup; onClose: () => void
                 <p className="text-theme-sm text-gray-700 dark:text-gray-300"><PurposeChip purpose={l.purpose} className="me-1.5" /><strong>{l.dose}</strong>{l.route ? ` · voie ${l.route}` : ""}{l.frequency ? ` · ${l.frequency}` : ""}{l.duration ? ` · pendant ${l.duration}` : ""}</p>
                 <p className="text-theme-xs text-gray-500">Quantité prescrite : {l.quantity} · délivrée : {delivered}{l.deliveries.length ? ` (${l.deliveries.map((d) => `${userName(db, d.userId)} le ${formatDate(d.date.slice(0, 10))}`).join(", ")})` : ""}</p>
                 {l.instructions && <p className="mt-1 whitespace-pre-line text-theme-sm text-gray-700 dark:text-gray-300">{l.instructions}</p>}
+                {(() => { const w = waitText(db.products.find((x) => x.id === l.productId), l.rural?.species ?? pt?.species); return w ? <p className="mt-1 text-theme-sm font-medium text-warning-800 dark:text-warning-300">Délai d&apos;attente : {w}</p> : null; })()}
               </li>
             );
           })}
@@ -218,7 +220,7 @@ export function OrderGroupsList({ rows, emptyText = "Aucune ordonnance.", openFi
           const pt = db.patients.find((p) => p.id === f.patientId);
           const owner = db.clients.find((c) => c.id === (pt?.ownerId ?? f.clientId));
           const n = owner ? waNumber(owner.phoneCode, owner.phone) : "";
-          const meds = g.lines.map((l, i) => `${i + 1}. ${rxDrugName(db, l)} : ${[l.dose, l.frequency, l.duration && `pendant ${l.duration}`].filter(Boolean).join(", ")}${l.instructions ? ` (${l.instructions})` : ""}`).join("\n");
+          const meds = g.lines.map((l, i) => `${i + 1}. ${rxDrugName(db, l)} : ${[l.dose, l.frequency, l.duration && `pendant ${l.duration}`].filter(Boolean).join(", ")}${l.instructions ? ` (${l.instructions})` : ""}${waitNote(db, l.productId, l.rural?.species ?? pt?.species)}`).join("\n");
           const text = `Bonjour ${greetName(owner)}, voici l'ordonnance de ${ruralLabel(f.rural)??pt?.name ?? "votre animal"} du ${formatDate(g.date.slice(0, 10))} :\n\n${meds}${f.orderNote ? `\n\nConsignes : ${f.orderNote}` : ""}${(f.orderAdvice ?? []).length ? `\n\nNos conseils :\n${adviceText(f.orderAdvice)}` : ""}\n\n${clinicSignature(db, userName(db, f.vetId))}`;
           return (
             <li key={g.key}>
@@ -241,6 +243,7 @@ export function OrderGroupsList({ rows, emptyText = "Aucune ordonnance.", openFi
                         {l.external && <span className="ms-2 rounded border border-gray-400 px-1 text-[10px]">à acheter en pharmacie</span>}
                         <span className="block text-gray-700 dark:text-gray-300">{[l.purpose && purposeLabel(l.purpose), l.dose, l.route && `voie ${l.route}`, l.frequency, l.duration && `pendant ${l.duration}`].filter(Boolean).join(" · ")} · quantité {l.quantity}</span>
                         {l.instructions && <span className="block text-theme-xs text-gray-600 dark:text-gray-400">{l.instructions}</span>}
+                        {(() => { const w = waitText(db.products.find((x) => x.id === l.productId), l.rural?.species ?? pt?.species); return w ? <span className="block text-theme-xs font-medium text-warning-800 dark:text-warning-300">Délai d&apos;attente : {w}</span> : null; })()}
                       </li>
                     ))}
                   </ol>

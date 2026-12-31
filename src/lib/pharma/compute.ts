@@ -96,8 +96,9 @@ export function rulesFor(m: Molecule, sp: SpeciesCode): CalcAlert[] {
 
 export function compute(input: CalcInput): CalcResult | null {
   const { molecule: d, posology: c, species, kg, dose } = input;
-  if (!(kg > 0) || !(dose >= 0)) return null;
   const U = parseU(c.unit);
+  // Dans l'eau de boisson, la dose ne dépend pas du poids.
+  if ((!(kg > 0) && U.per !== "L") || !(dose >= 0)) return null;
   const alerts: CalcAlert[] = [];
   const rows: [string, string][] = [];
   let main = "—";
@@ -116,11 +117,17 @@ export function compute(input: CalcInput): CalcResult | null {
   const hourly = U.per.endsWith("/h");
   const amount = perKg ? dose * kg : dose;
   const spName = speciesOf(species)?.name ?? species;
-  const label = `${d.name}${input.productName ? ` (${input.productName})` : ""} — ${spName} ${fmt(kg, 2)} kg`;
+  const label = `${d.name}${input.productName ? ` (${input.productName})` : ""} — ${spName}${kg > 0 ? ` ${fmt(kg, 2)} kg` : ""}`;
   const conc = input.conc ?? NaN;
   const cu = input.concUnit;
 
-  if (U.num === "mL") {
+  if (U.num === "mL" && perL) {
+    main = fmt(dose, 2);
+    mainUnit = "mL/L";
+    sub = "de produit, par litre d'eau de boisson";
+    rows.push(["Pour 10 L", `${fmt(dose * 10, 1)} mL`]);
+    prodLine = `= ${fmt(dose, 2)} mL de produit par litre`;
+  } else if (U.num === "mL") {
     if (!hourly) vol = amount;
     main = fmt(amount, 2);
     mainUnit = hourly ? "mL/h" : "mL";
@@ -146,7 +153,7 @@ export function compute(input: CalcInput): CalcResult | null {
         prodLine = `= ${fmt(ml, 2)} mL de produit par litre`;
       }
     }
-    if (species === "la") {
+    if (species === "la" && kg > 0) {
       rows.push(["Eau bue (≈ 10 % du poids)", `${fmt(kg * 0.1 * 1000, 0)} mL/j`]);
       rows.push(["Dose ingérée estimée", `${fmt(dose * 0.1, 1)} ${U.num}/kg/j`]);
       alerts.push({ level: "info", text: "Le lapin boit environ 10 % de son poids par jour : la dose réelle dépend de l'abreuvement. Retirer toute autre source d'eau." });

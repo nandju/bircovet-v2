@@ -45,7 +45,10 @@ function assertSourcesFree(d: DemoDB, lines: InvoiceLine[], ignoreInvoiceId?: st
   }
 }
 
-export function buildInvoice(d: DemoDB, ctx: ActionCtx, i: { clientId: string; lines: InvoiceLine[]; notes?: string; quoteId?: string; dueDays?: number; floorsApproved?: boolean; taxes?: InvoiceTax[] }): string {
+/** v133 : intitulé et commentaire d'un document, sans espaces inutiles (absents s'ils sont vides). */
+const subject = (i: { title?: string; comment?: string }) => ({ ...(i.title?.trim() ? { title: i.title.trim().slice(0, 120) } : {}), ...(i.comment?.trim() ? { comment: i.comment.trim().slice(0, 1000) } : {}) });
+
+export function buildInvoice(d: DemoDB, ctx: ActionCtx, i: { clientId: string; lines: InvoiceLine[]; notes?: string; quoteId?: string; dueDays?: number; floorsApproved?: boolean; taxes?: InvoiceTax[]; title?: string; comment?: string }): string {
   checkLines(i.lines);
   if (!i.floorsApproved) checkFloors(ctx, i.lines);
   assertSourcesFree(d, i.lines);
@@ -72,6 +75,7 @@ export function buildInvoice(d: DemoDB, ctx: ActionCtx, i: { clientId: string; l
     })(),
     fiscalStatus: "a_transmettre_backend",
     notes: i.notes ?? "",
+    ...subject(i),
   });
   for (const l of i.lines) {
     if (l.source?.kind === "consultation") {
@@ -88,7 +92,7 @@ export function buildInvoice(d: DemoDB, ctx: ActionCtx, i: { clientId: string; l
 
 /* ---------------- Devis ---------------- */
 
-export const createQuote: Service<{ clientId: string; patientId?: string; lines: InvoiceLine[]; validDays: number; notes: string; packageId?: string; protocol?: Quote["protocol"]; prospect?: Quote["prospect"] }, string> = (db, ctx, input) =>
+export const createQuote: Service<{ clientId: string; patientId?: string; lines: InvoiceLine[]; validDays: number; notes: string; packageId?: string; protocol?: Quote["protocol"]; prospect?: Quote["prospect"]; title?: string; comment?: string }, string> = (db, ctx, input) =>
   produce(db, (d) => {
     checkLines(input.lines);
     checkFloors(ctx, input.lines);
@@ -97,12 +101,31 @@ export const createQuote: Service<{ clientId: string; patientId?: string; lines:
     if (!prospect) must(d.clients.find((c) => c.id === input.clientId), "Client introuvable.");
     const id = uid("quo");
     const code = nextCode(d, "quote", d.settings.quotePrefix);
-    d.quotes.unshift({ id, code, clientId: prospect ? "" : input.clientId, patientId: prospect ? undefined : input.patientId, establishmentId: ctx.establishmentId, date: today(ctx), validUntil: addDays(today(ctx), input.validDays || 30), lines: input.lines, status: "brouillon", authorId: ctx.user.id, notes: input.notes, packageId: input.packageId, protocol: input.protocol, ...(prospect ? { prospect } : {}) });
+    d.quotes.unshift({ id, code, clientId: prospect ? "" : input.clientId, patientId: prospect ? undefined : input.patientId, establishmentId: ctx.establishmentId, date: today(ctx), validUntil: addDays(today(ctx), input.validDays || 30), lines: input.lines, status: "brouillon", authorId: ctx.user.id, notes: input.notes, packageId: input.packageId, protocol: input.protocol, ...subject(input), ...(prospect ? { prospect } : {}) });
     audit(d, ctx, { module: "Facturation", action: "Création de devis", target: code });
     return { message: `Devis ${code} créé.`, data: id };
   });
 
-export const updateQuote: Service<{ id: string; lines: InvoiceLine[]; notes: string }> = (db, ctx, input) =>
+/** Remplace l'intitulé et le commentaire, seulement s'ils sont fournis. */
+function setSubject(doc: Pick<Quote, "title" | "comment">, i: { title?: string; comment?: string }) {
+  const s = subject(i);
+  if (i.title !== undefined) doc.title = s.title;
+  if (i.comment !== undefined) doc.comment = s.comment;
+}
+
+/** v133 : intitulé et commentaire d'un devis ou d'une facture, à tout moment : ils ne changent ni montant, ni ligne, ni date. */
+export const setDocSubject: Service<{ kind: "devis" | "facture"; id: string; title: string; comment: string }> = (db, ctx, input) =>
+  produce(db, (d) => {
+    const doc: Quote | Invoice = must<Quote | Invoice>(input.kind === "devis" ? d.quotes.find((x) => x.id === input.id) : d.invoices.find((x) => x.id === input.id), "Document introuvable.");
+    const seller = "saleInfo" in doc ? doc.saleInfo?.sellerId : undefined;
+    if (!can(ctx.user.roleId, "facturation", "create") || (!can(ctx.user.roleId, "facturation", "figures") && doc.authorId !== ctx.user.id && seller !== ctx.user.id)) fail("Modification non autorisée.");
+    const old = [doc.title, doc.comment].filter(Boolean).join(" · ");
+    setSubject(doc, input);
+    audit(d, ctx, { module: "Facturation", action: "Intitulé du document", target: doc.code, oldValue: old || undefined, newValue: [doc.title, doc.comment].filter(Boolean).join(" · ") || "(vide)" });
+    return { message: "Intitulé enregistré." };
+  });
+
+export const updateQuote: Service<{ id: string; lines: InvoiceLine[]; notes: string; title?: string; comment?: string }> = (db, ctx, input) =>
   produce(db, (d) => {
     const q = must(d.quotes.find((x) => x.id === input.id));
     if (q.status !== "brouillon") fail("Seul un devis brouillon est modifiable.");
@@ -110,6 +133,7 @@ export const updateQuote: Service<{ id: string; lines: InvoiceLine[]; notes: str
     checkFloors(ctx, input.lines);
     q.lines = input.lines;
     q.notes = input.notes;
+    setSubject(q, input);
     return { message: "Devis enregistré." };
   });
 
@@ -146,7 +170,7 @@ export const convertQuote: Service<{ id: string; clientId?: string; phone?: stri
         q.patientId = pid;
       }
     }
-    const invId = buildInvoice(d, ctx, { clientId: q.clientId, lines: q.lines.map((l) => ({ ...l, id: uid("il") })), notes: `Issu du devis ${q.code}`, quoteId: q.id, floorsApproved: true });
+    const invId = buildInvoice(d, ctx, { clientId: q.clientId, lines: q.lines.map((l) => ({ ...l, id: uid("il") })), notes: `Issu du devis ${q.code}`, title: q.title ?? q.protocol?.name, comment: q.comment, quoteId: q.id, floorsApproved: true });
     q.status = "converti";
     q.invoiceId = invId;
     return { message: "Devis converti en facture brouillon.", data: invId };
@@ -154,7 +178,7 @@ export const convertQuote: Service<{ id: string; clientId?: string; phone?: stri
 
 /* ---------------- Factures ---------------- */
 
-export const createInvoice: Service<{ clientId: string; lines: InvoiceLine[]; notes: string }, string> = (db, ctx, input) =>
+export const createInvoice: Service<{ clientId: string; lines: InvoiceLine[]; notes: string; title?: string; comment?: string }, string> = (db, ctx, input) =>
   produce(db, (d) => {
     if (!billingOperator(ctx)) requireRole(ctx, ["dg", "vet", "accueil"], "facturation");
     const id = buildInvoice(d, ctx, input);
@@ -187,7 +211,7 @@ function attachRecords(d:DemoDB,ctx:ActionCtx,inv:Invoice,keys:string[]){
   return {message:"Dossiers liés sans changer les montants ni le stock."};
 }
 
-export const updateInvoiceDraft: Service<{id:string;attach:string[]}|{ id: string; lines: InvoiceLine[]; notes: string; dueDate: string }> = (db, ctx, input) =>
+export const updateInvoiceDraft: Service<{id:string;attach:string[]}|{ id: string; lines: InvoiceLine[]; notes: string; dueDate: string; title?: string; comment?: string }> = (db, ctx, input) =>
   produce(db, (d) => {
     const inv = must(d.invoices.find((x) => x.id === input.id));
     if(inv.dispatchRefs?.length)fail("Facture liée aux bons de livraison. Annulez le brouillon pour regrouper à nouveau.");
@@ -201,6 +225,7 @@ export const updateInvoiceDraft: Service<{id:string;attach:string[]}|{ id: strin
     audit(d,ctx,{module:"Facturation",action:"Correction de brouillon",target:inv.code,oldValue:JSON.stringify(inv.lines),newValue:JSON.stringify(input.lines)});
     inv.lines = input.lines;
     inv.notes = input.notes;
+    setSubject(inv, input);
     inv.dueDate = input.dueDate;
     inv.status = "brouillon";
     return { message: "Brouillon de facture enregistré." };
@@ -330,10 +355,10 @@ export const cancelInvoice: Service<{ id: string; reason: string;remove?:boolean
       }
     });
     d.hospitalizations.forEach((h) => {
-      if (h.invoiceId === inv.id) {
-        h.invoiceId = undefined;
-        h.careActs.forEach((c) => c.billingLine && (c.billingLine.status = "provisoire"));
-      }
+      // Seuls les soins de ce brouillon redeviennent à facturer ; les autres jours déjà facturés ne bougent pas.
+      const own = h.invoiceId === inv.id;
+      for (const c of h.careActs) if (c.billingLine && (c.billingLine.invoiceId === inv.id || (own && !c.billingLine.invoiceId))) { c.billingLine.status = "provisoire"; c.billingLine.invoiceId = undefined; }
+      if (own) h.invoiceId = d.invoices.filter((i) => i.id !== inv.id && i.kind === "facture" && i.status !== "annulee" && i.lines.some((l) => l.source?.kind === "hospitalisation" && l.source.id === h.id)).sort((x, y) => y.date.localeCompare(x.date))[0]?.id;
     });
     audit(d, ctx, { module: "Facturation", action: "Annulation de brouillon", target: inv.code, reason });
     return { message: "Brouillon annulé ; les visites associées redeviennent facturables." };
@@ -439,7 +464,7 @@ export const createGroupedInvoice: Service<GroupedInput, string> = (db, ctx, inp
 /* ---------------- Pro forma (document commercial non engageant) ---------------- */
 
 /** Pro forma : hors balance, sans règlement — convertible en facture brouillon. */
-export const createProforma: Service<{ clientId: string; lines: InvoiceLine[]; notes: string }, string> = (db, ctx, input) =>
+export const createProforma: Service<{ clientId: string; lines: InvoiceLine[]; notes: string; title?: string; comment?: string }, string> = (db, ctx, input) =>
   produce(db, (d) => {
     requireRole(ctx, ["dg", "vet", "accueil"], "facturation");
     checkLines(input.lines);
@@ -463,6 +488,7 @@ export const createProforma: Service<{ clientId: string; lines: InvoiceLine[]; n
       fiscalStatus: "non_concerne_demo",
       fneStatus: "non_renseigne",
       notes: input.notes,
+      ...subject(input),
     });
     audit(d, ctx, { module: "Facturation", action: "Émission de facture pro forma", target: code });
     return { message: `Pro forma ${code} émis (document non engageant — hors comptabilité).`, data: id };
@@ -475,7 +501,7 @@ export const convertProforma: Service<{ id: string }, string> = (db, ctx, { id }
     const pf = must(d.invoices.find((x) => x.id === id));
     if (pf.kind !== "proforma") fail("Ce document n'est pas un pro forma.");
     if (pf.convertedToInvoiceId) fail("Ce pro forma est déjà converti en facture.");
-    const invId = buildInvoice(d, ctx, { clientId: pf.clientId, lines: pf.lines.map((l) => ({ ...l, id: uid("il"), source: undefined })), notes: `Issu du pro forma ${pf.code}` });
+    const invId = buildInvoice(d, ctx, { clientId: pf.clientId, lines: pf.lines.map((l) => ({ ...l, id: uid("il"), source: undefined })), notes: `Issu du pro forma ${pf.code}`, title: pf.title, comment: pf.comment });
     pf.convertedToInvoiceId = invId;
     audit(d, ctx, { module: "Facturation", action: "Conversion pro forma → facture", target: `${pf.code} → ${d.invoices.find((x) => x.id === invId)?.code}` });
     return { message: "Facture brouillon créée à partir du pro forma.", data: invId };

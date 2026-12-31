@@ -1,4 +1,9 @@
 "use client";
+import { SpeciesFilter } from "@/components/common/SpeciesTags";
+import { bySpecies, COMMON, passesFilter, programSpecies, speciesText } from "@/lib/speciesTag";
+import ProphyAdvice from "./ProphyAdvice";
+import { guideOf } from "@/lib/prophyGuide";
+import { countsFromOne, dayText } from "@/lib/prophylaxis";
 import {bdInstructions} from "@/lib/bandDose";
 
 import { Link } from "@/i18n/navigation";
@@ -30,15 +35,16 @@ const sel = "h-9 rounded-lg border border-gray-300 bg-transparent px-2.5 text-sm
 function ProgramSchema({ p }: { p: ProphylaxisProgram }) {
   return (
     <ProphySchema
-      steps={p.steps.map((s) => ({ id: s.id, day: s.day, kind: s.kind, label: s.label, product: s.product ?? ((s.products ?? []).filter((l) => l.role === "principal").map((l) => l.name).join(" + ") || undefined), dose: bdInstructions(s), route: s.route, note: s.note }))}
+      steps={p.steps.map((s) => ({ id: s.id, day: s.day, week: s.week, kind: s.kind, label: s.label, product: s.product ?? ((s.products ?? []).filter((l) => l.role === "principal").map((l) => l.name).join(" + ") || undefined), dose: bdInstructions(s), route: s.route, note: s.note }))}
       startLabel={p.startLabel}
+      fromOne={countsFromOne(p)}
       header={
         <>
           <PrintHeader forClient title="Programme de prophylaxie" sub={<p className="font-semibold">{p.name}</p>} />
-          <p className="mt-2 rounded-xl bg-gray-50 px-3 py-2" style={{ printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}><strong>Espèce :</strong> {p.species}{p.category ? ` · ${p.category}` : ""} · <strong>Jour 0 :</strong> {p.startLabel}{p.description ? ` — ${p.description}` : ""}</p>
+          <p className="mt-2 rounded-xl bg-gray-50 px-3 py-2" style={{ printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}><strong>Espèce :</strong> {speciesText(programSpecies(p))}{p.category ? ` · ${p.category}` : ""} · <strong>Départ :</strong> {p.startLabel}{p.description ? ` — ${p.description}` : ""}</p>
         </>
       }
-      footer={<p className="mt-3 text-[10px] text-gray-600">Les dates exactes sont calculées quand le programme est appliqué à l&apos;animal ou à la bande. Respectez les doses et délais d&apos;attente indiqués par votre vétérinaire.</p>}
+      footer={<div className="mt-3 space-y-1.5"><ProphyAdvice species={p.species} advice={p.advice ?? (programSpecies(p).length === 1 ? undefined : "")} /><p className="text-[10px] text-gray-600">Les dates exactes sont calculées quand le programme est appliqué à l&apos;animal ou au groupe.</p></div>}
     />
   );
 }
@@ -47,14 +53,14 @@ function ProgramSheet({ p }: { p: ProphylaxisProgram }) {
   return (
     <div className="text-[11px] leading-snug">
       <PrintHeader title={`Modèle ${p.code}`} sub={<p className="font-semibold">{p.name}</p>} />
-      <p className="mt-3"><strong>Espèce :</strong> {p.species}{p.category ? ` · ${p.category}` : ""} · <strong>Départ :</strong> {p.startLabel}</p>
+      <p className="mt-3"><strong>Espèce :</strong> {speciesText(programSpecies(p))}{p.category ? ` · ${p.category}` : ""} · <strong>Départ :</strong> {p.startLabel}</p>
       {p.description && <p className="mt-1">{p.description}</p>}
       <table className="mt-3 w-full border-collapse">
         <thead><tr className="border-b border-gray-900">{["Jour", "Type", "Action", "Produit · dose · voie", "Remarque"].map((h) => <th key={h} className="py-1 pe-2 text-start font-semibold">{h}</th>)}</tr></thead>
         <tbody>
           {p.steps.map((s) => (
             <tr key={s.id} className="break-inside-avoid border-b border-gray-200 align-top">
-              <td className="py-1.5 pe-2 font-semibold tabular-nums">J{s.day}</td>
+              <td className="py-1.5 pe-2 font-semibold tabular-nums">{dayText(s)}</td>
               <td className="py-1.5 pe-2">{PROPHY_KIND[s.kind].label}</td>
               <td className="py-1.5 pe-2">{s.label}</td>
               <td className="py-1.5 pe-2">{[s.product, bdInstructions(s), s.route].filter(Boolean).join(" · ") || "—"}</td>
@@ -63,6 +69,7 @@ function ProgramSheet({ p }: { p: ProphylaxisProgram }) {
           ))}
         </tbody>
       </table>
+      <div className="mt-4"><ProphyAdvice species={p.species} advice={p.advice ?? (programSpecies(p).length === 1 ? undefined : "")} /></div>
     </div>
   );
 }
@@ -104,17 +111,20 @@ export default function ProphylaxisPage() {
   const [printPg, setPrintPg] = useState<ProphylaxisProgram | null>(null);
   const [sheet, setSheet] = useState<"schema" | "tableau">("schema");
   const [showArchived, setShowArchived] = useState(false);
+  const [spf, setSpf] = useState("");
   const isPet = (sp: string) => COMPANION.includes(sp);
   const keep = (sp: string, target?: string) => scope === "all" || (scope === "pet" ? target === "patient" || isPet(sp) : target !== "patient" && !isPet(sp));
-  const todo = dueActions(db, today, horizon).filter((a) => keep(a.plan.species, a.plan.target));
+  const planFits = (sp: string) => passesFilter(sp === "Autre" ? [] : [sp], spf);
+  const keepModel = (l: string[]) => scope === "all" || !l.length || l.some((x) => (scope === "pet") === isPet(x));
+  const todo = dueActions(db, today, horizon).filter((a) => keep(a.plan.species, a.plan.target) && planFits(a.plan.species));
   const groups: [string, DueAction[]][] = [
     ["En retard", todo.filter((a) => a.state === "en_retard")],
     ["Aujourd'hui", todo.filter((a) => a.state === "aujourdhui")],
     ["Cette semaine", todo.filter((a) => a.state === "bientot")],
     [`D'ici ${horizon} jours`, todo.filter((a) => a.state === "a_venir")],
   ];
-  const plans = (db.prophylaxisPlans ?? []).filter((p) => keep(p.species, p.target) && (status === "en_cours" ? p.status === "en_cours" : p.status !== "en_cours"));
-  const programs = (db.prophylaxisPrograms ?? []).filter((p) => (showArchived ? !p.active : p.active) && keep(p.species));
+  const plans = (db.prophylaxisPlans ?? []).filter((p) => keep(p.species, p.target) && planFits(p.species) && (status === "en_cours" ? p.status === "en_cours" : p.status !== "en_cours"));
+  const programs = bySpecies((db.prophylaxisPrograms ?? []).filter((p) => (showArchived ? !p.active : p.active) && keepModel(programSpecies(p)) && passesFilter(programSpecies(p), spf)), programSpecies, spf);
   const editModels = user?.roleId === "dg" || baseRole(user?.roleId) === "vet";
   const late = groups[0][1].length;
   return (
@@ -125,7 +135,7 @@ export default function ProphylaxisPage() {
         actions={
           <>
             {editModels && <Link href="/partage" className="inline-flex h-9 items-center rounded-xl border border-gray-300 px-3 text-sm font-medium hover:bg-gray-50 dark:border-gray-700">Importer / exporter</Link>}
-            {editModels && <Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => setEdit({ ...EMPTY_PROGRAM, steps: [] })}>Nouveau modèle</Button>}
+            {editModels && <Button size="sm" variant="outline" startIcon={<PlusIcon />} onClick={() => setEdit({ ...EMPTY_PROGRAM, ...(spf && spf !== COMMON ? { species: spf, startLabel: guideOf(spf).starts[0]! } : scope === "pet" ? { species: "Chien", startLabel: guideOf("Chien").starts[0]! } : {}), steps: [] })}>Nouveau modèle</Button>}
             {(can("exploitations", "update") || can("patients", "update")) && <Button size="sm" startIcon={<PlusIcon />} onClick={() => setAssign({})}>Appliquer un programme</Button>}
           </>
         }
@@ -145,6 +155,7 @@ export default function ProphylaxisPage() {
           <option value="farm">Élevages</option>
           <option value="pet">Animaux de compagnie</option>
         </select>
+        <SpeciesFilter value={spf} onChange={setSpf} extra={(db.prophylaxisPrograms ?? []).flatMap(programSpecies)} />
         {tab === "todo" && (
           <select aria-label="Horizon" className={sel} value={horizon} onChange={(e) => setHorizon(Number(e.target.value))}>
             {[7, 30, 90].map((d) => <option key={d} value={d}>{d} prochains jours</option>)}
@@ -184,7 +195,7 @@ export default function ProphylaxisPage() {
             return (
               <li key={p.id} className="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-cliva dark:border-gray-800 dark:bg-white/3">
                 <div>
-                  <p className="text-theme-xs text-gray-500">{p.code} · {p.species}{p.category ? ` · ${p.category}` : ""}</p>
+                  <p className="text-theme-xs text-gray-500">{p.code} · {speciesText(programSpecies(p))}{p.category ? ` · ${p.category}` : ""}</p>
                   <h3 className="flex items-center gap-1.5 text-base font-semibold text-gray-800 dark:text-white/90"><SpeciesIcon species={p.species} />{p.name}</h3>
                   <p className="text-theme-sm text-gray-500">{p.steps.length} actions sur {last} jours · départ : {p.startLabel}{used ? ` · appliqué ${used} fois` : ""}</p>
                   {(() => {
@@ -195,13 +206,13 @@ export default function ProphylaxisPage() {
                   })()}
                 </div>
                 <ol className="space-y-0.5 text-theme-sm text-gray-700 dark:text-gray-300">
-                  {p.steps.slice(0, 4).map((s) => <li key={s.id}><span className="inline-block w-12 tabular-nums text-gray-500">J{s.day}</span>{s.label}</li>)}
+                  {p.steps.slice(0, 4).map((s) => <li key={s.id}><span className="me-2 inline-block min-w-20 tabular-nums text-gray-500">{dayText(s)}</span>{s.label}</li>)}
                   {p.steps.length > 4 && <li className="text-gray-500">… et {p.steps.length - 4} autre(s)</li>}
                 </ol>
                 <div className="mt-auto flex flex-wrap gap-1.5">
                   {(can("exploitations", "update") || can("patients", "update")) && p.active && <Button size="xs" onClick={() => setAssign({ programId: p.id })}>Appliquer</Button>}
-                  {editModels && <Button size="xs" variant="outline" onClick={() => setEdit({ bird:p.bird,id: p.id, name: p.name, species: p.species, category: p.category, startLabel: p.startLabel, description: p.description, steps: p.steps })}>Modifier</Button>}
-                  {editModels && <Button size="xs" variant="outline" onClick={() => setEdit({ bird:p.bird,name: `${p.name} (copie)`, species: p.species, category: p.category, startLabel: p.startLabel, description: p.description, steps: p.steps.map((s) => ({ ...s, id: "" })) })}>Dupliquer</Button>}
+                  {editModels && <Button size="xs" variant="outline" onClick={() => setEdit({ bird:p.bird,id: p.id, name: p.name, species: p.species, speciesList: programSpecies(p), category: p.category, startLabel: p.startLabel, advice: p.advice, description: p.description, steps: p.steps })}>Modifier</Button>}
+                  {editModels && <Button size="xs" variant="outline" onClick={() => setEdit({ bird:p.bird,name: `${p.name} (copie)`, species: p.species, speciesList: programSpecies(p), category: p.category, startLabel: p.startLabel, advice: p.advice, description: p.description, steps: p.steps.map((s) => ({ ...s, id: "" })) })}>Dupliquer</Button>}
                   <Button size="xs" variant="ghost" onClick={() => setPrintPg(p)}>Imprimer</Button>
                   {editModels && <ArchiveButton id={p.id} active={p.active} />}
                 </div>

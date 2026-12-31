@@ -30,7 +30,7 @@ export function counterDueOf(db: DemoDB, list: Consultation[]): CounterDue {
     .filter((i) => i.kind === "facture" && i.status !== "annulee" && !i.removedAt && (billed.has(i.id) || (!!i.pairId && billed.has(i.pairId))))
     .map((inv) => ({ inv, due: inv.status === "brouillon" || inv.status === "a_valider" ? invoiceTotal(inv) : Math.max(0, invoiceBalance(db, inv)) }))
     .filter((x) => x.due > 0);
-  const rx = db.prescriptions.filter((r) => !!r.consultationId && ids.has(r.consultationId) && !r.external && OPEN.includes(r.status) && rest(r) > 0);
+  const rx = db.prescriptions.filter((r) => !!r.consultationId && ids.has(r.consultationId) && !r.hospitalizationId && !r.external && OPEN.includes(r.status) && rest(r) > 0);
   const meds = rx.filter((r) => !r.billedInvoiceId && !r.counterSkippedAt && !r.skipClosedAt && db.products.some((p) => p.id === r.productId)).map((r) => ({ rx: r, qty: rest(r), price: rxUnitPrice(db, r) }));
   const acts = list.reduce((s, c) => s + unbilledActs(c), 0);
   return {

@@ -58,6 +58,18 @@ const H: Record<string, PageHelp> = {
     what: "Les urgences et visites chez le client.",
     steps: ["« Nouvelle visite à domicile » : choisissez Urgence ou À la demande.", "L'adresse et le téléphone du client se remplissent seuls ; collez le lien Google Maps si vous l'avez.", "Sur place : « Départ », « Arrivée », puis « Démarrer la consultation »."],
   },
+  "/hospitalisation": {
+    title: "Hospitalisation",
+    what: "Suivre un animal hospitalisé jour par jour : soins, prix du jour, message au client et paiement.",
+    steps: ["Admission : cochez les premiers soins et l'ordonnance qui passent au séjour. La consultation reste payée à part.", "« Jour par jour » : ajoutez les soins à faire. « Prévoir », puis « Fait » quand c'est donné.", "« Envoyer au client » : il reçoit ce qui est fait, ce qui est prévu et le prix.", "« Encaisser » : tout, une partie ou une avance. Le reste est repris le lendemain."],
+    tip: "Le matin, touchez « Reprendre les soins de la veille ».",
+  },
+  "/stock/express": {
+    title: "Vente express",
+    what: "Encaisser une consultation notée sur papier, puis relier la vente à l'animal et remplir la fiche plus tard.",
+    steps: ["Ajoutez les actes et les produits que le client emporte. Le nom et le téléphone sont facultatifs.", "Les médicaments vont tout seuls sur l'ordonnance : écrivez la posologie et les consignes, ou décochez « Sur l'ordonnance ».", "Encaissez. La vente va dans « À compléter ».", "Quand vous avez le temps : « Relier à l'animal », puis « Remplir la fiche »."],
+    tip: "Notez le numéro de la fiche papier : vous retrouverez la vente tout de suite. À la ferme, touchez « Ferme, animaux de rente » : soins du troupeau, transport, ordonnance, puis « Compléter la visite ».",
+  },
   "/stock/vente": {
     title: "Vente au comptoir",
     what: "Vendre des produits de la pharmacie, avec ou sans fiche client.",

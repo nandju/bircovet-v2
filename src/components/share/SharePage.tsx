@@ -1,5 +1,6 @@
 "use client";
 
+import { programSpecies, speciesText } from "@/lib/speciesTag";
 import ComponentCard from "@/components/common/ComponentCard";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import Button from "@/components/ui/button/Button";
@@ -26,7 +27,7 @@ export default function SharePage() {
     ...(db.protocols ?? []).filter((p) => p.status !== "archive").map((p) => ({ key: `pro-${p.id}`, kind: "protocol" as const, title: p.title, sub: `${p.code} · ${p.steps.length} étapes`, item: () => ({ kind: "protocol" as const, data: exportProtocol(p) }) })),
     ...(db.processes ?? []).filter((p) => p.status !== "archive").map((p) => ({ key: `prc-${p.id}`, kind: "process" as const, title: p.title, sub: `${p.code} · ${p.steps.length} étapes`, item: () => ({ kind: "process" as const, data: exportProcess(db, p) }) })),
     ...((db.orgPositions ?? []).length ? [{ key: "org", kind: "orgchart" as const, title: "Organigramme et fiches de poste", sub: `${db.orgPositions!.length} postes (sans les noms des personnes)`, item: () => ({ kind: "orgchart" as const, data: exportOrgchart(db) }) }] : []),
-    ...(db.prophylaxisPrograms ?? []).filter((p) => p.active).map((p) => ({ key: `pgm-${p.id}`, kind: "prophylaxis" as const, title: p.name, sub: `${p.species}${p.category ? ` · ${p.category}` : ""} · ${p.steps.length} actions`, item: () => ({ kind: "prophylaxis" as const, data: exportProphylaxis(p) }) })),
+    ...(db.prophylaxisPrograms ?? []).filter((p) => p.active).map((p) => ({ key: `pgm-${p.id}`, kind: "prophylaxis" as const, title: p.name, sub: `${speciesText(programSpecies(p))}${p.category ? ` · ${p.category}` : ""} · ${p.steps.length} actions`, item: () => ({ kind: "prophylaxis" as const, data: exportProphylaxis(p) }) })),
     ...db.templates.map((m) => ({ key: `tpl-${m.id}`, kind: "message" as const, title: m.name, sub: m.channel, item: () => ({ kind: "message" as const, data: exportMessage(m) }) })),
     ...(db.adviceTemplates ?? []).filter((a) => a.active).map((a) => ({ key: `adv-${a.id}`, kind: "advice" as const, title: a.title, sub: a.example ? "texte d'exemple Cliva" : undefined, item: () => ({ kind: "advice" as const, data: { title: a.title, category: a.category, species: a.species ?? [], keywords: a.keywords ?? [], body: a.body } }) })),
     ...(db.lexiconTerms ?? []).map((t) => ({ key: `lex-${t.id}`, kind: "lexicon" as const, title: t.term, item: () => ({ kind: "lexicon" as const, data: { term: t.term, cat: t.cat, def: t.def, syn: t.syn } }) })),

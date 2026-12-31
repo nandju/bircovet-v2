@@ -1,4 +1,5 @@
 "use client";
+import {waitText} from "@/lib/waiting";
 import {useState} from "react";
 import {useDemo} from "@/context/DemoStoreContext";
 import type {Consultation,DemoDB,Prescription} from "@/lib/types";
@@ -30,6 +31,7 @@ export function ownerItems(db:DemoDB,{v,rx,existingRx}:OwnerProps){
  const patient=db.patients.find(x=>x.id===v.patientId);
  const client=db.clients.find(x=>x.id===v.clientId);
  const product=(id:string)=>db.products.find(x=>x.id===id);
+ const wait=(id?:string,day?:string)=>{const t=waitText(db.products.find(x=>x.id===id),patient?.species,day);return t&&"Délai d'attente : "+t;};
  const add=(group:string,title:string,text?:string,initial=false,image?:string,pdf?:string)=>{
   if(!text?.trim()&&!image&&!pdf)return;
   out.push({id:JSON.stringify([group,title,out.filter(x=>x.group===group&&x.title===title).length]),group,title,text:text||"",initial,image,pdf});
@@ -90,12 +92,12 @@ export function ownerItems(db:DemoDB,{v,rx,existingRx}:OwnerProps){
  add("Bilan","Hypothèses",v.hypotheses);
  add("Bilan",v.status==="valide"?"Conclusion":"Conclusion à confirmer",v.diagnosis,true);
  add("Bilan","Pronostic",v.prognosis);
- for(const x of v.administered||[])add("Soins réalisés",product(x.productId)?.name||"Soin",ownerJoin(x.qty+" "+(product(x.productId)?.clinicUse?.unit||""),x.route),true);
+ for(const x of v.administered||[])add("Soins réalisés",product(x.productId)?.name||"Soin",ownerJoin(x.qty+" "+(product(x.productId)?.clinicUse?.unit||""),x.route,wait(x.productId,v.date)),true);
  for(const x of v.vaccines||[])add("Vaccinations",product(x.productId)?.name||"Vaccin",ownerJoin("Qté "+x.qty,x.draws?.map(y=>y.lotRef).join(", "),x.nextDue&&"Rappel le "+formatDate(x.nextDue)),true);
  const lines=(existingRx??db.prescriptions.filter(x=>linked(x))).filter(x=>x.status!=="annulee"&&x.patientId===v.patientId&&x.clientId===v.clientId);
  for(const x of [...lines,...(rx?.lines||[]).filter(x=>x.productId||x.molecule)]){
   const valid="status" in x&&["validee","delivree","partiellement_delivree"].includes(String(x.status));
-  add(valid?"Ordonnance":"Prescription à valider",rxDrugName(db,x),ownerJoin(x.form,x.dose,x.route,x.frequency,x.duration,"Qté "+x.quantity,x.instructions,x.care,x.external&&"Achat externe",x.repeat&&"Tous les "+x.repeat.afterDays+" j × "+x.repeat.times),valid);
+  add(valid?"Ordonnance":"Prescription à valider",rxDrugName(db,x),ownerJoin(x.form,x.dose,x.route,x.frequency,x.duration,"Qté "+x.quantity,x.instructions,wait(x.productId),x.care,x.external&&"Achat externe",x.repeat&&"Tous les "+x.repeat.afterDays+" j × "+x.repeat.times),valid);
  }
  for(const note of new Set([rx?.note,...lines.map(x=>x.orderNote)]))add("Ordonnance","Consigne générale",note);
  for(const x of new Map([...(v.advice||[]),...lines.flatMap(y=>y.orderAdvice||[])].map(y=>[y.id,y])).values())add("Conseils",x.title,x.body,true);

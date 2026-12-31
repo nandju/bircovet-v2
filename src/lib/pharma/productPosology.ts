@@ -6,7 +6,7 @@ import type { DemoDB, Product, ProductDose } from "../types";
 import { purposeLabel } from "./purpose";
 import { norm, speciesOf, type Molecule, type Posology, type SpeciesCode } from "./model";
 
-export const DOSE_UNITS_CALC = ["mg/kg", "µg/kg", "g/kg", "mL/kg", "UI/kg", "mg/L", "g/L"] as const;
+export const DOSE_UNITS_CALC = ["mg/kg", "µg/kg", "g/kg", "mL/kg", "UI/kg", "mg/L", "g/L", "mL/L"] as const;
 export const PRODUCT_MOL = "prd-";
 export const productIdOfMol = (molId: string) => (molId.startsWith(PRODUCT_MOL) ? molId.slice(PRODUCT_MOL.length) : undefined);
 
@@ -65,7 +65,7 @@ export const speciesNames = (codes: string[]) => codes.map((c) => speciesOf(c)?.
 export function legacyDoses(p: Product): ProductDose[] {
   if (!p.dosage || !(p.dosage.perKg > 0)) return [];
   const map: Record<string, SpeciesCode> = { chien: "ch", chiens: "ch", canin: "ch", canins: "ch", chat: "ca", chats: "ca", felin: "ca", felins: "ca", lapin: "la", lapins: "la", bovin: "bo", bovins: "bo", ovin: "ov", ovins: "ov", mouton: "ov", moutons: "ov", caprin: "cp", caprins: "cp", chevre: "cp", chevres: "cp", cheval: "eq", chevaux: "eq", equin: "eq", equins: "eq", porc: "po", porcs: "po", porcin: "po", porcins: "po" };
-  const unit = p.dosage.unit.replace(/^ml\//i, "mL/").replace(/^ui\//i, "UI/");
+  const unit = p.dosage.unit.replace(/^ml\//i, "mL/").replace(/^ui\//i, "UI/").replace(/^mL\/L eau$/i, "mL/L");
   if (!(DOSE_UNITS_CALC as readonly string[]).includes(unit)) return [];
   const sp = Array.from(new Set(norm(p.dosage.species ?? "").split(/[^a-z]+/).map((w) => map[w]).filter((x): x is SpeciesCode => !!x)));
   return sp.map((s) => ({ species: s, min: p.dosage!.perKg, unit, note: p.dosage!.note }));

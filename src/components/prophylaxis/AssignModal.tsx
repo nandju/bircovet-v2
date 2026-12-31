@@ -1,4 +1,5 @@
 "use client";
+import { bySpecies, fitsSpecies, programSpecies, speciesText } from "@/lib/speciesTag";
 import {birdPreset,birdAdjust,type BirdProfile} from "@/lib/bandDose";
 import {BdBird,BdSummary} from "./BandTools";
 
@@ -10,7 +11,7 @@ import { lotHeadcount } from "@/lib/care";
 import { speciesOf } from "@/lib/farmProfile";
 import { formatDate, formatXOF } from "@/lib/format";
 import { stepsCost } from "@/lib/prophylaxisCost";
-import { COMPANION, PROPHY_KIND, scheduleSteps, startsAtOne } from "@/lib/prophylaxis";
+import { COMPANION, PROPHY_KIND, scheduleSteps, countsFromOne, dayText } from "@/lib/prophylaxis";
 import { assignProphylaxis } from "@/lib/services/prophylaxisService";
 import type { ProphyTarget } from "@/lib/types";
 import { cn } from "@/utils";
@@ -42,16 +43,22 @@ export default function AssignModal({ prefill, onClose, onSaved }: { prefill: As
     setV({ programId: prefill.programId ?? "", farmId: prefill.farmId ?? "", lotId: prefill.lotId ?? "", animalId: prefill.animalId ?? "", patientId: prefill.patientId ?? "", startDate: today, count: NaN, note: "", pastDone: false });
     setDates({});
   }, [prefill, today]);
-  const programs = (db.prophylaxisPrograms ?? []).filter((p) => p.active);
+  const target0 = prefill?.patientId ? db.patients.find((x) => x.id === prefill.patientId)?.species : prefill?.lotId ? db.farms.find((f) => f.id === prefill.farmId)?.lots.find((l) => l.id === prefill.lotId)?.species : undefined;
+  const programs = bySpecies((db.prophylaxisPrograms ?? []).filter((p) => p.active && (p.id === v.programId || fitsSpecies(programSpecies(p), target0))), programSpecies, target0 ?? "");
+  const [herdSp, setHerdSp] = useState("");
   const pg = programs.find((p) => p.id === v.programId);
   const farm = db.farms.find((f) => f.id === v.farmId);
   const lot=farm?.lots.find(l=>l.id===v.lotId);
   const bird=kind==="farm"&&pg?.species==="Volaille"?(picked??pg.bird??birdPreset([lot?.category,lot?.name,pg.category,pg.name].join(" "))):undefined;
-  const preview = pg && /^\d{4}-\d{2}-\d{2}$/.test(v.startDate) ? birdAdjust(scheduleSteps(pg.steps,v.startDate,startsAtOne(pg.steps)?1:0).map(x=>({...x,dueDate:dates[x.id]||x.dueDate})),bird,v.startDate) : [];
+  const preview = pg && /^\d{4}-\d{2}-\d{2}$/.test(v.startDate) ? birdAdjust(scheduleSteps(pg.steps,v.startDate,countsFromOne(pg)?1:0).map(x=>({...x,dueDate:dates[x.id]||x.dueDate})),bird,v.startDate) : [];
   if (!prefill) return null;
   const set = (patch: Partial<typeof v>) => {if("lotId" in patch||"programId" in patch||"farmId" in patch)pickBird(undefined);setV((x) => ({ ...x,...("lotId" in patch?{count:NaN}:{}), ...patch }))};
-  const petPatients = db.patients.filter((p) => !p.archived && p.vitalStatus === "vivant" && (!pg || pg.species === "Autre" || pg.species === p.species || !COMPANION.includes(pg.species)));
-  const species = (sp: string) => !pg || pg.species === "Autre" || speciesOf(sp) === pg.species || (pg.species === "Caprin" && speciesOf(sp) === "Ovin");
+  const wanted = pg ? programSpecies(pg) : [];
+  const petPatients = db.patients.filter((p) => !p.archived && p.vitalStatus === "vivant" && (!pg || fitsSpecies(wanted, p.species)));
+  /** Cheptel entier avec un modèle pour plusieurs espèces : on applique une espèce à la fois, pour des effectifs et un suivi justes. */
+  const herd = farm && pg && wanted.length !== 1 ? [...new Set(farm.lots.filter((l) => l.status === "actif" && fitsSpecies(wanted, speciesOf(l.species))).map((l) => speciesOf(l.species)))] : [];
+  const herdSpecies = target === "cheptel" && herd.length ? (herd.includes(herdSp) ? herdSp : herd[0]!) : undefined;
+  const species = (sp: string) => !pg || (herdSpecies ? speciesOf(sp) === herdSpecies : fitsSpecies(wanted, speciesOf(sp)));
   const lots = farm?.lots.filter((l) => l.status === "actif" && species(l.species)) ?? [];
   const animals = (farm?.animals ?? []).filter((a) => a.status === "present" && species(a.species));
   const defaultCount = farm ? (target === "lot" && v.lotId ? lotHeadcount(farm, v.lotId) : target === "cheptel" ? farm.lots.filter((l) => l.status === "actif" && species(l.species)).reduce((s, l) => s + lotHeadcount(farm, l.id), 0) : 0) : 0;
@@ -59,7 +66,7 @@ export default function AssignModal({ prefill, onClose, onSaved }: { prefill: As
   const cost = stepsCost(db, preview, headcount);
   const stepTotal = (id: string) => cost.lines.filter((l) => l.stepId === id).reduce((x, l) => x + l.total, 0);
   const save = () => {
-    const r = run(assignProphylaxis, { bird,programId: v.programId, target: kind === "pet" ? "patient" : target, farmId: v.farmId || undefined, lotId: v.lotId || undefined, animalId: v.animalId || undefined, patientId: v.patientId || undefined, count: Number.isFinite(v.count) ? v.count : defaultCount || undefined, startDate: v.startDate, dates, note: v.note, pastDone: v.pastDone });
+    const r = run(assignProphylaxis, { bird,programId: v.programId, species: herdSpecies, target: kind === "pet" ? "patient" : target, farmId: v.farmId || undefined, lotId: v.lotId || undefined, animalId: v.animalId || undefined, patientId: v.patientId || undefined, count: Number.isFinite(v.count) ? v.count : defaultCount || undefined, startDate: v.startDate, dates, note: v.note, pastDone: v.pastDone });
     if (r.ok) {
       onClose();
       if (r.data) onSaved?.(r.data);
@@ -80,7 +87,8 @@ export default function AssignModal({ prefill, onClose, onSaved }: { prefill: As
       }
     >
       <div className="space-y-5">
-        <SelectField label="Programme" required value={v.programId} onChange={(x) => { set({ programId: x }); setDates({}); const p = programs.find((y) => y.id === x); if (p && COMPANION.includes(p.species)) { setKind("pet"); setTarget("patient"); } else if (p && kind === "pet" && !prefill.patientId) { setKind("farm"); setTarget("lot"); } }} options={programs.map((p) => ({ value: p.id, label: `${p.name} · ${p.species}` }))} />
+        <SelectField label="Programme" required value={v.programId} onChange={(x) => { set({ programId: x }); setDates({}); const p = programs.find((y) => y.id === x); const l = p ? programSpecies(p) : [];
+          if (l.length && l.every((y) => COMPANION.includes(y))) { setKind("pet"); setTarget("patient"); } else if (l.length && !l.some((y) => COMPANION.includes(y)) && kind === "pet" && !prefill.patientId) { setKind("farm"); setTarget("lot"); } }} options={programs.map((p) => ({ value: p.id, label: `${p.name} · ${speciesText(programSpecies(p))}` }))} />
         <div className="flex flex-wrap gap-2" role="group" aria-label="Pour qui">
           <button type="button" className={pill(kind === "farm")} onClick={() => { setKind("farm"); setTarget("lot"); }}>Un élevage</button>
           <button type="button" className={pill(kind === "pet")} onClick={() => { setKind("pet"); setTarget("patient"); }}>Un animal de compagnie</button>
@@ -95,6 +103,7 @@ export default function AssignModal({ prefill, onClose, onSaved }: { prefill: As
                 <button type="button" className={pill(target === "animal")} onClick={() => setTarget("animal")}>Un animal identifié</button>
               </div>
             )}
+            {herdSpecies && herd.length > 1 && <SelectField label="Espèce du cheptel" required value={herdSpecies} onChange={setHerdSp} options={herd.map((x) => ({ value: x, label: x }))} hint="Pour une autre espèce, appliquez le programme une deuxième fois." />}
             {farm && target === "lot" && <SelectField label="Bande ou lot" required value={v.lotId} onChange={(x) => set({ lotId: x })} options={lots.map((l) => ({ value: l.id, label: `${l.name} · ${speciesOf(l.species)}${l.category ? ` · ${l.category}` : ""} (${lotHeadcount(farm, l.id)} sujets, depuis le ${formatDate(l.startDate)})` }))} placeholder={lots.length ? "Choisir" : "Aucune bande de cette espèce"} />}
             {farm && target === "animal" && <SelectField label="Animal" required value={v.animalId} onChange={(x) => set({ animalId: x })} options={animals.map((a) => ({ value: a.id, label: `n° ${a.tag}${a.name ? ` · ${a.name}` : ""} · ${a.species}` }))} placeholder={animals.length ? "Choisir" : "Aucun animal identifié de cette espèce"} />}
           </>
@@ -115,7 +124,7 @@ export default function AssignModal({ prefill, onClose, onSaved }: { prefill: As
               {preview.map((s) => (
                 <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
                   <input aria-label={`Date prévue : ${s.label}`} type="date" className={cn("h-9 rounded-lg border bg-transparent px-2 text-sm tabular-nums dark:bg-gray-900", dates[s.id] ? "border-brand-500" : "border-gray-300 dark:border-gray-700", (dates[s.id] ?? s.dueDate) < today && "text-gray-400")} value={dates[s.id] ?? s.dueDate} onChange={(e) => setDates((d) => ({ ...d, [s.id]: e.target.value }))} />
-                  <span className="w-10 text-theme-xs tabular-nums text-gray-500">J{s.day}</span>
+                  <span className="min-w-20 text-theme-xs font-medium tabular-nums text-gray-600 dark:text-gray-400">{dayText(s)}</span>
                   <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", PROPHY_KIND[s.kind].tone)}>{PROPHY_KIND[s.kind].label}</span>
                   <span className="min-w-0 flex-1 text-sm text-gray-800 dark:text-white/90">{s.label}{s.product && <span className="text-gray-500"> · {s.product}</span>}{(s.products ?? []).some((l) => l.role === "principal") && <span className="text-gray-500"> · {(s.products ?? []).filter((l) => l.role === "principal").map((l) => l.name).join(" + ")}</span>}</span>
                   {stepTotal(s.id) > 0 && <span className="text-theme-sm font-medium tabular-nums text-gray-700 dark:text-gray-300">{formatXOF(stepTotal(s.id))}</span>}

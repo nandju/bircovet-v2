@@ -1,9 +1,11 @@
+import { cleanSpecies, fitsSpecies, programSpecies, speciesText } from "../speciesTag";
+import { speciesOf } from "../farmProfile";
 import {birdAdjust,birdSafe,birdRefresh,type BirdProfile,bdTake,bdUndo,bdClean} from "../bandDose";
 import { applyMovement } from "./inventoryService";
 import { addDays, daysBetween, uid } from "../format";
-import { sortSteps, stepAmount, stepDate } from "../stagedProtocol";
+import { sortSteps, stepAmount, stepDates } from "../stagedProtocol";
 import { packageLines, patientProfile } from "../tariffs";
-import { PROPHY_KIND, scheduleSteps, startsAtOne } from "../prophylaxis";
+import { countsFromOne, PROPHY_KIND, scheduleSteps, startsAtOne, weekDay } from "../prophylaxis";
 import type { DemoDB, ProphylaxisPlan, ProphylaxisProgram, ProphyPlanStep, ProphyProduct, ProphyStepTemplate, ProphyTarget } from "../types";
 import { audit, fail, must, nextCode, produce, requireRole, type Service } from "./core";
 
@@ -40,10 +42,10 @@ function cleanProducts(d: DemoDB, lines: ProphyProduct[] | undefined, freeze: bo
   return out.length ? out : undefined;
 }
 
-const cleanSteps = (d: DemoDB, steps: ProphyStepTemplate[]): ProphyStepTemplate[] =>
+const cleanSteps = (d: DemoDB, steps: ProphyStepTemplate[], fromOne: boolean): ProphyStepTemplate[] =>
   steps
     .filter((s) => s.label.trim())
-    .map((s) => ({ ...s, id: s.id || uid("pst"), day: Math.round(s.day), label: s.label.trim(), product: s.product?.trim() || undefined, dose: s.dose?.trim() || undefined, route: s.route?.trim() || undefined, note: s.note?.trim() || undefined, products: cleanProducts(d, s.products, false, s.label.trim()) }))
+    .map((s) => ({ ...s, id: s.id || uid("pst"), week: s.week === undefined ? undefined : Math.round(s.week), day: s.week === undefined ? Math.round(s.day) : weekDay(Math.round(s.week), fromOne), label: s.label.trim(), product: s.product?.trim() || undefined, dose: s.dose?.trim() || undefined, route: s.route?.trim() || undefined, note: s.note?.trim() || undefined, products: cleanProducts(d, s.products, false, s.label.trim()) }))
     .sort((a, b) => a.day - b.day);
 
 /** Nom des produits principaux d'une action (pour l'historique). */
@@ -56,7 +58,7 @@ const autoClose = (p: ProphylaxisPlan, today: string) => {
   }
 };
 
-export type ProgramInput = Pick<ProphylaxisProgram, "bird" | "name" | "species" | "category" | "startLabel" | "description" | "steps"> & { id?: string };
+export type ProgramInput = Pick<ProphylaxisProgram, "bird" | "name" | "species" | "speciesList" | "category" | "startLabel" | "advice" | "description" | "steps"> & { id?: string };
 
 /** Créer ou modifier un modèle de programme. */
 export const saveProphylaxisProgram: Service<ProgramInput, string> = (db, ctx, input) =>
@@ -65,11 +67,12 @@ export const saveProphylaxisProgram: Service<ProgramInput, string> = (db, ctx, i
     if (!input.name.trim()) fail("Donnez un nom au programme.");
     if (!input.species) fail("Choisissez l'espèce.");
     const bird=birdSafe(input.bird);
-    const steps = cleanSteps(d, birdAdjust(input.steps,bird));
+    const steps = cleanSteps(d, birdAdjust(input.steps,bird), countsFromOne(input));
     if (!steps.length) fail("Ajoutez au moins une action (jour + action).");
-    if (steps.some((s) => !Number.isFinite(s.day) || s.day < 0)) fail("Chaque action doit avoir un jour positif (0, 1, 7…).");
+    if (steps.some((s) => !Number.isFinite(s.day) || s.day < 0)) fail("Indiquez le jour ou la semaine de chaque action (Jour 14, Semaine 2…).");
     d.prophylaxisPrograms = d.prophylaxisPrograms ?? [];
-    const base = {bird, name: input.name.trim(), species: input.species, category: input.category?.trim() || undefined, startLabel: input.startLabel.trim() || "Début du programme (J0)", description: input.description?.trim() || undefined, steps };
+    const speciesList = input.speciesList && cleanSpecies(input.speciesList);
+    const base = {bird, name: input.name.trim(), species: speciesList ? (speciesList[0] ?? "Autre") : input.species, speciesList, category: input.category?.trim() || undefined, startLabel: input.startLabel.trim() || "Début du programme (J0)", advice: input.advice?.trim() ?? undefined, description: input.description?.trim() || undefined, steps };
     if (input.id) {
       const p = must(d.prophylaxisPrograms.find((x) => x.id === input.id), "Programme introuvable.");
       Object.assign(p, base, { updatedAt: ctx.now.slice(0, 10) });
@@ -100,6 +103,8 @@ export interface AssignInput {
   patientId?: string;
   count?: number;
   startDate: string;
+  /** v135 : espèce du cheptel, quand le modèle en vise plusieurs. */
+  species?: string;
   /** Dates modifiées avant validation (id d'action → date). */
   dates?: Record<string, string>;
   vetId?: string;
@@ -118,9 +123,15 @@ export const assignProphylaxis: Service<AssignInput, string> = (db, ctx, input) 
     if (input.target === "patient") {
       const pt = must(d.patients.find((x) => x.id === input.patientId), "Choisissez l'animal.");
       species = pt.species;
+      if (!fitsSpecies(programSpecies(pg), species)) fail(`Ce programme est fait pour : ${speciesText(programSpecies(pg))}. ${pt.name} est de l'espèce ${species}.`);
     } else {
       const f = must(d.farms.find((x) => x.id === input.farmId), "Choisissez l'exploitation.");
-      if (input.target === "lot") must(f.lots.find((l) => l.id === input.lotId), "Choisissez la bande ou le lot.");
+      const several = programSpecies(pg).length !== 1;
+      if (input.target === "lot") {
+        const l = must(f.lots.find((x) => x.id === input.lotId), "Choisissez la bande ou le lot.");
+        if (several) species = speciesOf(l.species);
+      }
+      if (input.target === "cheptel" && several && input.species) species = input.species;
       if (input.target === "animal") {
         const a = must(f.animals?.find((x) => x.id === input.animalId), "Choisissez l'animal identifié.");
         species = a.species;
@@ -128,7 +139,7 @@ export const assignProphylaxis: Service<AssignInput, string> = (db, ctx, input) 
     }
     const bird=birdSafe(input.bird??pg.bird);
     if((input.target==="lot"||input.target==="cheptel")&&bird&&bird.kind!=="manual"&&(!Number.isSafeInteger(input.count)||!input.count||input.count<1))fail("Précisez l’effectif de la bande.");
-    const offset = startsAtOne(pg.steps) ? 1 : 0;
+    const fromOne = countsFromOne(pg), offset = fromOne ? 1 : 0;
     const today = ctx.now.slice(0, 10);
     const steps: ProphyPlanStep[] = birdAdjust(scheduleSteps(pg.steps,input.startDate,offset).map(s=>({...s,dueDate:input.dates?.[s.id]||s.dueDate})),bird,input.startDate).map((s) => {
       const dueDate = input.dates?.[s.id] || s.dueDate;
@@ -140,7 +151,7 @@ export const assignProphylaxis: Service<AssignInput, string> = (db, ctx, input) 
     const plan: ProphylaxisPlan = {
       id, code,bird, programId: pg.id, name: pg.name, species, target: input.target, farmId: input.target === "patient" ? undefined : input.farmId, lotId: input.target === "lot" ? input.lotId : undefined,
       animalId: input.target === "animal" ? input.animalId : undefined, patientId: input.target === "patient" ? input.patientId : undefined,
-      count: input.target === "lot" || input.target === "cheptel" ? input.count || undefined : 1, startDate: input.startDate, startLabel: pg.startLabel, steps,
+      count: input.target === "lot" || input.target === "cheptel" ? input.count || undefined : 1, startDate: input.startDate, startLabel: pg.startLabel, advice: pg.advice, fromOne, steps,
       status: "en_cours", vetId: input.vetId || ctx.user.id, note: input.note?.trim() || undefined, createdAt: ctx.now.slice(0, 10), createdById: ctx.user.id,
     };
     d.prophylaxisPlans = d.prophylaxisPlans ?? [];
@@ -178,10 +189,11 @@ export const startProtocol: Service<{ quoteId?: string; packageId?: string; pati
       if (q.status === "brouillon" || q.status === "envoye") q.status = "accepte";
     }
     const lines = q ? q.lines : packageLines(d, pkg!, patientProfile(d, pt));
+    const at = stepDates(input.startDate, src!, input.dates), ids = new Map(src!.map((s) => [s.id, uid("pps")]));
     const steps: ProphyPlanStep[] = sortSteps(src!).map((s) => {
-      const dueDate = input.dates?.[s.id] ?? stepDate(input.startDate, s);
+      const dueDate = at[s.id]!;
       if (!DAY.test(dueDate) || dueDate < input.startDate) fail(`Date invalide pour « ${s.title} ».`);
-      return { id: uid("pps"), day: daysBetween(input.startDate, dueDate), kind: s.kind, label: s.title, note: s.why, price: stepAmount(lines, s.id) || undefined, dueDate, status: "a_faire" as const };
+      return { id: ids.get(s.id)!, afterId: s.after ? ids.get(s.after) : undefined, day: daysBetween(input.startDate, dueDate), kind: s.kind, label: s.title, note: s.why, price: stepAmount(lines, s.id) || undefined, dueDate, status: "a_faire" as const };
     }).sort((a, b) => a.day - b.day);
     const id = uid("ppl"), code = nextCode(d, "prophyPlan", "PPX"), name = q?.protocol?.name ?? pkg!.name;
     (d.prophylaxisPlans ??= []).unshift({ id, code, name, species: pt.species, target: "patient", patientId: pt.id, count: 1, startDate: input.startDate, startLabel: "jour 0", protocol: { packageId: pkg?.id ?? q?.packageId, quoteId: q?.id }, steps, status: "en_cours", vetId: ctx.user.id, createdAt: ctx.now.slice(0, 10), createdById: ctx.user.id });
@@ -189,16 +201,24 @@ export const startProtocol: Service<{ quoteId?: string; packageId?: string; pati
     return { message: `Protocole au dossier de ${pt.name} : ${steps.length} étape(s), avec leurs rappels dans l'agenda.`, data: id };
   });
 
-/** Protocole : une étape faite en retard repousse les suivantes, pour ne jamais raccourcir un délai. */
+/** Protocole : une étape faite en retard repousse les suivantes, pour ne jamais raccourcir un délai.
+ * v133 : une étape comptée depuis une autre ne bouge qu'avec celle-ci. */
 function keepDelays(p: ProphylaxisPlan, s: ProphyPlanStep, date: string): number {
   if (!p.protocol) return 0;
-  let moved = 0;
-  for (const x of p.steps) {
-    if (x.status !== "a_faire" || x.day <= s.day) continue;
-    const min = addDays(date, x.day - s.day);
-    if (x.dueDate < min) { x.dueDate = min; moved++; }
+  const shifted = new Map<string, { day: number; date: string }>([[s.id, { day: s.day, date }]]);
+  // Une étape liée peut dépendre d'une autre déplacée dans ce même passage : on repasse tant que quelque chose bouge.
+  for (let again = true; again; ) {
+    again = false;
+    for (const x of p.steps) {
+      if (x.status !== "a_faire" || x.id === s.id) continue;
+      const linked = !!x.afterId && p.steps.some((y) => y.id === x.afterId);
+      const ref = linked ? shifted.get(x.afterId!) : x.day > s.day ? shifted.get(s.id) : undefined;
+      if (!ref) continue;
+      const min = addDays(ref.date, x.day - ref.day);
+      if (x.dueDate < min) { x.dueDate = min; shifted.set(x.id, { day: x.day, date: min }); again = true; }
+    }
   }
-  return moved;
+  return shifted.size - 1;
 }
 
 /** Noter une action comme faite : elle rejoint l'historique de l'élevage ou le carnet du patient. */
@@ -331,7 +351,7 @@ export const addProphyStep: Service<{ planId: string; step: Omit<ProphyStepTempl
     const p = plan(d, input.planId);
     if (!input.step.label.trim()) fail("Décrivez l'action.");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.step.dueDate)) fail("Indiquez la date prévue.");
-    const day = Math.round((Date.parse(input.step.dueDate) - Date.parse(p.startDate)) / 864e5) + (startsAtOne(p.steps) ? 1 : 0);
+    const day = Math.round((Date.parse(input.step.dueDate) - Date.parse(p.startDate)) / 864e5) + (p.fromOne ?? startsAtOne(p.steps) ? 1 : 0);
     p.steps.push({ ...input.step, bandUses:undefined,logId:undefined,label: input.step.label.trim(), id: uid("pps"), day, status: "a_faire", products: cleanProducts(d,birdAdjust([{...input.step,day,id:""}],p.bird,p.startDate)[0].products, true, input.step.label.trim()) });
     birdRefresh(p);
     p.steps.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
@@ -371,7 +391,7 @@ export const closeProphyPlan: Service<{ planId: string; note?: string; reopen?: 
 export const planToProgram: Service<{ planId: string; name: string }, string> = (db, ctx, { planId, name }) => {
   const p = (db.prophylaxisPlans ?? []).find((x) => x.id === planId);
   if (!p) return { ok: false, error: "Programme introuvable." };
-  const offset = startsAtOne(p.steps) ? 1 : 0;
+  const offset = countsFromOne(p) ? 1 : 0;
   const steps = p.steps.filter((s) => s.status !== "annule").map((s) => ({ id: uid("pst"), day: Math.round((Date.parse(s.dueDate) - Date.parse(p.startDate)) / 864e5) + offset, kind: s.kind, label: s.label, product: s.product, dose: s.dose, route: s.route, note: s.note, products: s.products }));
-  return saveProphylaxisProgram(db, ctx, { name,bird:p.bird, species: p.species, category: undefined, startLabel: p.startLabel, description: `Créé à partir de ${p.code}.`, steps });
+  return saveProphylaxisProgram(db, ctx, { name,bird:p.bird, species: p.species, category: undefined, startLabel: p.startLabel, advice: p.advice, description: `Créé à partir de ${p.code}.`, steps });
 };

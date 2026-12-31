@@ -231,7 +231,7 @@ export const farmVaccination: Service<FarmVaccinationInput, string> = (db, ctx, 
     }
     let invoiceId: string | undefined;
     if (input.invoice && (input.pricePerHead ?? 0) > 0) {
-      const line: InvoiceLine = { id: uid("il"), label: `Vaccination ${name} — ${lotName ?? input.species} (${input.date})`, kind: "service", qty: input.count, unitPrice: Math.round(input.pricePerHead!), discountPct: 0 };
+      const line: InvoiceLine = { id: uid("il"), label: `Vaccination ${name} — ${lotName ?? input.species} (${input.date})`, kind: "service", qty: input.count, unitPrice: Math.round(input.pricePerHead!), discountPct: 0, givenProductId: input.productId };
       invoiceId = buildInvoice(d, ctx, { clientId: f.clientId, lines: [line], notes: `Séance de vaccination — ${f.name}`, floorsApproved: true });
     }
     audit(d, ctx, { module: "Stock", action: "Séance de vaccination", target: `${f.name} — ${name}`, newValue: `${input.count} animaux, ${input.units} unité(s) sorties${wasted > 0 ? `, ${wasted} dose(s) perdue(s)` : ""}` });
@@ -320,7 +320,7 @@ export const farmGroupTreatment: Service<GroupTreatmentInput, string> = (db, ctx
     let invoiceId: string | undefined;
     if (input.invoice && (input.pricePerHead ?? 0) > 0) {
       const what = input.kind === "vaccination" ? "Vaccination" : input.kind === "deparasitage" ? "Déparasitage" : "Traitement";
-      const line: InvoiceLine = { id: uid("il"), label: `${what} ${label} — ${input.species} (${input.date})`, kind: "service", qty: t.heads, unitPrice: Math.round(input.pricePerHead!), discountPct: 0 };
+      const line: InvoiceLine = { id: uid("il"), label: `${what} ${label} — ${input.species} (${input.date})`, kind: "service", qty: t.heads, unitPrice: Math.round(input.pricePerHead!), discountPct: 0, givenProductId: input.productId };
       invoiceId = buildInvoice(d, ctx, { clientId: f.clientId, lines: [line], notes: `${what} par groupe — ${f.name}`, floorsApproved: true });
     }
     audit(d, ctx, { module: "Exploitations", action: "Traitement de groupe", target: `${f.name} — ${label}`, newValue: `${t.heads} animaux, ${t.qty} ${input.doseUnit}` });

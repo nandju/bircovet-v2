@@ -1,4 +1,6 @@
 import { counterQueue } from "@/lib/counterDue";
+import { farmVisitsTodo } from "@/lib/farmExpress";
+import { expressTodo } from "@/lib/express";
 import { can } from "@/lib/permissions";
 import { casesDue } from "@/lib/care";
 import { proofCount } from "@/lib/projects";
@@ -27,5 +29,7 @@ export function navBadges(db: DemoDB, user: User | null | undefined): Record<str
   if ((isDG || baseRole(user.roleId) === "accueil" || baseRole(user.roleId) === "comptable") && noProof) out.expenses = noProof;
   const due = can(user.roleId, "encaissement", "create") ? counterQueue(db).length : 0;
   if (due) out.stockSale = due;
+  const express = can(user.roleId, "facturation", "create") ? expressTodo(db).length + (can(user.roleId, "exploitations", "update") ? farmVisitsTodo(db).length : 0) : 0;
+  if (express) out.stockExpress = express;
   return out;
 }

@@ -2,12 +2,13 @@
 
 import { lineTotal } from "@/lib/calc";
 import { formatDate, formatXOF } from "@/lib/format";
-import { sortSteps, stepAmount, stepDate, whenLabel } from "@/lib/stagedProtocol";
+import { afterLabel, sortSteps, stepAmount, stepDates, whenLabel } from "@/lib/stagedProtocol";
 import type { InvoiceLine, ProtocolStep } from "@/lib/types";
 
 /** Protocole par étapes : quand, quoi faire et pourquoi, montant. Sert à l'écran et sur le devis imprimé. */
 export default function ProtocolTable({ steps, lines, start }: { steps: ProtocolStep[]; lines: InvoiceLine[]; start?: string }) {
   const other = lines.filter((l) => !l.stepId || !steps.some((s) => s.id === l.stepId));
+  const at = start ? stepDates(start, steps) : undefined;
   const th = "py-2 pe-3 text-start font-medium";
   return (
     <table className="w-full text-sm" data-testid="protocol-table">
@@ -19,7 +20,7 @@ export default function ProtocolTable({ steps, lines, start }: { steps: Protocol
           const detail = own.filter((l) => l.label !== s.title);
           return (
             <tr key={s.id} className="break-inside-avoid align-top">
-              <td className="w-20 py-2.5 pe-2 sm:w-28 sm:pe-3"><strong className="block text-gray-900 dark:text-white print:text-gray-900">{whenLabel(s)}</strong>{start && <span className="text-theme-xs tabular-nums text-gray-500">{formatDate(stepDate(start, s))}</span>}</td>
+              <td className="w-20 py-2.5 pe-2 sm:w-28 sm:pe-3"><strong className="block text-gray-900 dark:text-white print:text-gray-900">{whenLabel(s)}</strong>{s.after && <span className="block text-theme-xs text-gray-600 dark:text-gray-400 print:text-gray-700">{afterLabel(s, steps)}</span>}{at && <span className="text-theme-xs tabular-nums text-gray-500">{formatDate(at[s.id]!)}</span>}</td>
               <td className="py-2.5 pe-3">
                 <span className="block font-medium text-gray-900 dark:text-white print:text-gray-900">{s.title}</span>
                 {s.why && <span className="block whitespace-pre-line text-gray-600 dark:text-gray-400 print:text-gray-700">{s.why}</span>}

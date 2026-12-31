@@ -41,7 +41,7 @@ export function SpeciesDosesEditor({ value, onChange }: { value: ProductDose[]; 
           <label><span className={lbl}>à (max)</span><DecimalInput className={ctl} inputMode="decimal" value={d.max ? String(d.max).replace(".", ",") : ""} placeholder="—" onChange={(e) => set(i, { max: Number.isFinite(num(e.target.value)) ? num(e.target.value) : undefined })} /></label>
           <label><span className={lbl}>Unité</span>
             <select className={ctl} value={d.unit} onChange={(e) => set(i, { unit: e.target.value })}>
-              {DOSE_UNITS_CALC.map((u) => <option key={u} value={u}>{u}</option>)}
+              {DOSE_UNITS_CALC.map((u) => <option key={u} value={u}>{u === "mL/L" ? "mL de produit / L d'eau" : /\/L$/.test(u) ? `${u} d'eau (matière active)` : u}</option>)}
             </select>
           </label>
           <label><span className={lbl}>Voie, fréquence</span><input className={ctl} value={[d.route, d.frequency].filter(Boolean).join(" · ")} placeholder="PO · 1 fois par jour" onChange={(e) => { const [route, ...rest] = e.target.value.split("·"); set(i, { route: route?.trim() || undefined, frequency: rest.join("·").trim() || undefined }); }} /></label>
@@ -54,7 +54,7 @@ export function SpeciesDosesEditor({ value, onChange }: { value: ProductDose[]; 
           Ajouter une posologie
         </Button>
       )}
-      <p className="text-[11px] text-gray-500">Ajoutez une ligne par usage pour la même espèce. Une dose « par 10 kg » s&apos;écrit par kg : 1 mL pour 10 kg = 0,1 mL/kg. Pour l&apos;eau de boisson : mg/L ou g/L. Seules des valeurs de la notice : le calculateur n&apos;invente rien.</p>
+      <p className="text-[11px] text-gray-500">Ajoutez une ligne par usage pour la même espèce. Une dose « par 10 kg » s&apos;écrit par kg : 1 mL pour 10 kg = 0,1 mL/kg. Pour l&apos;eau de boisson : « mL de produit / L d&apos;eau » si la notice donne le produit, mg/L ou g/L si elle donne la matière active. Seules des valeurs de la notice : le calculateur n&apos;invente rien.</p>
     </div>
   );
 }

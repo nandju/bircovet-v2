@@ -102,13 +102,13 @@ function Timeline({ steps, firstDay, startLabel }: { steps: SchemaStep[]; firstD
 }
 
 function DateBlock({ s }: { s: SchemaStep }) {
-  if (!s.dueDate) return <div className="flex w-14 shrink-0 flex-col items-center justify-center rounded-lg bg-gray-900 py-1 text-white"><span className="text-[9px] uppercase">Jour</span><span className="text-lg font-black leading-none tabular-nums">{s.day}</span></div>;
+  if (!s.dueDate) return <div className="flex w-14 shrink-0 flex-col items-center justify-center rounded-lg bg-gray-900 py-1 text-white"><span className="text-[9px] uppercase">{s.week !== undefined ? "Semaine" : "Jour"}</span><span className="text-lg font-black leading-none tabular-nums">{s.week ?? s.day}</span></div>;
   const [y, m, d] = s.dueDate.slice(0, 10).split("-").map(Number);
   return (
     <div className="flex w-14 shrink-0 flex-col items-center justify-center rounded-lg bg-gray-900 py-1 text-white">
       <span className="text-lg font-black leading-none tabular-nums">{pad2(d)}</span>
       <span className="text-[10px] font-semibold uppercase">{SHORT[m - 1]}</span>
-      <span className="text-[9px] opacity-80 tabular-nums">{y} · J{s.day}</span>
+      <span className="text-[9px] opacity-80 tabular-nums">{y} · {s.week !== undefined ? `S${s.week}` : `J${s.day}`}</span>
     </div>
   );
 }
@@ -119,10 +119,10 @@ const exact: CSSProperties = { printColorAdjust: "exact", WebkitPrintColorAdjust
  * Programme de prophylaxie sous forme de schéma, pour le propriétaire ou l'éleveur :
  * une frise des actions, puis des étapes numérotées par semaine ou par mois, à cocher.
  */
-export default function ProphySchema({ steps, startLabel, header, footer }: { steps: SchemaStep[]; startLabel: string; header?: ReactNode; footer?: ReactNode }) {
+export default function ProphySchema({ steps, startLabel, fromOne, header, footer }: { fromOne?: boolean; steps: SchemaStep[]; startLabel: string; header?: ReactNode; footer?: ReactNode }) {
   const sorted = [...steps].sort((a, b) => a.day - b.day || (a.dueDate ?? "").localeCompare(b.dueDate ?? ""));
   const firstDay = Math.min(0, ...sorted.map((s) => s.day));
-  const groups = groupSteps(sorted, firstDay);
+  const groups = groupSteps(sorted, firstDay, fromOne);
   const kinds = [...new Set(sorted.map((s) => s.kind))];
   let n = 0;
   return (

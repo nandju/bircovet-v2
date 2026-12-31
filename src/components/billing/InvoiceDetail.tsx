@@ -1,4 +1,5 @@
 "use client";
+import { invoiceSpecies, invoiceWaits } from "@/lib/waiting";
 import {RemovalGate} from "@/components/approvals/RemovalTools";
 import { RepackOnInvoice } from "../stock/RepackPage";
 import { InvoiceRecords } from "@/components/common/WorkTools";
@@ -28,6 +29,7 @@ import { cancelInvoice, convertProforma, mergeInvoices, PART_LABEL, setFneNumber
 import { DocIdentityHint } from "@/components/print/DocLogo";
 import { printPage } from "@/utils/export";
 import { useEffect, useState } from "react";
+import DocSubject from "./DocSubject";
 import BillingDocument from "./BillingDocument";
 import InvoiceTaxCard from "./InvoiceTaxCard";
 import { CreditNoteModal, DocumentEditorModal } from "./BillingModals";
@@ -94,7 +96,7 @@ export default function InvoiceDetail({ id }: { id: string }) {
         pageTitle={`${invoiceDocTitle(inv)} ${inv.code}`}
         subtitle={`${inv.clientId?clientName(db, inv.clientId):inv.payerName} · ${isProforma ? "Document non engageant" : labelOf("invoice", inv.status)}`}
         trail={[{ label: isAvoir ? "Avoirs" : isProforma ? "Devis / pro forma" : "Factures", href: isAvoir ? "/facturation/avoirs" : isProforma ? "/facturation/devis" : "/facturation" }]}
-        records={{ clientId: inv.clientId, patientId: db.consultations.find((c) => c.invoiceId === inv.id)?.patientId ?? db.hospitalizations.find((h) => h.invoiceId === inv.id)?.patientId }}
+        records={{ clientId: inv.clientId, patientId: db.consultations.find((c) => c.invoiceId === inv.id)?.patientId ?? db.hospitalizations.find((h) => h.invoiceId === inv.id || inv.lines.some((l) => l.source?.kind === "hospitalisation" && l.source.id === h.id))?.patientId }}
         actions={
           <>
             <Button size="sm" variant="outline" startIcon={<PrinterIcon />} onClick={printPage}>
@@ -159,6 +161,7 @@ export default function InvoiceDetail({ id }: { id: string }) {
           </>
         }
       />
+      <DocSubject kind="facture" doc={inv} canEdit={canBill} />
       {pair && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand-100 bg-brand-25 px-4 py-2.5 text-sm dark:border-brand-500/20 dark:bg-brand-500/5" data-testid="invoice-pair">
           <span>
@@ -205,12 +208,14 @@ export default function InvoiceDetail({ id }: { id: string }) {
           <BillingDocument
             title={invoiceDocTitle(inv)}
             code={inv.code}
+            subject={inv.title}
             date={inv.date}
             secondDate={isAvoir ? undefined : { label: "Échéance", value: inv.dueDate }}
             clientName={inv.clientId?clientName(db, inv.clientId):inv.payerName}
             taxId={db.clients.find((c) => c.id === inv.clientId)?.payerTaxId}
             lines={inv.dispatchRefs?.length ? inv.lines.map(l=>({...l,label:l.label+" · lot de "+l.qty+" unité(s) à "+formatXOF(l.unitPrice),qty:1,unitPrice:l.qty*l.unitPrice})) : inv.lines}
             taxes={inv.taxes}
+            waits={{ rows: invoiceWaits(db, inv), species: invoiceSpecies(db, inv) }}
             meta={[...(inv.fneNumber ? [{ label: "N° FNE", value: inv.fneNumber }] : []), ...(inv.part ? [{ label: "Objet", value: `${PART_LABEL[inv.part]}${pair ? ` (voir aussi ${pair.code})` : ""}` }] : [])]}
             notes={[inv.notes, isAvoir && original ? `Avoir lié à la facture ${original.code}. Motif : ${inv.correctionReason}` : ""].filter(Boolean).join(" — ")}
             footerRows={

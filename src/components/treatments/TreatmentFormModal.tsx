@@ -2,6 +2,7 @@
 
 import AppModal from "@/components/common/AppModal";
 import { FormGrid, NumberField, SelectField, TextAreaField, TextField } from "@/components/form/Field";
+import DoseQuick from "@/components/pharma/DoseQuick";
 import Button from "@/components/ui/button/Button";
 import { useDemo } from "@/context/DemoStoreContext";
 import { useOptions } from "@/hooks/useOptions";
@@ -13,6 +14,12 @@ import { useEffect, useState } from "react";
 import { baseRole } from "@/lib/permissions";
 
 const ROUTES = ["Voie orale", "Sous-cutanée", "Intramusculaire", "Intraveineuse", "Cutanée / locale", "Auriculaire", "Oculaire", "Dans l'eau de boisson", "Dans l'aliment"].map((r) => ({ value: r, label: r }));
+
+/** « SC », « IM ou IV »… : la voie de la liste, seulement si elle est sans ambiguïté. */
+const routeOf = (r?: string) => {
+  const hit = ([[/\bSC\b|sous-cut/i, "Sous-cutanée"], [/\bIM\b|intramusc/i, "Intramusculaire"], [/\bIV\b|intravein/i, "Intraveineuse"], [/\bPO\b|orale|per os/i, "Voie orale"], [/eau de boisson/i, "Dans l'eau de boisson"]] as const).filter(([x]) => x.test(r ?? ""));
+  return hit.length === 1 ? hit[0]![1] : undefined;
+};
 
 export default function TreatmentFormModal({ isOpen, onClose, preset }: { isOpen: boolean; onClose: () => void; preset?: Partial<TreatmentInput> }) {
   const { db, run, today, user } = useDemo();
@@ -81,6 +88,7 @@ export default function TreatmentFormModal({ isOpen, onClose, preset }: { isOpen
                 <SelectField label="Produit du stock" value={dr.productId ?? ""} onChange={(x) => setDrug(i, { productId: x || undefined })} options={opts.products} allowEmpty placeholder="Aucun (saisie libre)" />
                 <TextField label="Médicament ou soin" value={dr.label} onChange={(x) => setDrug(i, { label: x })} placeholder={product?.name ?? "Ex. : amoxicilline + acide clavulanique"} />
                 <TextField label="Dose par prise" required value={dr.dose} onChange={(x) => setDrug(i, { dose: x })} placeholder="Ex. : 1 comprimé de 250 mg" />
+                <DoseQuick productId={dr.productId} patientId={v.patientId} onApply={(d) => setDrug(i, { dose: d.text, route: routeOf(d.route) ?? dr.route, label: dr.label || (product?.brandName ?? product?.name ?? "") })} />
                 <SelectField label="Voie" value={dr.route} onChange={(x) => setDrug(i, { route: x })} options={ROUTES} />
                 <SelectField label="Prises par jour" value={String(dr.slots.length)} onChange={(x) => setDrug(i, { slots: SLOT_PRESETS[Number(x)] })} options={[1, 2, 3, 4].map((n) => ({ value: String(n), label: `${n} fois` }))} />
                 <TextField label="Horaires" value={dr.slots.join(", ")} onChange={(x) => setDrug(i, { slots: x.split(/[,; ]+/).map((y) => y.trim()).filter((y) => /^\d{1,2}:\d{2}$/.test(y)).map((y) => y.padStart(5, "0")) })} placeholder="08:00, 20:00" />

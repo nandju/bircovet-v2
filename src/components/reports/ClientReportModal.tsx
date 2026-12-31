@@ -1,4 +1,5 @@
 "use client";
+import { waitNote } from "@/lib/waiting";
 import {necText} from "@/lib/condition";
 
 import AdviceEditor from "@/components/advice/AdviceEditor";
@@ -141,7 +142,7 @@ export default function ClientReportModal({ patient, open, onClose, examReportId
         {chosenOrders.map((o) => (
           <Section key={o.id} title={`Ordonnance ${o.lines[0]!.orderCode ?? o.lines[0]!.code} du ${formatDate(o.lines[0]!.date.slice(0, 10))}`}>
             <ol className="list-decimal ps-5">
-              {o.lines.map((l) => <li key={l.id}><strong>{rxDrugName(db, l)}</strong> : {[l.dose, l.frequency, l.duration && `pendant ${l.duration}`].filter(Boolean).join(", ")}{l.instructions ? `. ${l.instructions}` : ""}</li>)}
+              {o.lines.map((l) => <li key={l.id}><strong>{rxDrugName(db, l)}</strong> : {[l.dose, l.frequency, l.duration && `pendant ${l.duration}`].filter(Boolean).join(", ")}{l.instructions ? `. ${l.instructions}` : ""}{waitNote(db, l.productId, patient.species)}</li>)}
             </ol>
             {o.lines[0]!.orderNote && <p className="mt-1">Consignes : {o.lines[0]!.orderNote}</p>}
           </Section>
